@@ -119,8 +119,22 @@ export async function loadWriteContext(
     if (!caller || !space) {
         return { spaces: [], memberships: [], role: null, roles: new Map(), approval: 'Approve', memberCap: null, memberCount: 0, ownerCount: 0, typeId: null, typeConfiguration: null, spaceName: null, targetApplicationId: null, targetApplicationName: null };
     }
+    const system = providerOverride
+        ? await requireSystemUserFromProvider(providerOverride, entity)
+        : entity
+          ? await requireSystemUser(entity)
+          : null;
+    if (!system) {
+        throw new Error('Refusing the write: the system user is not available, so the roster cannot be counted.');
+    }
+    // Only the caller's seats on the target chain can grant reach to this write, so load just those
+    // (this loader's contract: not the whole estate). An estate-wide read of the caller's seats hit
+    // the 2,000-row page ceiling for any user seated in many spaces and refused every write.
+    const walked = await chain(rv, space, system);
+    const chainIds = walked.nodes.map((node) => parseUuid(node.id)).filter((id): id is string => !!id);
+    const chainFilter = chainIds.length ? ` AND SpaceID IN (${chainIds.map((id) => `'${id}'`).join(', ')})` : ' AND 1 = 0';
     const results = await rv.RunViews([
-        { EntityName: MEMBERS, ExtraFilter: `UserID = '${caller}'`, MaxRows: 2000 },
+        { EntityName: MEMBERS, ExtraFilter: `UserID = '${caller}'${chainFilter}`, MaxRows: 2000 },
         { EntityName: ROLES, ExtraFilter: roleFilter(roleId, previousRoleId), MaxRows: 5 },
     ], user);
     for (const result of results) {
@@ -131,21 +145,12 @@ export async function loadWriteContext(
             throw new Error('Refusing the write: a roster page came back full, so the check would be incomplete.');
         }
     }
-    const system = providerOverride
-        ? await requireSystemUserFromProvider(providerOverride, entity)
-        : entity
-          ? await requireSystemUser(entity)
-          : null;
-    if (!system) {
-        throw new Error('Refusing the write: the system user is not available, so the roster cannot be counted.');
-    }
     const counted = await one<{ ID: string }>(rv, MEMBERS, `SpaceID = '${space}' AND Status <> 'Removed'`, system);
     const ownerRoles = await one<{ ID: string }>(rv, ROLES, 'IsOwnerRole = 1', system);
     const ownerIds = ownerRoles.map((role) => `'${role.ID}'`).join(', ');
     const owners = ownerIds
         ? await one<{ ID: string }>(rv, MEMBERS, `SpaceID = '${space}' AND Status = 'Active' AND SpaceRoleTypeID IN (${ownerIds})`, system)
         : [];
-    const walked = await chain(rv, space, system);
     const spaces = walked.nodes;
     const typeId = walked.typeId;
     const resolvedTypeId = typeId ? parseUuid(typeId) : null;
