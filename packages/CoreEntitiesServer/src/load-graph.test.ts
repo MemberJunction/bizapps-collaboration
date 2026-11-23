@@ -187,3 +187,14 @@ describe('loadMemberReach', () => {
         }
     });
 });
+
+describe('toNode and the organization boundary', () => {
+    it('carries Space.OrganizationID onto the node, and reads a row without the column as no organization', async () => {
+        const { toNode } = await import('../dist/load-graph.js');
+        const ORG = 'AAAAAAAA-BBBB-4CCC-8DDD-0000000000A1';
+        const base = { ID: SPACE, ParentID: null, InheritsMembership: true, OwnerID: USER, AgentRetrieval: 'Included' as const, SpaceTypeID: TYPE };
+        assert.equal(toNode({ ...base, OrganizationID: ORG }).organizationId?.toLowerCase(), ORG.toLowerCase());
+        assert.equal(toNode({ ...base, OrganizationID: null }).organizationId, null);
+        assert.equal(toNode(base).organizationId, null);
+    });
+});

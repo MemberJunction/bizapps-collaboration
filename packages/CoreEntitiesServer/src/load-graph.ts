@@ -41,6 +41,8 @@ export interface SpaceRow {
     AllowParentAssignees?: boolean;
     ClosedAt?: string | Date | null;
     StatusID?: string | null;
+    /** `Space.OrganizationID`: read off the whole row, so a host whose database predates the column reads it as no organization. */
+    OrganizationID?: string | null;
 }
 
 export function toNode(row: SpaceRow): SpaceNode {
@@ -54,6 +56,7 @@ export function toNode(row: SpaceRow): SpaceNode {
         closedAt: row.ClosedAt ? String(row.ClosedAt) : null,
         // The space's effective status, from the engine's statuses; null for a type with none, which the rules read from ClosedAt alone
         status: CollaborationEngine.Instance.StatusReachForSpace(row),
+        organizationId: row.OrganizationID ? parseUuid(row.OrganizationID) ?? row.OrganizationID : null,
     };
 }
 

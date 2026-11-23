@@ -44,6 +44,12 @@ export interface SpaceNode {
     closedAt?: string | Date | null;
     /** The space's effective status (stage 1): the attributes its status row allows, or the ones the server derived for a space that names none. Absent means derived from `closedAt` alone, as `effectiveStatusReach` does. */
     status?: SpaceStatusReach | null;
+    /**
+     * The organization the space belongs to (`Space.OrganizationID`, a `MJ_BizApps_Common: Organizations` row), or null for a space
+     * that names none. A space's tree is one organization: a seat never reaches across a change of organization, the way it never
+     * reaches past a sealed space, and `fnCollaborationAccess` stops there too. Absent reads as null.
+     */
+    organizationId?: string | null;
 }
 
 export interface InviteRefusal {
@@ -58,7 +64,8 @@ export interface InviteRefusal {
         | 'above-ceiling'
         | 'sealed'
         | 'member-cap'
-        | 'owner-seed';
+        | 'owner-seed'
+        | 'organization-boundary';
     message: string;
 }
 
@@ -74,6 +81,54 @@ export function idKey(value: string | null | undefined): string {
 
 function byId(spaces: readonly SpaceNode[]): Map<string, SpaceNode> {
     return new Map(spaces.map((space) => [idKey(space.id), space]));
+}
+
+/** Whether two spaces belong to the same organization. Two spaces that name none are the same; one that names none and one that names one are not. */
+export function sameOrganization(a: string | null | undefined, b: string | null | undefined): boolean {
+    return idKey(a) === idKey(b);
+}
+
+/**
+ * The organization a new space takes: the one it asks for, else its parent's. A sub-space that names none is stamped with its
+ * parent's, so a host that opens a sub-space never has to repeat it. A root takes only what it asks for.
+ */
+export function organizationForNewSpace(input: { requested: string | null | undefined; parentOrganizationId: string | null | undefined }): string | null {
+    const requested = idKey(input.requested) ? input.requested ?? null : null;
+    if (requested) return requested;
+    return idKey(input.parentOrganizationId) ? input.parentOrganizationId ?? null : null;
+}
+
+/** The organizations a space write touches: what the save holds, what the row held before it, and the destination parent's. */
+export interface SpaceOrganizationChange {
+    /** `OrganizationID` as the save will write it, after `organizationForNewSpace` stamped a new sub-space. */
+    next: string | null;
+    /** `OrganizationID` as the saved row holds it. Null on a create. */
+    previous: string | null;
+    /** The destination parent's `OrganizationID`: the parent of a new sub-space, or the parent a move goes to. Null for a root or a move to the top. */
+    parent: string | null;
+}
+
+/**
+ * The organization boundary on a space write. A space's tree is one organization, so:
+ * - a sub-space, created or moved in, belongs to its parent's organization;
+ * - a saved space keeps the organization it was created with. Changing it would carry its sub-spaces, seats and material across
+ *   the boundary with it, so it is refused; a host that re-homes a space opens a new one.
+ * A root is created in whatever organization it names, or none. Null when the write keeps the boundary.
+ */
+export function organizationBoundaryRefusal(input: {
+    kind: SpaceWriteKind;
+    toRoot?: boolean;
+    organization: SpaceOrganizationChange;
+}): InviteRefusal | null {
+    const { kind, organization } = input;
+    if ((kind === 'edit' || kind === 'move') && !sameOrganization(organization.previous, organization.next)) {
+        return { ok: false, code: 'organization-boundary', message: "Space change refused: a space's organization is set when it is created and does not change." };
+    }
+    const joinsParent = kind === 'create-child' || (kind === 'move' && !input.toRoot);
+    if (joinsParent && !sameOrganization(organization.next, organization.parent)) {
+        return { ok: false, code: 'organization-boundary', message: "Space change refused: a sub-space belongs to its parent's organization." };
+    }
+    return null;
 }
 
 /** What a space's effective status allows: its status row when it names one, else what the server derives from `closedAt`. */
@@ -153,7 +208,12 @@ export function membershipReaches(
         if (!current.inheritsMembership || !current.parentId) {
             return null;
         }
-        current = index.get(idKey(current.parentId));
+        const parent = index.get(idKey(current.parentId));
+        // A parent of another organization is a boundary, as a sealed space is: its seats do not reach down across it
+        if (parent && !sameOrganization(current.organizationId, parent.organizationId)) {
+            return null;
+        }
+        current = parent;
     }
     return null;
 }
@@ -164,7 +224,7 @@ export interface RosterGroup {
     members: MemberSnapshot[];
 }
 
-export type RosterStop = 'root' | 'sealed' | 'unloaded-parent' | 'closed';
+export type RosterStop = 'root' | 'sealed' | 'unloaded-parent' | 'closed' | 'organization';
 
 export interface RosterWalk {
     groups: RosterGroup[];
@@ -224,6 +284,11 @@ export function rosterBySeat(
             stop = 'closed';
             break;
         }
+        // Nor does a parent of another organization, as `membershipReaches` stops there
+        if (!sameOrganization(current.organizationId, parent.organizationId)) {
+            stop = 'organization';
+            break;
+        }
         current = parent;
     }
     return { groups, stop };
@@ -254,7 +319,8 @@ export function seatSpacesForSubtree(spaces: readonly SpaceNode[], targetId: str
     while (current && !taken.has(idKey(current.id))) {
         taken.add(idKey(current.id));
         ids.push(current.id);
-        current = current.inheritsMembership && current.parentId ? index.get(idKey(current.parentId)) : undefined;
+        const parent: SpaceNode | undefined = current.inheritsMembership && current.parentId ? index.get(idKey(current.parentId)) : undefined;
+        current = parent && sameOrganization(current.organizationId, parent.organizationId) ? parent : undefined;
     }
     const children = new Map<string, SpaceNode[]>();
     for (const space of spaces) {
@@ -266,6 +332,9 @@ export function seatSpacesForSubtree(spaces: readonly SpaceNode[], targetId: str
     const queue: SpaceNode[] = [...(children.get(idKey(target.id)) ?? [])];
     for (let next = queue.shift(); next; next = queue.shift()) {
         if (taken.has(idKey(next.id))) continue;
+        // A sub-space of another organization is reached by none of these seats, so its subtree decides nothing here
+        const above = next.parentId ? index.get(idKey(next.parentId)) : undefined;
+        if (above && !sameOrganization(next.organizationId, above.organizationId)) continue;
         taken.add(idKey(next.id));
         ids.push(next.id);
         queue.push(...(children.get(idKey(next.id)) ?? []));
@@ -385,6 +454,24 @@ export function authorizeSpaceWrite(input: {
     here: MemberSnapshot | null;
     /** Reaching membership on the destination parent. */
     onParent: MemberSnapshot | null;
+    /** The organizations the write touches. When given, the organization boundary is judged after the caller's rights pass. */
+    organization?: SpaceOrganizationChange;
+}): InviteRefusal | { ok: true } {
+    const rights = authorizeSpaceWriteRights(input);
+    if (!rights.ok || !input.organization) {
+        return rights;
+    }
+    return organizationBoundaryRefusal({ kind: input.kind, toRoot: input.toRoot, organization: input.organization }) ?? rights;
+}
+
+function authorizeSpaceWriteRights(input: {
+    kind: SpaceWriteKind;
+    callerUserId: string | null;
+    callerMayAdminister: boolean;
+    nextOwnerId: string;
+    toRoot?: boolean;
+    here: MemberSnapshot | null;
+    onParent: MemberSnapshot | null;
 }): InviteRefusal | { ok: true } {
     if (!input.callerUserId) {
         return { ok: false, code: 'not-signed-in', message: 'Space change refused: there is no signed-in user.' };
@@ -503,6 +590,13 @@ export function authorizeItemWrite(input: {
         const previous = membershipReaches(input.spaces, input.memberships, input.callerUserId, input.previousSpaceId);
         if (!previous) {
             return { ok: false, code: 'not-a-member', message: 'Item change refused: the signer does not reach the space this item is leaving.' };
+        }
+        // Material stays inside its organization: a move to another organization's space would hand it to that organization's people
+        const index = byId(input.spaces);
+        const leaving = index.get(idKey(input.previousSpaceId));
+        const entering = index.get(idKey(input.nextSpaceId));
+        if (!leaving || !entering || !sameOrganization(leaving.organizationId, entering.organizationId)) {
+            return { ok: false, code: 'organization-boundary', message: "Item change refused: an item cannot move to a space of another organization." };
         }
     }
     const sharedMove = crossesSpace && input.previousBand === 'Shared' && input.nextBand === 'Shared';

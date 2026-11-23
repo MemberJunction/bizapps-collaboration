@@ -13,7 +13,10 @@ import {
     type CollaborationSettings,
     type ISpaceConfiguration,
     type ISpaceTypeConfiguration,
+    type SpaceNode,
+    type SpaceOrganizationChange,
     type SpaceTypeStatusAttributes,
+    type SpaceWriteKind,
     typeSeatsAudience,
 } from '@mj-biz-apps/collaboration-core';
 import {
@@ -49,6 +52,27 @@ export function decideSpaceKinds(change: { isNew: boolean; isClosing: boolean; i
     // validation, so this order is a second guard: if that refusal ever went, a rule on incoming children would still see the move.
     const childKind: ChildSpaceChangeKind = change.isNew ? 'CreateChild' : change.isMoving ? 'MoveChildIn' : change.isClosing ? 'CloseChild' : change.isReopening ? 'ReopenChild' : 'UpdateChild';
     return { spaceKind, childKind };
+}
+
+/**
+ * The organization boundary of a move, read off the two chains the write already loaded: the space as it is saved (the first node of
+ * its own chain) and the destination parent (the first node of the destination's chain). A move keeps the space's organization, so
+ * the next value is the saved one. Undefined for any other write, and for a chain that did not load, which the rights check refuses.
+ */
+export function moveOrganizationChange(
+    kind: SpaceWriteKind,
+    toRoot: boolean,
+    hereChain: readonly SpaceNode[] | undefined,
+    destinationChain: readonly SpaceNode[] | undefined,
+): SpaceOrganizationChange | undefined {
+    if (kind !== 'move') return undefined;
+    const saved = hereChain?.[0];
+    if (!saved) return undefined;
+    const organizationId = saved.organizationId ?? null;
+    if (toRoot) return { next: organizationId, previous: organizationId, parent: null };
+    const parent = destinationChain?.[0];
+    if (!parent) return undefined;
+    return { next: organizationId, previous: organizationId, parent: parent.organizationId ?? null };
 }
 
 /** A status row as the rules read it. */
@@ -554,6 +578,7 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             toRoot,
             here,
             onParent,
+            organization: moveOrganizationChange(kind, toRoot, hereContext?.spaces, destination?.spaces),
         });
         if (!decision.ok) {
             return fail(result, 'ParentID', decision.message);
