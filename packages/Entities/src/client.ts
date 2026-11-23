@@ -171,6 +171,8 @@ export interface EnsureSpaceForRecordGraphQLInput {
     SpaceName?: string | null;
     AnchorRole?: string | null;
     InheritsMembership?: boolean | null;
+    /** The organization a new top-level space belongs to. A sub-space takes its parent's. */
+    OrganizationID?: string | null;
 }
 
 export interface EnsureSpaceForRecordGraphQLPayload {
@@ -249,6 +251,8 @@ export interface CreateSpaceGraphQLInput {
     ParentID?: string;
     /** D22: whether a sub-space's members come from its parent. Read only with a parent. */
     InheritsMembership?: boolean;
+    /** The organization a top-level space belongs to. A sub-space takes its parent's. */
+    OrganizationID?: string;
     Details?: Record<string, {} | null | undefined>;
 }
 

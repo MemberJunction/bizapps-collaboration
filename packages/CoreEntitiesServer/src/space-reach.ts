@@ -47,7 +47,7 @@ export async function loadReach(provider: IMetadataProvider, user: UserInfo, spa
         const read: RunViewResult<SpaceRow> = await rv.RunView<SpaceRow>({
             EntityName: SPACES,
             ExtraFilter: `ID = '${current}'`,
-            Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'SpaceTypeID', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'SpaceTypeID', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
             ResultType: 'simple',
             MaxRows: 1,
         }, system);

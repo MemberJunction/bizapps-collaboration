@@ -16,6 +16,8 @@ export interface CreateSpaceInput {
     ParentID?: string | null;
     /** Whether the space's members come from its parent (D22: the creator chooses). A top-level space has no parent to inherit from; default true. */
     InheritsMembership?: boolean;
+    /** The organization a top-level space belongs to (`MJ_BizApps_Common: Organizations`). A sub-space takes its parent's. */
+    OrganizationID?: string | null;
     /** The subtype's own columns, by field name. Only what the type's subtype adds to a space is accepted. */
     Details?: Record<string, unknown> | null;
 }
@@ -60,6 +62,10 @@ export async function createSpace(provider: DatabaseProviderBase, user: UserInfo
     if (input.ParentID !== undefined && input.ParentID !== null && input.ParentID !== '') {
         if (!UUID.test(input.ParentID)) return { status: 'refused', message: 'The parent space id is not valid.' };
         space.ParentID = input.ParentID;
+    }
+    if (input.OrganizationID !== undefined && input.OrganizationID !== null && input.OrganizationID !== '') {
+        if (!UUID.test(input.OrganizationID)) return { status: 'refused', message: 'The organization id is not valid.' };
+        space.OrganizationID = input.OrganizationID;
     }
     space.InheritsMembership = input.InheritsMembership ?? true;
     space.Name = name;

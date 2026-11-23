@@ -310,6 +310,7 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             ID: { value: overrides.ID ?? TASK_ID, writable: true },
             IsSaved: { value: overrides.IsSaved ?? true, writable: true },
             ParentID: { value: overrides.ParentID ?? null, writable: true },
+            OrganizationID: { value: null, writable: true },
             CreatedByPersonID: { value: overrides.CreatedByPersonID ?? null, writable: true },
             Status: { value: overrides.Status ?? 'Open', writable: true },
             TypeID: { value: overrides.TypeID ?? null, writable: true },

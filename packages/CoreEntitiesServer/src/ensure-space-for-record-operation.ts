@@ -15,6 +15,8 @@ export interface EnsureSpaceForRecordInput {
     SpaceName?: string | null;
     AnchorRole?: string | null;
     InheritsMembership?: boolean | null;
+    /** The organization a new top-level space belongs to (`MJ_BizApps_Common: Organizations`). */
+    OrganizationID?: string | null;
 }
 
 export interface EnsureSpaceForRecordOutcome {
@@ -57,6 +59,7 @@ export async function ensureSpaceForRecordForUser(provider: IMetadataProvider, u
             spaceName: input.SpaceName?.trim() || undefined,
             anchorRole: input.AnchorRole?.trim() || undefined,
             inheritsMembership: input.InheritsMembership ?? undefined,
+            organizationId: input.OrganizationID?.trim() || null,
             contextUser: user,
             provider,
         });

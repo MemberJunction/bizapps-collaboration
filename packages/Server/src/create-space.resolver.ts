@@ -21,6 +21,10 @@ export class CreateSpaceInput {
     @Field({ nullable: true })
     InheritsMembership?: boolean;
 
+    /** The organization a top-level space belongs to (MJ_BizApps_Common: Organizations). A sub-space takes its parent's. */
+    @Field({ nullable: true })
+    OrganizationID?: string;
+
     /** The subtype's own columns, as JSON text: an object of field name to value. */
     @Field({ nullable: true })
     Details?: string;
@@ -57,7 +61,7 @@ export class CreateSpaceResolver extends ResolverBase {
             }
         }
         try {
-            const result = await createSpace(provider, user, { TypeID: input.TypeID, Name: input.Name, Description: input.Description, ParentID: input.ParentID ?? null, InheritsMembership: input.InheritsMembership ?? undefined, Details: details });
+            const result = await createSpace(provider, user, { TypeID: input.TypeID, Name: input.Name, Description: input.Description, ParentID: input.ParentID ?? null, InheritsMembership: input.InheritsMembership ?? undefined, OrganizationID: input.OrganizationID ?? null, Details: details });
             return result.status === 'created' ? { Success: true, SpaceID: result.spaceId } : { Success: false, ErrorMessage: result.message };
         } catch (error) {
             // What went wrong is for the log: an unexpected error's own text is not for the browser

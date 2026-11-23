@@ -337,7 +337,7 @@ async function loadSpacesAndRoles(rvSystem: RunView, system: UserInfo): Promise<
     const [spacesRes, rolesRes] = await rvSystem.RunViews([
         {
             EntityName: SPACES_ENTITY,
-            Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID'],
             MaxRows: 2000, // row-cap-ok: refuses on a full page
             ResultType: 'simple',
         },

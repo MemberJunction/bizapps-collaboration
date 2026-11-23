@@ -1763,7 +1763,7 @@ export async function isSingleSourceReceiptAuthorizedForUser(
             {
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: '',
-                Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID', 'Configuration'],
+                Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID', 'Configuration'],
             },
             systemReader,
         );

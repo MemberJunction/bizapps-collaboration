@@ -562,6 +562,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 interface SpaceReachRow {
                     ID: string;
                     ParentID: string | null;
+                    OrganizationID: string | null;
                     SpaceTypeID: string | null;
                     InheritsMembership: boolean;
                     OwnerID: string;
@@ -573,7 +574,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 const spaceRes: RunViewResult<SpaceReachRow> = await rv.RunView<SpaceReachRow>({
                     EntityName: 'MJ_BizApps_Collaboration: Spaces',
                     ExtraFilter: `ID = '${currentSpaceId}'`,
-                    Fields: ['ID', 'ParentID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
+                    Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
                     ResultType: 'simple',
                     MaxRows: 1,
                 }, user);
@@ -592,6 +593,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                     inheritsMembership: !!s.InheritsMembership,
                     ownerId: s.OwnerID,
                     agentRetrieval: s.AgentRetrieval ?? 'Included',
+                    organizationId: s.OrganizationID ?? null,
                     allowParentAssignees: s.AllowParentAssignees !== undefined ? !!s.AllowParentAssignees : true,
                     closedAt: s.ClosedAt,
                     status: this.StatusReachForSpace(s),

@@ -54,6 +54,7 @@ function savedSpace(opts: { spaceDirty?: boolean; parentId?: string | null; user
         IsSaved: { value: true, writable: true },
         ID: { value: SPACE, writable: true },
         ParentID: { value: opts.parentId ?? null, writable: true },
+        OrganizationID: { value: null, writable: true },
         ClosedAt: { value: null, writable: true },
         ProviderToUse: { value: {}, writable: true },
         // The subtype is in reach whichever side the save started from: loaded through the space, or linked back to the space its own save made

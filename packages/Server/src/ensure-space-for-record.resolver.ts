@@ -26,6 +26,10 @@ export class EnsureSpaceForRecordInput {
     /** D22: whether the new space's members come from its parent. Default true. */
     @Field({ nullable: true })
     InheritsMembership?: boolean;
+
+    /** The organization a new top-level space belongs to (MJ_BizApps_Common: Organizations). A sub-space takes its parent's. */
+    @Field({ nullable: true })
+    OrganizationID?: string;
 }
 
 @ObjectType()

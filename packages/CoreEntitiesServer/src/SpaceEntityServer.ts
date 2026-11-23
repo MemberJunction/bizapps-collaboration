@@ -14,6 +14,7 @@ import {
     type ISpaceConfiguration,
     type ISpaceTypeConfiguration,
     type SpaceNode,
+    organizationForNewSpace,
     type SpaceOrganizationChange,
     type SpaceTypeStatusAttributes,
     type SpaceWriteKind,
@@ -55,24 +56,29 @@ export function decideSpaceKinds(change: { isNew: boolean; isClosing: boolean; i
 }
 
 /**
- * The organization boundary of a move, read off the two chains the write already loaded: the space as it is saved (the first node of
- * its own chain) and the destination parent (the first node of the destination's chain). A move keeps the space's organization, so
- * the next value is the saved one. Undefined for any other write, and for a chain that did not load, which the rights check refuses.
+ * The organization boundary of a space write, read off the chains the write already loaded: the space as it is saved (the first node
+ * of its own chain) and the destination parent (the first node of the destination's chain). `next` is `OrganizationID` as the save
+ * will write it, after a new sub-space was stamped with its parent's. Undefined when a chain the write needs did not load, which the
+ * rights check refuses on its own.
  */
-export function moveOrganizationChange(
+export function spaceOrganizationChange(
     kind: SpaceWriteKind,
     toRoot: boolean,
+    next: string | null,
     hereChain: readonly SpaceNode[] | undefined,
     destinationChain: readonly SpaceNode[] | undefined,
 ): SpaceOrganizationChange | undefined {
-    if (kind !== 'move') return undefined;
+    if (kind === 'create-root') return { next, previous: null, parent: null };
+    if (kind === 'create-child') {
+        const parent = destinationChain?.[0];
+        return parent ? { next, previous: null, parent: parent.organizationId ?? null } : undefined;
+    }
     const saved = hereChain?.[0];
     if (!saved) return undefined;
-    const organizationId = saved.organizationId ?? null;
-    if (toRoot) return { next: organizationId, previous: organizationId, parent: null };
+    const previous = saved.organizationId ?? null;
+    if (kind === 'edit' || toRoot) return { next, previous, parent: null };
     const parent = destinationChain?.[0];
-    if (!parent) return undefined;
-    return { next: organizationId, previous: organizationId, parent: parent.organizationId ?? null };
+    return parent ? { next, previous, parent: parent.organizationId ?? null } : undefined;
 }
 
 /** A status row as the rules read it. */
@@ -568,6 +574,11 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         } catch (error) {
             return fail(result, 'ParentID', error instanceof Error ? error.message : 'Space change refused: the tree could not be read completely.');
         }
+        // A new sub-space belongs to its parent's organization: stamp it unless the save named one, in which case the boundary
+        // check below refuses a mismatch.
+        if (kind === 'create-child') {
+            this.OrganizationID = organizationForNewSpace({ requested: this.OrganizationID, parentOrganizationId: destination?.spaces[0]?.organizationId ?? null });
+        }
         const here = hereId && hereContext ? membershipReaches(hereContext.spaces, hereContext.memberships, caller, hereId, new Date(), statusMoves || legacyLifecycle) : null;
         const onParent = parentId && destination ? membershipReaches(destination.spaces, destination.memberships, caller, parentId) : null;
         const decision = authorizeSpaceWrite({
@@ -578,7 +589,7 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             toRoot,
             here,
             onParent,
-            organization: moveOrganizationChange(kind, toRoot, hereContext?.spaces, destination?.spaces),
+            organization: spaceOrganizationChange(kind, toRoot, this.OrganizationID ?? null, hereContext?.spaces, destination?.spaces),
         });
         if (!decision.ok) {
             return fail(result, 'ParentID', decision.message);

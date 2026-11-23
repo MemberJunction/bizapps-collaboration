@@ -27,6 +27,11 @@ export interface EnsureSpaceForRecordParams {
     anchorRole?: string;
     /** Whether the space inherits its parent's membership (D22: the creator chooses). Default true. */
     inheritsMembership?: boolean;
+    /**
+     * The organization a new space belongs to (`MJ_BizApps_Common: Organizations`). Ignored for a sub-space, which takes its
+     * parent's; omitted, a top-level space belongs to none. An existing space is returned as it is.
+     */
+    organizationId?: string | null;
     contextUser: UserInfo;
     provider: IMetadataProvider;
 }
@@ -150,6 +155,8 @@ export async function EnsureSpaceForRecord(
     newSpace.SpaceTypeID = spaceType.ID;
     newSpace.OwnerID = params.contextUser.ID;
     newSpace.ParentID = parentId;
+    // A sub-space's organization is its parent's; the space's own validation stamps it. A root takes the one the caller named.
+    if (!parentId && params.organizationId) newSpace.OrganizationID = params.organizationId;
     newSpace.InheritsMembership = params.inheritsMembership ?? true;
 
     const provider = params.provider as TransactionalProvider;

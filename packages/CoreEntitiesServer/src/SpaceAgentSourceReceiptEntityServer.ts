@@ -389,7 +389,7 @@ export class SpaceAgentSourceReceiptEntityServer extends mjBizAppsCollaborationS
                 },
                 {
                     EntityName: SPACES_ENTITY,
-                    Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID', 'Configuration'],
+                    Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID', 'Configuration'],
                     ResultType: 'simple',
                     // row-cap-ok: refuses on a full page
                     MaxRows: 2000,
