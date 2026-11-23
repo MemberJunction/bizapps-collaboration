@@ -165,6 +165,7 @@ import { MJReactModule } from '@memberjunction/ng-react';
 import type { ComponentSpec } from '@memberjunction/interactive-component-types';
 import { notesVisibleTo } from './logic/visible-notes.js';
 import { chooseTaskSpace } from './logic/task-space.js';
+import { resolveDeepLinkedSpace } from './logic/space-deep-link.js';
 import { type AssignableSeat, assignableUsers, assigneeScopeFilter } from './logic/assignee-scope.js';
 import { pinRows } from './logic/home-lists.js';
 import {
@@ -2755,11 +2756,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 });
             }
 
-            // Load Spaces
+            // Load Spaces: the first page by name then id, the order Home uses, so the same spaces load every time. A space past the
+            // page is read by its id when a link names it (applyQueryParams).
             const spacesRes = await rv.RunView<RawSpaceRecord>({
                 EntityName: 'MJ_BizApps_Collaboration: Spaces',
                 ResultType: 'simple',
-                MaxRows: 100,
+                OrderBy: 'Name, ID',
+                MaxRows: 100, // row-cap-ok: the rail's first page; a linked space past it is read by its id
             });
 
             if (spacesRes?.Success) {
@@ -4609,11 +4612,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
 
         const requestedSpace = params['space'] && isValidUuid(params['space']) ? params['space'] : null;
-        const targetSpaceId = requestedSpace && this.rawSpaces.some(s => UUIDsEqual(s.ID, requestedSpace))
-            ? requestedSpace
-            : (this._loadedSpaceId && this.rawSpaces.some(s => UUIDsEqual(s.ID, this._loadedSpaceId))
-                ? this._loadedSpaceId
-                : this.rawSpaces[0]?.ID);
+        // A linked space past the loaded page is read by its id (with the parents its rules are worked out along), not swapped for another
+        const resolved = await resolveDeepLinkedSpace(requestedSpace, this.rawSpaces, this._loadedSpaceId, (id) => this.readSpaceById(id));
+        if (resolved.added.length > 0) {
+            const addedIds = new Set(resolved.added.map((row) => NormalizeUUID(row.ID)));
+            this.rawSpaces = [...this.rawSpaces.filter((sp) => !addedIds.has(NormalizeUUID(sp.ID))), ...resolved.added];
+            this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
+        }
+        const targetSpaceId = resolved.targetId;
 
         if (targetSpaceId && !UUIDsEqual(targetSpaceId, this._loadedSpaceId)) {
             await this.selectSpaceInternal(targetSpaceId);
@@ -5312,6 +5318,27 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         } finally {
             this.isCreatingSpace = false;
             this.RefreshView();
+        }
+    }
+
+    /** One space by its id, read as the person: null when their row filter hides it, or the read fails (logged). */
+    private async readSpaceById(spaceId: string): Promise<RawSpaceRecord | null> {
+        if (!isValidUuid(spaceId)) return null;
+        try {
+            const res = await new RunView(this.RunViewToUse).RunView<RawSpaceRecord>({
+                EntityName: 'MJ_BizApps_Collaboration: Spaces',
+                ExtraFilter: `ID = '${spaceId}'`,
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+            if (!res.Success) {
+                LogError(`Could not read the linked space ${spaceId}: ${res.ErrorMessage || 'unknown error'}`);
+                return null;
+            }
+            return res.Results?.[0] ?? null;
+        } catch (err) {
+            LogError(`Could not read the linked space ${spaceId}: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
         }
     }
 
