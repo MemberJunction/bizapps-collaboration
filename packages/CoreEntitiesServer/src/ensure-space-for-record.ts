@@ -6,12 +6,14 @@
  * space is found by it (one primary anchor per type for a record), and created with it in one go.
  */
 
-import { type IMetadataProvider, RunView, type UserInfo, WellKnownUserSource } from '@memberjunction/core';
+import { type IMetadataProvider, LogError, RunView, type UserInfo, WellKnownUserSource } from '@memberjunction/core';
 import {
     type mjBizAppsCollaborationSpaceAnchorEntity,
     type mjBizAppsCollaborationSpaceEntity,
+    type mjBizAppsCollaborationSpaceMemberEntity,
     type mjBizAppsCollaborationSpaceTypeEntity,
 } from '@mj-biz-apps/collaboration-entities';
+import { CollaborationEngine } from './CollaborationEngine.js';
 import { ServerDriverRegistry } from './server-driver-registry.js';
 import { canonicalAnchorRecordId, releaseAnchorWrite, vouchAnchorWrite } from './SpaceAnchorEntityServer.js';
 import { asMetadata } from './uuid.js';
@@ -27,6 +29,19 @@ export interface EnsureSpaceForRecordParams {
     inheritsMembership?: boolean;
     contextUser: UserInfo;
     provider: IMetadataProvider;
+}
+
+/** A provider that can hold the space, its owner seat and its anchor in one transaction (the SQL providers can, and nest). */
+type TransactionalProvider = IMetadataProvider & {
+    BeginTransaction?: () => Promise<void>;
+    CommitTransaction?: () => Promise<void>;
+    RollbackTransaction?: () => Promise<void>;
+};
+
+function canTransact(provider: TransactionalProvider): provider is TransactionalProvider & Required<Pick<TransactionalProvider, 'BeginTransaction' | 'CommitTransaction' | 'RollbackTransaction'>> {
+    return typeof provider.BeginTransaction === 'function'
+        && typeof provider.CommitTransaction === 'function'
+        && typeof provider.RollbackTransaction === 'function';
 }
 
 export async function EnsureSpaceForRecord(
@@ -111,8 +126,21 @@ export async function EnsureSpaceForRecord(
 
     const parentId = await driver.ResolveAnchorParent(anchorCtx);
 
-    // 5. Create Space, then its primary anchor. The anchor's own gate asks for Configure Spaces; this path is the type's driver's,
-    // so the row is vouched for in process (as an upload vouches for its file), and the two writes go together or not at all.
+    // 5. Create the space, seat its owner, then write its primary anchor. The owner is the caller, seated Active as `createSpace`
+    // seats the person who makes a space: `OwnerID` alone lets nobody act as owner (a sub-space, for one, needs an owner seat on its
+    // parent). The anchor's own gate asks for Configure Spaces; this path is the type's driver's, so the row is vouched for in
+    // process (as an upload vouches for its file). The three writes go together or not at all: in one transaction when the provider
+    // has them, else by taking back what was written.
+    try {
+        await CollaborationEngine.Instance.Config(false, system, params.provider);
+    } catch (error) {
+        throw new Error(`The collaboration settings could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const ownerRole = CollaborationEngine.Instance.SpaceRoleTypeByCode('owner');
+    if (!ownerRole) {
+        throw new Error("The owner role isn't set up, so the space can't be created.");
+    }
+
     const newSpace = await metadata.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(
         'MJ_BizApps_Collaboration: Spaces',
         params.contextUser
@@ -124,35 +152,72 @@ export async function EnsureSpaceForRecord(
     newSpace.ParentID = parentId;
     newSpace.InheritsMembership = params.inheritsMembership ?? true;
 
-    const saved = await newSpace.Save();
-    if (!saved) {
-        throw new Error(
-            newSpace.LatestResult?.CompleteMessage || 'Failed to save new anchored space.'
-        );
-    }
-
-    const anchor = await metadata.GetEntityObject<mjBizAppsCollaborationSpaceAnchorEntity>('MJ_BizApps_Collaboration: Space Anchors', params.contextUser);
-    anchor.NewRecord();
-    anchor.SpaceID = newSpace.ID;
-    anchor.SpaceTypeID = spaceType.ID;
-    anchor.EntityID = entityId;
-    anchor.RecordID = recordId;
-    anchor.Role = params.anchorRole?.trim() || 'primary';
-    anchor.IsPrimary = true;
-    anchor.Sequence = 0;
-    vouchAnchorWrite(anchor);
-    let anchored = false;
+    const provider = params.provider as TransactionalProvider;
+    const transactional = canTransact(provider);
+    if (transactional) await provider.BeginTransaction();
+    let seat: mjBizAppsCollaborationSpaceMemberEntity | null = null;
     try {
-        anchored = await anchor.Save();
-    } finally {
-        releaseAnchorWrite(anchor);
-    }
-    if (!anchored) {
-        const message = anchor.LatestResult?.CompleteMessage || 'Failed to anchor the new space to its record.';
-        // The space without its anchor would be found by nobody: take it back out
-        await newSpace.Delete();
-        throw new Error(message);
+        if (!(await newSpace.Save())) {
+            throw new Error(newSpace.LatestResult?.CompleteMessage || 'Failed to save new anchored space.');
+        }
+
+        seat = await metadata.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>('MJ_BizApps_Collaboration: Space Members', params.contextUser);
+        seat.NewRecord();
+        seat.SpaceID = newSpace.ID;
+        seat.UserID = params.contextUser.ID;
+        seat.SpaceRoleTypeID = ownerRole.ID;
+        seat.Band = 'Team';
+        seat.Status = 'Active';
+        if (!(await seat.Save())) {
+            const refused = seat.LatestResult?.CompleteMessage ?? 'unknown error';
+            seat = null;
+            throw new Error(`The space's owner could not be seated: ${refused}`);
+        }
+
+        const anchor = await metadata.GetEntityObject<mjBizAppsCollaborationSpaceAnchorEntity>('MJ_BizApps_Collaboration: Space Anchors', params.contextUser);
+        anchor.NewRecord();
+        anchor.SpaceID = newSpace.ID;
+        anchor.SpaceTypeID = spaceType.ID;
+        anchor.EntityID = entityId;
+        anchor.RecordID = recordId;
+        anchor.Role = params.anchorRole?.trim() || 'primary';
+        anchor.IsPrimary = true;
+        anchor.Sequence = 0;
+        vouchAnchorWrite(anchor);
+        let anchored = false;
+        try {
+            anchored = await anchor.Save();
+        } finally {
+            releaseAnchorWrite(anchor);
+        }
+        if (!anchored) {
+            throw new Error(anchor.LatestResult?.CompleteMessage || 'Failed to anchor the new space to its record.');
+        }
+
+        if (transactional) await provider.CommitTransaction();
+    } catch (error) {
+        if (transactional) {
+            await provider.RollbackTransaction();
+        } else {
+            // The space without its anchor would be found by nobody: take back what was written, the seat before its space
+            await takeBack(seat, newSpace);
+        }
+        throw error;
     }
 
     return newSpace;
+}
+
+/** Undoes a half-made space on a provider with no transactions. A failure here is logged: the refusal that caused it is what the caller hears. */
+async function takeBack(seat: mjBizAppsCollaborationSpaceMemberEntity | null, space: mjBizAppsCollaborationSpaceEntity): Promise<void> {
+    try {
+        if (seat && !(await seat.Delete())) {
+            LogError(`EnsureSpaceForRecord could not take back the owner seat ${seat.ID}: ${seat.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+        if (space.IsSaved && !(await space.Delete())) {
+            LogError(`EnsureSpaceForRecord could not take back the space ${space.ID}: ${space.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+    } catch (error) {
+        LogError(`EnsureSpaceForRecord could not take back a half-made space: ${error instanceof Error ? error.message : String(error)}`);
+    }
 }
