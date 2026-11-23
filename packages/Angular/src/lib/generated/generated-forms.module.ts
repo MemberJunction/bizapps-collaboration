@@ -72,6 +72,24 @@ export class GeneratedForms_SubModule_9 { }
 
 @NgModule({
 declarations: [
+    mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent
+],
+imports: [
+    CommonModule,
+    FormsModule,
+    BaseFormsModule,
+    EntityViewerModule,
+    LinkDirectivesModule
+],
+exports: [
+]
+})
+export class GeneratedForms_SubModule_11 { }
+    
+
+
+@NgModule({
+declarations: [
     mjBizAppsCollaborationSpaceItemFormComponent
 ],
 imports: [
@@ -181,7 +199,6 @@ export class GeneratedForms_SubModule_23 { }
 
 @NgModule({
 declarations: [
-    mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent,
     mjBizAppsCollaborationSpaceAnchorFormComponent
 ],
 imports: [
@@ -204,6 +221,7 @@ declarations: [
 imports: [
     GeneratedForms_SubModule_3,
     GeneratedForms_SubModule_9,
+    GeneratedForms_SubModule_11,
     GeneratedForms_SubModule_14,
     GeneratedForms_SubModule_16,
     GeneratedForms_SubModule_19,

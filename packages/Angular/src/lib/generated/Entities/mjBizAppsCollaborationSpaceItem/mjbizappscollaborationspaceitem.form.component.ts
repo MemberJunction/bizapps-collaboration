@@ -18,7 +18,8 @@ export class mjBizAppsCollaborationSpaceItemFormComponent extends BaseFormCompon
         this.initSections([
             { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'mJBizAppsCollaborationItemUses', sectionName: 'Item Uses', isExpanded: false },
-            { sectionKey: 'mJBizAppsCollaborationShareNotices', sectionName: 'Share Notices', isExpanded: false }
+            { sectionKey: 'mJBizAppsCollaborationShareNotices', sectionName: 'Share Notices', isExpanded: false },
+            { sectionKey: 'mJBizAppsCollaborationSpaceAgentSourceReceipts', sectionName: 'Space Agent Source Receipts', isExpanded: false }
         ]);
     }
 }
