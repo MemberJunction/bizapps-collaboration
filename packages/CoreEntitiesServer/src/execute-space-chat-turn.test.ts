@@ -299,8 +299,11 @@ describe('executeSpaceChatTurn', () => {
                         return mockResult<T>([]);
                     }
                     const seatFilter = String(ExtraFilter);
-                    const readsTheAudience = seatFilter.includes('SpaceID IN (') || /^UserID = '[^']+' AND Status = 'Active'$/.test(seatFilter);
-                    if (options.rosterReadFails && seatFilter.includes('SpaceID IN (')) {
+                    // An audience read lists the chain's seats (`SpaceID IN (...) ...`); the write gate's own read
+                    // is the caller's seats on that chain (`UserID = '...' AND SpaceID IN (...)`), so anchor on the start.
+                    const listsChainSeats = seatFilter.startsWith('SpaceID IN (');
+                    const readsTheAudience = listsChainSeats || /^UserID = '[^']+' AND Status = 'Active'$/.test(seatFilter);
+                    if (options.rosterReadFails && listsChainSeats) {
                         return { Success: false, Results: [], RowCount: 0, TotalRowCount: 0, ExecutionTime: 0, ErrorMessage: 'Database connection failed while reading the seats.' };
                     }
                     if (options.seatGoneAfterGate && readsTheAudience) {
