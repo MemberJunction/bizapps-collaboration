@@ -48,6 +48,7 @@ export {
     tokenizeForSearch,
 } from './space-agent-retrieval.js';
 export { BaseSpaceTypeServerDriver } from './base-space-type-server-driver.js';
+export { COMMUNITY_SPACE_SERVER_DRIVER, CommunitySpaceServerDriver, LoadCommunitySpaceServerDriver } from './community-space-server-driver.js';
 export type {
     AgentContextParams,
     AgentContextResult,

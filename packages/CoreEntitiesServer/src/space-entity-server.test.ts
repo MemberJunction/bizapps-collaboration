@@ -1138,3 +1138,19 @@ describe('SpaceEntityServer type change', () => {
         });
     });
 }
+
+describe('moveOrganizationChange', () => {
+    const ORG_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    const ORG_B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const node = (id: string, organizationId: string | null): SpaceNode => ({ id, parentId: null, inheritsMembership: true, ownerId: 'o', agentRetrieval: 'Included', organizationId });
+
+    it('judges only a move, from the saved space and the destination parent the write already loaded', async () => {
+        const { moveOrganizationChange } = await import('../dist/SpaceEntityServer.js');
+        assert.equal(moveOrganizationChange('edit', false, [node('s', ORG_A)], undefined), undefined);
+        assert.equal(moveOrganizationChange('create-child', false, undefined, [node('p', ORG_A)]), undefined);
+        assert.deepEqual(moveOrganizationChange('move', false, [node('s', ORG_A)], [node('p', ORG_B)]), { next: ORG_A, previous: ORG_A, parent: ORG_B });
+        assert.deepEqual(moveOrganizationChange('move', true, [node('s', ORG_A)], undefined), { next: ORG_A, previous: ORG_A, parent: null });
+        assert.deepEqual(moveOrganizationChange('move', false, [{ ...node('s', null), organizationId: undefined }], [node('p', null)]), { next: null, previous: null, parent: null });
+        assert.equal(moveOrganizationChange('move', false, [], [node('p', ORG_A)]), undefined);
+    });
+});
