@@ -1,0 +1,13 @@
+[
+  {
+    "_comments": [
+      "CodeGen emits the receipt resolver as mjBizAppsCollaborationSpaceAgentSourceReceiptResolverBase; packages/Server/src/space-agent-source-receipt.resolver.ts extends it with the reach check and the PostgreSQL context hook, outside generated code."
+    ],
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Agent Source Receipts"
+    },
+    "fields": {
+      "CustomResolverAPI": true
+    }
+  }
+]

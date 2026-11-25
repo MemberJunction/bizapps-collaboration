@@ -250,6 +250,7 @@ describe('Space chat source receipts & OpenApp v3 readiness (CT-2)', () => {
         const publicApi = await import('../../dist/public-api.js');
         publicApi.LoadBizAppsCollaborationClient();
         void publicApi.mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent;
+        void publicApi.SpaceAgentSourceReceiptFormComponent;
         void CollaborationSectionResource;
 
         const formReg = MJGlobal.Instance.ClassFactory.GetRegistration(
@@ -257,6 +258,8 @@ describe('Space chat source receipts & OpenApp v3 readiness (CT-2)', () => {
             'MJ_BizApps_Collaboration: Space Agent Source Receipts',
         );
         expect(formReg).toBeDefined();
+        // The form MemberJunction opens is the hand-written OnPush subclass, not the generated class CodeGen rewrites
+        expect(formReg?.SubClass).toBe(publicApi.SpaceAgentSourceReceiptFormComponent);
 
         const resourceReg = MJGlobal.Instance.ClassFactory.GetRegistration(
             BaseResourceComponent,
@@ -267,10 +270,7 @@ describe('Space chat source receipts & OpenApp v3 readiness (CT-2)', () => {
         // Check ChangeDetectionStrategy.OnPush on Angular chat, receipt, and generated form components
         const receiptsSource = readFileSync(resolve(here, '../../../AngularWidgets/src/lib/answer-source-receipts.component.ts'), 'utf8');
         const chatSource = readFileSync(resolve(here, '../../../AngularWidgets/src/lib/space-chat.component.ts'), 'utf8');
-        const receiptFormSource = readFileSync(
-            resolve(here, 'generated/Entities/mjBizAppsCollaborationSpaceAgentSourceReceipt/mjbizappscollaborationspaceagentsourcereceipt.form.component.ts'),
-            'utf8',
-        );
+        const receiptFormSource = readFileSync(resolve(here, 'forms/space-agent-source-receipt-form.component.ts'), 'utf8');
         expect(receiptsSource).toContain('ChangeDetectionStrategy.OnPush');
         expect(chatSource).toContain('ChangeDetectionStrategy.OnPush');
         expect(receiptFormSource).toContain('ChangeDetectionStrategy.OnPush');
@@ -280,7 +280,7 @@ describe('Space chat source receipts & OpenApp v3 readiness (CT-2)', () => {
         expect(cmpRaw ? Reflect.get(cmpRaw, 'onPush') : false).toBe(true);
         const chatCmpRaw: object | undefined = Reflect.get(CollabSpaceChatComponent, 'ɵcmp');
         expect(chatCmpRaw ? Reflect.get(chatCmpRaw, 'onPush') : false).toBe(true);
-        const formCmpRaw: object | undefined = Reflect.get(publicApi.mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent, 'ɵcmp');
+        const formCmpRaw: object | undefined = Reflect.get(publicApi.SpaceAgentSourceReceiptFormComponent, 'ɵcmp');
         expect(formCmpRaw ? Reflect.get(formCmpRaw, 'onPush') : false).toBe(true);
 
         // Verify CollaborationSectionResource template binds production SourceReceiptOpenRequested handler

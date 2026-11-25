@@ -30,9 +30,9 @@ process.env.DB_DATABASE ??= 'unit_test_db';
 process.env.DB_USERNAME ??= 'unit_test_user';
 process.env.DB_PASSWORD ??= 'unit_test_placeholder';
 
-const [{ LoadBizAppsCollaborationServer }, { mjBizAppsCollaborationSpaceAgentSourceReceiptResolver }] = await Promise.all([
+const [{ LoadBizAppsCollaborationServer }, { SpaceAgentSourceReceiptResolver }] = await Promise.all([
     import('../dist/index.js'),
-    import('../dist/generated/generated.js'),
+    import('../dist/space-agent-source-receipt.resolver.js'),
 ]);
 
 if (heldEnv.DB_DATABASE === undefined) delete process.env.DB_DATABASE;
@@ -65,7 +65,7 @@ function makeUser(id: string, roleName: string): UserInfo {
     return partial as UserInfo;
 }
 
-describe('SpaceAgentSourceReceipt generated GraphQL resolver (CR-2)', () => {
+describe('SpaceAgentSourceReceipt GraphQL resolver, hand-written over the generated one (CR-2)', () => {
     it('routes single-record resolver and view queries through provider hook and strict reach validation', async () => {
         LoadBizAppsCollaborationServer();
 
@@ -314,7 +314,7 @@ describe('SpaceAgentSourceReceipt generated GraphQL resolver (CR-2)', () => {
         const metaProvider = providerState as Partial<IMetadataProvider> as IMetadataProvider;
         Metadata.Provider = metaProvider;
         try {
-            const resolver = new mjBizAppsCollaborationSpaceAgentSourceReceiptResolver();
+            const resolver = new SpaceAgentSourceReceiptResolver();
             const pubSub: PubSubEngine = { async publish() {} } as Partial<PubSubEngine> as PubSubEngine;
             const participant = makeUser(USER_PARTICIPANT_ID, 'Space Participant');
             const outsider = makeUser(USER_OUTSIDER_ID, 'Space Participant');
@@ -363,6 +363,53 @@ describe('SpaceAgentSourceReceipt generated GraphQL resolver (CR-2)', () => {
             assert.equal(activeAppUser, null);
         } finally {
             Metadata.Provider = priorProvider;
+        }
+    });
+});
+
+describe('the receipt resolver in the schema: one field per operation, answered by the hand-written class', () => {
+    const OPERATIONS = {
+        query: [
+            'RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewByID',
+            'RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewByName',
+            'RunmjBizAppsCollaborationSpaceAgentSourceReceiptDynamicView',
+            'mjBizAppsCollaborationSpaceAgentSourceReceipt',
+        ],
+        mutation: [
+            'CreatemjBizAppsCollaborationSpaceAgentSourceReceipt',
+            'UpdatemjBizAppsCollaborationSpaceAgentSourceReceipt',
+            'DeletemjBizAppsCollaborationSpaceAgentSourceReceipt',
+        ],
+    };
+
+    it('overrides every generated operation itself, so a regenerated base with none of the hand edits still gets the reach check and the hook', () => {
+        for (const name of [...OPERATIONS.query, ...OPERATIONS.mutation]) {
+            assert.ok(Object.prototype.hasOwnProperty.call(SpaceAgentSourceReceiptResolver.prototype, name), `${name} is the hand-written class's own`);
+        }
+    });
+
+    it("builds a schema whose single-record query runs the subclass's method, with the generated arguments, and no field twice", async () => {
+        const { buildSchemaSync } = await import('@memberjunction/server');
+        const schema = buildSchemaSync({ resolvers: [SpaceAgentSourceReceiptResolver], validate: false });
+        const queries = schema.getQueryType()?.getFields() ?? {};
+        const mutations = schema.getMutationType()?.getFields() ?? {};
+        for (const name of OPERATIONS.query) assert.ok(queries[name], `query ${name} is in the schema`);
+        for (const name of OPERATIONS.mutation) assert.ok(mutations[name], `mutation ${name} is in the schema`);
+        const single = queries['mjBizAppsCollaborationSpaceAgentSourceReceipt'];
+        assert.deepEqual(single.args.map((a) => a.name), ['ID']);
+
+        // The field's resolver calls the method on the subclass: swap it for a marker and see the marker come back
+        const prototype = SpaceAgentSourceReceiptResolver.prototype;
+        const held = prototype.mjBizAppsCollaborationSpaceAgentSourceReceipt;
+        const marker = { ID: 'from-the-hand-written-class' };
+        prototype.mjBizAppsCollaborationSpaceAgentSourceReceipt = async () => marker as never;
+        try {
+            const resolve = single.resolve;
+            assert.ok(resolve);
+            const answered = await resolve(undefined, { ID: VALID_REC_ID }, {}, {} as Parameters<typeof resolve>[3]);
+            assert.equal(answered, marker);
+        } finally {
+            prototype.mjBizAppsCollaborationSpaceAgentSourceReceipt = held;
         }
     });
 });
