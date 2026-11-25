@@ -7,6 +7,7 @@
  */
 
 import { type IMetadataProvider, LogError, RunView, type UserInfo, WellKnownUserSource } from '@memberjunction/core';
+import { IsValidUUID } from '@memberjunction/global';
 import {
     type mjBizAppsCollaborationSpaceAnchorEntity,
     type mjBizAppsCollaborationSpaceEntity,
@@ -56,6 +57,11 @@ export async function EnsureSpaceForRecord(
     if (!metadata) {
         throw new Error('Provider cannot create entities.');
     }
+    // The organization goes into the space's row as given, so it is checked here first, as createSpace checks it
+    const organizationId = params.organizationId?.trim() || null;
+    if (organizationId && !IsValidUUID(organizationId)) {
+        throw new Error('Space refused: the organization id is not valid.');
+    }
 
     const system = await WellKnownUserSource.Instance.GetSystemUser(params.provider);
     if (!system) {
@@ -96,22 +102,25 @@ export async function EnsureSpaceForRecord(
     const spaceType = typeResult.Results[0];
 
     // 3. Check if an anchored space already exists: the primary anchor of a space of this type on this record
-    const existingResult = await rv.RunView<{ SpaceID: string }>({
-        EntityName: 'MJ_BizApps_Collaboration: Space Anchors',
-        ExtraFilter: `SpaceTypeID = '${spaceType.ID}' AND EntityID = '${entityId}' AND RecordID = '${recordId.replace(/'/g, "''")}' AND IsPrimary = 1`,
-        Fields: ['SpaceID'],
-        MaxRows: 1,
-        ResultType: 'simple',
-    }, system);
-
-    if (existingResult.Success && existingResult.Results?.[0]?.SpaceID) {
+    const anchored = async (): Promise<mjBizAppsCollaborationSpaceEntity | null> => {
+        const existingResult = await rv.RunView<{ SpaceID: string }>({
+            EntityName: 'MJ_BizApps_Collaboration: Space Anchors',
+            ExtraFilter: `SpaceTypeID = '${spaceType.ID}' AND EntityID = '${entityId}' AND RecordID = '${recordId.replace(/'/g, "''")}' AND IsPrimary = 1`,
+            Fields: ['SpaceID'],
+            MaxRows: 1,
+            ResultType: 'simple',
+            BypassCache: true,
+        }, system);
+        if (!existingResult.Success || !existingResult.Results?.[0]?.SpaceID) return null;
         const space = await metadata.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(
             'MJ_BizApps_Collaboration: Spaces',
             params.contextUser
         );
-        if (await space.Load(existingResult.Results[0].SpaceID)) {
-            return space;
-        }
+        return (await space.Load(existingResult.Results[0].SpaceID)) ? space : null;
+    };
+    const existing = await anchored();
+    if (existing) {
+        return existing;
     }
 
     // 4. Resolve Driver and validate anchor
@@ -156,13 +165,14 @@ export async function EnsureSpaceForRecord(
     newSpace.OwnerID = params.contextUser.ID;
     newSpace.ParentID = parentId;
     // A sub-space's organization is its parent's; the space's own validation stamps it. A root takes the one the caller named.
-    if (!parentId && params.organizationId) newSpace.OrganizationID = params.organizationId;
+    if (!parentId && organizationId) newSpace.OrganizationID = organizationId;
     newSpace.InheritsMembership = params.inheritsMembership ?? true;
 
     const provider = params.provider as TransactionalProvider;
     const transactional = canTransact(provider);
     if (transactional) await provider.BeginTransaction();
     let seat: mjBizAppsCollaborationSpaceMemberEntity | null = null;
+    let anchorRefused = false;
     try {
         if (!(await newSpace.Save())) {
             throw new Error(newSpace.LatestResult?.CompleteMessage || 'Failed to save new anchored space.');
@@ -191,13 +201,15 @@ export async function EnsureSpaceForRecord(
         anchor.IsPrimary = true;
         anchor.Sequence = 0;
         vouchAnchorWrite(anchor);
-        let anchored = false;
+        let anchorSaved = false;
+        // From here a failure may be the other call's anchor winning, whether the save refuses or throws
+        anchorRefused = true;
         try {
-            anchored = await anchor.Save();
+            anchorSaved = await anchor.Save();
         } finally {
             releaseAnchorWrite(anchor);
         }
-        if (!anchored) {
+        if (!anchorSaved) {
             throw new Error(anchor.LatestResult?.CompleteMessage || 'Failed to anchor the new space to its record.');
         }
 
@@ -208,6 +220,13 @@ export async function EnsureSpaceForRecord(
         } else {
             // The space without its anchor would be found by nobody: take back what was written, the seat before its space
             await takeBack(seat, newSpace);
+        }
+        // Two calls for the same record race: both find no anchor and both write a space, and the database's one primary anchor per
+        // type and record (UQ_SpaceAnchor_PrimaryPerType) refuses the second anchor. What this call wrote is gone; the space the
+        // other call anchored is the one asked for, so it is returned, as a later call would find it.
+        if (anchorRefused) {
+            const winner = await anchored();
+            if (winner) return winner;
         }
         throw error;
     }

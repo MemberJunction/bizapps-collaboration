@@ -19,6 +19,8 @@ interface World {
     existingAnchor?: boolean;
     seatSaves?: boolean;
     anchorSaves?: boolean;
+    /** Another call for the same record anchors its space between this call's first look and its own anchor's save. */
+    racedBy?: boolean;
 }
 
 /** What was written to the fake row, by field. */
@@ -27,6 +29,7 @@ type Row = Record<string, unknown>;
 /** A provider that reads the entity, the type and the anchors, hands out a space, a seat and an anchor, and logs each write. */
 function worldOf(setup: World) {
     const log: string[] = [];
+    let anchorReads = 0;
     const written: { space: Row; seat: Row; anchor: Row } = { space: {}, seat: {}, anchor: {} };
 
     function row(kind: 'space' | 'seat' | 'anchor', saves: boolean, id: string, refusal: string) {
@@ -65,7 +68,9 @@ function worldOf(setup: World) {
                 return { Success: true, Results: [{ ID: TYPE_ID, Name: 'Application', Code: 'credential-application', ServerDriverClass: null }] };
             }
             if (params.EntityName === 'MJ_BizApps_Collaboration: Space Anchors') {
-                return { Success: true, Results: setup.existingAnchor ? [{ SpaceID: EXISTING_SPACE_ID }] : [] };
+                anchorReads += 1;
+                const anchored = setup.existingAnchor || (setup.racedBy && anchorReads > 1);
+                return { Success: true, Results: anchored ? [{ SpaceID: EXISTING_SPACE_ID }] : [] };
             }
             return { Success: true, Results: [] };
         },
@@ -78,12 +83,13 @@ function worldOf(setup: World) {
     return { provider: provider as unknown as IMetadataProvider, log, written };
 }
 
-function ensure(provider: IMetadataProvider) {
+function ensure(provider: IMetadataProvider, organizationId?: string) {
     return EnsureSpaceForRecord({
         typeCode: 'credential-application',
         entityName: 'Credential Applications',
         recordId: RECORD_ID,
         spaceName: 'Ada — Program',
+        organizationId,
         contextUser: ADA,
         provider,
     });
@@ -155,6 +161,29 @@ describe('EnsureSpaceForRecord seats the owner it names', () => {
         const { provider, log } = worldOf({});
         await assert.rejects(ensure(provider), /owner role isn't set up/);
         assert.deepEqual(log, []);
+    });
+
+    it('returns the space a concurrent call anchored when its own anchor loses the race, after taking back what it wrote', async () => {
+        const raced = worldOf({ racedBy: true, anchorSaves: false });
+        const space = await ensure(raced.provider);
+        assert.equal(space.ID, EXISTING_SPACE_ID);
+        assert.deepEqual(raced.log, ['begin', 'space save', 'seat save', 'anchor save', 'rollback', `space load ${EXISTING_SPACE_ID}`]);
+
+        const untransacted = worldOf({ racedBy: true, anchorSaves: false, transactional: false });
+        assert.equal((await ensure(untransacted.provider)).ID, EXISTING_SPACE_ID);
+        assert.deepEqual(untransacted.log, ['space save', 'seat save', 'anchor save', 'seat delete', 'space delete', `space load ${EXISTING_SPACE_ID}`]);
+    });
+
+    it('refuses an organization id that is not a UUID before reading or writing anything', async () => {
+        const { provider, log } = worldOf({});
+        await assert.rejects(ensure(provider, "x' OR 1=1 --"), /organization id is not valid/);
+        assert.deepEqual(log, []);
+    });
+
+    it('stamps a valid organization on the new top-level space', async () => {
+        const { provider, written } = worldOf({});
+        await ensure(provider, '5a5a5a5a-1111-4111-8111-5a5a5a5a5a5a');
+        assert.equal(written.space.OrganizationID, '5a5a5a5a-1111-4111-8111-5a5a5a5a5a5a');
     });
 
     it('finds the space already anchored to the record and writes nothing', async () => {
