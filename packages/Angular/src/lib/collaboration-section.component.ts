@@ -22,7 +22,7 @@ import {
     parseTurnSourceReceiptsPayload,
     resolveSourceReceiptOpenTarget,
 } from './logic/source-receipts.js';
-import { chatState, type ChatState, type SeatLookup } from './logic/chat-state.js';
+import { chatState, HostRulesWanted, type ChatState, type SeatLookup } from './logic/chat-state.js';
 import { openSpaceFile, openUseFields } from './logic/open-file.js';
 import { applySettingsChanges, buildSettingsModel, DEFAULT_TYPE_COLOR, SettingsSession } from './logic/settings-model.js';
 import { DEFAULT_SPACE_RULES, type EffectiveSpaceConfiguration, type EffectiveSpaceRules, type NeedsYouItem, GrantsForViewer, noteDocument, notePromotionVerdict, promotionConsequence, SPACE_UPLOAD_MAX_BYTES, uploadBandChoice } from '@mj-biz-apps/collaboration-core';
@@ -1341,7 +1341,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                                     <div class="config-row static">
                                                                         <span class="config-kind">{{ reach.Band }}</span>
                                                                         <span class="config-main">{{ reach.Entity }}</span>
-                                                                        <span class="config-meta">{{ reach.Fields?.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
+                                                                        <span class="config-meta">{{ reach.Fields.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
                                                                     </div>
                                                                 }
                                                             </div>
@@ -5552,6 +5552,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.canStartConversationKinds = [];
 
         if (!isValidUuid(spaceId)) return;
+        // A reader with no seat that reaches the space has no rules to read: the defaults above stand, and the chat shows its no-seat note
+        if (!HostRulesWanted(this.seatLookup, this.callerSeat !== null)) {
+            this.RefreshView();
+            return;
+        }
         try {
             const client = new CollaborationClient(this.graphQLExecutor);
             const res = await client.GetSpaceChatHostRules(spaceId, conversationId);
