@@ -4566,6 +4566,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     private _pendingQueryParams: Record<string, string> | null = null;
 
+    /** The deep links being applied: a link whose space is still being read loses to a newer link. */
+    private readonly deepLinkReads = new LatestOnly();
+
     /**
      * Reacts to query param updates from back/forward or external deep links.
      */
@@ -4612,8 +4615,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
 
         const requestedSpace = params['space'] && isValidUuid(params['space']) ? params['space'] : null;
+        // The read below can be slow. If the person picks another space or follows another link meanwhile, this link opens nothing
+        const linkIsNewest = this.deepLinkReads.Begin();
+        const selectionAtStart = this.selectSpaceRequestId;
         // A linked space past the loaded page is read by its id (with the parents its rules are worked out along), not swapped for another
         const resolved = await resolveDeepLinkedSpace(requestedSpace, this.rawSpaces, this._loadedSpaceId, (id) => this.readSpaceById(id));
+        if (!linkIsNewest() || this.selectSpaceRequestId !== selectionAtStart) return;
         if (resolved.added.length > 0) {
             const addedIds = new Set(resolved.added.map((row) => NormalizeUUID(row.ID)));
             this.rawSpaces = [...this.rawSpaces.filter((sp) => !addedIds.has(NormalizeUUID(sp.ID))), ...resolved.added];
