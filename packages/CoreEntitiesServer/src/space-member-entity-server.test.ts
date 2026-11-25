@@ -7,6 +7,7 @@ import type { mjBizAppsCollaborationSpaceEntity, mjBizAppsCollaborationSpaceType
 import { BaseSpaceTypeServerDriver, type DriverValidationResult, type MemberChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
 import { decideMemberKind, SpaceMemberEntityServer } from '../dist/SpaceMemberEntityServer.js';
+import { SpaceOrganizationAccess } from '../dist/space-organization-access.js';
 
 // The one configuration starts from the app's settings row (B16): seeded here, as the shipped metadata seeds it
 let restoreAppSettingsRow: () => void;
@@ -19,10 +20,15 @@ const SPACE = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEE2';
 const MEMBER_ROLE = '7F565CD3-5E5C-4073-AD3D-55EFE85B0D40';
 const OWNER_ROLE = '69090145-C214-4C16-83C5-9D0F1F3B6DE4';
 const TYPE = 'C76A0ACA-CBF8-43AD-A996-9296CDA681BE';
+const GUEST_ROLE = '2C1B0F3E-6D4A-4B8E-9F2A-7E5D3C1B0A99';
+const NEWCOMER = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEE7';
+/** The space's organization, as its row holds it; null is a space of no organization. */
+let spaceOrganization: string | null = null;
 
 const roles = [
     { ID: OWNER_ROLE, Level: 40, MaxGrantableLevel: 40, CanInvite: true, CanPromoteBand: true, CanSeeTeamBand: true, IsOwnerRole: true, CanContribute: true },
     { ID: MEMBER_ROLE, Level: 20, MaxGrantableLevel: 10, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: true, IsOwnerRole: false, CanContribute: true },
+    { ID: GUEST_ROLE, Level: 10, MaxGrantableLevel: 0, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true },
 ];
 const members = [
     { ID: 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEF1', SpaceID: SPACE, UserID: LEAVER, Status: 'Active', Band: 'Team', SpaceRoleTypeID: MEMBER_ROLE },
@@ -40,7 +46,7 @@ function select(entityName: string, filter = ''): unknown[] {
         return roles.filter((row) => filter.toLowerCase().includes(row.ID.toLowerCase()));
     }
     if (entityName.endsWith('Space Types')) return [{ ID: TYPE, InviteApproval: 'Approve', MemberCap: null }];
-    if (entityName.endsWith('Spaces')) return [{ ID: SPACE, ParentID: null, InheritsMembership: true, OwnerID: OWNER, AgentRetrieval: 'Included', SpaceTypeID: TYPE }];
+    if (entityName.endsWith('Spaces')) return [{ ID: SPACE, ParentID: null, InheritsMembership: true, OwnerID: OWNER, AgentRetrieval: 'Included', SpaceTypeID: TYPE, OrganizationID: spaceOrganization }];
     return [];
 }
 
@@ -348,5 +354,108 @@ describe('a seat saved through its own validation', () => {
         driver = new SpyDriver({ ok: true });
         assert.equal(await refused.Save(), true);
         assert.deepEqual(driver.heard.map((c) => c.kind), ['BandChange']);
+    });
+});
+
+describe("a seat in an organization's space (the organization boundary on seats)", () => {
+    const ORGANIZATION = '5a5a5a5a-1111-4111-8111-5a5a5a5a5a5a';
+    const SYSTEM = '00000000-0000-0000-0000-000000000000';
+    const REFUSED = /does not belong to the space's organization/;
+    let systemUser: typeof WellKnownUserSource.Instance.GetSystemUser;
+    let resolveSpace: typeof ServerDriverRegistry.Instance.ResolveSpaceAndType;
+    let heldBelongs: typeof SpaceOrganizationAccess.prototype.UserBelongsToOrganization;
+    let belonging: Set<string>;
+    let asked: string[];
+
+    before(() => {
+        systemUser = WellKnownUserSource.Instance.GetSystemUser.bind(WellKnownUserSource.Instance);
+        WellKnownUserSource.Instance.GetSystemUser = async () => ({ ID: SYSTEM, Name: 'System' } as UserInfo);
+        resolveSpace = ServerDriverRegistry.Instance.ResolveSpaceAndType.bind(ServerDriverRegistry.Instance);
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = async () => ({
+            driver: new SpyDriver({ ok: true }),
+            space: stubOf<mjBizAppsCollaborationSpaceEntity>({}),
+            spaceType: stubOf<mjBizAppsCollaborationSpaceTypeEntity>({}),
+            configuration: defaultConfiguration(),
+        });
+        heldBelongs = SpaceOrganizationAccess.prototype.UserBelongsToOrganization;
+        SpaceOrganizationAccess.prototype.UserBelongsToOrganization = async (organizationId: string, userId: string) => {
+            asked.push(userId.toLowerCase());
+            return organizationId.toLowerCase() === ORGANIZATION && belonging.has(userId.toLowerCase());
+        };
+    });
+    after(() => {
+        WellKnownUserSource.Instance.GetSystemUser = systemUser;
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = resolveSpace;
+        SpaceOrganizationAccess.prototype.UserBelongsToOrganization = heldBelongs;
+        spaceOrganization = null;
+    });
+
+    /** A new seat for the newcomer on `roleId`, written by `writer` (the space's owner unless told). */
+    function newSeat(roleId: string, writer = OWNER) {
+        const seat = Object.create(SpaceMemberEntityServer.prototype) as SpaceMemberEntityServer;
+        Object.defineProperties(seat, {
+            ContextCurrentUser: { value: { ID: writer, Name: 'Writer', UserRoles: [] }, writable: true },
+            IsSaved: { value: false, writable: true },
+            ID: { value: null, writable: true },
+            UserID: { value: NEWCOMER, writable: true },
+            SpaceID: { value: SPACE, writable: true },
+            PersonID: { value: null, writable: true },
+            SpaceRoleTypeID: { value: roleId, writable: true },
+            Status: { value: 'Active', writable: true },
+            Band: { value: 'Team', writable: true },
+            Fields: { value: [{ Name: 'SpaceRoleTypeID', Dirty: true, OldValue: null, Value: roleId }], writable: true },
+            RunViewProviderToUse: { value: provider, writable: true },
+            ProviderToUse: { value: provider, writable: true },
+        });
+        return seat;
+    }
+
+    const refusalOf = (messages: string[]) => messages.find((m) => REFUSED.test(m));
+
+    it('refuses a role that sees the Team band to someone outside the organization', async () => {
+        spaceOrganization = ORGANIZATION;
+        belonging = new Set();
+        asked = [];
+        const res = await SpaceMemberEntityServer.prototype.ValidateAsync.call(newSeat(MEMBER_ROLE));
+        assert.equal(res.Success, false);
+        assert.ok(refusalOf(res.Errors.map((e) => e.Message)), res.Errors.map((e) => e.Message).join('; '));
+        assert.deepEqual(asked, [NEWCOMER.toLowerCase()], 'the person seated is the one judged, not the writer');
+    });
+
+    it('seats a member of the organization on a Team role', async () => {
+        spaceOrganization = ORGANIZATION;
+        belonging = new Set([NEWCOMER.toLowerCase()]);
+        asked = [];
+        const res = await SpaceMemberEntityServer.prototype.ValidateAsync.call(newSeat(MEMBER_ROLE));
+        assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
+    });
+
+    it('seats an outsider on a role that cannot see Team: the Shared band is where outside people sit', async () => {
+        spaceOrganization = ORGANIZATION;
+        belonging = new Set();
+        asked = [];
+        const seat = newSeat(GUEST_ROLE);
+        const res = await SpaceMemberEntityServer.prototype.ValidateAsync.call(seat);
+        assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
+        assert.equal(seat.Band, 'Shared');
+        assert.deepEqual(asked, [], 'a Shared seat asks nothing of the organization');
+    });
+
+    it("leaves the system user's seats to the host: its sync decides who belongs", async () => {
+        spaceOrganization = ORGANIZATION;
+        belonging = new Set();
+        asked = [];
+        const res = await SpaceMemberEntityServer.prototype.ValidateAsync.call(newSeat(MEMBER_ROLE, SYSTEM));
+        assert.equal(refusalOf(res.Errors.map((e) => e.Message)), undefined);
+        assert.deepEqual(asked, []);
+    });
+
+    it('asks nothing in a space of no organization', async () => {
+        spaceOrganization = null;
+        belonging = new Set();
+        asked = [];
+        const res = await SpaceMemberEntityServer.prototype.ValidateAsync.call(newSeat(MEMBER_ROLE));
+        assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
+        assert.deepEqual(asked, []);
     });
 });

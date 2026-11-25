@@ -37,6 +37,7 @@ import { failDelete, failSave, refusalOf, resolveSpaceDriver, sameSubtype, subty
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
 import { syncRoomEditGrantsForSpace } from './room-edit-grants.js';
 import { notifySpaceStatusChange } from './space-status-notices.js';
+import { SpaceOrganizationAccess } from './space-organization-access.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Spaces';
@@ -79,6 +80,26 @@ export function spaceOrganizationChange(
     if (kind === 'edit' || toRoot) return { next, previous, parent: null };
     const parent = destinationChain?.[0];
     return parent ? { next, previous, parent: parent.organizationId ?? null } : undefined;
+}
+
+/**
+ * Why a new top-level space may not take the organization it names, or null when it may. Only a root is judged: a sub-space takes
+ * its parent's organization and an edit or a move keeps the space's own (`organizationBoundaryRefusal`). A root that names none is
+ * open to whoever may create a root. One that names an organization needs a caller who may act for it (`SpaceOrganizationAccess`):
+ * the system user, a holder of 'Administer Spaces of Every Organization', or a member of the organization.
+ */
+export async function rootOrganizationRefusal(kind: SpaceWriteKind, organizationId: string | null, user: UserInfo, provider: object): Promise<string | null> {
+    if (kind !== 'create-root' || !organizationId) return null;
+    const organization = parseUuid(organizationId);
+    if (!organization) return 'Space change refused: the organization id is not valid.';
+    const md = asMetadata(provider);
+    if (!md) return 'Space change refused: the provider cannot read organization membership.';
+    try {
+        if (await SpaceOrganizationAccess.Current.MayActForOrganization(organization, user, md)) return null;
+    } catch (error) {
+        return `Space change refused: organization membership could not be read: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    return "Space change refused: you may open a top-level space only for an organization you belong to, unless you hold 'Administer Spaces of Every Organization'.";
 }
 
 /** A status row as the rules read it. */
@@ -593,6 +614,12 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         });
         if (!decision.ok) {
             return fail(result, 'ParentID', decision.message);
+        }
+        // A root takes the organization it names, and 'Administer Spaces' (every UI user's by default) does not let a user name any
+        // organization they like: only one they may act for (SpaceOrganizationAccess). A sub-space takes its parent's, judged above.
+        const organizationRefusal = await rootOrganizationRefusal(kind, this.OrganizationID ?? null, user, this.ProviderToUse);
+        if (organizationRefusal) {
+            return fail(result, 'OrganizationID', organizationRefusal);
         }
         let systemNodes: Awaited<ReturnType<typeof loadAncestorChain>> = [];
         try {

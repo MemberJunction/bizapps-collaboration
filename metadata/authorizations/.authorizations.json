@@ -70,5 +70,17 @@
       "UseAuditLog": true,
       "Description": "Issue magic-link space invitations as an authorized Collaboration staff issuer and receive the redemption URL when no email channel is configured."
     }
+  },
+  {
+    "primaryKey": {
+      "ID": "3D7479B7-A528-46CB-B4AB-12AFA8217264"
+    },
+    "fields": {
+      "Name": "Administer Spaces of Every Organization",
+      "ParentID": "@lookup:MJ: Authorizations.Name=Collaboration",
+      "IsActive": true,
+      "UseAuditLog": true,
+      "Description": "Open a top-level space for any organization. Without it, a top-level space names only an organization the user's BizApps Common person belongs to (an Active relationship that has not ended). 'Administer Spaces' does not carry it."
+    }
   }
 ]

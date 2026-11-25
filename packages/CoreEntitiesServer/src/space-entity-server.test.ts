@@ -8,6 +8,7 @@ import { SpaceEntityServer } from '../dist/SpaceEntityServer.js';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
 import { BaseSpaceTypeServerDriver, type DriverValidationResult, type SpaceChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
+import { SpaceOrganizationAccess } from '../dist/space-organization-access.js';
 import { membershipReaches, type SpaceNode, type MemberSnapshot } from '@mj-biz-apps/collaboration-core';
 import type { mjBizAppsCollaborationSpaceTypeEntity } from '@mj-biz-apps/collaboration-entities';
 
@@ -394,6 +395,68 @@ describe('SpaceEntityServer create path validation', () => {
         assert.equal(res.Success, true, `Validation should succeed: ${res.Errors.map((e) => e.Message).join(', ')}`);
         assert.equal(space.AllowParentAssignees, false);
         assert.equal(space.AgentRetrieval, 'ExcludedFromParentScope');
+    });
+
+    describe('a top-level space that names an organization (the organization boundary on create-root)', () => {
+        const ORGANIZATION = '5a5a5a5a-1111-4111-8111-5a5a5a5a5a5a';
+        const engine = CollaborationEngine.Instance;
+        let heldBelongs: typeof SpaceOrganizationAccess.prototype.UserBelongsToOrganization;
+        let heldEvery: typeof engine.UserMayAdministerEveryOrganization;
+        let members: Set<string>;
+        let everyOrganization: Set<string>;
+        before(() => {
+            heldBelongs = SpaceOrganizationAccess.prototype.UserBelongsToOrganization;
+            SpaceOrganizationAccess.prototype.UserBelongsToOrganization = async (organizationId: string, userId: string) =>
+                organizationId === ORGANIZATION && members.has(userId.toLowerCase());
+            heldEvery = engine.UserMayAdministerEveryOrganization.bind(engine);
+            engine.UserMayAdministerEveryOrganization = (user: UserInfo) => everyOrganization.has(user.ID.toLowerCase());
+        });
+        after(() => {
+            SpaceOrganizationAccess.prototype.UserBelongsToOrganization = heldBelongs;
+            engine.UserMayAdministerEveryOrganization = heldEvery;
+        });
+
+        function rootFor(organizationId: string) {
+            const space = mockCreateSpace({ user: staffUser });
+            Object.defineProperty(space, 'OrganizationID', { value: organizationId, writable: true });
+            return space;
+        }
+
+        it("is refused to a user who holds 'Administer Spaces' but does not belong to the organization", async () => {
+            members = new Set();
+            everyOrganization = new Set();
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor(ORGANIZATION));
+            assert.equal(res.Success, false);
+            assert.match(res.Errors.find((e) => e.Source === 'OrganizationID')?.Message ?? '', /only for an organization you belong to/);
+        });
+
+        it('is allowed to a user who belongs to the organization', async () => {
+            members = new Set([staffUser.ID.toLowerCase()]);
+            everyOrganization = new Set();
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor(ORGANIZATION));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID'), undefined, res.Errors.map((e) => e.Message).join('; '));
+        });
+
+        it("is allowed to a holder of 'Administer Spaces of Every Organization' who belongs to none", async () => {
+            members = new Set();
+            everyOrganization = new Set([staffUser.ID.toLowerCase()]);
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor(ORGANIZATION));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID'), undefined, res.Errors.map((e) => e.Message).join('; '));
+        });
+
+        it('is refused when the organization id is not a UUID', async () => {
+            members = new Set([staffUser.ID.toLowerCase()]);
+            everyOrganization = new Set([staffUser.ID.toLowerCase()]);
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor('not-an-id'));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID')?.Message, 'Space change refused: the organization id is not valid.');
+        });
+
+        it('names no organization: open to whoever may create a root, as before', async () => {
+            members = new Set();
+            everyOrganization = new Set();
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(mockCreateSpace({ user: staffUser }));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID'), undefined);
+        });
     });
 });
 

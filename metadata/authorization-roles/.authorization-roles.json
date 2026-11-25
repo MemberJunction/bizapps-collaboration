@@ -118,5 +118,25 @@
       "RoleID": "@lookup:MJ: Roles.Name=Integration",
       "Type": "Allow"
     }
+  },
+  {
+    "primaryKey": {
+      "ID": "764F5AA8-4E43-44F7-9532-81217A157AB6"
+    },
+    "fields": {
+      "AuthorizationID": "@lookup:MJ: Authorizations.Name=Administer Spaces of Every Organization",
+      "RoleID": "@lookup:MJ: Roles.Name=Developer",
+      "Type": "Allow"
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "27C1CE57-A28F-497D-8F41-C3961EBD8ABF"
+    },
+    "fields": {
+      "AuthorizationID": "@lookup:MJ: Authorizations.Name=Administer Spaces of Every Organization",
+      "RoleID": "@lookup:MJ: Roles.Name=Integration",
+      "Type": "Allow"
+    }
   }
 ]
