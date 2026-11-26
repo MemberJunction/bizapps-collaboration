@@ -58,9 +58,14 @@ export async function loadReach(provider: IMetadataProvider, user: UserInfo, spa
         current = row.ParentID ? parseUuid(row.ParentID) : null;
     }
 
+    if (spaces.length === 0) return { spaces, memberships: [] };
+
+    // Only the caller's seats on this chain decide whether they reach the space (membershipReaches reads no other
+    // space). Reading every seat the caller holds refused a busy staff member outright once they held 2,000 seats.
+    const chainIds = spaces.map((space) => parseUuid(space.id)).filter((id): id is string => !!id).map((id) => `'${id}'`).join(', ');
     const seats = await rv.RunView<MemberRow>({
         EntityName: MEMBERS,
-        ExtraFilter: `UserID = '${caller}' AND Status = 'Active'`,
+        ExtraFilter: `UserID = '${caller}' AND Status = 'Active' AND SpaceID IN (${chainIds})`,
         Fields: ['SpaceID', 'UserID', 'Status', 'Band', 'SpaceRoleTypeID'],
         ResultType: 'simple',
         MaxRows: 2000,
