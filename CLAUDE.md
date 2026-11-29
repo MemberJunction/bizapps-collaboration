@@ -36,3 +36,11 @@ Follow MemberJunction's canonical 4-way content rubric in [`MJ/guides/MJ_DOCS_CO
 | **`MJ: Comments`** | Multi-person threaded discussions, review remarks, `@mentions`, resolution tracking, or field-level suggestions anchored to a specific entity record. | Use `MJ: Comments` (IS-A `MJ: Conversations`) and `<mj-record-comments>` with automatic host-record RLS and two-stage FLS enforcement rather than bespoke comment tables. |
 | **Quick Notes (`SpaceNote`)** | Lightweight, ephemeral space scratchpad notes (`Team`, `Shared`, or author-only `Private`) that do not initially require versioned document editing. | Stored in `MJ_BizApps_Collaboration: Space Notes` (`<mjc-space-notes>`). When a note outgrows a quick scratchpad, promote it via **Turn into document** (`promoteSpaceNoteToDoc` / `CollaborationClient.PromoteSpaceNoteToDoc`) into a native editable `MJ: Artifacts` `Markdown Document` inheriting `SpaceID`, `Band` (`Private` locked to `Team`), `Visibility`, and `DelegateEntityID`/`DelegateRecordID` permission delegation. |
 | **Lightweight Relational Column** | Short, structured single-value text (titles, status summaries, controlled labels `<= 500` chars). | Plain `nvarchar(N)` column directly on the domain entity with standard entity RLS/FLS. |
+
+## Skills & Showcase Playbooks
+
+| Skill / Playbook | Purpose |
+|---|---|
+| [`.claude/skills/refresh-readme-screenshots/SKILL.md`](.claude/skills/refresh-readme-screenshots/SKILL.md) (mirrored in `.agents/skills/refresh-readme-screenshots/SKILL.md`) | Idempotently seed the More Cheese (ICF) showcase dataset (`pnpm run seed:showcase`) and capture all 8 HiDPI README & Showcase Guide screenshots (`pnpm run screenshots:refresh`) with zero console errors. |
+| [`docs/README_SCREENSHOTS_PLAYBOOK.md`](docs/README_SCREENSHOTS_PLAYBOOK.md) | Reference playbook covering prerequisites, targeted capture flags, visual quality gates, and live integration verification (`pnpm run test:integration:live`). |
+| [`docs/SHOWCASE_GUIDE.md`](docs/SHOWCASE_GUIDE.md) | Comprehensive public More Cheese (ICF) architectural and functional walkthrough for executives and developers. |
