@@ -33,9 +33,7 @@
           },
           "fields": {
             "SkillID": "@parent:ID",
-            "ActionID": "@lookup:MJ: Actions.Name=Get Records",
-            "Role": "Tool",
-            "ExposeToModel": true
+            "ActionID": "@lookup:MJ: Actions.Name=Get Records"
           }
         },
         {
@@ -44,9 +42,7 @@
           },
           "fields": {
             "SkillID": "@parent:ID",
-            "ActionID": "@lookup:MJ: Actions.Name=Get Record",
-            "Role": "Tool",
-            "ExposeToModel": true
+            "ActionID": "@lookup:MJ: Actions.Name=Get Record"
           }
         }
       ]
