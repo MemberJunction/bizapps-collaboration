@@ -25,6 +25,30 @@
             "Status": "Active"
           }
         }
+      ],
+      "MJ: AI Skill Actions": [
+        {
+          "primaryKey": {
+            "ID": "D6C3A0E4-95FB-4132-AE87-3C401F6B9D01"
+          },
+          "fields": {
+            "SkillID": "@parent:ID",
+            "ActionID": "@lookup:MJ: Actions.Name=Get Records",
+            "Role": "Tool",
+            "ExposeToModel": true
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "E7D4B1F5-A60C-4243-BF98-4D51207CAE02"
+          },
+          "fields": {
+            "SkillID": "@parent:ID",
+            "ActionID": "@lookup:MJ: Actions.Name=Get Record",
+            "Role": "Tool",
+            "ExposeToModel": true
+          }
+        }
       ]
     }
   }
