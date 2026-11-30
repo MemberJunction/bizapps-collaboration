@@ -714,11 +714,6 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             color: var(--mj-status-warning-text);
             font-size: var(--mj-text-base);
         }
-        .collab-error-title-row {
-            display: flex;
-            align-items: center;
-            gap: var(--mj-space-2);
-        }
         .collab-error-state h3 {
             margin: 0;
             font-size: var(--mj-text-base);
@@ -743,12 +738,12 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             color: var(--mj-text-muted);
             gap: var(--mj-space-2);
         }
-        .no-person-state-icons {
+        .no-person-state-icon {
             display: inline-flex;
             align-items: center;
-            gap: var(--mj-space-2);
+            justify-content: center;
             color: var(--mj-text-muted);
-            font-size: var(--mj-text-xl);
+            font-size: var(--mj-text-2xl);
         }
         .no-person-state h3 {
             margin: 0;
@@ -774,17 +769,14 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                         <mj-card class="collab-error-state" Level="elevated" Elevation="md" Padding="lg" Gap="md" Tone="warning">
                             <div mjCardHeader class="collab-error-header">
                                 <span class="collab-error-icon-wrap" aria-hidden="true">
-                                    <i class="fa-solid fa-triangle-exclamation"></i>
+                                    <mj-icon Name="alert-triangle" Size="md" Tone="warning" [Decorative]="true" />
                                 </span>
                                 <mj-badge Tone="warning" Variant="subtle" Size="sm" Pill>
                                     Workspace unavailable
                                 </mj-badge>
                             </div>
                             <div mjCardBody>
-                                <div class="collab-error-title-row">
-                                    <mj-icon Name="alert-triangle" Size="md" Tone="warning" [Decorative]="true" />
-                                    <h3>Error Loading Workspace</h3>
-                                </div>
+                                <h3>Error Loading Workspace</h3>
                                 <p>{{ loadErrorMessage }}</p>
                             </div>
                             <div mjCardFooter class="collab-error-footer">
@@ -1035,11 +1027,10 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     />
                                                 } @else {
                                                     <mj-surface Level="sunken" Padding="lg" Radius="surface" class="no-person-state">
-                                                        <div class="no-person-state-icons">
-                                                            <i class="fa-solid fa-user-slash" aria-hidden="true"></i>
-                                                            <mj-icon Name="user" Size="lg" Tone="warning" [Decorative]="true" />
-                                                        </div>
-                                                        <mj-badge Tone="warning" Variant="subtle" Size="xs" Pill>Profile Unlinked</mj-badge>
+                                                        <span class="no-person-state-icon" aria-hidden="true">
+                                                            <i class="fa-solid fa-user-slash"></i>
+                                                        </span>
+                                                        <mj-badge Tone="warning" Variant="subtle" Size="xs" Pill Icon="alert-triangle">Profile Unlinked</mj-badge>
                                                         <h3>No Person Profile Linked</h3>
                                                         <p>Your user account is not linked to a Person profile in the system. Approval requests cannot be queried.</p>
                                                     </mj-surface>
@@ -1079,11 +1070,10 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     />
                                                 } @else {
                                                     <mj-surface Level="sunken" Padding="lg" Radius="surface" class="no-person-state">
-                                                        <div class="no-person-state-icons">
-                                                            <i class="fa-solid fa-user-slash" aria-hidden="true"></i>
-                                                            <mj-icon Name="user" Size="lg" Tone="warning" [Decorative]="true" />
-                                                        </div>
-                                                        <mj-badge Tone="warning" Variant="subtle" Size="xs" Pill>Profile Unlinked</mj-badge>
+                                                        <span class="no-person-state-icon" aria-hidden="true">
+                                                            <i class="fa-solid fa-user-slash"></i>
+                                                        </span>
+                                                        <mj-badge Tone="warning" Variant="subtle" Size="xs" Pill Icon="alert-triangle">Profile Unlinked</mj-badge>
                                                         <h3>No Person Profile Linked</h3>
                                                         <p>Your user account is not linked to a Person profile in the system. Assigned tasks cannot be queried.</p>
                                                     </mj-surface>

@@ -511,9 +511,10 @@ describe('CollaborationSectionResource (UI primitives adoption)', () => {
     expect(host.querySelector('mj-card.collab-error-state [mjCardHeader]')).not.toBeNull();
     expect(host.querySelector('mj-card.collab-error-state [mjCardBody]')).not.toBeNull();
     expect(host.querySelector('mj-card.collab-error-state [mjCardFooter]')).not.toBeNull();
-    expect(host.querySelector('mj-card.collab-error-state mj-icon[data-icon-name="alert-triangle"]')).not.toBeNull();
+    expect(host.querySelector('mj-card.collab-error-state [mjCardHeader] mj-icon[data-icon-name="alert-triangle"]')).not.toBeNull();
+    expect(host.querySelectorAll('mj-card.collab-error-state mj-icon[data-icon-name="alert-triangle"], mj-card.collab-error-state i.fa-triangle-exclamation')).toHaveLength(1);
     expect(host.querySelector('mj-card.collab-error-state mj-badge')?.textContent?.trim()).toBe('Workspace unavailable');
-    expect(host.querySelector('i.fa-solid.fa-triangle-exclamation')).not.toBeNull();
+    expect(host.querySelector('mj-card.collab-error-state [mjCardFooter] i.fa-solid.fa-rotate-right')).not.toBeNull();
     expect(host.textContent).toContain('Temporary network failure');
 
     const retrySpy = vi.spyOn(comp, 'onRetryLoad').mockResolvedValue();
@@ -542,9 +543,10 @@ describe('CollaborationSectionResource (UI primitives adoption)', () => {
     expect(host.querySelector('mj-surface.section-view-header')).not.toBeNull();
     expect(host.querySelector('mj-card.inbox-content')).not.toBeNull();
     expect(host.querySelector('mj-surface.no-person-state')).not.toBeNull();
-    expect(host.querySelector('mj-surface.no-person-state mj-icon[data-icon-name="user"]')).not.toBeNull();
+    expect(host.querySelectorAll('mj-surface.no-person-state .no-person-state-icon i')).toHaveLength(1);
     expect(host.querySelector('mj-surface.no-person-state i.fa-solid.fa-user-slash')).not.toBeNull();
     expect(host.querySelector('mj-surface.no-person-state mj-badge')?.textContent?.trim()).toBe('Profile Unlinked');
+    expect(host.querySelector('mj-surface.no-person-state mj-badge mj-icon[data-icon-name="alert-triangle"]')).not.toBeNull();
 
     comp.activeView = 'tasks';
     comp.myTaskCount = 5;
