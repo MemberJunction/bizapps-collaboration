@@ -39,7 +39,7 @@ Collaboration's Explorer surface: the client bootstrap, the Explorer resource be
 pnpm --filter @mj-biz-apps/collaboration-ng run build
 ```
 
-The build is `ngc`, into `dist/`. Its `test` script typechecks, runs every `node:test` file in `src/lib/logic/` through a glob (`'src/lib/logic/*.test.ts'`, 149 tests), then runs Vitest on the rendered tests (`*.render.test.ts`), component specs (`src/lib/**/*.spec.ts` for `CollaborationSectionResource`, `SpaceDetailsViewComponent`, and `CollaborationNoAccessComponent`), and OpenApp parity specs (`src/__tests__/**/*.spec.ts`). The root `pnpm test` runs them too.
+The build is `ngc`, into `dist/`. Its `test` script typechecks, runs every `node:test` file in `src/lib/logic/` through a glob (`'src/lib/logic/*.test.ts'`, 203 tests), then runs Vitest on the rendered tests (`*.render.test.ts`), component specs (`src/lib/**/*.spec.ts` for `CollaborationSectionResource`, `SpaceDetailsViewComponent`, and `CollaborationNoAccessComponent`), and OpenApp parity specs (`src/__tests__/**/*.spec.ts`). The root `pnpm test` runs them too.
 
 ## Not done yet
 

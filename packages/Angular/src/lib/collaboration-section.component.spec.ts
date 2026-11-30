@@ -436,9 +436,25 @@ describe('CollaborationSectionResource (UI primitives adoption)', () => {
     (spaceCards[0] as HTMLElement).click();
     expect(openSpy).toHaveBeenCalledWith(SPACE_ACTIVE_ID);
 
+    expect(statTiles[0]?.getAttribute('role')).toBe('button');
+    expect(statTiles[0]?.getAttribute('tabindex')).toBe('0');
+    const spacesSpy = vi.spyOn(comp, 'onHomeSpacesRequested').mockImplementation(() => {});
+    (statTiles[0] as HTMLElement).click();
+    expect(spacesSpy).toHaveBeenCalledTimes(1);
+
     const listSpy = vi.spyOn(comp, 'onHomeListRequested').mockImplementation(() => {});
     (statTiles[1] as HTMLElement).click();
     expect(listSpy).toHaveBeenCalledWith('tasks');
+    (statTiles[2] as HTMLElement).click();
+    expect(listSpy).toHaveBeenCalledWith('approvals');
+    (statTiles[4] as HTMLElement).click();
+    expect(listSpy).toHaveBeenCalledWith('pins');
+
+    const navSpy = vi.spyOn(comp, 'onNavSelectRequested').mockImplementation(() => {});
+    (statTiles[3] as HTMLElement).click();
+    expect(navSpy).toHaveBeenCalledWith('files');
+
+    expect(host.querySelector('input.home-search-input')?.getAttribute('aria-label')).toBe('Search spaces');
   });
 
   it('renders empty spaces state and search-empty state cleanly on Home', async () => {
@@ -536,6 +552,13 @@ describe('CollaborationSectionResource (UI primitives adoption)', () => {
     fixture.detectChanges();
     expect(host.querySelector('mj-card.tasks-content')).not.toBeNull();
     expect(host.querySelector('mj-surface.section-view-header mj-badge')?.textContent?.trim()).toBe('5 assigned');
+
+    comp.activeView = 'files';
+    comp.librarySharedCount = 12;
+    comp['changeDetector'].markForCheck();
+    fixture.detectChanges();
+    expect(host.querySelector('mj-card.files-content')).not.toBeNull();
+    expect(host.querySelector('mj-surface.section-view-header mj-badge')?.textContent?.trim()).toBe('12 shared');
   });
 
   it('renders Settings configuration card with <mj-card> and <mj-row> slots for Grants, Anchors, and DataReach', async () => {
@@ -582,6 +605,16 @@ describe('CollaborationSectionResource (UI primitives adoption)', () => {
 
     (rows[0] as HTMLElement).click();
     expect(openEntitySpy).toHaveBeenCalledTimes(1);
+    expect(openEntitySpy).toHaveBeenNthCalledWith(1, 'MJ_BizApps_Collaboration: Space Grants', expect.anything());
+
+    (rows[1] as HTMLElement).click();
+    expect(openEntitySpy).toHaveBeenCalledTimes(2);
+    expect(openEntitySpy).toHaveBeenNthCalledWith(2, 'MJ_BizApps_Collaboration: Space Anchors', expect.anything());
+
+    expect(rows[2]?.getAttribute('role')).toBeNull();
+    expect(rows[2]?.getAttribute('tabindex')).toBeNull();
+    (rows[2] as HTMLElement).click();
+    expect(openEntitySpy).toHaveBeenCalledTimes(2);
   });
 
   it('enforces zero raw color literals, zero any/unknown/.Get()/.Set()/localStorage, and keeps generated entity forms untouched', () => {
@@ -594,12 +627,16 @@ describe('CollaborationSectionResource (UI primitives adoption)', () => {
     expect(sectionSrc).not.toMatch(/\.(?:Get|Set)\s*\(\s*['"`]/);
     expect(sectionSrc).not.toContain('localStorage');
 
-    // Verify template string uses semantic --mj-* tokens without raw hex/rgb/hsl literals
+    // Verify component styles and template use semantic --mj-* tokens without raw hex/rgb/hsl literals
+    const stylesStart = sectionSrc.indexOf('styles: [`');
     const tplStart = sectionSrc.indexOf('template: `');
     const tplEnd = sectionSrc.indexOf('\n    `,\n})');
-    expect(tplStart).toBeGreaterThan(-1);
+    expect(stylesStart).toBeGreaterThan(-1);
+    expect(tplStart).toBeGreaterThan(stylesStart);
     expect(tplEnd).toBeGreaterThan(tplStart);
+    const stylesSection = sectionSrc.slice(stylesStart, tplStart);
     const templateSection = sectionSrc.slice(tplStart, tplEnd);
+    expect(stylesSection.match(RAW_COLOR_PATTERN) ?? []).toEqual([]);
     expect(templateSection.match(RAW_COLOR_PATTERN) ?? []).toEqual([]);
   });
 });
