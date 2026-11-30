@@ -42,7 +42,11 @@ describe('CollaborationNoAccessComponent (UI primitives adoption)', () => {
     expect(card?.querySelector('[mjCardBody]')).not.toBeNull();
     expect(card?.querySelector('[mjCardFooter]')).toBeNull();
 
-    const faLock = host.querySelector('i.fa-solid.fa-lock');
+    const headerLeading = card?.querySelector('.no-access-header-leading');
+    expect(headerLeading?.querySelectorAll('mj-icon, i')).toHaveLength(1);
+    expect(headerLeading?.textContent).toContain('Space Membership');
+
+    const faLock = host.querySelector('mj-empty-state i.fa-solid.fa-lock');
     expect(faLock).not.toBeNull();
 
     const icon = host.querySelector('mj-icon[data-icon-name="alert-triangle"]');

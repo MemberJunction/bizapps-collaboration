@@ -37,10 +37,8 @@ import { lockoutMessage } from '@mj-biz-apps/collaboration-core';
       <mj-card class="no-access-card" Level="elevated" Elevation="md" Padding="lg" Gap="md" Tone="neutral">
         <div mjCardHeader class="no-access-card-header">
           <div class="no-access-header-leading">
-            <span class="no-access-lock-icon" aria-hidden="true">
-              <i class="fa-solid fa-lock"></i>
-            </span>
             <mj-icon Name="alert-triangle" Size="sm" Tone="warning" AriaLabel="Restricted access notice" />
+            <span class="no-access-header-title">Space Membership</span>
           </div>
           <mj-badge
             Tone="warning"
@@ -103,17 +101,10 @@ import { lockoutMessage } from '@mj-biz-apps/collaboration-core';
       align-items: center;
       gap: var(--mj-space-2);
     }
-    .no-access-lock-icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 32px;
-      height: 32px;
-      border-radius: var(--mj-radius-md);
-      background: var(--mj-status-warning-bg);
-      color: var(--mj-status-warning-text);
-      border: 1px solid var(--mj-status-warning-border);
-      font-size: var(--mj-text-sm);
+    .no-access-header-title {
+      font-size: var(--mj-text-xs);
+      font-weight: var(--mj-font-semibold);
+      color: var(--mj-text-secondary);
     }
     .no-access-container {
       width: 100%;
