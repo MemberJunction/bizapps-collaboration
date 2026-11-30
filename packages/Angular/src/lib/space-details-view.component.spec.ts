@@ -125,8 +125,9 @@ describe('SpaceDetailsViewComponent (UI primitives adoption)', () => {
     expect(card?.querySelector('[mjCardBody]')).not.toBeNull();
 
     expect(readEl.querySelector('.details-card-title')?.textContent).toContain('Example Boards');
-    expect(readEl.querySelector('i.fa-solid.fa-circle-info')).not.toBeNull();
-    expect(readEl.querySelector('mj-icon[data-icon-name="info"]')).not.toBeNull();
+    expect(readEl.querySelectorAll('.details-card-title i, .details-card-title mj-icon')).toHaveLength(1);
+    expect(readEl.querySelector('.details-card-title i.fa-solid.fa-circle-info')).not.toBeNull();
+    expect(readEl.querySelector('.details-card-badges mj-icon[data-icon-name="info"]')).not.toBeNull();
 
     const readBadges = Array.from(readEl.querySelectorAll('.details-card-badges mj-badge'));
     expect(readBadges.map((b) => b.textContent?.trim())).toEqual(['2 fields', 'Read-only']);
@@ -138,8 +139,9 @@ describe('SpaceDetailsViewComponent (UI primitives adoption)', () => {
       EditMode: true,
     });
     const editEl = editFixture.nativeElement as HTMLElement;
-    expect(editEl.querySelector('i.fa-solid.fa-sliders')).not.toBeNull();
-    expect(editEl.querySelector('mj-icon[data-icon-name="activity"]')).not.toBeNull();
+    expect(editEl.querySelectorAll('.details-card-title i, .details-card-title mj-icon')).toHaveLength(1);
+    expect(editEl.querySelector('.details-card-title i.fa-solid.fa-sliders')).not.toBeNull();
+    expect(editEl.querySelector('.details-card-badges mj-icon[data-icon-name="activity"]')).not.toBeNull();
 
     const editBadges = Array.from(editEl.querySelectorAll('.details-card-badges mj-badge'));
     expect(editBadges.map((b) => b.textContent?.trim())).toEqual(['1 field', 'Editable']);

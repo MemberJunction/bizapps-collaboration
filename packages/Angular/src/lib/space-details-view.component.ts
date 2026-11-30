@@ -62,7 +62,6 @@ export const DETAILS_FORM_CONFIG: EntityFormConfig = {
                 <div mjCardHeader class="details-card-header">
                     <span class="details-card-title">
                         <i [class]="detailsIconClass" aria-hidden="true"></i>
-                        <mj-icon [Name]="EditMode ? 'activity' : 'info'" Size="xs" [Tone]="detailsModeTone" [Decorative]="true" />
                         <span>{{ detailsEntityLabel }}</span>
                     </span>
                     <span class="details-card-badges">
@@ -71,7 +70,7 @@ export const DETAILS_FORM_CONFIG: EntityFormConfig = {
                                 {{ fieldsCountLabel }}
                             </mj-badge>
                         }
-                        <mj-badge [Tone]="detailsModeTone" Variant="subtle" Size="xs" Pill>
+                        <mj-badge [Tone]="detailsModeTone" Variant="subtle" Size="xs" Pill [Icon]="EditMode ? 'activity' : 'info'">
                             {{ detailsModeLabel }}
                         </mj-badge>
                     </span>
