@@ -92,7 +92,21 @@ jobs:
           - 1433:1433
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # On PRs into next (and pushes on next), ci-install builds a joined workspace against MJ next
+      # so Angular's next-only peer/dev dependencies resolve without breaking --frozen-lockfile;
+      # on release lines it installs the committed lockfile as-is.
+      - name: Install dependencies
+        id: install
+        uses: ./.github/actions/ci-install
       - uses: actions/checkout@v4
+        if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/MJ
           ref: 3706d7eb22f21a7e6eecee2358d250e01f385d31
@@ -104,6 +118,7 @@ jobs:
             packages/AI/CorePlus/generated-for-prompt
             packages/AI/VideoStudio/Core/generated-for-prompt
       - uses: actions/checkout@v4
+        if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-common
           ref: 5f1d764a153a17cb8f9bf48fed45cce06da39157
@@ -112,6 +127,7 @@ jobs:
             migrations
             metadata
       - uses: actions/checkout@v4
+        if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-tasks
           ref: 1b3bedb237e852e4f91ceb12d4256103e88c1286
@@ -119,14 +135,6 @@ jobs:
           sparse-checkout: |
             migrations
             metadata
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       # Server harness only executes backend + integration packages (Angular packages build & test against next in the `build` job).
       - run: pnpm --filter @mj-biz-apps/collaboration-integration-tests... --filter @mj-biz-apps/collaboration-server... --filter @mj-biz-apps/collaboration-actions... run build
       - name: Wait for SQL Server and create the database
@@ -150,27 +158,59 @@ jobs:
       - name: A throwaway encryption key for this database
         # The sample world saves an MJ Credentials row, whose Values field MJ encrypts with this key.
         run: echo "MJ_BASE_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
-      - name: MemberJunction core, migrations and metadata
+      - name: MemberJunction core, migrations and metadata (published)
+        if: steps.install.outputs.mode == 'published'
         working-directory: .ci/MJ
         run: |
           node "$MJ_CLI" migrate
           node "$MJ_CLI" sync push --dir=metadata --ci
-      - name: bizapps-common, with People field-level security
+      - name: bizapps-common, with People field-level security (published)
+        if: steps.install.outputs.mode == 'published'
         working-directory: .ci/bizapps-common
         run: |
           node "$MJ_CLI" migrate --schema __mj_BizAppsCommon --dir ./migrations
           node "$MJ_CLI" sync push --dir=metadata --include=entities --ci
-      - name: bizapps-tasks
+      - name: bizapps-tasks (published)
+        if: steps.install.outputs.mode == 'published'
         working-directory: .ci/bizapps-tasks
         run: node "$MJ_CLI" migrate --schema __mj_BizAppsTasks --dir ./migrations
-      - name: This app's baseline and metadata
+      - name: This app's baseline and metadata (published)
+        if: steps.install.outputs.mode == 'published'
         run: |
           pnpm run mj:migrate
           pnpm exec mj sync push --dir=metadata --ci
-      - name: The example type and the test metadata
+      - name: The example type and the test metadata (published)
+        if: steps.install.outputs.mode == 'published'
         run: |
           pnpm run mj:migrate:examples
           pnpm run mj:push:tests
+      - name: MemberJunction core, migrations and metadata (next)
+        if: steps.install.outputs.mode == 'next'
+        working-directory: ../MJ
+        run: |
+          node packages/MJCLI/bin/run.js migrate
+          node packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+      - name: bizapps-common, with People field-level security (next)
+        if: steps.install.outputs.mode == 'next'
+        working-directory: ../bizapps-common
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCommon --dir ./migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --include=entities --ci
+      - name: bizapps-tasks (next)
+        if: steps.install.outputs.mode == 'next'
+        working-directory: ../bizapps-tasks
+        run: node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsTasks --dir ./migrations
+      - name: This app's baseline and metadata (next)
+        if: steps.install.outputs.mode == 'next'
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCollaboration
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+      - name: The example type and the test metadata (next)
+        if: steps.install.outputs.mode == 'next'
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCollabExamples --dir packages/ExampleSpaceTypes/migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata-tests --include=row-level-security-filters,entity-permissions,entity-fields,entity-field-permissions,entities,queries,actions --ci
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata-tests --include=agents,space-types,space-type-statuses,space-grants --ci
       - name: The data-reach metadata is what the types declare (B18)
         run: node scripts/generate-data-reach-filters.mjs --check
       - name: The sample world
