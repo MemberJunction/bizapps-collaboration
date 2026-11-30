@@ -416,7 +416,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             overflow: hidden;
             display: flex;
             flex-direction: column;
-            background: var(--mj-bg-page, #ffffff);
+            background: var(--mj-bg-page);
         }
         .content-area {
             flex: 1 1 auto;
@@ -434,7 +434,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         }
         .tab-placeholder {
             padding: 32px;
-            color: var(--mj-text-secondary, #64748b);
+            color: var(--mj-text-secondary);
             font-size: 14px;
         }
         .row { display: flex; align-items: center; }
@@ -445,7 +445,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             flex-direction: column;
             height: 100%;
             overflow-y: auto;
-            background: var(--mj-bg-surface-sunken, #f8fafc);
+            background: var(--mj-bg-surface-sunken);
             padding: 24px;
             box-sizing: border-box;
         }
@@ -636,8 +636,8 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             align-items: center;
             justify-content: flex-end;
             padding: 8px 16px;
-            border-bottom: 1px solid var(--mj-border-default, #e2e8f0);
-            background: var(--mj-bg-surface, #ffffff);
+            border-bottom: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
         }
         .work-view-body {
             flex: 1 1 auto;
@@ -661,24 +661,24 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             width: 100%;
             padding: 10px 14px 10px 38px;
             border-radius: 8px;
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            background: var(--mj-bg-surface, #ffffff);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
             font-size: 13.5px;
-            color: var(--mj-text-primary, #0f172a);
+            color: var(--mj-text-primary);
             box-sizing: border-box;
             outline: none;
             transition: border-color 0.15s ease;
         }
         .home-search-input:focus {
-            border-color: var(--mj-brand-primary, #0076b6);
-            box-shadow: 0 0 0 2px color-mix(in srgb, var(--mj-brand-primary, #0076b6) 20%, transparent);
+            border-color: var(--mj-brand-primary);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--mj-brand-primary) 20%, transparent);
         }
         .home-search-icon {
             position: absolute;
             left: 12px;
             top: 50%;
             transform: translateY(-50%);
-            color: var(--mj-text-muted, #94a3b8);
+            color: var(--mj-text-muted);
             font-size: 14px;
         }
 
