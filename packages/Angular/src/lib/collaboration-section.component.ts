@@ -735,6 +735,8 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             justify-content: flex-end;
         }
         .no-person-state {
+            width: 100%;
+            flex: 1;
             align-items: center;
             justify-content: center;
             text-align: center;
@@ -774,7 +776,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                 <span class="collab-error-icon-wrap" aria-hidden="true">
                                     <i class="fa-solid fa-triangle-exclamation"></i>
                                 </span>
-                                <mj-badge Tone="warning" Variant="subtle" Size="sm" Pill Icon="alert-triangle">
+                                <mj-badge Tone="warning" Variant="subtle" Size="sm" Pill>
                                     Workspace unavailable
                                 </mj-badge>
                             </div>
@@ -832,15 +834,14 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     IconName="activity"
                                                     IconTone="info"
                                                     Size="sm"
-                                                    Level="sunken"
-                                                    Elevation="none"
+                                                    Level="elevated"
+                                                    Elevation="sm"
                                                     [Interactive]="true"
                                                     [AriaLabel]="homeCountLabel('spaces')"
                                                     (AfterActivate)="onHomeSpacesRequested()"
                                                 />
                                                 <mj-stat-tile
                                                     class="stat-pill"
-                                                    [class.active]="homeList === 'tasks'"
                                                     Label="Open Tasks"
                                                     [Value]="homeCountValue('tasks')"
                                                     IconName="check"
@@ -855,7 +856,6 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                 />
                                                 <mj-stat-tile
                                                     class="stat-pill"
-                                                    [class.active]="homeList === 'approvals'"
                                                     Label="Invitations Waiting"
                                                     [Value]="homeCountValue('approvals')"
                                                     IconName="user"
@@ -884,7 +884,6 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                 />
                                                 <mj-stat-tile
                                                     class="stat-pill"
-                                                    [class.active]="homeList === 'pins'"
                                                     Label="My Pins"
                                                     [Value]="homePins.length"
                                                     IconName="circle"
@@ -935,6 +934,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                             type="text"
                                                             class="home-search-input"
                                                             [(ngModel)]="spaceSearchQuery"
+                                                            aria-label="Search spaces"
                                                             placeholder="Search spaces by name, description, or type..."
                                                         />
                                                     </div>

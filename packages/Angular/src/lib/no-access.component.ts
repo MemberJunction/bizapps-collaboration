@@ -47,7 +47,6 @@ import { lockoutMessage } from '@mj-biz-apps/collaboration-core';
             Variant="subtle"
             Size="sm"
             Pill
-            Icon="alert-triangle"
             AriaLabel="Access Restricted"
           >
             Restricted
