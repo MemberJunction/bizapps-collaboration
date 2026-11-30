@@ -1,9 +1,20 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, type Type } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import type { BaseEntity } from '@memberjunction/core';
 import { BaseFormsModule, type EntityFormConfig } from '@memberjunction/ng-base-forms';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
 import type { DetailField } from '@mj-biz-apps/collaboration-core';
-import type { DetailsPresentation } from './logic/details-view.js';
+import type { DetailsPresentation, DetailsViewModel } from './logic/details-view.js';
 
 /** A subtype's form, in the page and not in a page of its own: no toolbar (the screen owns Save and Cancel), no related entities, no record links. */
 export const DETAILS_FORM_CONFIG: EntityFormConfig = {
@@ -24,31 +35,107 @@ export const DETAILS_FORM_CONFIG: EntityFormConfig = {
     selector: 'mjc-space-details-view',
     standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [CommonModule, BaseFormsModule],
+    imports: [
+        CommonModule,
+        BaseFormsModule,
+        MJSurfaceComponent,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJBadgeComponent,
+        MJIconComponent,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+    ],
     template: `
-        <div class="details-view" (input)="Changed.emit()" (change)="Changed.emit()" (focusout)="Changed.emit()">
-            @switch (Presentation) {
-                @case ('component') {
-                    @if (Component) {
-                        <ng-container *ngComponentOutlet="Component; inputs: { Record: Record, EditMode: EditMode }"></ng-container>
-                    }
-                }
-                @case ('form') {
-                    <mj-entity-form-host [Record]="Record" [Config]="FormConfig" [EditMode]="EditMode"></mj-entity-form-host>
-                }
-                @default {
-                    <div class="fields">
-                        @for (field of Fields; track field.name) {
-                            <mj-form-field [Record]="Record" [FieldName]="field.name" [EditMode]="EditMode" (ValueChange)="Changed.emit()"></mj-form-field>
+        <mj-surface
+            class="details-view"
+            Level="bare"
+            [Frameless]="true"
+            Padding="none"
+            (input)="Changed.emit()"
+            (change)="Changed.emit()"
+            (focusout)="Changed.emit()"
+        >
+            <mj-card class="details-card" Level="base" Elevation="none" Padding="sm" Gap="sm">
+                <div mjCardHeader class="details-card-header">
+                    <span class="details-card-title">
+                        <i [class]="detailsIconClass" aria-hidden="true"></i>
+                        <span>{{ detailsEntityLabel }}</span>
+                    </span>
+                    <span class="details-card-badges">
+                        @if (Presentation === 'fields') {
+                            <mj-badge Tone="neutral" Variant="outline" Size="xs" Pill>
+                                {{ fieldsCountLabel }}
+                            </mj-badge>
                         }
-                    </div>
-                }
-            }
-        </div>
+                        <mj-badge [Tone]="detailsModeTone" Variant="subtle" Size="xs" Pill [Icon]="EditMode ? 'activity' : 'info'">
+                            {{ detailsModeLabel }}
+                        </mj-badge>
+                    </span>
+                </div>
+                <div mjCardBody class="details-card-body">
+                    @switch (Presentation) {
+                        @case ('component') {
+                            @if (Component) {
+                                <ng-container *ngComponentOutlet="Component; inputs: { Record: Record, EditMode: EditMode }"></ng-container>
+                            }
+                        }
+                        @case ('form') {
+                            <mj-entity-form-host [Record]="Record" [Config]="FormConfig" [EditMode]="EditMode"></mj-entity-form-host>
+                        }
+                        @default {
+                            @if (Fields.length === 0) {
+                                <mj-row Density="sm" class="details-empty-row">
+                                    <span mjRowLeading>
+                                        <mj-icon Name="info" Size="sm" Tone="neutral" [Decorative]="true" />
+                                    </span>
+                                    <span mjRowContent class="details-empty-copy">No detail fields configured.</span>
+                                </mj-row>
+                            } @else {
+                                <div class="fields">
+                                    @for (field of Fields; track field.name) {
+                                        <mj-form-field [Record]="Record" [FieldName]="field.name" [EditMode]="EditMode" (ValueChange)="Changed.emit()"></mj-form-field>
+                                    }
+                                </div>
+                            }
+                        }
+                    }
+                </div>
+            </mj-card>
+        </mj-surface>
     `,
     styles: [`
         :host { display: block; }
-        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+        .details-card-header {
+            width: 100%;
+        }
+        .details-card-title {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--mj-space-2);
+            font-size: var(--mj-text-xs);
+            font-weight: var(--mj-font-semibold);
+            color: var(--mj-text-secondary);
+        }
+        .details-card-title i {
+            color: var(--mj-brand-primary);
+        }
+        .details-card-badges {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--mj-space-1-5);
+        }
+        .details-empty-copy {
+            font-size: var(--mj-text-xs);
+            color: var(--mj-text-muted);
+        }
+        .fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: var(--mj-space-4);
+        }
     `],
 })
 export class SpaceDetailsViewComponent {
@@ -57,7 +144,7 @@ export class SpaceDetailsViewComponent {
     @Input() public Presentation: DetailsPresentation = 'fields';
     /** The columns to draw when there is no form or component. */
     @Input() public Fields: readonly DetailField[] = [];
-    @Input() public Component: Type<unknown> | null = null;
+    @Input() public Component: DetailsViewModel['component'] = null;
     @Input() public EditMode = false;
     /**
      * For a form: the sections that hold only the subtype's columns. The form lays out the space's columns too, so it shows these
@@ -78,4 +165,26 @@ export class SpaceDetailsViewComponent {
     public FormConfig: EntityFormConfig = DETAILS_FORM_CONFIG;
 
     @Output() public Changed = new EventEmitter<void>();
+
+    public get detailsEntityLabel(): string {
+        const entityInfo = this.Record?.EntityInfo;
+        return entityInfo?.DisplayName || entityInfo?.Name || 'Space details';
+    }
+
+    public get detailsModeTone(): 'info' | 'neutral' {
+        return this.EditMode ? 'info' : 'neutral';
+    }
+
+    public get detailsModeLabel(): string {
+        return this.EditMode ? 'Editable' : 'Read-only';
+    }
+
+    public get detailsIconClass(): string {
+        return this.EditMode ? 'fa-solid fa-sliders' : 'fa-solid fa-circle-info';
+    }
+
+    public get fieldsCountLabel(): string {
+        const count = this.Fields.length;
+        return `${count} ${count === 1 ? 'field' : 'fields'}`;
+    }
 }

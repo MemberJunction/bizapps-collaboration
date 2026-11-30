@@ -6,7 +6,23 @@ import { type BaseEntity, CompositeKey, LogError, Metadata, RunView, type UserIn
 import { BaseResourceComponent, SharedService } from '@memberjunction/ng-shared';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { FormResolverService } from '@memberjunction/ng-base-forms';
-import { MJAlertComponent, MJPageLayoutComponent, MJPageBodyComponent, MJButtonDirective, MJClickableDirective, MJDialogComponent, MJEmptyStateComponent, type ViewToggleOption } from '@memberjunction/ng-ui-components';
+import { MJAlertComponent, MJPageLayoutComponent, MJPageBodyComponent, MJButtonDirective, MJDialogComponent, MJEmptyStateComponent, type ViewToggleOption } from '@memberjunction/ng-ui-components';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardFooterDirective,
+    MJCardHeaderDirective,
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJRowTrailingDirective,
+    MJStatTileComponent,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+    MJSurfaceHeaderDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import type { ResourceData, MJUserEntity } from '@memberjunction/core-entities';
 
 import { buildConversationEntries, chooseActiveConversation } from './logic/conversation-list.js';
@@ -319,8 +335,21 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         MJPageBodyComponent,
         MJButtonDirective,
         MJAlertComponent,
-        MJClickableDirective,
         MJEmptyStateComponent,
+        MJSurfaceComponent,
+        MJSurfaceHeaderDirective,
+        MJSurfaceBodyDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJCardFooterDirective,
+        MJStatTileComponent,
+        MJBadgeComponent,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJIconComponent,
         CollabSpaceRailComponent,
         CollabSpaceHeaderComponent,
         CollabSpaceTabsComponent,
@@ -387,7 +416,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             overflow: hidden;
             display: flex;
             flex-direction: column;
-            background: var(--mj-bg-page, #ffffff);
+            background: var(--mj-bg-page);
         }
         .content-area {
             flex: 1 1 auto;
@@ -405,7 +434,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         }
         .tab-placeholder {
             padding: 32px;
-            color: var(--mj-text-secondary, #64748b);
+            color: var(--mj-text-secondary);
             font-size: 14px;
         }
         .row { display: flex; align-items: center; }
@@ -416,207 +445,145 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             flex-direction: column;
             height: 100%;
             overflow-y: auto;
-            background: var(--mj-bg-surface-sunken, #f8fafc);
+            background: var(--mj-bg-surface-sunken);
             padding: 24px;
             box-sizing: border-box;
         }
         .home-header {
-            background: var(--mj-bg-surface-card, #ffffff);
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            border-radius: 12px;
-            padding: 24px;
-            margin-bottom: 24px;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
+            margin-bottom: var(--mj-space-6);
+            gap: var(--mj-space-5);
         }
         .home-greeting {
-            display: flex;
-            align-items: center;
-            gap: 16px;
+            width: 100%;
+            justify-content: flex-start;
+            gap: var(--mj-space-4);
         }
         .home-hero-icon {
             width: 52px;
             height: 52px;
-            border-radius: 12px;
+            border-radius: var(--mj-radius-lg);
             background: linear-gradient(135deg, var(--mj-brand-primary) 0%, var(--mj-brand-primary-active) 100%);
             color: var(--mj-text-inverse);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 24px;
+            font-size: var(--mj-text-2xl);
             flex-shrink: 0;
-            box-shadow: 0 4px 12px color-mix(in srgb, var(--mj-brand-primary) 25%, transparent);
+            box-shadow: var(--mj-shadow-brand-sm);
         }
         .home-title {
             margin: 0;
-            font-size: 22px;
-            font-weight: 700;
-            color: var(--mj-text-primary, #0f172a);
+            font-size: var(--mj-text-xl);
+            font-weight: var(--mj-font-bold);
+            color: var(--mj-text-primary);
         }
         .home-subtitle {
-            margin: 4px 0 0;
-            font-size: 13.5px;
-            color: var(--mj-text-secondary, #64748b);
+            margin: var(--mj-space-1) 0 0;
+            font-size: var(--mj-text-sm);
+            color: var(--mj-text-secondary);
         }
         .home-quick-stats {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-            gap: 12px;
+            gap: var(--mj-space-3);
+            width: 100%;
         }
         .stat-pill {
-            background: var(--mj-bg-surface-sunken, #f8fafc);
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            border-radius: 8px;
-            padding: 12px 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-        .stat-pill:hover {
-            background: var(--mj-bg-surface-hover, #f1f5f9);
-            border-color: var(--mj-brand-primary, #0284c7);
-            transform: translateY(-1px);
-        }
-        .stat-pill.active {
-            border-color: var(--mj-brand-primary, #0284c7);
-            background: var(--mj-bg-surface-hover, #f1f5f9);
+            min-width: 0;
         }
         .home-list-wrap {
-            padding: 0 32px 8px;
+            padding: 0 var(--mj-space-8) var(--mj-space-2);
         }
-        .stat-val {
-            font-size: 20px;
-            font-weight: 700;
-            color: var(--mj-brand-primary, #0284c7);
-        }
-        .stat-lbl {
-            font-size: 12px;
-            color: var(--mj-text-secondary, #64748b);
-            font-weight: 500;
+        .home-section {
+            width: 100%;
         }
         .spaces-directory-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 16px;
+            gap: var(--mj-space-4);
         }
         .space-directory-card {
-            background: var(--mj-bg-surface-card, #ffffff);
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            border-radius: 10px;
-            padding: 18px;
-            cursor: pointer;
-            transition: all 0.15s ease;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
+            min-height: 164px;
         }
         .space-directory-card.closed { opacity: 0.7; }
         .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-        .space-directory-card:hover {
-            border-color: var(--mj-brand-primary, #0284c7);
-            box-shadow: var(--mj-shadow-md);
-            transform: translateY(-2px);
-        }
         .card-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
+            width: 100%;
         }
-        .space-icon-box {
-            width: 38px;
-            height: 38px;
-            border-radius: 8px;
-            background: var(--mj-brand-primary);
-            color: var(--mj-text-inverse);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 16px;
+        .space-card-body {
+            gap: var(--mj-space-1-5);
         }
         .space-type-badge {
-            font-size: 11px;
-            font-weight: 600;
-            padding: 2px 8px;
-            border-radius: 999px;
-            background: var(--mj-bg-surface-sunken, #f1f5f9);
-            color: var(--mj-text-secondary, #475569);
+            max-width: 65%;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .space-name {
             margin: 0;
-            font-size: 15px;
-            font-weight: 600;
-            color: var(--mj-text-primary, #0f172a);
+            font-size: var(--mj-text-base);
+            font-weight: var(--mj-font-semibold);
+            color: var(--mj-text-primary);
+            display: flex;
+            align-items: center;
+            gap: var(--mj-space-2);
         }
         .space-desc {
             margin: 0;
-            font-size: 12.5px;
-            color: var(--mj-text-secondary, #64748b);
-            line-height: 1.4;
+            font-size: var(--mj-text-xs);
+            color: var(--mj-text-secondary);
+            line-height: var(--mj-leading-normal);
             flex: 1;
         }
         .space-footer {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            border-top: 1px solid var(--mj-border-default, #f1f5f9);
-            padding-top: 8px;
+            width: 100%;
         }
         .open-link {
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--mj-brand-primary, #0284c7);
+            font-size: var(--mj-text-xs);
+            font-weight: var(--mj-font-semibold);
+            color: var(--mj-brand-primary);
             display: inline-flex;
             align-items: center;
-            gap: 4px;
+            gap: var(--mj-space-1);
         }
         .section-title-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 14px;
+            width: 100%;
+            margin-bottom: var(--mj-space-2);
         }
         .section-title {
             display: flex;
             align-items: center;
-            gap: 8px;
-            font-size: 16px;
-            font-weight: 700;
-            color: var(--mj-text-primary, #0f172a);
-        }
-        .section-badge {
-            font-size: 12px;
-            color: var(--mj-text-muted, #64748b);
+            gap: var(--mj-space-2);
+            font-size: var(--mj-text-base);
+            font-weight: var(--mj-font-bold);
+            color: var(--mj-text-primary);
         }
         .collab-inbox-view, .collab-tasks-view, .collab-files-view {
             display: flex;
             flex-direction: column;
             height: 100%;
             overflow-y: auto;
-            padding: 20px 24px;
+            padding: var(--mj-space-5) var(--mj-space-6);
             box-sizing: border-box;
-            background: var(--mj-bg-surface-sunken, #f8fafc);
-            gap: 16px;
+            background: var(--mj-bg-surface-sunken);
+            gap: var(--mj-space-4);
         }
-        .section-view-header {
+        .section-view-header-row {
+            width: 100%;
+            gap: var(--mj-space-3-5);
+        }
+        .section-view-header-leading {
             display: flex;
             align-items: center;
-            gap: 14px;
-            background: var(--mj-bg-surface-card, #ffffff);
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            border-radius: 10px;
-            padding: 16px 20px;
+            gap: var(--mj-space-3-5);
         }
         .header-icon-box {
             width: 44px;
             height: 44px;
-            border-radius: 10px;
+            border-radius: var(--mj-radius-md);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 20px;
+            font-size: var(--mj-text-xl);
             color: var(--mj-text-inverse);
             flex-shrink: 0;
         }
@@ -631,37 +598,32 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         }
         .view-title {
             margin: 0;
-            font-size: 19px;
-            font-weight: 700;
-            color: var(--mj-text-primary, #0f172a);
+            font-size: var(--mj-text-lg);
+            font-weight: var(--mj-font-bold);
+            color: var(--mj-text-primary);
         }
         .view-subtitle {
-            margin: 3px 0 0;
-            font-size: 13px;
-            color: var(--mj-text-secondary, #64748b);
+            margin: var(--mj-space-0-5) 0 0;
+            font-size: var(--mj-text-sm);
+            color: var(--mj-text-secondary);
         }
         .inbox-content, .tasks-content, .files-content {
-            background: var(--mj-bg-surface-card, #ffffff);
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            border-radius: 10px;
-            padding: 16px;
             min-height: 480px;
-            box-shadow: var(--mj-shadow-sm);
             flex: 1;
         }
-        .pinned-wrap { padding: 12px 16px 0; }
-        .config-card { margin: 16px; padding: 14px 16px; border: 1px solid var(--mj-border-default, #e5e7eb); border-radius: 10px; background: var(--mj-bg-surface-card, #fff); }
-        .config-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-        .config-sub { margin: 4px 0 12px; font-size: 12px; color: var(--mj-text-muted, #6b7280); }
-        .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-        .config-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mj-text-muted, #6b7280); margin-bottom: 6px; }
-        .config-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 6px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
-        .config-row.static { cursor: default; }
-        .config-row:not(.static):hover { background: var(--mj-bg-surface-sunken, #f3f4f6); }
-        .config-kind { font-size: 11px; font-weight: 700; color: var(--mj-brand-primary, #2563eb); align-self: center; }
-        .config-main { font-weight: 600; overflow-wrap: anywhere; }
-        .config-meta { grid-column: 2; font-size: 11px; color: var(--mj-text-muted, #6b7280); overflow-wrap: anywhere; }
-        .config-empty { font-size: 12px; color: var(--mj-text-muted, #6b7280); }
+        .pinned-wrap { padding: var(--mj-space-3) var(--mj-space-4) 0; }
+        .config-card { margin: var(--mj-space-4); }
+        .config-header { width: 100%; }
+        .config-title { font-weight: var(--mj-font-bold); font-size: var(--mj-text-sm); display: flex; align-items: center; gap: var(--mj-space-2); }
+        .config-sub { margin: 0 0 var(--mj-space-2); font-size: var(--mj-text-xs); color: var(--mj-text-muted); }
+        .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--mj-space-4); width: 100%; }
+        .config-col { display: flex; flex-direction: column; gap: var(--mj-space-1-5); }
+        .config-h { font-size: var(--mj-text-xs); font-weight: var(--mj-font-bold); text-transform: uppercase; letter-spacing: .04em; color: var(--mj-text-muted); margin-bottom: var(--mj-space-1); }
+        .config-row { width: 100%; }
+        .config-main { font-weight: var(--mj-font-semibold); font-size: var(--mj-text-sm); overflow-wrap: anywhere; }
+        .config-meta { font-size: var(--mj-text-xs); color: var(--mj-text-muted); overflow-wrap: anywhere; }
+        .config-row-arrow { font-size: var(--mj-text-xs); color: var(--mj-text-muted); }
+        .config-empty { font-size: var(--mj-text-xs); color: var(--mj-text-muted); }
         .work-tab-container {
             display: flex;
             flex-direction: column;
@@ -674,8 +636,8 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             align-items: center;
             justify-content: flex-end;
             padding: 8px 16px;
-            border-bottom: 1px solid var(--mj-border-default, #e2e8f0);
-            background: var(--mj-bg-surface, #ffffff);
+            border-bottom: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
         }
         .work-view-body {
             flex: 1 1 auto;
@@ -699,24 +661,24 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             width: 100%;
             padding: 10px 14px 10px 38px;
             border-radius: 8px;
-            border: 1px solid var(--mj-border-default, #e2e8f0);
-            background: var(--mj-bg-surface, #ffffff);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
             font-size: 13.5px;
-            color: var(--mj-text-primary, #0f172a);
+            color: var(--mj-text-primary);
             box-sizing: border-box;
             outline: none;
             transition: border-color 0.15s ease;
         }
         .home-search-input:focus {
-            border-color: var(--mj-brand-primary, #0076b6);
-            box-shadow: 0 0 0 2px color-mix(in srgb, var(--mj-brand-primary, #0076b6) 20%, transparent);
+            border-color: var(--mj-brand-primary);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--mj-brand-primary) 20%, transparent);
         }
         .home-search-icon {
             position: absolute;
             left: 12px;
             top: 50%;
             transform: translateY(-50%);
-            color: var(--mj-text-muted, #94a3b8);
+            color: var(--mj-text-muted);
             font-size: 14px;
         }
 
@@ -727,57 +689,71 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             height: 100%;
             min-height: 400px;
         }
-        .collab-error-state {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
+        .collab-error-surface {
             height: 100%;
             min-height: 400px;
-            gap: 12px;
-            color: var(--mj-text-secondary, #64748b);
-            padding: 40px;
-            text-align: center;
+            align-items: center;
+            justify-content: center;
         }
-        .collab-error-state i {
-            font-size: 32px;
-            color: var(--mj-status-warning, #f59e0b);
+        .collab-error-state {
+            width: 100%;
+            max-width: 520px;
+            color: var(--mj-text-secondary);
+        }
+        .collab-error-header {
+            width: 100%;
+        }
+        .collab-error-icon-wrap {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: var(--mj-radius-md);
+            background: var(--mj-status-warning-bg);
+            color: var(--mj-status-warning-text);
+            font-size: var(--mj-text-base);
         }
         .collab-error-state h3 {
             margin: 0;
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--mj-text-primary, #0f172a);
+            font-size: var(--mj-text-base);
+            font-weight: var(--mj-font-semibold);
+            color: var(--mj-text-primary);
         }
         .collab-error-state p {
             margin: 0;
-            font-size: 13.5px;
+            font-size: var(--mj-text-sm);
             max-width: 480px;
         }
+        .collab-error-footer {
+            width: 100%;
+            justify-content: flex-end;
+        }
         .no-person-state {
-            display: flex;
-            flex-direction: column;
+            width: 100%;
+            flex: 1;
             align-items: center;
             justify-content: center;
-            padding: 48px 24px;
             text-align: center;
-            color: var(--mj-text-muted, #64748b);
-            gap: 8px;
+            color: var(--mj-text-muted);
+            gap: var(--mj-space-2);
         }
-        .no-person-state i {
-            font-size: 28px;
-            color: var(--mj-text-muted, #94a3b8);
-            margin-bottom: 8px;
+        .no-person-state-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--mj-text-muted);
+            font-size: var(--mj-text-2xl);
         }
         .no-person-state h3 {
             margin: 0;
-            font-size: 15px;
-            font-weight: 600;
-            color: var(--mj-text-primary, #0f172a);
+            font-size: var(--mj-text-base);
+            font-weight: var(--mj-font-semibold);
+            color: var(--mj-text-primary);
         }
         .no-person-state p {
             margin: 0;
-            font-size: 13px;
+            font-size: var(--mj-text-sm);
             max-width: 360px;
         }
     `],
@@ -789,12 +765,28 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                         <mj-loading Text="Loading workspace..."></mj-loading>
                     </div>
                 } @else if (loadErrorMessage) {
-                    <div class="collab-error-state">
-                        <i class="fa-solid fa-triangle-exclamation"></i>
-                        <h3>Error Loading Workspace</h3>
-                        <p>{{ loadErrorMessage }}</p>
-                        <button mjButton Variant="primary" Size="md" (click)="onRetryLoad()">Try again</button>
-                    </div>
+                    <mj-surface class="collab-error-surface" Level="sunken" Padding="lg" Radius="none">
+                        <mj-card class="collab-error-state" Level="elevated" Elevation="md" Padding="lg" Gap="md" Tone="warning">
+                            <div mjCardHeader class="collab-error-header">
+                                <span class="collab-error-icon-wrap" aria-hidden="true">
+                                    <mj-icon Name="alert-triangle" Size="md" Tone="warning" [Decorative]="true" />
+                                </span>
+                                <mj-badge Tone="warning" Variant="subtle" Size="sm" Pill>
+                                    Workspace unavailable
+                                </mj-badge>
+                            </div>
+                            <div mjCardBody>
+                                <h3>Error Loading Workspace</h3>
+                                <p>{{ loadErrorMessage }}</p>
+                            </div>
+                            <div mjCardFooter class="collab-error-footer">
+                                <button mjButton Variant="primary" Size="md" (click)="onRetryLoad()">
+                                    <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                                    Try again
+                                </button>
+                            </div>
+                        </mj-card>
+                    </mj-surface>
                 } @else if (!hasAccess) {
                     <mjc-no-access [Seats]="seats" />
                 } @else {
@@ -816,9 +808,9 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                             @switch (activeView) {
                                 @case ('home') {
                                     <div class="collab-home-view">
-                                        <header class="home-header">
-                                            <div class="home-greeting">
-                                                <div class="home-hero-icon">
+                                        <mj-surface class="home-header" Level="elevated" Elevation="sm" Padding="lg" Radius="surface">
+                                            <div mjSurfaceHeader class="home-greeting">
+                                                <div class="home-hero-icon" aria-hidden="true">
                                                     <i class="fa-solid fa-shapes"></i>
                                                 </div>
                                                 <div class="home-hero-text">
@@ -826,29 +818,78 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     <p class="home-subtitle">Unified spaces, documents, tasks, and communications across your teams and collaborators.</p>
                                                 </div>
                                             </div>
-                                            <div class="home-quick-stats">
-                                                <div class="stat-pill" [mjClickable]="homeCountLabel('spaces')" (click)="onHomeSpacesRequested()">
-                                                    <span class="stat-val">{{ activeSpacesCount }}</span>
-                                                    <span class="stat-lbl">Active Spaces</span>
-                                                </div>
-                                                <div class="stat-pill" [class.active]="homeList === 'tasks'" [mjClickable]="homeCountLabel('tasks')" (click)="onHomeListRequested('tasks')">
-                                                    <span class="stat-val">{{ homeCountValue('tasks') }}</span>
-                                                    <span class="stat-lbl">Open Tasks</span>
-                                                </div>
-                                                <div class="stat-pill" [class.active]="homeList === 'approvals'" [mjClickable]="homeCountLabel('approvals')" (click)="onHomeListRequested('approvals')">
-                                                    <span class="stat-val">{{ homeCountValue('approvals') }}</span>
-                                                    <span class="stat-lbl">Invitations Waiting</span>
-                                                </div>
-                                                <div class="stat-pill" [mjClickable]="homeCountLabel('files')" (click)="onNavSelectRequested('files')">
-                                                    <span class="stat-val">{{ homeCountValue('files') }}</span>
-                                                    <span class="stat-lbl">Shared Files</span>
-                                                </div>
-                                                <div class="stat-pill" [class.active]="homeList === 'pins'" [mjClickable]="homePinsLabel" (click)="onHomeListRequested('pins')">
-                                                    <span class="stat-val">{{ homePins.length }}</span>
-                                                    <span class="stat-lbl">My Pins</span>
-                                                </div>
+                                            <div mjSurfaceBody class="home-quick-stats">
+                                                <mj-stat-tile
+                                                    class="stat-pill"
+                                                    Label="Active Spaces"
+                                                    [Value]="activeSpacesCount"
+                                                    IconName="activity"
+                                                    IconTone="info"
+                                                    Size="sm"
+                                                    Level="elevated"
+                                                    Elevation="sm"
+                                                    [Interactive]="true"
+                                                    [AriaLabel]="homeCountLabel('spaces')"
+                                                    (AfterActivate)="onHomeSpacesRequested()"
+                                                />
+                                                <mj-stat-tile
+                                                    class="stat-pill"
+                                                    Label="Open Tasks"
+                                                    [Value]="homeCountValue('tasks')"
+                                                    IconName="check"
+                                                    [IconTone]="!homeCountsFailed && homeOpenTasks > 0 ? 'success' : 'neutral'"
+                                                    Size="sm"
+                                                    Level="elevated"
+                                                    Elevation="sm"
+                                                    [Interactive]="true"
+                                                    [Selected]="homeList === 'tasks'"
+                                                    [AriaLabel]="homeCountLabel('tasks')"
+                                                    (AfterActivate)="onHomeListRequested('tasks')"
+                                                />
+                                                <mj-stat-tile
+                                                    class="stat-pill"
+                                                    Label="Invitations Waiting"
+                                                    [Value]="homeCountValue('approvals')"
+                                                    IconName="user"
+                                                    [IconTone]="!homeCountsFailed && homeAwaitingApproval > 0 ? 'warning' : 'neutral'"
+                                                    [Tone]="!homeCountsFailed && homeAwaitingApproval > 0 ? 'warning' : 'neutral'"
+                                                    Size="sm"
+                                                    Level="elevated"
+                                                    Elevation="sm"
+                                                    [Interactive]="true"
+                                                    [Selected]="homeList === 'approvals'"
+                                                    [AriaLabel]="homeCountLabel('approvals')"
+                                                    (AfterActivate)="onHomeListRequested('approvals')"
+                                                />
+                                                <mj-stat-tile
+                                                    class="stat-pill"
+                                                    Label="Shared Files"
+                                                    [Value]="homeCountValue('files')"
+                                                    IconName="chart-line"
+                                                    IconTone="info"
+                                                    Size="sm"
+                                                    Level="elevated"
+                                                    Elevation="sm"
+                                                    [Interactive]="true"
+                                                    [AriaLabel]="homeCountLabel('files')"
+                                                    (AfterActivate)="onNavSelectRequested('files')"
+                                                />
+                                                <mj-stat-tile
+                                                    class="stat-pill"
+                                                    Label="My Pins"
+                                                    [Value]="homePins.length"
+                                                    IconName="circle"
+                                                    IconTone="info"
+                                                    Size="sm"
+                                                    Level="elevated"
+                                                    Elevation="sm"
+                                                    [Interactive]="true"
+                                                    [Selected]="homeList === 'pins'"
+                                                    [AriaLabel]="homePinsLabel"
+                                                    (AfterActivate)="onHomeListRequested('pins')"
+                                                />
                                             </div>
-                                        </header>
+                                        </mj-surface>
 
                                         @if (homeList) {
                                             <div class="home-list-wrap">
@@ -868,142 +909,200 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                         }
 
                                         <div class="home-body">
-                                            <section class="home-section">
-                                                <div class="section-title-row">
+                                            <mj-surface class="home-section" Level="base" Padding="lg" Radius="surface">
+                                                <div mjSurfaceHeader class="section-title-row">
                                                     <div class="section-title">
-                                                        <i class="fa-solid fa-layer-group"></i>
+                                                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                                                         <span>All spaces</span>
                                                     </div>
-                                                    <span class="section-badge">{{ filteredSpaces.length }} spaces</span>
+                                                    <mj-badge class="section-badge" Tone="info" Variant="subtle" Size="sm" Pill>
+                                                        {{ filteredSpaces.length }} {{ filteredSpaces.length === 1 ? 'space' : 'spaces' }}
+                                                    </mj-badge>
                                                 </div>
-                                                <div class="home-search-bar">
-                                                    <i class="fa-solid fa-magnifying-glass home-search-icon"></i>
-                                                    <input
-                                                        type="text"
-                                                        class="home-search-input"
-                                                        [(ngModel)]="spaceSearchQuery"
-                                                        placeholder="Search spaces by name, description, or type..."
-                                                    />
-                                                </div>
-                                                @if (filteredSpaces.length === 0) {
-                                                    @if (spaceSearchQuery) {
-                                                        <mj-empty-state Icon="fa-solid fa-magnifying-glass" Title="No spaces match" Message="Try another search."></mj-empty-state>
-                                                    } @else {
-                                                        <mj-empty-state Icon="fa-solid fa-compass" Title="No spaces yet" Message="Spaces you belong to will appear here."></mj-empty-state>
+                                                <div mjSurfaceBody>
+                                                    <div class="home-search-bar">
+                                                        <i class="fa-solid fa-magnifying-glass home-search-icon" aria-hidden="true"></i>
+                                                        <input
+                                                            type="text"
+                                                            class="home-search-input"
+                                                            [(ngModel)]="spaceSearchQuery"
+                                                            aria-label="Search spaces"
+                                                            placeholder="Search spaces by name, description, or type..."
+                                                        />
+                                                    </div>
+                                                    @if (filteredSpaces.length === 0) {
+                                                        @if (spaceSearchQuery) {
+                                                            <mj-empty-state Icon="fa-solid fa-magnifying-glass" Title="No spaces match" Message="Try another search."></mj-empty-state>
+                                                        } @else {
+                                                            <mj-empty-state Icon="fa-solid fa-compass" Title="No spaces yet" Message="Spaces you belong to will appear here."></mj-empty-state>
+                                                        }
                                                     }
-                                                }
-                                                <div class="spaces-directory-grid">
-                                                    @for (space of filteredSpaces; track space.id) {
-                                                        <div class="space-directory-card" [class.closed]="space.isClosed" [mjClickable]="space.name" (click)="onSpaceOpenRequested(space.id)">
-                                                            <div class="card-top">
-                                                                <mjc-type-tile
-                                                                    [IconClass]="space.iconClass"
-                                                                    [Color]="space.color"
-                                                                    [ImageUrl]="space.imageUrl || null"
-                                                                    [IsClosed]="space.isClosed"
-                                                                    Size="lg"
-                                                                ></mjc-type-tile>
-                                                                <div class="space-type-badge">
-                                                                    @if (space.parentName) {
-                                                                        <span>{{ space.parentName }} / </span>
-                                                                    }
-                                                                    {{ space.type }}
+                                                    <div class="spaces-directory-grid">
+                                                        @for (space of filteredSpaces; track space.id) {
+                                                            <mj-card
+                                                                class="space-directory-card"
+                                                                [class.closed]="space.isClosed"
+                                                                Level="elevated"
+                                                                Elevation="sm"
+                                                                Padding="md"
+                                                                Gap="sm"
+                                                                [Interactive]="true"
+                                                                [AriaLabel]="space.name"
+                                                                (AfterActivate)="onSpaceOpenRequested(space.id)"
+                                                            >
+                                                                <div mjCardHeader class="card-top">
+                                                                    <mjc-type-tile
+                                                                        [IconClass]="space.iconClass"
+                                                                        [Color]="space.color"
+                                                                        [ImageUrl]="space.imageUrl || null"
+                                                                        [IsClosed]="space.isClosed"
+                                                                        Size="lg"
+                                                                    ></mjc-type-tile>
+                                                                    <mj-badge
+                                                                        class="space-type-badge"
+                                                                        [Tone]="space.isClosed ? 'neutral' : 'info'"
+                                                                        Variant="subtle"
+                                                                        Size="xs"
+                                                                        Pill
+                                                                    >
+                                                                        @if (space.parentName) {
+                                                                            <span>{{ space.parentName }} / </span>
+                                                                        }
+                                                                        {{ space.type }}
+                                                                    </mj-badge>
                                                                 </div>
-                                                            </div>
-                                                            <h3 class="space-name">
-                                                                {{ space.name }}
-                                                                @if (space.isClosed) {
-                                                                    <i class="fa-solid fa-lock" title="Closed" aria-hidden="true"></i>
-                                                                    <span class="visually-hidden">(closed)</span>
-                                                                }
-                                                            </h3>
-                                                            @if (space.description) {
-                                                                <p class="space-desc">{{ space.description }}</p>
-                                                            }
-                                                            <div class="space-footer">
-                                                                <span class="open-link">
-                                                                    <span>Open Space</span>
-                                                                    <i class="fa-solid fa-arrow-right"></i>
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    }
+                                                                <div mjCardBody class="space-card-body">
+                                                                    <h3 class="space-name">
+                                                                        {{ space.name }}
+                                                                        @if (space.isClosed) {
+                                                                            <i class="fa-solid fa-lock" title="Closed" aria-hidden="true"></i>
+                                                                            <span class="visually-hidden">(closed)</span>
+                                                                        }
+                                                                    </h3>
+                                                                    @if (space.description) {
+                                                                        <p class="space-desc">{{ space.description }}</p>
+                                                                    }
+                                                                </div>
+                                                                <div mjCardFooter class="space-footer">
+                                                                    @if (space.isClosed) {
+                                                                        <mj-badge Tone="neutral" Variant="outline" Size="xs" Pill>Closed</mj-badge>
+                                                                    } @else {
+                                                                        <mj-badge Tone="success" Variant="subtle" Size="xs" Dot Pill>Active</mj-badge>
+                                                                    }
+                                                                    <span class="open-link">
+                                                                        <span>Open Space</span>
+                                                                        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                                                                    </span>
+                                                                </div>
+                                                            </mj-card>
+                                                        }
+                                                    </div>
                                                 </div>
-                                            </section>
+                                            </mj-surface>
                                         </div>
                                     </div>
                                 }
 
                                 @case ('inbox') {
                                     <div class="collab-inbox-view">
-                                        <header class="section-view-header">
-                                            <div class="header-icon-box inbox">
-                                                <i class="fa-solid fa-inbox"></i>
-                                            </div>
-                                            <div>
-                                                <h1 class="view-title">Inbox</h1>
-                                                <p class="view-subtitle">Review and sign off on tasks and deliverables awaiting your approval.</p>
-                                            </div>
-                                        </header>
-                                        <div class="inbox-content">
-                                            @if (currentPersonId) {
-                                                <bizapps-approval-inbox
-                                                    [ApproverPersonID]="currentPersonId"
-                                                />
-                                            } @else {
-                                                <div class="no-person-state">
-                                                    <i class="fa-solid fa-user-slash"></i>
-                                                    <h3>No Person Profile Linked</h3>
-                                                    <p>Your user account is not linked to a Person profile in the system. Approval requests cannot be queried.</p>
+                                        <mj-surface class="section-view-header" Level="elevated" Elevation="sm" Padding="md" Radius="surface">
+                                            <div mjSurfaceHeader class="section-view-header-row">
+                                                <div class="section-view-header-leading">
+                                                    <div class="header-icon-box inbox" aria-hidden="true">
+                                                        <i class="fa-solid fa-inbox"></i>
+                                                    </div>
+                                                    <div>
+                                                        <h1 class="view-title">Inbox</h1>
+                                                        <p class="view-subtitle">Review and sign off on tasks and deliverables awaiting your approval.</p>
+                                                    </div>
                                                 </div>
-                                            }
-                                        </div>
+                                                <mj-badge Tone="warning" Variant="subtle" Size="sm" Pill>Approvals</mj-badge>
+                                            </div>
+                                        </mj-surface>
+                                        <mj-card class="inbox-content" Level="elevated" Elevation="sm" Padding="md" Gap="md">
+                                            <div mjCardBody>
+                                                @if (currentPersonId) {
+                                                    <bizapps-approval-inbox
+                                                        [ApproverPersonID]="currentPersonId"
+                                                    />
+                                                } @else {
+                                                    <mj-surface Level="sunken" Padding="lg" Radius="surface" class="no-person-state">
+                                                        <span class="no-person-state-icon" aria-hidden="true">
+                                                            <i class="fa-solid fa-user-slash"></i>
+                                                        </span>
+                                                        <mj-badge Tone="warning" Variant="subtle" Size="xs" Pill Icon="alert-triangle">Profile Unlinked</mj-badge>
+                                                        <h3>No Person Profile Linked</h3>
+                                                        <p>Your user account is not linked to a Person profile in the system. Approval requests cannot be queried.</p>
+                                                    </mj-surface>
+                                                }
+                                            </div>
+                                        </mj-card>
                                     </div>
                                 }
 
                                 @case ('tasks') {
                                     <div class="collab-tasks-view">
-                                        <header class="section-view-header">
-                                            <div class="header-icon-box tasks">
-                                                <i class="fa-solid fa-list-check"></i>
-                                            </div>
-                                            <div>
-                                                <h1 class="view-title">My Tasks &amp; Deliverables</h1>
-                                                <p class="view-subtitle">Tasks assigned to you across all collaboration spaces and projects.</p>
-                                            </div>
-                                        </header>
-                                        <div class="tasks-content">
-                                            @if (currentPersonId) {
-                                                <bizapps-my-tasks
-                                                    [PersonID]="currentPersonId"
-                                                    [Provider]="ProviderToUse"
-                                                    [ShowCreateButton]="false"
-                                                    (AfterTaskSelected)="onMyTaskSelected($event.ID)"
-                                                    (TaskDoubleClicked)="onTaskDoubleClicked($event.ID)"
-                                                />
-                                            } @else {
-                                                <div class="no-person-state">
-                                                    <i class="fa-solid fa-user-slash"></i>
-                                                    <h3>No Person Profile Linked</h3>
-                                                    <p>Your user account is not linked to a Person profile in the system. Assigned tasks cannot be queried.</p>
+                                        <mj-surface class="section-view-header" Level="elevated" Elevation="sm" Padding="md" Radius="surface">
+                                            <div mjSurfaceHeader class="section-view-header-row">
+                                                <div class="section-view-header-leading">
+                                                    <div class="header-icon-box tasks" aria-hidden="true">
+                                                        <i class="fa-solid fa-list-check"></i>
+                                                    </div>
+                                                    <div>
+                                                        <h1 class="view-title">My Tasks &amp; Deliverables</h1>
+                                                        <p class="view-subtitle">Tasks assigned to you across all collaboration spaces and projects.</p>
+                                                    </div>
                                                 </div>
-                                            }
-                                        </div>
+                                                <mj-badge [Tone]="myTaskCount > 0 ? 'success' : 'neutral'" Variant="subtle" Size="sm" Pill>
+                                                    {{ myTaskCount }} assigned
+                                                </mj-badge>
+                                            </div>
+                                        </mj-surface>
+                                        <mj-card class="tasks-content" Level="elevated" Elevation="sm" Padding="md" Gap="md">
+                                            <div mjCardBody>
+                                                @if (currentPersonId) {
+                                                    <bizapps-my-tasks
+                                                        [PersonID]="currentPersonId"
+                                                        [Provider]="ProviderToUse"
+                                                        [ShowCreateButton]="false"
+                                                        (AfterTaskSelected)="onMyTaskSelected($event.ID)"
+                                                        (TaskDoubleClicked)="onTaskDoubleClicked($event.ID)"
+                                                    />
+                                                } @else {
+                                                    <mj-surface Level="sunken" Padding="lg" Radius="surface" class="no-person-state">
+                                                        <span class="no-person-state-icon" aria-hidden="true">
+                                                            <i class="fa-solid fa-user-slash"></i>
+                                                        </span>
+                                                        <mj-badge Tone="warning" Variant="subtle" Size="xs" Pill Icon="alert-triangle">Profile Unlinked</mj-badge>
+                                                        <h3>No Person Profile Linked</h3>
+                                                        <p>Your user account is not linked to a Person profile in the system. Assigned tasks cannot be queried.</p>
+                                                    </mj-surface>
+                                                }
+                                            </div>
+                                        </mj-card>
                                     </div>
                                 }
 
                                 @case ('files') {
                                     <div class="collab-files-view">
-                                        <header class="section-view-header">
-                                            <div class="header-icon-box files">
-                                                <i class="fa-solid fa-folder-open"></i>
+                                        <mj-surface class="section-view-header" Level="elevated" Elevation="sm" Padding="md" Radius="surface">
+                                            <div mjSurfaceHeader class="section-view-header-row">
+                                                <div class="section-view-header-leading">
+                                                    <div class="header-icon-box files" aria-hidden="true">
+                                                        <i class="fa-solid fa-folder-open"></i>
+                                                    </div>
+                                                    <div>
+                                                        <h1 class="view-title">Recent Files &amp; Documents</h1>
+                                                        <p class="view-subtitle">Access files, working papers, and reports shared across all spaces.</p>
+                                                    </div>
+                                                </div>
+                                                <mj-badge Tone="info" Variant="subtle" Size="sm" Pill>
+                                                    {{ librarySharedCount }} shared
+                                                </mj-badge>
                                             </div>
-                                            <div>
-                                                <h1 class="view-title">Recent Files &amp; Documents</h1>
-                                                <p class="view-subtitle">Access files, working papers, and reports shared across all spaces.</p>
-                                            </div>
-                                        </header>
-                                        <div class="files-content">
+                                        </mj-surface>
+                                        <mj-card class="files-content" Level="elevated" Elevation="sm" Padding="md" Gap="md">
+                                            <div mjCardBody>
                                             <mjc-space-library
                                                 [TotalCount]="librarySharedCount"
                                                 [SharedCount]="librarySharedCount"
@@ -1029,7 +1128,8 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                 (CloseDrawerRequested)="onCloseDrawerRequested()"
                                                 (OpenFileRequested)="onOpenFileRequested($event)"
                                             />
-                                        </div>
+                                            </div>
+                                        </mj-card>
                                     </div>
                                 }
 
@@ -1402,45 +1502,82 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     </div>
                                                 </mjc-space-settings>
                                                 @if (settingsAccessNow.canEdit && spaceConfigurationFull; as configuration) {
-                                                    <section class="config-card" aria-label="Grants, anchors and data reach">
-                                                        <div class="config-title"><i class="fa-solid fa-diagram-project"></i> What this space is given</div>
-                                                        <p class="config-sub">The grants, anchors and data reach in force here, resolved from the app, the type and the chain of spaces. A grant or anchor opens its record to edit it.</p>
-                                                        <div class="config-grid">
-                                                            <div class="config-col">
-                                                                <div class="config-h">Grants</div>
-                                                                @if (configurationGrants.length === 0) { <div class="config-empty">None.</div> }
-                                                                @for (grant of configurationGrants; track grant.GrantID) {
-                                                                    <div class="config-row" [mjClickable]="'Open grant ' + (grant.Label || grant.Kind)" (click)="openConfigurationRecord('MJ_BizApps_Collaboration: Space Grants', grant.GrantID)">
-                                                                        <span class="config-kind">{{ grant.Kind }}</span>
-                                                                        <span class="config-main">{{ grant.Label || grant.TargetRecordID }}</span>
-                                                                        <span class="config-meta">{{ grant.Band }} · from the {{ grant.Level | lowercase }}</span>
-                                                                    </div>
-                                                                }
-                                                            </div>
-                                                            <div class="config-col">
-                                                                <div class="config-h">Anchors</div>
-                                                                @if (spaceAnchors.length === 0) { <div class="config-empty">None.</div> }
-                                                                @for (anchor of spaceAnchors; track anchor.ID) {
-                                                                    <div class="config-row" [mjClickable]="'Open anchor ' + anchor.Role" (click)="openConfigurationRecord('MJ_BizApps_Collaboration: Space Anchors', anchor.ID)">
-                                                                        <span class="config-kind">{{ anchor.Role }}</span>
-                                                                        <span class="config-main">{{ anchor.Entity }}</span>
-                                                                        <span class="config-meta">{{ anchor.RecordID }}{{ anchor.IsPrimary ? ' · primary' : '' }}</span>
-                                                                    </div>
-                                                                }
-                                                            </div>
-                                                            <div class="config-col">
-                                                                <div class="config-h">Data reach</div>
-                                                                @if (configuration.DataReach.length === 0) { <div class="config-empty">None declared by the type.</div> }
-                                                                @for (reach of configuration.DataReach; track $index) {
-                                                                    <div class="config-row static">
-                                                                        <span class="config-kind">{{ reach.Band }}</span>
-                                                                        <span class="config-main">{{ reach.Entity }}</span>
-                                                                        <span class="config-meta">{{ reach.Fields?.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
-                                                                    </div>
-                                                                }
+                                                    <mj-card class="config-card" Level="elevated" Elevation="sm" Padding="md" Gap="md" AriaLabel="Grants, anchors and data reach">
+                                                        <div mjCardHeader class="config-header">
+                                                            <div class="config-title"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> What this space is given</div>
+                                                            <mj-badge Tone="info" Variant="subtle" Size="xs" Pill>
+                                                                {{ configurationGrants.length + spaceAnchors.length + configuration.DataReach.length }} rules
+                                                            </mj-badge>
+                                                        </div>
+                                                        <div mjCardBody>
+                                                            <p class="config-sub">The grants, anchors and data reach in force here, resolved from the app, the type and the chain of spaces. A grant or anchor opens its record to edit it.</p>
+                                                            <div class="config-grid">
+                                                                <div class="config-col">
+                                                                    <div class="config-h">Grants</div>
+                                                                    @if (configurationGrants.length === 0) { <div class="config-empty">None.</div> }
+                                                                    @for (grant of configurationGrants; track grant.GrantID) {
+                                                                        <mj-row
+                                                                            class="config-row"
+                                                                            Density="sm"
+                                                                            [Interactive]="true"
+                                                                            [attr.aria-label]="'Open grant ' + (grant.Label || grant.Kind)"
+                                                                            (AfterSelect)="openConfigurationRecord('MJ_BizApps_Collaboration: Space Grants', grant.GrantID)"
+                                                                        >
+                                                                            <span mjRowLeading>
+                                                                                <mj-badge Tone="info" Variant="subtle" Size="xs" Pill>{{ grant.Kind }}</mj-badge>
+                                                                            </span>
+                                                                            <span mjRowContent>
+                                                                                <span class="config-main">{{ grant.Label || grant.TargetRecordID }}</span>
+                                                                                <span class="config-meta">{{ grant.Band }} · from the {{ grant.Level | lowercase }}</span>
+                                                                            </span>
+                                                                            <span mjRowTrailing class="config-row-arrow">
+                                                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                                                            </span>
+                                                                        </mj-row>
+                                                                    }
+                                                                </div>
+                                                                <div class="config-col">
+                                                                    <div class="config-h">Anchors</div>
+                                                                    @if (spaceAnchors.length === 0) { <div class="config-empty">None.</div> }
+                                                                    @for (anchor of spaceAnchors; track anchor.ID) {
+                                                                        <mj-row
+                                                                            class="config-row"
+                                                                            Density="sm"
+                                                                            [Interactive]="true"
+                                                                            [attr.aria-label]="'Open anchor ' + anchor.Role"
+                                                                            (AfterSelect)="openConfigurationRecord('MJ_BizApps_Collaboration: Space Anchors', anchor.ID)"
+                                                                        >
+                                                                            <span mjRowLeading>
+                                                                                <mj-badge [Tone]="anchor.IsPrimary ? 'success' : 'neutral'" Variant="subtle" Size="xs" Pill>{{ anchor.Role }}</mj-badge>
+                                                                            </span>
+                                                                            <span mjRowContent>
+                                                                                <span class="config-main">{{ anchor.Entity }}</span>
+                                                                                <span class="config-meta">{{ anchor.RecordID }}{{ anchor.IsPrimary ? ' · primary' : '' }}</span>
+                                                                            </span>
+                                                                            <span mjRowTrailing class="config-row-arrow">
+                                                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                                                            </span>
+                                                                        </mj-row>
+                                                                    }
+                                                                </div>
+                                                                <div class="config-col">
+                                                                    <div class="config-h">Data reach</div>
+                                                                    @if (configuration.DataReach.length === 0) { <div class="config-empty">None declared by the type.</div> }
+                                                                    @for (reach of configuration.DataReach; track $index) {
+                                                                        <mj-row class="config-row static" Density="sm" [Interactive]="false">
+                                                                            <span mjRowLeading>
+                                                                                <mj-badge [Tone]="reach.Band === 'Shared' ? 'success' : 'neutral'" Variant="outline" Size="xs" Pill>{{ reach.Band }}</mj-badge>
+                                                                            </span>
+                                                                            <span mjRowContent>
+                                                                                <span class="config-main">{{ reach.Entity }}</span>
+                                                                                <span class="config-meta">{{ reach.Fields.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
+                                                                            </span>
+                                                                        </mj-row>
+                                                                    }
+                                                                </div>
                                                             </div>
                                                         </div>
-                                                    </section>
+                                                    </mj-card>
                                                 }
                                             }
                                         }
