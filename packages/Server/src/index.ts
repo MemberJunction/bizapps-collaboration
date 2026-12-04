@@ -4,19 +4,38 @@
  * subclasses imported below replace them, because @RegisterClass keeps
  * the higher priority.
  */
+import { Metadata } from '@memberjunction/core';
 import { LoadSpaceSubtypeResolver } from '@mj-biz-apps/collaboration-entities';
 import '@mj-biz-apps/collaboration-actions';
 import {
+    ensurePostgresReceiptContextHook,
+    ensurePostgresReceiptContextPrototypeHook,
     LoadItemUseEntityServer,
     LoadShareNoticeEntityServer,
+    LoadSpaceAgentSourceReceiptEntityServer,
     LoadSpaceEntityServer,
     LoadSpaceItemEntityServer,
     LoadSpaceMemberEntityServer,
     LoadSpaceNoteEntityServer,
+    LoadSpaceNoticeEventEntityServer,
+    LoadSpaceNoticeWatermarkEntityServer,
+    LoadSpaceDigestCheckpointEntityServer,
     LoadCollaborationTaskEntityServer,
     LoadTaskAttributionEntityServer,
+    LoadSpaceMeetingsAgendaProvider,
+    LoadCollaborationAIRunLockdown,
+    LoadCollaborationDigestOperations,
+    LoadCollaborationNotificationOperations,
+    LoadCollaborationSecurityAuditOperations,
+    LoadCollaborationSpaceNoticeOperations,
+    LoadCollaborationChatWritePermissionProvider,
+    LoadCollaborationPromptComponentResolver,
+    LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
+import { InstallCollaborationCommsV2Bridge } from './comms-v2-bridge.js';
 import './generated/generated.js';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -39,18 +58,75 @@ export const RESOLVER_PATHS = [
     resolve(here, 'get-space-configuration.resolver.{js,ts}'),
     resolve(here, 'ensure-space-for-record.resolver.{js,ts}'),
     resolve(here, 'grant-operations.resolver.{js,ts}'),
+    resolve(here, 'create-space-meeting.resolver.{js,ts}'),
+    resolve(here, 'ensure-meeting-space-chat.resolver.{js,ts}'),
+    resolve(here, 'promote-space-note-to-doc.resolver.{js,ts}'),
 ];
 
-export { mintSpaceLink } from './mint-space-link.js';
+export {
+    inviteSpaceMember,
+    mintSpaceLink,
+    resolveInvitedSeatsForUser,
+} from './mint-space-link.js';
+
+export {
+    BaseHealthProbe,
+    BaseLiveCrudVerifier,
+    CollaborationPersonaSecurityProbe,
+    CollaborationPersonaSecurityVerifier,
+    LoadCollaborationSecurityAuditOperations,
+    PERSONA_SECURITY_PROBE_KEY,
+    PERSONA_SECURITY_PROBE_OPERATION_KEY,
+    PERSONA_SECURITY_VERIFIER_KEY,
+    PersonaSecurityProbeOperation,
+    runPersonaSecurityProbe,
+} from '@mj-biz-apps/collaboration-core-entities-server';
+
+function installPostgresProviderPrototypeHookFromServer(): void {
+    try {
+        const localRequire = createRequire(import.meta.url);
+        const mjServerEntry = localRequire.resolve('@memberjunction/server');
+        const mjServerRequire = createRequire(mjServerEntry);
+        const pgMod = mjServerRequire('@memberjunction/postgresql-dataprovider') as {
+            PostgreSQLDataProvider?: { prototype?: object };
+        };
+        if (pgMod?.PostgreSQLDataProvider?.prototype) {
+            ensurePostgresReceiptContextPrototypeHook(pgMod.PostgreSQLDataProvider.prototype);
+        }
+    } catch {
+        // Optional when @memberjunction/postgresql-dataprovider is absent in SQL Server-only hosts
+    }
+}
 
 export function LoadBizAppsCollaborationServer(): void {
     LoadSpaceSubtypeResolver();
     LoadItemUseEntityServer();
     LoadShareNoticeEntityServer();
+    LoadSpaceAgentSourceReceiptEntityServer();
     LoadSpaceEntityServer();
     LoadSpaceItemEntityServer();
     LoadSpaceMemberEntityServer();
     LoadSpaceNoteEntityServer();
     LoadTaskAttributionEntityServer();
     LoadCollaborationTaskEntityServer();
+    LoadSpaceMeetingsAgendaProvider();
+    LoadCollaborationAIRunLockdown();
+    LoadCollaborationSecurityAuditOperations();
+    LoadCollaborationSpaceNoticeOperations();
+    LoadCollaborationNotificationOperations();
+    LoadCollaborationDigestOperations();
+    InstallCollaborationCommsV2Bridge();
+    LoadSpaceNoticeEventEntityServer();
+    LoadSpaceNoticeWatermarkEntityServer();
+    LoadSpaceDigestCheckpointEntityServer();
+    LoadCollaborationChatWritePermissionProvider();
+    LoadCollaborationPromptComponentResolver();
+    LoadCollaborationSpaceItemArtifactPermissionDelegate();
+    LoadSpaceAudienceActions();
+    installPostgresProviderPrototypeHookFromServer();
+    try {
+        ensurePostgresReceiptContextHook(Metadata.Provider);
+    } catch {
+        // Metadata.Provider may not be configured yet when LoadBizAppsCollaborationServer runs during early test setup
+    }
 }

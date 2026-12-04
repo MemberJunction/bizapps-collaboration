@@ -11,11 +11,14 @@ import { BaseEntity, type IMetadataProvider, LogError, Metadata, RunView, Valida
 import { RegisterClass } from '@memberjunction/global';
 import {
     type AgentDefinitionForGrant,
+    type AgentGrantSettings,
     type CollaborationSettings,
     GRANT_KIND_ENTITY,
+    type GrantInputValue,
     isGrantKind,
     typeSeatsAudience,
     validateAgentGrantSettings,
+    validateKnowledgeSourceGrantSettings,
     validateSpaceGrantBindings,
 } from '@mj-biz-apps/collaboration-core';
 import { mjBizAppsCollaborationSpaceGrantEntity } from '@mj-biz-apps/collaboration-entities';
@@ -140,10 +143,10 @@ export class SpaceGrantEntityServer extends mjBizAppsCollaborationSpaceGrantEnti
         if ('refusal' in judged) return fail(result, judged.field, judged.refusal);
         typeId = judged.typeId;
         const typeConfig = judged.typeConfig;
-        let bindings: unknown = null;
+        let bindings: GrantInputValue = null;
         if (this.Bindings) {
             try {
-                bindings = JSON.parse(this.Bindings);
+                bindings = JSON.parse(this.Bindings) as GrantInputValue;
             } catch {
                 return fail(result, 'Bindings', 'Grant change refused: Bindings must be valid JSON.');
             }
@@ -153,7 +156,8 @@ export class SpaceGrantEntityServer extends mjBizAppsCollaborationSpaceGrantEnti
         if (rule) return fail(result, 'Kind', rule);
 
         const targetFields = kind === 'Agent' ? ['ID', 'Name', 'Status', 'AcceptsSkills', 'MaxCostPerRun', 'MaxTokensPerRun', 'MaxIterationsPerRun', 'MaxTimePerRun'] : ['ID', 'Name'];
-        const targets = await rv.RunView<Record<string, unknown>>({
+        type GrantTargetRow = Record<string, string | number | boolean | null | undefined>;
+        const targets = await rv.RunView<GrantTargetRow>({
             EntityName: kindEntity.Name,
             ExtraFilter: `ID = '${targetId}'`,
             Fields: targetFields,
@@ -171,18 +175,25 @@ export class SpaceGrantEntityServer extends mjBizAppsCollaborationSpaceGrantEnti
             if (errors.length) return fail(result, 'Bindings', `Grant change refused: ${errors.join(' ')}`);
         }
 
-        // An agent's settings stay inside its definition (item 148)
+        // An agent's settings stay inside its definition (item 148); KnowledgeSource grants may name Search Scope IDs (CT-3)
         if (this.Settings) {
-            if (kind !== 'Agent') return fail(result, 'Settings', 'Grant change refused: only an agent grant carries settings.');
-            let settings: unknown;
+            if (kind !== 'Agent' && kind !== 'KnowledgeSource') {
+                return fail(result, 'Settings', 'Grant change refused: only an agent grant carries settings.');
+            }
+            let settingsJson: AgentGrantSettings | Record<string, string | string[]> | null = null;
             try {
-                settings = JSON.parse(this.Settings);
+                settingsJson = JSON.parse(this.Settings) as AgentGrantSettings | Record<string, string | string[]> | null;
             } catch {
                 return fail(result, 'Settings', 'Grant change refused: Settings must be valid JSON.');
             }
-            const agent = await this.agentDefinition(rv, system, target);
-            const errors = validateAgentGrantSettings(settings, agent);
-            if (errors.length) return fail(result, 'Settings', `Grant change refused: ${errors.join(' ')}`);
+            if (kind === 'KnowledgeSource') {
+                const errors = validateKnowledgeSourceGrantSettings(settingsJson);
+                if (errors.length) return fail(result, 'Settings', `Grant change refused: ${errors.join(' ')}`);
+            } else {
+                const agent = await this.agentDefinition(rv, system, target);
+                const errors = validateAgentGrantSettings(settingsJson, agent);
+                if (errors.length) return fail(result, 'Settings', `Grant change refused: ${errors.join(' ')}`);
+            }
         }
         return result;
     }
@@ -225,7 +236,7 @@ export class SpaceGrantEntityServer extends mjBizAppsCollaborationSpaceGrantEnti
     }
 
     /** What MJ says of the agent, as the settings validator judges against it. */
-    private async agentDefinition(rv: RunView, system: Parameters<RunView['RunView']>[1], agent: Record<string, unknown>): Promise<AgentDefinitionForGrant> {
+    private async agentDefinition(rv: RunView, system: Parameters<RunView['RunView']>[1], agent: Record<string, string | number | boolean | null | undefined>): Promise<AgentDefinitionForGrant> {
         const id = String(agent['ID']);
         const accepts = (agent['AcceptsSkills'] as string | null | undefined) ?? 'None';
         const definition: AgentDefinitionForGrant = {

@@ -118,6 +118,442 @@ export const mjBizAppsCollaborationShareNoticeSchema = z.object({
 export type mjBizAppsCollaborationShareNoticeEntityType = z.infer<typeof mjBizAppsCollaborationShareNoticeSchema>;
 
 /**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Agent Source Receipts
+ */
+export const mjBizAppsCollaborationSpaceAgentSourceReceiptSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    SpaceID: z.string().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: The space that owns the source (for SpaceItem) or the chat anchor space (for KnowledgeSource).`),
+    SpaceChatID: z.string().describe(`
+        * * Field Name: SpaceChatID
+        * * Display Name: Space Chat ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Space Chats (vwSpaceChats.ID)
+        * * Description: The SpaceChat record in which the agent turn ran.`),
+    ConversationID: z.string().describe(`
+        * * Field Name: ConversationID
+        * * Display Name: Conversation ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Conversations (vwConversations.ID)
+        * * Description: The MJ Conversation in which the agent message was authored.`),
+    ConversationDetailID: z.string().describe(`
+        * * Field Name: ConversationDetailID
+        * * Display Name: Conversation Detail ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Conversation Details (vwConversationDetails.ID)
+        * * Description: The assistant ConversationDetail message this receipt belongs to.`),
+    AgentRunID: z.string().nullable().describe(`
+        * * Field Name: AgentRunID
+        * * Display Name: Agent Run ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: AI Agent Runs (vwAIAgentRuns.ID)
+        * * Description: The AI Agent Run associated with this answer turn, when available.`),
+    SourceKind: z.union([z.literal('SpaceItem'), z.literal('KnowledgeSource')]).describe(`
+        * * Field Name: SourceKind
+        * * Display Name: Source Kind
+        * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * SpaceItem
+    *   * KnowledgeSource
+        * * Description: Discriminator identifying whether the source is a SpaceItem or a KnowledgeSource.`),
+    SpaceItemID: z.string().nullable().describe(`
+        * * Field Name: SpaceItemID
+        * * Display Name: Space Item ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Space Items (vwSpaceItems.ID)
+        * * Description: The in-reach SpaceItem supplied or cited when SourceKind is SpaceItem.`),
+    ContentSourceID: z.string().nullable().describe(`
+        * * Field Name: ContentSourceID
+        * * Display Name: Content Source ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Content Sources (vwContentSources.ID)
+        * * Description: The in-reach ContentSource supplied or cited when SourceKind is KnowledgeSource.`),
+    TargetEntityID: z.string().nullable().describe(`
+        * * Field Name: TargetEntityID
+        * * Display Name: Target Entity ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Entities (vwEntities.ID)
+        * * Description: The underlying target MJ Entity ID for this source (polymorphic pair with TargetRecordID).`),
+    TargetRecordID: z.string().nullable().describe(`
+        * * Field Name: TargetRecordID
+        * * Display Name: Target Record ID
+        * * SQL Data Type: nvarchar(450)
+        * * Description: The canonical target record key (e.g. ID|<uuid>) for opening the in-reach source.`),
+    SourceTitle: z.string().describe(`
+        * * Field Name: SourceTitle
+        * * Display Name: Source Title
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Display title of the validated in-reach source captured at turn execution time.`),
+    Band: z.union([z.literal('Shared'), z.literal('Team')]).describe(`
+        * * Field Name: Band
+        * * Display Name: Band
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Shared
+    *   * Team
+        * * Description: Visibility band of the source (Shared or Team), strictly bounded by the chat audience.`),
+    WasSupplied: z.boolean().describe(`
+        * * Field Name: WasSupplied
+        * * Display Name: Was Supplied
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: True when this source was supplied into the agent turn prompt or tools context.`),
+    WasCited: z.boolean().describe(`
+        * * Field Name: WasCited
+        * * Display Name: Was Cited
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this in-reach source was specifically cited in the generated agent answer.`),
+    RetrievalRank: z.number().nullable().describe(`
+        * * Field Name: RetrievalRank
+        * * Display Name: Retrieval Rank
+        * * SQL Data Type: int
+        * * Description: 1-based retrieval rank assigned during bounded top-k retrieval.`),
+    RelevanceScore: z.number().nullable().describe(`
+        * * Field Name: RelevanceScore
+        * * Display Name: Relevance Score
+        * * SQL Data Type: decimal(12, 6)
+        * * Description: Relevance score computed by vector search or lexical BM25 fallback.`),
+    RankingMode: z.union([z.literal('vector'), z.literal('lexical'), z.literal('grant'), z.literal('none')]).describe(`
+        * * Field Name: RankingMode
+        * * Display Name: Ranking Mode
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: none
+    * * Value List Type: List
+    * * Possible Values 
+    *   * vector
+    *   * lexical
+    *   * grant
+    *   * none
+        * * Description: How the source was selected for the turn: vector, lexical, grant, or none.`),
+    CitationOrdinal: z.number().nullable().describe(`
+        * * Field Name: CitationOrdinal
+        * * Display Name: Citation Ordinal
+        * * SQL Data Type: int
+        * * Description: 1-based citation order within the generated answer when WasCited is true.`),
+    EstimatedTokens: z.number().describe(`
+        * * Field Name: EstimatedTokens
+        * * Display Name: Estimated Tokens
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Estimated prompt tokens consumed by this source under the bounded context budget.`),
+    WasTruncated: z.boolean().describe(`
+        * * Field Name: WasTruncated
+        * * Display Name: Was Truncated
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when source content was truncated to fit the per-source token ceiling.`),
+    Sequence: z.number().describe(`
+        * * Field Name: Sequence
+        * * Display Name: Sequence
+        * * SQL Data Type: int
+        * * Default Value: 1
+        * * Description: Deterministic display sequence of the receipt on the assistant message.`),
+    OriginatingScopeID: z.string().nullable().describe(`
+        * * Field Name: OriginatingScopeID
+        * * Display Name: Originating Scope ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Search Scope ID that originated this supplied or cited source hit.`),
+    OriginatingScopeName: z.string().nullable().describe(`
+        * * Field Name: OriginatingScopeName
+        * * Display Name: Originating Scope Name
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Human-readable Search Scope name that originated this supplied or cited source hit.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Space: z.string().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+    SpaceChat: z.string().describe(`
+        * * Field Name: SpaceChat
+        * * Display Name: Space Chat
+        * * SQL Data Type: nvarchar(255)`),
+    Conversation: z.string().nullable().describe(`
+        * * Field Name: Conversation
+        * * Display Name: Conversation
+        * * SQL Data Type: nvarchar(255)`),
+    ContentSource: z.string().nullable().describe(`
+        * * Field Name: ContentSource
+        * * Display Name: Content Source
+        * * SQL Data Type: nvarchar(255)`),
+    TargetEntity: z.string().nullable().describe(`
+        * * Field Name: TargetEntity
+        * * Display Name: Target Entity
+        * * SQL Data Type: nvarchar(255)`),
+});
+
+export type mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType = z.infer<typeof mjBizAppsCollaborationSpaceAgentSourceReceiptSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Notice Events
+ */
+export const mjBizAppsCollaborationSpaceNoticeEventSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    SpaceID: z.string().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: The space in which the notice event occurred.`),
+    ActorUserID: z.string().nullable().describe(`
+        * * Field Name: ActorUserID
+        * * Display Name: Actor User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The acting user who triggered the event, or NULL for system-generated events.`),
+    EventKind: z.union([z.literal('Share'), z.literal('StatusChanged'), z.literal('Mention'), z.literal('Reply'), z.literal('Task'), z.literal('Approval'), z.literal('Announcement'), z.literal('System')]).describe(`
+        * * Field Name: EventKind
+        * * Display Name: Event Kind
+        * * SQL Data Type: nvarchar(50)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Share
+    *   * StatusChanged
+    *   * Mention
+    *   * Reply
+    *   * Task
+    *   * Approval
+    *   * Announcement
+    *   * System
+        * * Description: Event category: Share, StatusChanged, Mention, Reply, Task, Approval, Announcement, or System.`),
+    Band: z.union([z.literal('Shared'), z.literal('Team')]).describe(`
+        * * Field Name: Band
+        * * Display Name: Band
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Shared
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Shared
+    *   * Team
+        * * Description: Visibility band (Shared or Team) governing which space members may read this notice event.`),
+    Title: z.string().describe(`
+        * * Field Name: Title
+        * * Display Name: Title
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Short domain-neutral notice headline.`),
+    Body: z.string().nullable().describe(`
+        * * Field Name: Body
+        * * Display Name: Body
+        * * SQL Data Type: nvarchar(max)
+        * * Description: Optional detailed notice summary text.`),
+    TargetEntityID: z.string().nullable().describe(`
+        * * Field Name: TargetEntityID
+        * * Display Name: Target Entity ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Entities (vwEntities.ID)
+        * * Description: Optional target MJ Entity ID for deep-linking to the underlying record (polymorphic pair with TargetRecordID).`),
+    TargetRecordID: z.string().nullable().describe(`
+        * * Field Name: TargetRecordID
+        * * Display Name: Target Record ID
+        * * SQL Data Type: nvarchar(450)
+        * * Description: Optional canonical target record key (e.g. ID|<uuid>) paired with TargetEntityID.`),
+    MetadataJSON: z.string().nullable().describe(`
+        * * Field Name: MetadataJSON
+        * * Display Name: Metadata JSON
+        * * SQL Data Type: nvarchar(max)
+        * * Description: Optional structured JSON payload carrying additional event context.`),
+    EventTimestamp: z.date().describe(`
+        * * Field Name: EventTimestamp
+        * * Display Name: Event Timestamp
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: UTC timestamp at which the notice event occurred, used with ID as the deterministic composite keyset cursor.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Space: z.string().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+    ActorUser: z.string().nullable().describe(`
+        * * Field Name: ActorUser
+        * * Display Name: Actor User
+        * * SQL Data Type: nvarchar(100)`),
+    TargetEntity: z.string().nullable().describe(`
+        * * Field Name: TargetEntity
+        * * Display Name: Target Entity
+        * * SQL Data Type: nvarchar(255)`),
+});
+
+export type mjBizAppsCollaborationSpaceNoticeEventEntityType = z.infer<typeof mjBizAppsCollaborationSpaceNoticeEventSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Notice Watermarks
+ */
+export const mjBizAppsCollaborationSpaceNoticeWatermarkSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    SpaceID: z.string().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: The space this read watermark applies to.`),
+    UserID: z.string().describe(`
+        * * Field Name: UserID
+        * * Display Name: User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The member whose read watermark is tracked.`),
+    LastReadEventTimestamp: z.date().describe(`
+        * * Field Name: LastReadEventTimestamp
+        * * Display Name: Last Read Event Timestamp
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp component of the member's monotonic composite read watermark (LastReadEventTimestamp, LastReadEventID).`),
+    LastReadEventID: z.string().nullable().describe(`
+        * * Field Name: LastReadEventID
+        * * Display Name: Last Read Event ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Tie-breaker SpaceNoticeEvent ID component of the member's monotonic composite read watermark.`),
+    LastReadAt: z.date().describe(`
+        * * Field Name: LastReadAt
+        * * Display Name: Last Read At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: UTC timestamp when the member last advanced this watermark.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Space: z.string().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+    User: z.string().describe(`
+        * * Field Name: User
+        * * Display Name: User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsCollaborationSpaceNoticeWatermarkEntityType = z.infer<typeof mjBizAppsCollaborationSpaceNoticeWatermarkSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Digest Checkpoints
+ */
+export const mjBizAppsCollaborationSpaceDigestCheckpointSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    UserID: z.string().describe(`
+        * * Field Name: UserID
+        * * Display Name: User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The digest recipient user.`),
+    SpaceID: z.string().nullable().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: Optional specific space scope for the digest checkpoint, or NULL for a cross-space digest.`),
+    Cadence: z.union([z.literal('Daily'), z.literal('Weekly'), z.literal('Immediate'), z.literal('Custom')]).describe(`
+        * * Field Name: Cadence
+        * * Display Name: Cadence
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Daily
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Daily
+    *   * Weekly
+    *   * Immediate
+    *   * Custom
+        * * Description: Digest cadence: Daily, Weekly, Immediate, or Custom.`),
+    LastDeliveredTimestamp: z.date().describe(`
+        * * Field Name: LastDeliveredTimestamp
+        * * Display Name: Last Delivered Timestamp
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp component of the last delivered digest composite keyset cursor.`),
+    LastDeliveredRecordID: z.string().nullable().describe(`
+        * * Field Name: LastDeliveredRecordID
+        * * Display Name: Last Delivered Record ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Tie-breaker record ID component of the last delivered digest composite keyset cursor.`),
+    LastDeliveredAt: z.date().describe(`
+        * * Field Name: LastDeliveredAt
+        * * Display Name: Last Delivered At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: UTC timestamp when the last digest delivery completed.`),
+    ItemsIncludedCount: z.number().describe(`
+        * * Field Name: ItemsIncludedCount
+        * * Display Name: Items Included Count
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Number of reach-verified items included in the last delivered digest.`),
+    Status: z.union([z.literal('Active'), z.literal('Paused')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Active
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Paused
+        * * Description: Checkpoint status: Active or Paused.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    User: z.string().describe(`
+        * * Field Name: User
+        * * Display Name: User
+        * * SQL Data Type: nvarchar(100)`),
+    Space: z.string().nullable().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+});
+
+export type mjBizAppsCollaborationSpaceDigestCheckpointEntityType = z.infer<typeof mjBizAppsCollaborationSpaceDigestCheckpointSchema>;
+
+/**
  * zod schema definition for the entity MJ_BizApps_Collaboration: Space Anchors
  */
 export const mjBizAppsCollaborationSpaceAnchorSchema = z.object({
@@ -1051,6 +1487,16 @@ export const mjBizAppsCollaborationSpaceTypeSchema = z.object({
         * * Display Name: Configuration
         * * SQL Data Type: nvarchar(MAX)
         * * JSON Type: mjBizAppsCollaborationSpaceTypeEntity_CollaborationSettings`),
+    TargetApplicationID: z.string().nullable().describe(`
+        * * Field Name: TargetApplicationID
+        * * Display Name: Target Application ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Applications (vwApplications.ID)
+        * * Description: Optional target MJ Application ID that invited users land in for spaces of this type. NULL defaults to the Collaboration application.`),
+    TargetApplication: z.string().nullable().describe(`
+        * * Field Name: TargetApplication
+        * * Display Name: Target Application
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsCollaborationSpaceTypeEntityType = z.infer<typeof mjBizAppsCollaborationSpaceTypeSchema>;
@@ -1153,6 +1599,11 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * Display Name: Background Image URL
         * * SQL Data Type: nvarchar(1000)
         * * Description: URL of an optional hero banner or background image displayed in the space header and overview.`),
+    ImageURL: z.string().nullable().describe(`
+        * * Field Name: ImageURL
+        * * Display Name: Image URL
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Optional square avatar/logo URL or 128x128 WebP data URI for the Space.`),
     Configuration: z.any().nullable().describe(`
         * * Field Name: Configuration
         * * Display Name: Configuration
@@ -1464,6 +1915,374 @@ export class mjBizAppsCollaborationShareNoticeEntity extends BaseEntity<mjBizApp
     get RecipientUser(): string {
         return this.Get('RecipientUser');
     }
+}
+
+
+/**
+ * MJ_BizApps_Collaboration: Space Agent Source Receipts - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsCollaboration
+ * * Base Table: SpaceAgentSourceReceipt
+ * * Base View: vwSpaceAgentSourceReceipts
+ * * @description Relational provenance receipt on a space agent answer message, recording each in-reach space item or knowledge source supplied to the turn and whether it was cited in the answer.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Collaboration: Space Agent Source Receipts')
+export class mjBizAppsCollaborationSpaceAgentSourceReceiptEntity extends BaseEntity<mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    get SpaceID(): string {
+        return this.Get('SpaceID');
+    }
+    set SpaceID(value: string) {
+        this.Set('SpaceID', value);
+    }
+
+    get SpaceChatID(): string {
+        return this.Get('SpaceChatID');
+    }
+    set SpaceChatID(value: string) {
+        this.Set('SpaceChatID', value);
+    }
+
+    get ConversationID(): string {
+        return this.Get('ConversationID');
+    }
+    set ConversationID(value: string) {
+        this.Set('ConversationID', value);
+    }
+
+    get ConversationDetailID(): string {
+        return this.Get('ConversationDetailID');
+    }
+    set ConversationDetailID(value: string) {
+        this.Set('ConversationDetailID', value);
+    }
+
+    get AgentRunID(): string | null {
+        return this.Get('AgentRunID');
+    }
+    set AgentRunID(value: string | null) {
+        this.Set('AgentRunID', value);
+    }
+
+    get SourceKind(): 'SpaceItem' | 'KnowledgeSource' {
+        return this.Get('SourceKind');
+    }
+    set SourceKind(value: 'SpaceItem' | 'KnowledgeSource') {
+        this.Set('SourceKind', value);
+    }
+
+    get SpaceItemID(): string | null {
+        return this.Get('SpaceItemID');
+    }
+    set SpaceItemID(value: string | null) {
+        this.Set('SpaceItemID', value);
+    }
+
+    get ContentSourceID(): string | null {
+        return this.Get('ContentSourceID');
+    }
+    set ContentSourceID(value: string | null) {
+        this.Set('ContentSourceID', value);
+    }
+
+    get TargetEntityID(): string | null {
+        return this.Get('TargetEntityID');
+    }
+    set TargetEntityID(value: string | null) {
+        this.Set('TargetEntityID', value);
+    }
+
+    get TargetRecordID(): string | null {
+        return this.Get('TargetRecordID');
+    }
+    set TargetRecordID(value: string | null) {
+        this.Set('TargetRecordID', value);
+    }
+
+    get SourceTitle(): string {
+        return this.Get('SourceTitle');
+    }
+    set SourceTitle(value: string) {
+        this.Set('SourceTitle', value);
+    }
+
+    get Band(): 'Shared' | 'Team' {
+        return this.Get('Band');
+    }
+    set Band(value: 'Shared' | 'Team') {
+        this.Set('Band', value);
+    }
+
+    get WasSupplied(): boolean {
+        return this.Get('WasSupplied');
+    }
+    set WasSupplied(value: boolean) {
+        this.Set('WasSupplied', value);
+    }
+
+    get WasCited(): boolean {
+        return this.Get('WasCited');
+    }
+    set WasCited(value: boolean) {
+        this.Set('WasCited', value);
+    }
+
+    get RetrievalRank(): number | null {
+        return this.Get('RetrievalRank');
+    }
+    set RetrievalRank(value: number | null) {
+        this.Set('RetrievalRank', value);
+    }
+
+    get RelevanceScore(): number | null {
+        return this.Get('RelevanceScore');
+    }
+    set RelevanceScore(value: number | null) {
+        this.Set('RelevanceScore', value);
+    }
+
+    get RankingMode(): 'vector' | 'lexical' | 'grant' | 'none' {
+        return this.Get('RankingMode');
+    }
+    set RankingMode(value: 'vector' | 'lexical' | 'grant' | 'none') {
+        this.Set('RankingMode', value);
+    }
+
+    get CitationOrdinal(): number | null {
+        return this.Get('CitationOrdinal');
+    }
+    set CitationOrdinal(value: number | null) {
+        this.Set('CitationOrdinal', value);
+    }
+
+    get EstimatedTokens(): number {
+        return this.Get('EstimatedTokens');
+    }
+    set EstimatedTokens(value: number) {
+        this.Set('EstimatedTokens', value);
+    }
+
+    get WasTruncated(): boolean {
+        return this.Get('WasTruncated');
+    }
+    set WasTruncated(value: boolean) {
+        this.Set('WasTruncated', value);
+    }
+
+    get Sequence(): number {
+        return this.Get('Sequence');
+    }
+    set Sequence(value: number) {
+        this.Set('Sequence', value);
+    }
+
+    get OriginatingScopeID(): string | null {
+        return this.Get('OriginatingScopeID');
+    }
+    set OriginatingScopeID(value: string | null) {
+        this.Set('OriginatingScopeID', value);
+    }
+
+    get OriginatingScopeName(): string | null {
+        return this.Get('OriginatingScopeName');
+    }
+    set OriginatingScopeName(value: string | null) {
+        this.Set('OriginatingScopeName', value);
+    }
+
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    get Space(): string {
+        return this.Get('Space');
+    }
+
+    get SpaceChat(): string {
+        return this.Get('SpaceChat');
+    }
+
+    get Conversation(): string | null {
+        return this.Get('Conversation');
+    }
+
+    get ContentSource(): string | null {
+        return this.Get('ContentSource');
+    }
+
+    get TargetEntity(): string | null {
+        return this.Get('TargetEntity');
+    }
+}
+
+/**
+ * MJ_BizApps_Collaboration: Space Notice Events - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsCollaboration
+ * * Base Table: SpaceNoticeEvent
+ * * Base View: vwSpaceNoticeEvents
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Collaboration: Space Notice Events')
+export class mjBizAppsCollaborationSpaceNoticeEventEntity extends BaseEntity<mjBizAppsCollaborationSpaceNoticeEventEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    get ID(): string { return this.Get('ID'); }
+    set ID(value: string) { this.Set('ID', value); }
+
+    get SpaceID(): string { return this.Get('SpaceID'); }
+    set SpaceID(value: string) { this.Set('SpaceID', value); }
+
+    get ActorUserID(): string | null { return this.Get('ActorUserID'); }
+    set ActorUserID(value: string | null) { this.Set('ActorUserID', value); }
+
+    get EventKind(): 'Share' | 'StatusChanged' | 'Mention' | 'Reply' | 'Task' | 'Approval' | 'Announcement' | 'System' { return this.Get('EventKind'); }
+    set EventKind(value: 'Share' | 'StatusChanged' | 'Mention' | 'Reply' | 'Task' | 'Approval' | 'Announcement' | 'System') { this.Set('EventKind', value); }
+
+    get Band(): 'Shared' | 'Team' { return this.Get('Band'); }
+    set Band(value: 'Shared' | 'Team') { this.Set('Band', value); }
+
+    get Title(): string { return this.Get('Title'); }
+    set Title(value: string) { this.Set('Title', value); }
+
+    get Body(): string | null { return this.Get('Body'); }
+    set Body(value: string | null) { this.Set('Body', value); }
+
+    get TargetEntityID(): string | null { return this.Get('TargetEntityID'); }
+    set TargetEntityID(value: string | null) { this.Set('TargetEntityID', value); }
+
+    get TargetRecordID(): string | null { return this.Get('TargetRecordID'); }
+    set TargetRecordID(value: string | null) { this.Set('TargetRecordID', value); }
+
+    get MetadataJSON(): string | null { return this.Get('MetadataJSON'); }
+    set MetadataJSON(value: string | null) { this.Set('MetadataJSON', value); }
+
+    get EventTimestamp(): Date { return this.Get('EventTimestamp'); }
+    set EventTimestamp(value: Date) { this.Set('EventTimestamp', value); }
+
+    get __mj_CreatedAt(): Date { return this.Get('__mj_CreatedAt'); }
+    get __mj_UpdatedAt(): Date { return this.Get('__mj_UpdatedAt'); }
+    get Space(): string { return this.Get('Space'); }
+    get ActorUser(): string | null { return this.Get('ActorUser'); }
+    get TargetEntity(): string | null { return this.Get('TargetEntity'); }
+}
+
+/**
+ * MJ_BizApps_Collaboration: Space Notice Watermarks - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsCollaboration
+ * * Base Table: SpaceNoticeWatermark
+ * * Base View: vwSpaceNoticeWatermarks
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Collaboration: Space Notice Watermarks')
+export class mjBizAppsCollaborationSpaceNoticeWatermarkEntity extends BaseEntity<mjBizAppsCollaborationSpaceNoticeWatermarkEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    get ID(): string { return this.Get('ID'); }
+    set ID(value: string) { this.Set('ID', value); }
+
+    get SpaceID(): string { return this.Get('SpaceID'); }
+    set SpaceID(value: string) { this.Set('SpaceID', value); }
+
+    get UserID(): string { return this.Get('UserID'); }
+    set UserID(value: string) { this.Set('UserID', value); }
+
+    get LastReadEventTimestamp(): Date { return this.Get('LastReadEventTimestamp'); }
+    set LastReadEventTimestamp(value: Date) { this.Set('LastReadEventTimestamp', value); }
+
+    get LastReadEventID(): string | null { return this.Get('LastReadEventID'); }
+    set LastReadEventID(value: string | null) { this.Set('LastReadEventID', value); }
+
+    get LastReadAt(): Date { return this.Get('LastReadAt'); }
+    set LastReadAt(value: Date) { this.Set('LastReadAt', value); }
+
+    get __mj_CreatedAt(): Date { return this.Get('__mj_CreatedAt'); }
+    get __mj_UpdatedAt(): Date { return this.Get('__mj_UpdatedAt'); }
+    get Space(): string { return this.Get('Space'); }
+    get User(): string { return this.Get('User'); }
+}
+
+/**
+ * MJ_BizApps_Collaboration: Space Digest Checkpoints - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsCollaboration
+ * * Base Table: SpaceDigestCheckpoint
+ * * Base View: vwSpaceDigestCheckpoints
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Collaboration: Space Digest Checkpoints')
+export class mjBizAppsCollaborationSpaceDigestCheckpointEntity extends BaseEntity<mjBizAppsCollaborationSpaceDigestCheckpointEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    get ID(): string { return this.Get('ID'); }
+    set ID(value: string) { this.Set('ID', value); }
+
+    get UserID(): string { return this.Get('UserID'); }
+    set UserID(value: string) { this.Set('UserID', value); }
+
+    get SpaceID(): string | null { return this.Get('SpaceID'); }
+    set SpaceID(value: string | null) { this.Set('SpaceID', value); }
+
+    get Cadence(): 'Daily' | 'Weekly' | 'Immediate' | 'Custom' { return this.Get('Cadence'); }
+    set Cadence(value: 'Daily' | 'Weekly' | 'Immediate' | 'Custom') { this.Set('Cadence', value); }
+
+    get LastDeliveredTimestamp(): Date { return this.Get('LastDeliveredTimestamp'); }
+    set LastDeliveredTimestamp(value: Date) { this.Set('LastDeliveredTimestamp', value); }
+
+    get LastDeliveredRecordID(): string | null { return this.Get('LastDeliveredRecordID'); }
+    set LastDeliveredRecordID(value: string | null) { this.Set('LastDeliveredRecordID', value); }
+
+    get LastDeliveredAt(): Date { return this.Get('LastDeliveredAt'); }
+    set LastDeliveredAt(value: Date) { this.Set('LastDeliveredAt', value); }
+
+    get ItemsIncludedCount(): number { return this.Get('ItemsIncludedCount'); }
+    set ItemsIncludedCount(value: number) { this.Set('ItemsIncludedCount', value); }
+
+    get Status(): 'Active' | 'Paused' { return this.Get('Status'); }
+    set Status(value: 'Active' | 'Paused') { this.Set('Status', value); }
+
+    get __mj_CreatedAt(): Date { return this.Get('__mj_CreatedAt'); }
+    get __mj_UpdatedAt(): Date { return this.Get('__mj_UpdatedAt'); }
+    get User(): string { return this.Get('User'); }
+    get Space(): string | null { return this.Get('Space'); }
 }
 
 
@@ -2600,7 +3419,6 @@ export class mjBizAppsCollaborationSpaceMemberPinEntity extends BaseEntity<mjBiz
         return this.Get('TargetEntity');
     }
 }
-
 
 /**
  * MJ_BizApps_Collaboration: Space Members - strongly typed entity sub-class
@@ -3893,6 +4711,29 @@ export class mjBizAppsCollaborationSpaceTypeEntity extends BaseEntity<mjBizAppsC
     set ConfigurationObject(value: mjBizAppsCollaborationSpaceTypeEntity_CollaborationSettings | null) {
         this.SetJSONFieldObject<mjBizAppsCollaborationSpaceTypeEntity_CollaborationSettings>('Configuration', value);
     }
+
+    /**
+    * * Field Name: TargetApplicationID
+    * * Display Name: Target Application ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Applications (vwApplications.ID)
+    * * Description: Optional target MJ Application ID that invited users land in for spaces of this type. NULL defaults to the Collaboration application.
+    */
+    get TargetApplicationID(): string | null {
+        return this.Get('TargetApplicationID');
+    }
+    set TargetApplicationID(value: string | null) {
+        this.Set('TargetApplicationID', value);
+    }
+
+    /**
+    * * Field Name: TargetApplication
+    * * Display Name: Target Application
+    * * SQL Data Type: nvarchar(100)
+    */
+    get TargetApplication(): string | null {
+        return this.Get('TargetApplication');
+    }
 }
 
 
@@ -4226,6 +5067,19 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     }
     set BackgroundImageURL(value: string | null) {
         this.Set('BackgroundImageURL', value);
+    }
+
+    /**
+    * * Field Name: ImageURL
+    * * Display Name: Image URL
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Optional square avatar/logo URL or 128x128 WebP data URI for the Space.
+    */
+    get ImageURL(): string | null {
+        return this.Get('ImageURL');
+    }
+    set ImageURL(value: string | null) {
+        this.Set('ImageURL', value);
     }
 
     /**

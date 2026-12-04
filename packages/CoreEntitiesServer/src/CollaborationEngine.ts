@@ -27,12 +27,42 @@ import {
     type SpaceStatusReach,
 } from '@mj-biz-apps/collaboration-core';
 import {
+    type AdvanceSpaceNoticeWatermarkInput,
+    type AdvanceSpaceNoticeWatermarkResult,
+    type BootEntityGrantInventoryInput,
+    type BootEntityGrantInventoryResult,
     CollaborationAdminEngineBase,
     CollaborationEngineBase,
     COLLABORATION_APP_ID,
     COLLABORATION_SETTINGS_NAME,
+    type GetSpaceNoticesInput,
+    type GetSpaceNoticesResult,
+    type GetSpaceUnreadNoticeCountsInput,
+    type GetSpaceUnreadNoticeCountsResult,
+    type GetUserNotificationPreferencesInput,
+    type GetUserNotificationPreferencesResult,
+    type PersonaSecurityProbeInput,
+    type PersonaSecurityProbeResult,
+    type PreviewScopedSpaceDigestInput,
+    type PreviewScopedSpaceDigestResult,
+    type PublishSpaceNoticeEventInput,
+    type PublishSpaceNoticeEventResult,
+    type RouteCollaborationNotificationsInput,
+    type RouteCollaborationNotificationsResult,
+    type RunScopedSpaceDigestsInput,
+    type RunScopedSpaceDigestsResult,
+    type SpaceParticipantRoleAuditInput,
+    type SpaceParticipantRoleAuditResult,
+    type StaffRoleAuditInput,
+    type StaffRoleAuditResult,
+    type UpdateSpaceDigestCheckpointInput,
+    type UpdateSpaceDigestCheckpointResult,
+    type UpdateUserNotificationPreferencesInput,
+    type UpdateUserNotificationPreferencesResult,
 } from '@mj-biz-apps/collaboration-engine-base';
+import { EnsureCollaborationCommsV2TransportRegistered } from './comms-v2-notifications.js';
 import type {
+    mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType,
     mjBizAppsCollaborationSpaceGrantEntity,
     mjBizAppsCollaborationSpaceRoleTypeEntity,
     mjBizAppsCollaborationSpaceTypeEntity,
@@ -44,6 +74,7 @@ import type {
     MJAuthorizationEntity,
     MJAuthorizationRoleEntity,
 } from '@memberjunction/core-entities';
+import { ensurePostgresReceiptContextHook } from './space-agent-source-receipts.js';
 
 export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
     protected constructor() {
@@ -71,6 +102,7 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
     }
 
     public async EnsureLoaded(contextUser?: UserInfo, provider?: IMetadataProvider): Promise<void> {
+        ensurePostgresReceiptContextHook(provider ?? Metadata.Provider);
         if (!this.Loaded) {
             await this.Config(false, contextUser, provider);
         }
@@ -184,6 +216,7 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
         contextUser?: UserInfo,
         provider?: IMetadataProvider
     ): Promise<void> {
+        ensurePostgresReceiptContextHook(provider ?? Metadata.Provider);
         await this.Base.Config(forceRefresh, contextUser, provider);
         await this.Admin.Config(forceRefresh, contextUser, provider);
     }
@@ -216,6 +249,16 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
         return this.Base.UserMayAdministerSpaces(user, provider);
     }
 
+    /** Whether a user holds the 'Issue Space Invite Links' authorization (see the base engine). */
+    public UserCanIssueSpaceInviteLinks(user: UserInfo, provider?: IMetadataProvider): boolean {
+        return this.Base.UserCanIssueSpaceInviteLinks(user, provider);
+    }
+
+    /** Whether a user holds any staff-level Collaboration authorization (see the base engine). */
+    public UserHasStaffAuthorization(user: UserInfo, provider?: IMetadataProvider): boolean {
+        return this.Base.UserHasStaffAuthorization(user, provider);
+    }
+
     /** Whether a user may change a space's status: the lifecycle authorization and an owner seat, found with the status filter off. */
     public async UserCanChangeSpaceStatus(user: UserInfo, spaceId: string, provider?: IMetadataProvider): Promise<boolean> {
         return this.Base.UserCanChangeSpaceStatus(user, spaceId, provider);
@@ -236,6 +279,17 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
         return this.Base.UserHoldsLifecycleAuthorization(user, provider);
     }
 
+    /** Loads validated source receipts for a conversation under the caller's RLS reach (delegated to EngineBase). */
+    public async LoadSpaceAgentSourceReceiptsForConversation(
+        conversationId: string,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+        options?: Parameters<CollaborationEngineBase['LoadSpaceAgentSourceReceiptsForConversation']>[3],
+    ): Promise<mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType[]> {
+        ensurePostgresReceiptContextHook(provider ?? Metadata.Provider);
+        return this.Base.LoadSpaceAgentSourceReceiptsForConversation(conversationId, user, provider, options);
+    }
+
     /**
      * Validates whether a storage account exists in FileStorageEngineBase and is active.
      */
@@ -253,5 +307,145 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
             };
         }
         return { valid: true };
+    }
+
+    /** Executes the XS-1 Space Participant Role Audit via CollaborationAdminEngineBase. */
+    public async RunSpaceParticipantRoleAudit(
+        input: SpaceParticipantRoleAuditInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<SpaceParticipantRoleAuditResult> {
+        return this.Admin.RunSpaceParticipantRoleAudit(input, contextUser, provider);
+    }
+
+    /** Executes the XS-7 Staff Role Audit via CollaborationAdminEngineBase. */
+    public async RunStaffRoleAudit(
+        input: StaffRoleAuditInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<StaffRoleAuditResult> {
+        return this.Admin.RunStaffRoleAudit(input, contextUser, provider);
+    }
+
+    /** Executes the XS-2 Boot Entity Grant Filter Inventory via CollaborationAdminEngineBase. */
+    public async RunBootEntityGrantInventory(
+        input: BootEntityGrantInventoryInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<BootEntityGrantInventoryResult> {
+        return this.Admin.RunBootEntityGrantInventory(input, contextUser, provider);
+    }
+
+    /** Executes the XS-3 Automated Cross-Surface Persona Security Probe via CollaborationAdminEngineBase. */
+    public async RunPersonaSecurityProbe(
+        input: PersonaSecurityProbeInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<PersonaSecurityProbeResult> {
+        return this.Admin.RunPersonaSecurityProbe(input, contextUser, provider);
+    }
+
+    private resolveNoticeActingUser(contextUser?: UserInfo, provider?: IMetadataProvider): UserInfo {
+        const user = contextUser ?? this.Base.ContextUser ?? (provider ?? Metadata.Provider).CurrentUser;
+        if (!user) {
+            throw new Error('Space notice operation requires an authenticated ContextUser.');
+        }
+        return user;
+    }
+
+    /** Publishes a single fan-out-on-read Space Notice Event row (`O(1)` write) via CollaborationEngineBase. */
+    public async PublishSpaceNoticeEvent(
+        input: PublishSpaceNoticeEventInput,
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<PublishSpaceNoticeEventResult> {
+        return this.Base.PublishSpaceNoticeEvent(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Queries fan-out-on-read Space Notices and resolved per-member unread status via CollaborationEngineBase. */
+    public async GetSpaceNotices(
+        input: GetSpaceNoticesInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<GetSpaceNoticesResult> {
+        return this.Base.GetSpaceNotices(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Computes per-space unread notice counts for the acting member via CollaborationEngineBase. */
+    public async GetSpaceUnreadNoticeCounts(
+        input: GetSpaceUnreadNoticeCountsInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<GetSpaceUnreadNoticeCountsResult> {
+        return this.Base.GetSpaceUnreadNoticeCounts(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Monotonically advances the acting member's per-space notice watermark via CollaborationEngineBase. */
+    public async AdvanceSpaceNoticeWatermark(
+        input: AdvanceSpaceNoticeWatermarkInput,
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<AdvanceSpaceNoticeWatermarkResult> {
+        return this.Base.AdvanceSpaceNoticeWatermark(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Routes an NT-1 notification through MJ Comms v2 after batched preference enforcement. */
+    public async RouteCollaborationNotifications(
+        input: RouteCollaborationNotificationsInput,
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<RouteCollaborationNotificationsResult> {
+        EnsureCollaborationCommsV2TransportRegistered();
+        return this.Base.RouteCollaborationNotifications(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Resolves the acting user's Collaboration & MJ notification preferences. */
+    public async GetUserNotificationPreferences(
+        input: GetUserNotificationPreferencesInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<GetUserNotificationPreferencesResult> {
+        EnsureCollaborationCommsV2TransportRegistered();
+        return this.Base.GetUserNotificationPreferences(this.resolveNoticeActingUser(contextUser, provider), input, provider);
+    }
+
+    /** Updates the acting user's Collaboration notification preferences via UserInfoEngine / User Settings. */
+    public async UpdateUserNotificationPreferences(
+        input: UpdateUserNotificationPreferencesInput,
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<UpdateUserNotificationPreferencesResult> {
+        EnsureCollaborationCommsV2TransportRegistered();
+        return this.Base.UpdateUserNotificationPreferences(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Executes NT-2 reach-verified scoped digests via composite keyset pagination & Comms v2 dispatch. */
+    public async RunScopedSpaceDigests(
+        input: RunScopedSpaceDigestsInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<RunScopedSpaceDigestsResult> {
+        EnsureCollaborationCommsV2TransportRegistered();
+        return this.Base.RunScopedSpaceDigests(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Previews a single member's reach-verified scoped digest without dispatching or advancing checkpoints. */
+    public async PreviewScopedSpaceDigest(
+        input: PreviewScopedSpaceDigestInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<PreviewScopedSpaceDigestResult> {
+        EnsureCollaborationCommsV2TransportRegistered();
+        return this.Base.PreviewScopedSpaceDigest(input, this.resolveNoticeActingUser(contextUser, provider), provider);
+    }
+
+    /** Updates or pauses/resumes the acting member's `SpaceDigestCheckpoint`. */
+    public async UpdateSpaceDigestCheckpoint(
+        input: UpdateSpaceDigestCheckpointInput = {},
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<UpdateSpaceDigestCheckpointResult> {
+        EnsureCollaborationCommsV2TransportRegistered();
+        return this.Base.UpdateSpaceDigestCheckpoint(input, this.resolveNoticeActingUser(contextUser, provider), provider);
     }
 }

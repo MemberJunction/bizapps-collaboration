@@ -8,10 +8,14 @@ import {
     SPACE_ENTITY,
     SPACE_ITEM_ENTITY,
     SPACE_CHAT_ENTITY,
+    SPACE_AGENT_SOURCE_RECEIPT_ENTITY,
     SPACE_ANCHOR_ENTITY,
     SPACE_GRANT_ENTITY,
     SPACE_NOTE_ENTITY,
     SPACE_MEMBER_PIN_ENTITY,
+    SPACE_NOTICE_EVENT_ENTITY,
+    SPACE_NOTICE_WATERMARK_ENTITY,
+    SPACE_DIGEST_CHECKPOINT_ENTITY,
     PERSON_ENTITY,
     SPACE_MEMBER_ENTITY,
     USER_ENTITY,
@@ -79,7 +83,9 @@ async function deleteRowAndConfirmUnguarded(
  */
 const cleanupFailures = new AsyncLocalStorage<Error[]>();
 
-function reportCleanupFailure(error: unknown): void {
+type CleanupErrorValue = {} | null | undefined;
+
+function reportCleanupFailure(error: CleanupErrorValue): void {
     const failure = error instanceof Error ? error : new Error(String(error));
     const sink = cleanupFailures.getStore();
     if (!sink) throw failure;
@@ -131,7 +137,7 @@ export async function deleteInvitee(provider: IMetadataProvider, user: UserInfo,
  * doesn't leave the rest behind.
  */
 export async function runAllSteps(steps: ReadonlyArray<() => Promise<void>>): Promise<void> {
-    let first: unknown;
+    let first: CleanupErrorValue;
     let failed = false;
     for (const step of steps) {
         try {
@@ -178,7 +184,26 @@ async function cleanupConversationUnguarded(
     const rv = RunView.FromMetadataProvider(provider);
     if (conversationId) {
         const byConversation = `ConversationID = '${conversationId}'`;
+        const agentRuns = await readAll(rv, user, 'MJ: AI Agent Runs', byConversation);
+        const promptRunIds = new Set<string>();
+        for (const agentRun of agentRuns) {
+            const steps = await rv.RunView<{ ID: string; StepType: string; TargetLogID: string | null }>(
+                {
+                    EntityName: 'MJ: AI Agent Run Steps',
+                    ExtraFilter: `AgentRunID = '${agentRun.ID}' AND StepType = 'Prompt' AND TargetLogID IS NOT NULL`,
+                    Fields: ['ID', 'StepType', 'TargetLogID'],
+                    ResultType: 'simple',
+                    BypassCache: true,
+                },
+                user,
+            );
+            Assert(steps.Success === true, `Cleanup could not read AI Agent Run Steps for ${agentRun.ID}: ${steps.ErrorMessage ?? 'unknown error'}`);
+            for (const step of steps.Results ?? []) {
+                if (step.TargetLogID) promptRunIds.add(step.TargetLogID);
+            }
+        }
         const steps: Array<{ entityName: string; filter: string; what: string }> = [
+            { entityName: SPACE_AGENT_SOURCE_RECEIPT_ENTITY, filter: byConversation, what: 'Space Agent Source Receipt' },
             { entityName: 'MJ: AI Agent Runs', filter: byConversation, what: 'AI Agent Run' },
             { entityName: SPACE_CHAT_ENTITY, filter: byConversation, what: 'Space Chat' },
             { entityName: CONVERSATION_DETAIL_ENTITY, filter: byConversation, what: 'Conversation Detail' },
@@ -188,6 +213,9 @@ async function cleanupConversationUnguarded(
             for (const row of await readAll(rv, user, step.entityName, step.filter)) {
                 await deleteRowAndConfirmUnguarded(provider, user, step.entityName, row.ID, step.what);
             }
+        }
+        for (const promptRunId of promptRunIds) {
+            await deleteRowAndConfirmUnguarded(provider, user, 'MJ: AI Prompt Runs', promptRunId, 'AI Prompt Run');
         }
         await deleteRowAndConfirmUnguarded(provider, user, CONVERSATION_ENTITY, conversationId, 'Conversation');
         for (const step of steps) {
@@ -216,8 +244,12 @@ async function cleanupSpaceUnguarded(
         await cleanupConversationUnguarded(provider, user, chat.ConversationID, chat.ID);
     }
 
-    // Stage 1 child rows go first: a pin hangs on an item and a seat, the rest on the space alone
+    // Stage 1 child rows go first: receipts hang on items/chats, pins on items/seats, the rest on the space alone
     for (const [entityName, what] of [
+        [SPACE_NOTICE_WATERMARK_ENTITY, 'Space Notice Watermark'],
+        [SPACE_NOTICE_EVENT_ENTITY, 'Space Notice Event'],
+        [SPACE_DIGEST_CHECKPOINT_ENTITY, 'Space Digest Checkpoint'],
+        [SPACE_AGENT_SOURCE_RECEIPT_ENTITY, 'Space Agent Source Receipt'],
         [SPACE_MEMBER_PIN_ENTITY, 'Space Member Pin'],
         [SPACE_NOTE_ENTITY, 'Space Note'],
         [SPACE_GRANT_ENTITY, 'Space Grant'],

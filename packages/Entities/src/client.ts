@@ -33,6 +33,35 @@ export interface UploadSpaceFilePayload {
     ErrorMessage?: string;
 }
 
+export interface PromoteSpaceNoteToDocGraphQLInput {
+    SpaceID: string;
+    NoteID?: string | null;
+    Title?: string | null;
+    Body?: string | null;
+    Band?: 'Team' | 'Shared';
+    Visibility?: 'Space' | 'Private';
+    Folder?: string | null;
+}
+
+export interface PromoteSpaceNoteToDocGraphQLPayload {
+    Success: boolean;
+    SpaceItemID?: string;
+    ArtifactID?: string;
+    VersionID?: string;
+    VersionNumber?: number;
+    Title?: string;
+    Band?: 'Team' | 'Shared';
+    Visibility?: 'Space' | 'Private';
+    Folder?: string | null;
+    DelegateEntityID?: string;
+    DelegateRecordID?: string;
+    ArtifactTypeName?: string;
+    ContentMode?: string;
+    SourceNoteID?: string | null;
+    ErrorCode?: string;
+    ErrorMessage?: string;
+}
+
 export interface CreateSpaceTaskInput {
     SpaceID: string;
     Name: string;
@@ -43,6 +72,44 @@ export interface CreateSpaceTaskPayload {
     Success: boolean;
     TaskID?: string;
     ItemID?: string;
+    ErrorMessage?: string;
+}
+
+export interface CreateSpaceMeetingInput {
+    SpaceID: string;
+    Name: string;
+    StartsAt: string;
+    EndsAt: string;
+    TimeZone: string;
+    Description?: string | null;
+    TypeID?: string | null;
+    LocationType?: 'Virtual' | 'InPerson' | 'Hybrid' | 'Phone';
+    Location?: string | null;
+    VideoJoinURL?: string | null;
+    Visibility?: 'Standard' | 'Private';
+}
+
+export interface CreateSpaceMeetingPayload {
+    Success: boolean;
+    MeetingID?: string;
+    LinkID?: string;
+    ItemID?: string;
+    Band?: 'Team' | 'Shared';
+    ErrorMessage?: string;
+}
+
+export interface EnsureMeetingSpaceChatInput {
+    SpaceID: string;
+    MeetingID: string;
+    MeetingName?: string | null;
+    Visibility?: 'Standard' | 'Private';
+}
+
+export interface EnsureMeetingSpaceChatPayload {
+    Success: boolean;
+    SpaceChatID?: string;
+    ConversationID?: string;
+    Created?: boolean;
     ErrorMessage?: string;
 }
 
@@ -81,6 +148,8 @@ export interface ExecuteSpaceChatTurnGraphQLPayload {
     AllowedItemNames?: string[];
     /** Candidate items in retrieval scope for the turn (sources-in-scope chips), as JSON. */
     CitationsJSON?: string;
+    /** Validated in-reach source receipts persisted for the turn (supplied and cited), as JSON. */
+    SourceReceiptsJSON?: string;
     /** The turn's tools (B20) as JSON: audience, actionIds, dataGrantNames, knowledgeSourceIds, withheld. */
     ToolsJSON?: string;
     ErrorMessage?: string;
@@ -123,7 +192,7 @@ export interface SpaceDashboardGraphQLPayload {
     PropertiesJSON?: string;
 }
 
-/** `EnsureSpaceForRecord` (item 85): the space of a type anchored to a record, created the first time. Needs update rights on the record. */
+/** `EnsureSpaceForRecord`: the space of a type anchored to a record, created the first time (sealed by default). Needs update rights on the record. */
 export interface EnsureSpaceForRecordGraphQLInput {
     TypeCode: string;
     EntityName: string;
@@ -131,6 +200,7 @@ export interface EnsureSpaceForRecordGraphQLInput {
     SpaceName?: string | null;
     AnchorRole?: string | null;
     InheritsMembership?: boolean | null;
+    Details?: string | null;
 }
 
 export interface EnsureSpaceForRecordGraphQLPayload {
@@ -209,7 +279,15 @@ export interface CreateSpaceGraphQLInput {
     ParentID?: string;
     /** D22: whether a sub-space's members come from its parent. Read only with a parent. */
     InheritsMembership?: boolean;
-    Details?: Record<string, unknown>;
+    /** Optional Font Awesome icon class overriding the space type default. */
+    IconClass?: string | null;
+    /** Optional accent hex color overriding the space type default. */
+    Color?: string | null;
+    /** Optional square avatar/logo URL or 128x128 WebP data URI. */
+    ImageURL?: string | null;
+    /** Optional hero banner or background image URL. */
+    BackgroundImageURL?: string | null;
+    Details?: Record<string, {} | null | undefined>;
 }
 
 export interface CreateSpaceGraphQLPayload {
@@ -420,12 +498,60 @@ mutation UploadSpaceFile($input: UploadSpaceFileInput!) {
 }
 `;
 
+const PROMOTE_SPACE_NOTE_TO_DOC_MUTATION = `
+mutation PromoteSpaceNoteToDoc($input: PromoteSpaceNoteToDocInput!) {
+    PromoteSpaceNoteToDoc(input: $input) {
+        Success
+        SpaceItemID
+        ArtifactID
+        VersionID
+        VersionNumber
+        Title
+        Band
+        Visibility
+        Folder
+        DelegateEntityID
+        DelegateRecordID
+        ArtifactTypeName
+        ContentMode
+        SourceNoteID
+        ErrorCode
+        ErrorMessage
+    }
+}
+`;
+
 const CREATE_SPACE_TASK_MUTATION = `
 mutation CreateSpaceTask($input: CreateSpaceTaskInput!) {
     CreateSpaceTask(input: $input) {
         Success
         TaskID
         ItemID
+        ErrorMessage
+    }
+}
+`;
+
+const CREATE_SPACE_MEETING_MUTATION = `
+mutation CreateSpaceMeeting($input: CreateSpaceMeetingInput!) {
+    CreateSpaceMeeting(input: $input) {
+        Success
+        MeetingID
+        LinkID
+        ItemID
+        Band
+        ErrorMessage
+    }
+}
+`;
+
+const ENSURE_MEETING_SPACE_CHAT_MUTATION = `
+mutation EnsureMeetingSpaceChat($input: EnsureMeetingSpaceChatInput!) {
+    EnsureMeetingSpaceChat(input: $input) {
+        Success
+        SpaceChatID
+        ConversationID
+        Created
         ErrorMessage
     }
 }
@@ -450,6 +576,7 @@ mutation ExecuteSpaceChatTurn($input: ExecuteSpaceChatTurnInput!) {
         QuotedCount
         AllowedItemNames
         CitationsJSON
+        SourceReceiptsJSON
         ToolsJSON
         ErrorMessage
     }
@@ -503,9 +630,24 @@ export class CollaborationClient {
         return (res?.UploadSpaceFile as UploadSpaceFilePayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
     }
 
+    async PromoteSpaceNoteToDoc(input: PromoteSpaceNoteToDocGraphQLInput): Promise<PromoteSpaceNoteToDocGraphQLPayload> {
+        const res = await this.activeExecutor.ExecuteGQL(PROMOTE_SPACE_NOTE_TO_DOC_MUTATION, { input });
+        return (res?.PromoteSpaceNoteToDoc as PromoteSpaceNoteToDocGraphQLPayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
+    }
+
     async CreateSpaceTask(input: CreateSpaceTaskInput): Promise<CreateSpaceTaskPayload> {
         const res = await this.activeExecutor.ExecuteGQL(CREATE_SPACE_TASK_MUTATION, { input });
         return (res?.CreateSpaceTask as CreateSpaceTaskPayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
+    }
+
+    async CreateSpaceMeeting(input: CreateSpaceMeetingInput): Promise<CreateSpaceMeetingPayload> {
+        const res = await this.activeExecutor.ExecuteGQL(CREATE_SPACE_MEETING_MUTATION, { input });
+        return (res?.CreateSpaceMeeting as CreateSpaceMeetingPayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
+    }
+
+    async EnsureMeetingSpaceChat(input: EnsureMeetingSpaceChatInput): Promise<EnsureMeetingSpaceChatPayload> {
+        const res = await this.activeExecutor.ExecuteGQL(ENSURE_MEETING_SPACE_CHAT_MUTATION, { input });
+        return (res?.EnsureMeetingSpaceChat as EnsureMeetingSpaceChatPayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
     }
 
     async PostSpaceMessage(input: PostSpaceMessageGraphQLInput): Promise<PostSpaceMessageGraphQLPayload> {

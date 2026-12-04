@@ -33,6 +33,7 @@ export interface RailSpaceNode {
   name: string;
   iconClass: string;
   color?: string;
+  imageUrl?: string | null;
   level?: 0 | 1 | 2;
   unread?: boolean;
   isLocked?: boolean;
@@ -57,11 +58,17 @@ export interface ItemCardModel {
   citationCount?: number;
   isImage?: boolean;
   fileId?: string;
+  entityName?: string;
+  artifactId?: string;
+  artifactType?: string;
 }
 
 export interface ItemRowModel {
   id: string;
   fileId?: string;
+  entityName?: string;
+  artifactId?: string;
+  artifactType?: string;
   kind: FileKind;
   title: string;
   author: string;
@@ -92,6 +99,9 @@ export interface FindingModel {
 export interface LibraryRowModel {
   id: string;
   fileId?: string;
+  entityName?: string;
+  artifactId?: string;
+  artifactType?: string;
   kind: FileKind;
   name: string;
   folder: string;
@@ -217,9 +227,14 @@ export interface TaskItemModel {
   assigneeName?: string;
   assigneeInitials?: string;
   assigneeAvatarUrl?: string;
+  assigneeNames?: readonly string[];
   dueDate?: string;
-  percentComplete?: number;
+  percentComplete?: number | null;
   subtaskCount?: number;
+  parentId?: string | null;
+  blockedReason?: string | null;
+  kindLabel?: string | null;
+  sequence?: number | null;
 }
 
 export interface SpaceMemberModel {
@@ -257,11 +272,16 @@ export interface SpaceSettingsModel {
   spaceTypeId: string;
   iconClass: string;
   color: string;
+  imageUrl?: string | null;
   backgroundImageUrl: string;
   inheritsMembership: boolean;
   agentRetrieval: 'Included' | 'ExcludedFromParentScope' | 'ExcludedEntirely' | string;
   /** The name of the space's status (stage 1: one of its type's statuses). */
   status: string;
+  /** True when the current status is terminal (Closed / Archived) and cannot be reopened. */
+  isTerminal?: boolean;
+  /** True when the current status is read-only (e.g. Paused, Closed, Archived). */
+  isReadOnly?: boolean;
 }
 
 
@@ -317,12 +337,42 @@ export interface DataEntryModel {
   isPinned: boolean;
 }
 
+export type SourceReceiptKind = 'SpaceItem' | 'KnowledgeSource';
+export type SourceReceiptRankingMode = 'vector' | 'lexical' | 'grant' | 'none';
+
+/** Persisted provenance receipt for an in-reach source supplied to or cited in a space agent answer (CT-2). */
+export interface SpaceChatAnswerSourceReceipt {
+  id: string;
+  conversationDetailId: string;
+  spaceId: string;
+  sourceKind: SourceReceiptKind;
+  spaceItemId: string | null;
+  contentSourceId: string | null;
+  targetEntityId: string | null;
+  targetRecordId: string | null;
+  sourceTitle: string;
+  band: SpaceBand;
+  wasSupplied: boolean;
+  wasCited: boolean;
+  retrievalRank: number | null;
+  relevanceScore: number | null;
+  rankingMode: SourceReceiptRankingMode;
+  citationOrdinal: number | null;
+  estimatedTokens: number;
+  wasTruncated: boolean;
+  sequence: number;
+  originatingScopeId?: string | null;
+  originatingScopeName?: string | null;
+}
+
+export type DataRowValue = string | number | boolean | Date | object | null | undefined;
+
 /** What running an entry gave: rows for a view or query; an embedded host for a dashboard or component; or why nothing. */
 export interface DataRunModel {
   grantId: string;
   status: 'running' | 'rows' | 'embedded' | 'unavailable' | 'error';
   columns: string[];
-  rows: Record<string, unknown>[];
+  rows: Record<string, DataRowValue>[];
   rowCount: number;
   message: string;
 }

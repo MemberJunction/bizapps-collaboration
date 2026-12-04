@@ -1,3 +1,4 @@
+import { LoadScopedSearchAction } from '@memberjunction/core-actions';
 import { LoadGeneratedEntities as LoadCommonEntities } from '@mj-biz-apps/common-entities';
 import { LoadGeneratedEntities as LoadTaskEntities } from '@mj-biz-apps/tasks-entities';
 import { loadModule as LoadCollabEntities, LoadCollaborationPermissionProvider } from '@mj-biz-apps/collaboration-entities';
@@ -7,9 +8,30 @@ import {
     LoadSpaceItemEntityServer,
     LoadShareNoticeEntityServer,
     LoadItemUseEntityServer,
+    LoadSpaceAnchorEntityServer,
+    LoadSpaceGrantEntityServer,
+    LoadSpaceNoteEntityServer,
+    LoadSpaceMemberPinEntityServer,
+    LoadSpaceTypeEntityServer,
+    LoadSpaceTypeStatusEntityServer,
+    LoadSpaceNoticeEventEntityServer,
+    LoadSpaceNoticeWatermarkEntityServer,
+    LoadSpaceDigestCheckpointEntityServer,
+    LoadSpaceAgentSourceReceiptEntityServer,
     LoadCollaborationTaskEntityServer,
+    LoadTaskAttributionEntityServer,
+    LoadCollaborationAIRunLockdown,
+    LoadCollaborationSecurityAuditOperations,
+    LoadCollaborationSpaceNoticeOperations,
+    LoadCollaborationNotificationOperations,
+    LoadCollaborationDigestOperations,
+    LoadCollaborationChatWritePermissionProvider,
+    LoadCollaborationPromptComponentResolver,
+    LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 
+LoadScopedSearchAction();
 LoadCommonEntities();
 LoadTaskEntities();
 LoadCollabEntities();
@@ -19,7 +41,27 @@ LoadSpaceMemberEntityServer();
 LoadSpaceItemEntityServer();
 LoadShareNoticeEntityServer();
 LoadItemUseEntityServer();
+LoadSpaceAnchorEntityServer();
+LoadSpaceGrantEntityServer();
+LoadSpaceNoteEntityServer();
+LoadSpaceMemberPinEntityServer();
+LoadSpaceTypeEntityServer();
+LoadSpaceTypeStatusEntityServer();
+LoadSpaceNoticeEventEntityServer();
+LoadSpaceNoticeWatermarkEntityServer();
+LoadSpaceDigestCheckpointEntityServer();
+LoadSpaceAgentSourceReceiptEntityServer();
 LoadCollaborationTaskEntityServer();
+LoadTaskAttributionEntityServer();
+LoadCollaborationAIRunLockdown();
+LoadCollaborationSecurityAuditOperations();
+LoadCollaborationSpaceNoticeOperations();
+LoadCollaborationNotificationOperations();
+LoadCollaborationDigestOperations();
+LoadCollaborationChatWritePermissionProvider();
+LoadCollaborationPromptComponentResolver();
+LoadCollaborationSpaceItemArtifactPermissionDelegate();
+LoadSpaceAudienceActions();
 
 import './agents/index.js';
 import './checks/collab-world.checks.js';
@@ -37,6 +79,11 @@ import './checks/stage1.checks.js';
 import './checks/stage2.checks.js';
 import './checks/stage3.checks.js';
 import './checks/stage4.checks.js';
+import './checks/space-meetings.checks.js';
+import './checks/adversarial-persona.checks.js';
+import './checks/cross-stack-enterprise.checks.js';
+import './checks/round2-substrate.checks.js';
+import './checks/space-note-to-artifact-doc.checks.js';
 
 export * from './entity-names.js';
 export * from './wire.js';

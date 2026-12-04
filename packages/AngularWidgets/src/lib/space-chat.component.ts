@@ -17,7 +17,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import { AIEngineBase } from '@memberjunction/ai-engine-base';
-import type { UserInfo } from '@memberjunction/core';
+import { CompositeKey, type UserInfo } from '@memberjunction/core';
+import { UUIDsEqual } from '@memberjunction/global';
 import {
   ConversationsModule,
   ConversationStreamingService,
@@ -27,7 +28,9 @@ import {
   type AgentTurnRequest,
   type AgentTurnRoute,
   type BeforeAgentTurnEventArgs,
+  type BeforeArtifactPanelOpenEventArgs,
 } from '@memberjunction/ng-conversations';
+import type { SpaceArtifactOpenRequest } from './artifact-slideover.component';
 import { MentionAutocomplete, type MentionPerson } from '@memberjunction/conversations-runtime';
 import {
   MJButtonDirective,
@@ -37,7 +40,13 @@ import {
   MJMenuTriggerDirective,
 } from '@memberjunction/ng-ui-components';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
-import type { SpaceBand, SpaceMemberModel } from './types';
+import type { SpaceBand, SpaceChatAnswerSourceReceipt, SpaceConversationItem, SpaceMemberModel } from './types';
+import {
+  CollabAnswerSourceReceiptsComponent,
+  canDisplaySourceReceiptInAudience,
+  sortAnswerSourceReceipts,
+  stripCitationMarkdown,
+} from './answer-source-receipts.component';
 import { CollabAvatarComponent } from './avatar.component';
 import { CollabBandChipComponent } from './band-chip.component';
 import { COLLAB_TOKENS_CSS } from './tokens';
@@ -61,13 +70,42 @@ export interface ChatRecordLink {
 /** Token fields that are not key values, as MJ's `ConversationUtility.RECORD_LINK_RESERVED_KEYS`. */
 const RECORD_LINK_RESERVED_KEYS = new Set(['_mode', 'type', 'name', 'entityName', 'configurationId', 'configurationName', 'configId', 'config', 'keys', 'id']);
 
+type ChatTokenValue = string | number | boolean | object | null | undefined;
+type ChatTokenContent = Record<string, ChatTokenValue>;
+
+interface ChatMessageInputLike extends Record<string, ChatTokenValue> {
+  ConversationId?: string;
+  conversationId?: string;
+  ParentMessageId?: string | null;
+  parentMessageId?: string | null;
+  dataCache?: { getConversationDetail?: (id: string, user: UserInfo | null) => Promise<ChatTokenValue> };
+  MessageSent?: {
+    emit?: (detail: ChatTokenValue) => void;
+    subscribe?: (fn: (msg: ChatThreadMessageLike) => void) => { unsubscribe: () => void };
+  };
+  IntentCheckStarted?: { subscribe?: (fn: () => void) => { unsubscribe: () => void } };
+  IntentCheckCompleted?: { subscribe?: (fn: () => void) => { unsubscribe: () => void } };
+}
+
+interface ChatAreaRefLike {
+  slotTemplate?: object;
+  DisplayMessages?: ChatThreadMessageLike[];
+  messages?: ChatThreadMessageLike[];
+  OnJumpToMessage?: (id: string) => void;
+  OnMessageSent?: (detail: ChatTokenValue) => void;
+  messageInputComponents?: { toArray?: () => Array<ChatMessageInputLike> };
+  isProcessing?: boolean;
+  StatusText?: string | null;
+  StatusElapsed?: string | null;
+}
+
 /**
  * The `@{...}` tokens in a message, found as MJ's `ConversationUtility.ParseSpecialContent` finds them: by brace depth, so a
  * name holding `{v2}` or a nested `keys` object stays inside its token. `content` is null when the token is not a JSON object.
  * A copy because `@memberjunction/ai-core-plus` is not a dependency here; MJ's is the reference.
  */
-function parseMessageTokens(text: string): Array<{ start: number; end: number; content: Record<string, unknown> | null }> {
-  const tokens: Array<{ start: number; end: number; content: Record<string, unknown> | null }> = [];
+function parseMessageTokens(text: string): Array<{ start: number; end: number; content: ChatTokenContent | null }> {
+  const tokens: Array<{ start: number; end: number; content: ChatTokenContent | null }> = [];
   let index = 0;
   while (index < text.length) {
     const at = text.indexOf('@{', index);
@@ -84,10 +122,10 @@ function parseMessageTokens(text: string): Array<{ start: number; end: number; c
     if (close === -1) break;
     // As MJ's parseToken: the text inside `@{ }` is the object's body, unless it is itself an object (`@{{...}}`)
     const inner = text.slice(at + 2, close);
-    let content: Record<string, unknown> | null = null;
+    let content: ChatTokenContent | null = null;
     try {
-      const parsed: unknown = JSON.parse(inner.trim().startsWith('{') ? inner : `{${inner}}`);
-      content = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+      const parsed = JSON.parse(inner.trim().startsWith('{') ? inner : `{${inner}}`) as ChatTokenValue;
+      content = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as ChatTokenContent) : null;
     } catch {
       content = null;
     }
@@ -98,11 +136,11 @@ function parseMessageTokens(text: string): Array<{ start: number; end: number; c
 }
 
 /** A record link's key values, as MJ's `ConversationUtility.RecordLinkKeyMap`: nested `keys`, sibling fields, and `id` for `ID`. */
-function recordLinkKeys(content: Record<string, unknown>): Record<string, string | number> {
+function recordLinkKeys(content: ChatTokenContent): Record<string, string | number> {
   const keys: Record<string, string | number> = {};
   const nested = content['keys'];
   if (nested && typeof nested === 'object') {
-    for (const [k, v] of Object.entries(nested as Record<string, unknown>)) {
+    for (const [k, v] of Object.entries(nested as ChatTokenContent)) {
       if ((typeof v === 'string' || typeof v === 'number') && v !== '') keys[k] = v;
     }
   }
@@ -344,6 +382,7 @@ export class CollabChatScopeBarComponent {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CollabAnswerSourceReceiptsComponent,
     CollabAvatarComponent,
     CollabBandChipComponent,
     CollabChatScopeBarComponent,
@@ -357,6 +396,53 @@ export class CollabChatScopeBarComponent {
   ],
   template: `
     <div class="chat-container">
+      @if (Conversations.length > 0 || (CanStartConversation && !IsReadOnly)) {
+        <nav class="chat-convo-strip" aria-label="Space conversations" data-testid="space-chat-conversation-strip">
+          <div class="convo-strip-list">
+            @for (c of Conversations; track c.id) {
+              <button
+                type="button"
+                class="convo-chip"
+                data-testid="chat-conversation-chip"
+                [class.active]="IsActiveConversation(c.id)"
+                [attr.aria-current]="IsActiveConversation(c.id) ? 'true' : null"
+                [title]="c.name"
+                (click)="onSelectConversation(c.id)">
+                @if (c.kind === 'Private') {
+                  <i class="fa-solid fa-lock convo-ic lock-ic" aria-hidden="true"></i>
+                } @else if (c.kind === 'Agent' || c.kind === 'Assistant') {
+                  <i class="fa-solid fa-robot convo-ic robot-ic" aria-hidden="true"></i>
+                } @else {
+                  <span class="convo-hash" aria-hidden="true">#</span>
+                }
+                <span class="convo-name">{{ c.name }}</span>
+                <span
+                  class="convo-band-dot"
+                  [class.shared]="c.band === 'Shared'"
+                  [class.team]="c.band === 'Team'"
+                  [title]="c.band === 'Shared' ? 'Everyone in this space can see it' : 'Team only'"
+                  aria-hidden="true">
+                </span>
+                @if (c.unreadCount && c.unreadCount > 0) {
+                  <span class="convo-unread">{{ c.unreadCount }}</span>
+                }
+              </button>
+            }
+          </div>
+          @if (CanStartConversation && !IsReadOnly) {
+            <button
+              type="button"
+              class="convo-new-btn"
+              data-testid="chat-new-conversation-btn"
+              (click)="onNewConversation()"
+              title="Start a new conversation"
+              aria-label="New Conversation">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              <span>New Conversation</span>
+            </button>
+          }
+        </nav>
+      }
       @if (IsPending) {
         <div class="chat-pending" role="status" aria-live="polite">
           <mj-loading Size="small" [ShowText]="false"></mj-loading>
@@ -393,6 +479,8 @@ export class CollabChatScopeBarComponent {
           [PendingMessageConversationId]="PendingMessageConversationId"
           (BeforeAgentTurn)="onBeforeAgentTurn($event)"
           (AfterAgentTurn)="onAfterAgentTurn($event)"
+          (OpenEntityRecord)="onChatAreaOpenEntityRecord($event)"
+          (BeforeArtifactPanelOpen)="onChatAreaBeforeArtifactPanelOpen($event)"
           (ComposerDraftConsumed)="onComposerDraftConsumed()"
           (PendingMessageConsumed)="onPendingMessageConsumed()">
 
@@ -410,7 +498,7 @@ export class CollabChatScopeBarComponent {
                   <div class="agent-progress-left">
                     <i class="fa-solid fa-robot agent-progress-icon" aria-hidden="true"></i>
                     @if (isRoutingCheck && !isAgentWorking) {
-                      <span class="agent-progress-title">Deciding whether the Assistant should answer…</span>
+                      <span class="agent-progress-title">Deciding whether {{ activeAgentName || DefaultAgentName || 'the Assistant' }} should answer…</span>
                     } @else {
                       <span class="agent-progress-title">
                         {{ activeAgentName || DefaultAgentName || 'Assistant' }} is answering{{ activeAgentElapsed ? ' · ' + activeAgentElapsed : '' }}
@@ -636,6 +724,14 @@ export class CollabChatScopeBarComponent {
                     </button>
                   }
 
+                  @if (isAiMessage(message) && getReceiptsForMessage(message.ID).length > 0) {
+                    <mjc-answer-source-receipts
+                      [MessageId]="message.ID"
+                      [AudienceBand]="AudienceBand"
+                      [Receipts]="getReceiptsForMessage(message.ID)"
+                      (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
+                  }
+
                   @if (!IsReadOnly && message.ID && !isThreadExpanded(message.ID)) {
                     <button
                       type="button"
@@ -690,6 +786,13 @@ export class CollabChatScopeBarComponent {
                             </div>
                           </div>
                           <div class="thread-reply-body">@for (part of getMessageParts(reply); track $index) {@if (part.record; as record) {<button type="button" class="thread-record-link" data-testid="thread-record-link" [title]="'Open ' + (part.text || record.entityName)" [attr.aria-label]="'Open ' + (part.text || record.entityName)" (click)="RecordLinkOpenRequested.emit(record)"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i>{{ part.text }}</button>} @else {{{ part.text }}}}</div>
+                          @if (isAiMessage(reply) && getReceiptsForMessage(reply.ID).length > 0) {
+                            <mjc-answer-source-receipts
+                              [MessageId]="reply.ID"
+                              [AudienceBand]="AudienceBand"
+                              [Receipts]="getReceiptsForMessage(reply.ID)"
+                              (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
+                          }
                         </div>
                       </div>
                     }
@@ -757,7 +860,7 @@ export class CollabChatScopeBarComponent {
             }
 
             @if (pendingAgentPrompt) {
-              <div class="ask-agent-prompt-bar" data-testid="ask-agent-should-go-bar" role="region" aria-label="Ask if the Assistant should answer">
+              <div class="ask-agent-prompt-bar" data-testid="ask-agent-should-go-bar" role="region" [attr.aria-label]="'Ask if ' + (DefaultAgentName || 'the Assistant') + ' should answer'">
                 <div class="ask-agent-left">
                   <div class="ask-agent-icon">
                     <i class="fa-solid fa-robot" aria-hidden="true"></i>
@@ -837,6 +940,126 @@ export class CollabChatScopeBarComponent {
         height: 100%;
         min-height: 0;
         position: relative;
+      }
+
+      .chat-convo-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 16px;
+        background: var(--mj-bg-surface-sunken);
+        border-bottom: 1px solid var(--mj-border-default);
+        flex-shrink: 0;
+      }
+
+      .convo-strip-list {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        min-width: 0;
+        flex: 1;
+      }
+      .convo-strip-list::-webkit-scrollbar {
+        display: none;
+      }
+
+      .convo-chip {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: var(--mj-radius-md);
+        border: 1px solid var(--mj-border-default);
+        background: var(--mj-bg-surface);
+        color: var(--mj-text-secondary);
+        font-size: 12.5px;
+        font-weight: 500;
+        font-family: inherit;
+        cursor: pointer;
+        max-width: 220px;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+      .convo-chip:hover {
+        background: var(--mj-bg-surface-hover);
+        color: var(--mj-text-primary);
+      }
+      .convo-chip.active {
+        background: color-mix(in srgb, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
+        border-color: var(--mj-brand-primary);
+        color: var(--mj-brand-primary);
+        font-weight: 600;
+      }
+      .convo-ic {
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      .convo-ic.lock-ic {
+        color: var(--mjc-team);
+      }
+      .convo-ic.robot-ic {
+        color: var(--mj-brand-tertiary);
+      }
+      .convo-hash {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--mj-text-muted);
+        flex-shrink: 0;
+      }
+      .convo-chip.active .convo-hash {
+        color: var(--mj-brand-primary);
+      }
+      .convo-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .convo-band-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: var(--mj-radius-full);
+        flex-shrink: 0;
+      }
+      .convo-band-dot.shared {
+        background: var(--mjc-shared);
+      }
+      .convo-band-dot.team {
+        background: var(--mjc-team);
+      }
+      .convo-unread {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 0 5px;
+        border-radius: var(--mj-radius-full);
+        background: var(--mj-brand-primary);
+        color: var(--mj-brand-on-primary);
+        flex-shrink: 0;
+      }
+
+      .convo-new-btn {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border-radius: var(--mj-radius-md);
+        border: 1px solid var(--mj-border-default);
+        background: var(--mj-bg-surface);
+        color: var(--mj-text-primary);
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+      .convo-new-btn:hover {
+        background: var(--mj-bg-surface-hover);
+        border-color: var(--mj-brand-primary);
+        color: var(--mj-brand-primary);
       }
 
       .space-chat-header-wrap {
@@ -1697,10 +1920,10 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     @Optional() @Inject(ChangeDetectorRef) private readonly cdr?: ChangeDetectorRef,
   ) {}
 
-  @ViewChild('chatAreaRef') private chatArea?: unknown;
+  @ViewChild('chatAreaRef') private chatArea?: ChatAreaRefLike;
 
-  private boundChatArea: unknown = null;
-  private boundInputInstance: unknown = null;
+  private boundChatArea: ChatAreaRefLike | null = null;
+  private boundInputInstance: ChatMessageInputLike | null = null;
   private cleanups: Array<() => void> = [];
   private noAgentPromptTimer: ReturnType<typeof setTimeout> | undefined;
   private threadDrafts = new Map<string, string>();
@@ -1791,7 +2014,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   }
 
   public get hasRealChatArea(): boolean {
-    const area = this.chatArea as { slotTemplate?: unknown } | undefined;
+    const area = this.chatArea;
     return typeof area?.slotTemplate === 'function';
   }
 
@@ -1868,6 +2091,8 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Input() public EnableDecisionRouting = false;
   @Input() public CanStartConversation = false;
   @Input() public HasConversations = false;
+  @Input() public Conversations: readonly SpaceConversationItem[] = [];
+  @Input() public ActiveConversationId = '';
   @Input() public MentionPeople: readonly MentionPerson[] | null = null;
   @Input() public AgentHistoryFrom: Date | null = null;
   @Input() public AgentTurnHandler: AgentTurnHandler | null = null;
@@ -1878,12 +2103,26 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Input() public RetrievalScope: 'ThisSpace' | 'Subtree' | 'Everything' = 'Subtree';
   @Input() public AllowEverythingScope = false;
   @Input() public Citations: readonly SpaceChatCitationModel[] = [];
+  @Input() public SourceReceipts: readonly SpaceChatAnswerSourceReceipt[] = [];
 
   @Output() public NewConversationRequested = new EventEmitter<void>();
+  @Output() public ConversationSelectRequested = new EventEmitter<string>();
   @Output() public ComposerDraftConsumed = new EventEmitter<void>();
   @Output() public PendingMessageConsumed = new EventEmitter<void>();
   @Output() public RetrievalScopeChanged = new EventEmitter<'ThisSpace' | 'Subtree' | 'Everything'>();
   @Output() public CitationClicked = new EventEmitter<SpaceChatCitationModel>();
+  @Output() public SourceReceiptOpenRequested = new EventEmitter<SpaceChatAnswerSourceReceipt>();
+  @Output() public ArtifactOpenRequested = new EventEmitter<SpaceArtifactOpenRequest>();
+  @Output() public AfterAgentTurnCompleted = new EventEmitter<void>();
+
+  public IsActiveConversation(conversationId: string): boolean {
+    const activeId = this.ActiveConversationId || this.ConversationId || '';
+    return !!activeId && UUIDsEqual(activeId, conversationId);
+  }
+
+  public onSelectConversation(conversationId: string): void {
+    this.ConversationSelectRequested.emit(conversationId);
+  }
 
   public onNewConversation(): void {
     this.NewConversationRequested.emit();
@@ -1902,6 +2141,53 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
   public onCitationClick(citation: SpaceChatCitationModel): void {
     this.CitationClicked.emit(citation);
+  }
+
+  public onSourceReceiptOpen(receipt: SpaceChatAnswerSourceReceipt): void {
+    this.SourceReceiptOpenRequested.emit(receipt);
+  }
+
+  public onChatAreaOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {
+    if (!event?.entityName) return;
+    const keys: Record<string, string | number> = {};
+    for (const pair of event.compositeKey?.KeyValuePairs ?? []) {
+      if (pair?.FieldName && (typeof pair.Value === 'string' || typeof pair.Value === 'number')) {
+        keys[pair.FieldName] = pair.Value;
+      }
+    }
+    if (event.entityName.trim().toLowerCase() === 'mj: artifacts') {
+      const artifactId = String(keys['ID'] ?? keys['id'] ?? '').trim();
+      if (artifactId && this.ArtifactOpenRequested.observed) {
+        this.ArtifactOpenRequested.emit({ artifactId });
+        return;
+      }
+    }
+    this.RecordLinkOpenRequested.emit({ entityName: event.entityName, keys });
+  }
+
+  public onChatAreaBeforeArtifactPanelOpen(event: BeforeArtifactPanelOpenEventArgs): void {
+    const artifactId = (event?.ArtifactId ?? '').trim();
+    if (!artifactId || !this.ArtifactOpenRequested.observed) return;
+    event.Cancel = true;
+    this.ArtifactOpenRequested.emit({
+      artifactId,
+      ...(event.VersionNumber != null ? { versionNumber: event.VersionNumber } : {}),
+    });
+  }
+
+  /**
+   * Returns all persisted in-reach source receipts for a specific assistant message ID,
+   * filtered fail-closed against `AudienceBand` and ordered deterministically.
+   */
+  public getReceiptsForMessage(messageId: string | null | undefined): SpaceChatAnswerSourceReceipt[] {
+    const cleanId = (messageId ?? '').trim().toLowerCase();
+    if (!cleanId || this.SourceReceipts.length === 0) {
+      return [];
+    }
+    const matching = this.SourceReceipts.filter(
+      (r) => r.conversationDetailId.trim().toLowerCase() === cleanId && canDisplaySourceReceiptInAudience(r, this.AudienceBand),
+    );
+    return sortAnswerSourceReceipts(matching);
   }
 
   public onComposerDraftConsumed(): void {
@@ -2428,7 +2714,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return parts;
   }
 
-  private tokenPart(content: Record<string, unknown> | null): ChatMessagePart {
+  private tokenPart(content: ChatTokenContent | null): ChatMessagePart {
     const name = typeof content?.['name'] === 'string' ? content['name'].trim() : '';
     const entityName = content?.['entityName'];
     if (content && (content['_mode'] || 'mention') === 'mention' && content['type'] === 'record' && typeof entityName === 'string' && entityName) {
@@ -2438,7 +2724,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   }
 
   public getMessageExcerpt(message: ChatThreadMessageLike | null | undefined, maxLen = 80): string {
-    const raw = this.getFormattedMessageBody(message).replace(/\s+/g, ' ').trim();
+    const raw = stripCitationMarkdown(this.getFormattedMessageBody(message));
     if (raw.length <= maxLen) return raw;
     return raw.slice(0, Math.max(0, maxLen - 1)).trimEnd() + '…';
   }
@@ -2540,7 +2826,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
       return;
     }
 
-    let reasonLabel = 'The Assistant only steps in when mentioned or in a thread.';
+    let reasonLabel = `${resolvedAgentName || 'The Assistant'} only steps in when mentioned or in a thread.`;
     if (hadReplyParent && !this.isAiMessage(hadReplyParent)) {
       reasonLabel = `You replied to ${this.getSpeakerName(hadReplyParent)}.`;
     } else if (text.includes('"type":"user"')) {
@@ -2574,6 +2860,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
   public onAfterAgentTurn(_args: AfterAgentTurnEventArgs): void {
     this.onAgentTurnCompleted();
+    this.AfterAgentTurnCompleted.emit();
   }
 
   public onAgentTurnStarted(info: { agentName?: string | null; route?: AgentTurnRoute | null; statusText?: string | null }): void {
@@ -2631,11 +2918,8 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     });
 
     if (result?.Success && result.ReplyDetailIds?.length) {
-      const activeInput = this.getActiveMessageInput() as {
-        dataCache?: { getConversationDetail?: (id: string, user: UserInfo | null) => Promise<unknown> };
-        MessageSent?: { emit?: (detail: unknown) => void };
-      } | null;
-      const area = this.chatArea as { OnMessageSent?: (detail: unknown) => void } | undefined;
+      const activeInput = this.getActiveMessageInput();
+      const area = this.chatArea;
 
       for (const detailId of result.ReplyDetailIds) {
         if (!detailId) continue;
@@ -2661,11 +2945,8 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  private getActiveMessageInput(): Record<string, unknown> | null {
-    const area = this.chatArea as {
-      messageInputComponents?: { toArray?: () => Array<Record<string, unknown>> };
-    } | undefined;
-    const list = area?.messageInputComponents?.toArray?.() ?? [];
+  private getActiveMessageInput(): ChatMessageInputLike | null {
+    const list = this.chatArea?.messageInputComponents?.toArray?.() ?? [];
     if (list.length === 0) return null;
     const matching = list.find((inp) => inp['ConversationId'] === this.ConversationId || inp['conversationId'] === this.ConversationId);
     return matching ?? list[0] ?? null;
@@ -2739,6 +3020,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
       const hasInProgress = this.allMessages.some((m) => (m.Status ?? '').trim().toLowerCase() === 'in-progress');
       if (!hasInProgress) {
         this.onAgentTurnCompleted();
+        this.AfterAgentTurnCompleted.emit();
         return;
       }
     }

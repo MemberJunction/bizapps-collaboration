@@ -1,16 +1,28 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnInit, Output, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import type { SpaceSettingsSectionDescriptor } from './base-space-type-ui-driver';
 import type { SpaceSettingsModel } from './types';
-import { MJAlertComponent, MJButtonDirective, MJDropdownComponent } from '@memberjunction/ng-ui-components';
+import { MJAlertComponent, MJButtonDirective, MJDialogActionsComponent, MJDialogComponent, MJDropdownComponent } from '@memberjunction/ng-ui-components';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { COLLAB_TOKENS_CSS } from './tokens';
+import { CollabSpaceAvatarStudioComponent, type SpaceAvatarChangePayload } from './space-avatar-studio.component';
 
 @Component({
   selector: 'mjc-space-settings',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, MJAlertComponent, MJButtonDirective, MJDropdownComponent, SharedGenericModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    MJAlertComponent,
+    MJButtonDirective,
+    MJDialogComponent,
+    MJDialogActionsComponent,
+    MJDropdownComponent,
+    SharedGenericModule,
+    CollabSpaceAvatarStudioComponent,
+  ],
   template: `
     <div class="settings-container">
       <div class="settings-header">
@@ -88,6 +100,46 @@ import { COLLAB_TOKENS_CSS } from './tokens';
               ></textarea>
             </div>
 
+            <div class="form-field full-width">
+              <span class="field-label">Space Avatar &amp; Brand Mark</span>
+              <div class="avatar-preview-strip">
+                <button
+                  type="button"
+                  class="avatar-tile-trigger"
+                  [class.has-image]="!!formData.imageUrl"
+                  [style.--mjc-type-color]="formData.color || null"
+                  [disabled]="isSaving"
+                  aria-label="Customize space avatar or logo"
+                  title="Customize space avatar or logo"
+                  (click)="openAvatarStudio()"
+                >
+                  @if (formData.imageUrl) {
+                    <img class="avatar-tile-img" [src]="formData.imageUrl" [alt]="(formData.name || 'Space') + ' avatar'" />
+                  } @else {
+                    <i [class]="formData.iconClass || 'fa-solid fa-compass'" aria-hidden="true"></i>
+                  }
+                  <span class="avatar-tile-badge" aria-hidden="true">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Edit
+                  </span>
+                </button>
+                <div class="avatar-preview-copy">
+                  <div class="avatar-preview-title">{{ formData.imageUrl ? 'Custom avatar image' : 'Icon & accent color' }}</div>
+                  <div class="avatar-preview-sub">Generate a logo with AI, pick a Font Awesome icon &amp; color, or upload a square image.</div>
+                </div>
+                <button
+                  type="button"
+                  mjButton
+                  Variant="outline"
+                  Size="sm"
+                  [disabled]="isSaving"
+                  (click)="openAvatarStudio()"
+                >
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                  <span>Customize Icon / Logo</span>
+                </button>
+              </div>
+            </div>
+
             <div class="form-field">
               <label class="field-label" for="settings-icon">Icon</label>
               <div class="input-with-icon">
@@ -163,7 +215,7 @@ import { COLLAB_TOKENS_CSS } from './tokens';
                   />
                   <div>
                     <div class="radio-title">Included</div>
-                    <div class="radio-sub">The Assistant synthesizes files, conversations, and tasks from this space.</div>
+                    <div class="radio-sub">{{ AgentName || 'The Assistant' }} synthesizes files, conversations, and tasks from this space.</div>
                   </div>
                 </label>
 
@@ -275,19 +327,86 @@ import { COLLAB_TOKENS_CSS } from './tokens';
         </section>
       }
 
+      @if (ContributedSections && ContributedSections.length > 0) {
+        <div class="settings-sections contributed-settings-sections">
+          @for (section of ContributedSections; track section.key) {
+            @if (section.component) {
+              <div class="settings-card">
+                @if (section.title) {
+                  <div class="card-title-row">
+                    <i class="fa-solid fa-puzzle-piece section-ic" aria-hidden="true"></i>
+                    <span class="card-title">{{ section.title }}</span>
+                  </div>
+                }
+                <ng-container *ngComponentOutlet="section.component; inputs: { SpaceId: SpaceId, SpaceTypeCode: SpaceTypeCode, Sequence: section.sortKey ?? 0 }"></ng-container>
+              </div>
+            } @else {
+              <div class="settings-card" [attr.data-section-key]="section.key">
+                <div class="card-title-row">
+                  <i class="fa-solid fa-sliders section-ic" aria-hidden="true"></i>
+                  <span class="card-title">{{ section.title }}</span>
+                </div>
+                @if (section.description) {
+                  <div class="settings-sub">{{ section.description }}</div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+
       <ng-template #lifecycle>
             <div class="form-field full-width">
               <div class="cb-title">Status: {{ formData.status }}</div>
-              @if (!CanChangeLifecycle) {
+              @if (!CanChangeLifecycle || isTerminalStatus) {
               } @else if (confirmingLifecycle) {
-                <div class="cb-sub">{{ formData.status === 'Closed' ? 'Reopen this space? People can add and change things again.' : 'Close this space? ' + CloseConsequence }}</div>
-                <button type="button" mjButton [Variant]="formData.status === 'Closed' ? 'primary' : 'danger'" Size="sm" [disabled]="IsBusy" (click)="confirmLifecycle()">{{ formData.status === 'Closed' ? 'Reopen space' : 'Close space' }}</button>
+                <div class="cb-sub">{{ isReopenLifecycleAction ? 'Reopen this space? People can add and change things again.' : 'Close this space? ' + CloseConsequence }}</div>
+                <button type="button" mjButton [Variant]="isReopenLifecycleAction ? 'primary' : 'danger'" Size="sm" [disabled]="IsBusy" (click)="confirmLifecycle()">{{ isReopenLifecycleAction ? 'Reopen space' : 'Close space' }}</button>
                 <button type="button" mjButton Variant="flat" Size="sm" (click)="confirmingLifecycle = false">Cancel</button>
               } @else {
-                <button type="button" mjButton Variant="outline" Size="sm" [disabled]="IsBusy" (click)="confirmingLifecycle = true">{{ formData.status === 'Closed' ? 'Reopen…' : 'Close…' }}</button>
+                <button type="button" mjButton Variant="outline" Size="sm" [disabled]="IsBusy" (click)="confirmingLifecycle = true">{{ isReopenLifecycleAction ? 'Reopen…' : 'Close…' }}</button>
               }
             </div>
       </ng-template>
+
+      @if (showAvatarStudio && CanEdit) {
+        <mj-dialog
+          [Visible]="true"
+          Title="Customize Space Avatar"
+          [Width]="'min(600px, calc(100vw - 24px))'"
+          [MinWidth]="320"
+          [Closeable]="!isSaving && !isGeneratingAvatar"
+          (Close)="closeAvatarStudio()"
+        >
+          <mjc-space-avatar-studio
+            [Frameless]="true"
+            [ShowBackButton]="true"
+            BackButtonLabel="Back to settings"
+            [SpaceName]="formData.name"
+            [SpaceDescription]="formData.description"
+            [SpaceTypeName]="formData.spaceType"
+            [IconClass]="formData.iconClass || 'fa-solid fa-compass'"
+            [Color]="formData.color || ''"
+            [ImageUrl]="formData.imageUrl || null"
+            [Disabled]="isSaving"
+            (AvatarChange)="onAvatarChanged($event)"
+            (GeneratingChange)="isGeneratingAvatar = $event"
+            (BackClicked)="closeAvatarStudio()"
+          ></mjc-space-avatar-studio>
+          <mj-dialog-actions>
+            <button
+              type="button"
+              mjButton
+              Variant="primary"
+              Size="md"
+              [disabled]="isGeneratingAvatar"
+              (click)="closeAvatarStudio()"
+            >
+              <i class="fa-solid fa-check" aria-hidden="true"></i> Done
+            </button>
+          </mj-dialog-actions>
+        </mj-dialog>
+      }
     </div>
   `,
   styles: [
@@ -440,6 +559,102 @@ import { COLLAB_TOKENS_CSS } from './tokens';
         object-fit: cover;
       }
 
+      .avatar-preview-strip {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 14px;
+        border: 1px solid var(--mj-border-subtle);
+        border-radius: 8px;
+        background: var(--mj-bg-surface-card);
+      }
+      .avatar-tile-trigger {
+        position: relative;
+        flex: 0 0 64px;
+        width: 64px;
+        height: 64px;
+        padding: 0;
+        border-radius: 14px;
+        border: 2px solid color-mix(in srgb, var(--mjc-type-color, var(--mj-brand-primary)) 65%, var(--mj-border-default));
+        background: var(--mjc-type-color, var(--mj-brand-primary));
+        color: var(--mj-brand-on-primary);
+        font-size: 24px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        cursor: pointer;
+        box-shadow: var(--mj-shadow-sm);
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+      }
+      .avatar-tile-trigger.has-image {
+        background: var(--mj-bg-surface-sunken);
+      }
+      .avatar-tile-trigger:hover:not(:disabled) {
+        transform: scale(1.03);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mj-brand-primary) 20%, transparent);
+      }
+      .avatar-tile-trigger:focus-visible {
+        outline: none;
+        box-shadow: var(--mj-focus-ring);
+      }
+      .avatar-tile-trigger:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .avatar-tile-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .avatar-tile-badge {
+        position: absolute;
+        left: 50%;
+        bottom: 3px;
+        transform: translateX(-50%);
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 6px;
+        border-radius: var(--mj-radius-full, 999px);
+        background: var(--mj-bg-overlay);
+        color: var(--mj-text-inverse);
+        font-size: 9.5px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .avatar-preview-copy {
+        flex: 1;
+        min-width: 0;
+      }
+      .avatar-preview-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--mj-text-primary);
+      }
+      .avatar-preview-sub {
+        font-size: 12px;
+        color: var(--mj-text-secondary);
+        margin-top: 2px;
+      }
+
+      @media (max-width: 640px) {
+        .settings-container {
+          padding: 16px 14px 36px;
+        }
+        .form-grid {
+          grid-template-columns: 1fr;
+        }
+        .avatar-preview-strip {
+          flex-wrap: wrap;
+        }
+        .avatar-preview-strip > button[mjButton] {
+          width: 100%;
+          min-height: 44px;
+        }
+      }
+
       .radio-group {
         display: flex;
         flex-direction: column;
@@ -533,32 +748,74 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
   @Input() ReadOnlyNote = '';
   /** What closing does under this space's post-close access, shown where the close is confirmed. */
   @Input() CloseConsequence = 'It becomes read-only for everyone.';
+  /** Display name of the configured space assistant agent. */
+  @Input() AgentName = '';
+  /** Current space ID passed to contributed settings section components. */
+  @Input() SpaceId = '';
+  /** Current space type code passed to contributed settings section components. */
+  @Input() SpaceTypeCode = '';
+  /** Settings sections contributed by space-type UI drivers or BaseSpaceSettingsSection plugins. */
+  @Input() ContributedSections: SpaceSettingsSectionDescriptor[] = [];
   private baselineJson = '';
 
   /** The fields the person changed from what the form was built from. Status is the space's own, not a field they edit. */
   private changedFields(): Partial<SpaceSettingsModel> {
     if (!this.formData || !this.baselineJson) return {};
-    const baseline = JSON.parse(this.baselineJson) as Record<string, unknown>;
-    const changed: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(this.formData as unknown as Record<string, unknown>)) {
+    const baseline = JSON.parse(this.baselineJson) as Partial<SpaceSettingsModel>;
+    const changed: Partial<SpaceSettingsModel> = {};
+    const keys = Object.keys(this.formData) as Array<keyof SpaceSettingsModel>;
+    for (const key of keys) {
       if (key === 'status') continue;
-      if (JSON.stringify(value) !== JSON.stringify(baseline[key])) changed[key] = value;
+      if (JSON.stringify(this.formData[key]) !== JSON.stringify(baseline[key])) {
+        copySettingsField(changed, this.formData, key);
+      }
     }
-    return changed as Partial<SpaceSettingsModel>;
+    return changed;
   }
 
   private isFormDirty(): boolean {
     return Object.keys(this.changedFields()).length > 0;
   }
   public confirmingLifecycle = false;
+  public showAvatarStudio = false;
+  public isGeneratingAvatar = false;
+
+  public openAvatarStudio(): void {
+    if (this.isSaving || !this.CanEdit) return;
+    this.showAvatarStudio = true;
+  }
+
+  public closeAvatarStudio(): void {
+    if (this.isGeneratingAvatar) return;
+    this.showAvatarStudio = false;
+  }
 
   public onEdit(): void {
     this.bannerVisible = false;
   }
 
+  public onAvatarChanged(payload: SpaceAvatarChangePayload): void {
+    this.formData = {
+      ...this.formData,
+      iconClass: payload.iconClass,
+      color: payload.color,
+      imageUrl: payload.imageUrl,
+    };
+    this.onEdit();
+  }
+
+  public get isTerminalStatus(): boolean {
+    return !!this.formData?.isTerminal;
+  }
+
+  public get isReopenLifecycleAction(): boolean {
+    return !this.isTerminalStatus && (this.formData?.status === 'Paused' || this.formData?.status === 'Closed' || !!this.formData?.isReadOnly);
+  }
+
   public confirmLifecycle(): void {
     this.confirmingLifecycle = false;
-    if (this.formData.status === 'Closed') this.ReopenSpaceRequested.emit();
+    if (this.isTerminalStatus) return;
+    if (this.isReopenLifecycleAction) this.ReopenSpaceRequested.emit();
     else this.CloseSpaceRequested.emit();
   }
 
@@ -596,4 +853,12 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
   public saveChanges(): void {
     this.SaveSettingsRequested.emit(this.formData);
   }
+}
+
+function copySettingsField<K extends keyof SpaceSettingsModel>(
+  target: Partial<SpaceSettingsModel>,
+  source: SpaceSettingsModel,
+  key: K,
+): void {
+  target[key] = source[key];
 }

@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { ConversationEngine } from '@memberjunction/core-entities';
-import { WellKnownUserSource, type EntityInfo, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, type UserInfo } from '@memberjunction/core';
+import { WellKnownUserSource, type EntityInfo, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, UserInfo } from '@memberjunction/core';
 import { AgentRunner } from '@memberjunction/ai-agents';
-import type { MJAIAgentRunEntityExtended } from '@memberjunction/ai-core-plus';
-import { EXPLICIT_ASK_MARKER, executeSpaceChatTurn, type ExecuteSpaceChatTurnInput } from '../dist/execute-space-chat-turn.js';
+import type { ExecuteAgentParams, ExecuteAgentResult, MJAIAgentRunEntityExtended } from '@memberjunction/ai-core-plus';
+import {
+    clearSpaceChatModelOverrideCache,
+    EXPLICIT_ASK_MARKER,
+    executeSpaceChatTurn,
+    parseSpaceChatEffortLevel,
+    type ExecuteSpaceChatTurnInput,
+} from '../dist/execute-space-chat-turn.js';
+import { COLLABORATION_AI_RUN_LOCKDOWN_ENTITIES, evaluateParticipantAIRunWriteAccess } from '../dist/ai-run-lockdown.js';
+import { PARTICIPANT_ROLE_ID } from '../dist/task-attribution.js';
 import { resolveSpaceChatHostRules } from '../dist/resolve-space-chat-host-rules.js';
-import { COLLABORATION_SPACE_SCOPE_ID } from '../dist/turn-tools.js';
+import { COLLABORATION_SPACE_SCOPE_ID, type SpaceTurnContext } from '../dist/turn-tools.js';
+import { recordScopedSearchHitsOnContext } from '../dist/turn-tools.js';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
 import { BaseSpaceTypeServerDriver } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
@@ -16,7 +25,7 @@ import { seedAppSettings } from './app-settings.test-support.ts';
 function mockResult<T>(results: readonly object[]): RunViewResult<T> {
     return {
         Success: true,
-        Results: results as unknown as T[],
+        Results: (results as object) as T[],
         RowCount: results.length,
         TotalRowCount: results.length,
         ExecutionTime: 0,
@@ -26,7 +35,7 @@ function mockResult<T>(results: readonly object[]): RunViewResult<T> {
 
 /** A stand-in for an entity or engine object the code under test only reads a few members of. */
 function stubOf<T>(value: object): T {
-    return value as unknown as T;
+    return value as T;
 }
 
 describe('executeSpaceChatTurn', () => {
@@ -42,6 +51,14 @@ describe('executeSpaceChatTurn', () => {
     const TYPE_ID = '88888888-8888-4888-8888-888888888888';
     const ALLOWED_AGENT_ID = '9e6d761a-197a-40af-995b-3d3dd9bd7b9e';
     const DISALLOWED_AGENT_ID = '99999999-9999-4999-8999-999999999999';
+    const RUN_MOCKED_1 = '99000000-0000-4000-8000-000000000001';
+    const RUN_MOCKED_2 = '99000000-0000-4000-8000-000000000002';
+    const RUN_BG_1 = '99000000-0000-4000-8000-000000000003';
+    const SPACE_CHAT_1 = '99000000-0000-4000-8000-000000000010';
+    let replyUuidSeq = 0;
+    let runUuidSeq = 0;
+    const nextReplyUuid = (): string => `99000000-0001-4000-8000-${String(++replyUuidSeq).padStart(12, '0')}`;
+    const nextRunUuid = (): string => `99000000-0002-4000-8000-${String(++runUuidSeq).padStart(12, '0')}`;
 
     const callerUser = { ID: CALLER_ID, Name: 'Caller' } as UserInfo;
     let origGetSystemUser: typeof WellKnownUserSource.Instance.GetSystemUser;
@@ -53,7 +70,7 @@ describe('executeSpaceChatTurn', () => {
     let origResolveSpaceAndType: typeof ServerDriverRegistry.Instance.ResolveSpaceAndType;
     before(() => {
         origResolveSpaceAndType = ServerDriverRegistry.Instance.ResolveSpaceAndType.bind(ServerDriverRegistry.Instance);
-        ServerDriverRegistry.Instance.ResolveSpaceAndType = (() => resolveDriver()) as unknown as typeof ServerDriverRegistry.Instance.ResolveSpaceAndType;
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = stubOf<typeof ServerDriverRegistry.Instance.ResolveSpaceAndType>(() => resolveDriver());
         restoreAppSettings = seedAppSettings();
         const src = WellKnownUserSource.Instance;
         origGetSystemUser = src.GetSystemUser.bind(src);
@@ -62,14 +79,14 @@ describe('executeSpaceChatTurn', () => {
         origRunAgent = AgentRunner.prototype.RunAgent;
         AgentRunner.prototype.RunAgent = async (params) => {
             const run = {
-                ID: 'run-mocked-1',
+                ID: RUN_MOCKED_1,
                 Message: 'Mocked agent response',
                 Result: 'Mocked agent response',
                 Status: 'Completed',
                 ExternalReferenceID: params.conversationDetailId,
             };
             if (typeof params.onAgentRunCreated === 'function') {
-                await params.onAgentRunCreated('run-mocked-1');
+                await params.onAgentRunCreated(RUN_MOCKED_1);
             }
             return {
                 success: true,
@@ -120,6 +137,12 @@ describe('executeSpaceChatTurn', () => {
         allowedAgents?: string[];
         /** No agent is Active: the agents read comes back empty. */
         noActiveAgents?: boolean;
+        /** The read of the seats that reach the room (the audience's roster) fails. */
+        rosterReadFails?: boolean;
+        /** The caller's seat is there for the turn's first gate and gone by the time the audience is read. */
+        seatGoneAfterGate?: boolean;
+        /** Other people seated on the space. With it the seat reads honour their filter, MaxRows and AfterKey, as the database does. */
+        roomSeats?: ReadonlyArray<{ UserID: string; User: string }>;
     }
 
     interface SavedDetail {
@@ -144,7 +167,11 @@ describe('executeSpaceChatTurn', () => {
     type MockMetadataProvider = IMetadataProvider & {
         readonly savedDetails: SavedDetail[];
         readonly savedRuns: SavedRun[];
+        /** Every read of the seats, in order. */
+        readonly seatReads: RunViewParams[];
     };
+
+    const seatRowId = (n: number): string => `abababab-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
     function createMockProvider(options: MockWorldOptions = {}): MockMetadataProvider {
         const canContribute = options.canContribute !== false;
@@ -159,6 +186,7 @@ describe('executeSpaceChatTurn', () => {
 
         const savedDetails: SavedDetail[] = [];
         const savedRuns: SavedRun[] = [];
+        const seatReads: RunViewParams[] = [];
 
         const provider: Partial<IMetadataProvider & IRunViewProvider> = {
             EntityByName() {
@@ -193,7 +221,7 @@ describe('executeSpaceChatTurn', () => {
                         LatestResult: { CompleteMessage: '' },
                         serverAuthoredReplyMarked: false,
                         NewRecord() {
-                            this.ID = 'reply-detail-' + Math.random().toString(36).slice(2);
+                            this.ID = nextReplyUuid();
                             this.serverAuthoredReplyMarked = false;
                         },
                         MarkServerAuthoredReply() {
@@ -225,7 +253,7 @@ describe('executeSpaceChatTurn', () => {
                         Success: true,
                         Result: null as string | null,
                         NewRecord() {
-                            this.ID = 'run-' + Math.random().toString(36).slice(2);
+                            this.ID = nextRunUuid();
                         },
                         async Load(id: string) {
                             this.ID = id;
@@ -272,12 +300,39 @@ describe('executeSpaceChatTurn', () => {
                 }
 
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                    seatReads.push(params);
                     if (!callerHasReach) {
                         return mockResult<T>([]);
                     }
+                    const seatFilter = String(ExtraFilter);
+                    const readsTheAudience = seatFilter.includes('SpaceID IN (') || /^UserID = '[^']+' AND Status = 'Active'$/.test(seatFilter);
+                    if (options.rosterReadFails && seatFilter.includes('SpaceID IN (')) {
+                        return { Success: false, Results: [], RowCount: 0, TotalRowCount: 0, ExecutionTime: 0, ErrorMessage: 'Database connection failed while reading the seats.' };
+                    }
+                    if (options.seatGoneAfterGate && readsTheAudience) {
+                        return mockResult<T>([]);
+                    }
+                    if (options.roomSeats) {
+                        const everySeat = [{ UserID: CALLER_ID, User: 'Caller' }, ...options.roomSeats].map((person, index) => ({
+                            ID: seatRowId(index + 1),
+                            SpaceID: SPACE_ID,
+                            UserID: person.UserID,
+                            User: person.User,
+                            Status: 'Active',
+                            Band: 'Team',
+                            SpaceRoleTypeID: ROLE_CONTRIB_ID,
+                            __mj_CreatedAt: new Date('2026-01-01T00:00:00Z'),
+                        }));
+                        const onlyUser = /UserID = '([^']+)'/.exec(seatFilter)?.[1].toLowerCase();
+                        const after = params.AfterKey ? String(params.AfterKey.GetValueByFieldName('ID')).toLowerCase() : '';
+                        const matching = everySeat
+                            .filter((row) => !onlyUser || row.UserID.toLowerCase() === onlyUser)
+                            .filter((row) => row.ID > after);
+                        return mockResult<T>(params.MaxRows ? matching.slice(0, params.MaxRows) : matching);
+                    }
                     return mockResult<T>([
                         {
-                            ID: 'mem-1',
+                            ID: '99000000-0003-4000-8000-000000000001',
                             SpaceID: SPACE_ID,
                             UserID: CALLER_ID,
                             Status: 'Active',
@@ -342,7 +397,7 @@ describe('executeSpaceChatTurn', () => {
                     }
                     return mockResult<T>([
                         {
-                            ID: 'chat-1',
+                            ID: SPACE_CHAT_1,
                             ConversationID: CONVERSATION_ID,
                             Kind: 'General',
                             Status: 'Active',
@@ -469,6 +524,7 @@ describe('executeSpaceChatTurn', () => {
         const fullProvider = Object.assign(provider, {
             savedDetails,
             savedRuns,
+            seatReads,
         });
 
         return fullProvider as MockMetadataProvider;
@@ -721,6 +777,7 @@ describe('executeSpaceChatTurn', () => {
         const result = await executeSpaceChatTurn(provider, callerUser, {
             ...defaultInput,
             agentId: undefined,
+            decisionCalibration: { A: 1, B: 0 },
             decisionRunner: async ({ state }) => {
                 capturedState = state;
                 return {
@@ -795,10 +852,10 @@ describe('executeSpaceChatTurn', () => {
             ],
         });
 
-        let capturedMessages: Array<{ role: string; content: unknown }> | undefined;
+        let capturedMessages: Array<{ role: string; content: string | object | null | undefined }> | undefined;
         const heldRunAgent = AgentRunner.prototype.RunAgent;
         AgentRunner.prototype.RunAgent = async (params) => {
-            capturedMessages = (params.conversationMessages ?? []) as Array<{ role: string; content: unknown }>;
+            capturedMessages = (params.conversationMessages ?? []) as Array<{ role: string; content: string | object | null | undefined }>;
             return heldRunAgent.call(AgentRunner.prototype, params) as never;
         };
 
@@ -900,10 +957,10 @@ describe('executeSpaceChatTurn', () => {
         const provider = createMockProvider({
             messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize this space`,
         });
-        let capturedRunParams: Record<string, unknown> | undefined;
+        let capturedRunParams: { Audience?: { Mode: string; UserIDs: string[] } } | undefined;
         const heldRunAgent = AgentRunner.prototype.RunAgent;
         AgentRunner.prototype.RunAgent = async (params) => {
-            capturedRunParams = params as unknown as Record<string, unknown>;
+            capturedRunParams = stubOf<{ Audience?: { Mode: string; UserIDs: string[] } }>(params);
             return heldRunAgent.call(AgentRunner.prototype, params) as never;
         };
         let result: Awaited<ReturnType<typeof executeSpaceChatTurn>>;
@@ -949,6 +1006,85 @@ describe('executeSpaceChatTurn', () => {
         assert.ok(provider.savedRuns.length >= 1, 'Should save stamped agent run');
         const stampedRun = provider.savedRuns.find((r) => r.ExternalReferenceID === USER_MESSAGE_ID);
         assert.ok(stampedRun, 'Agent run should have ExternalReferenceID stamped with user message ID');
+    });
+
+    /** Runs a turn with the agent runner watched: what the run was given, or undefined when no run was started. */
+    async function runWatchedTurn(provider: MockMetadataProvider, input: ExecuteSpaceChatTurnInput): Promise<{ result: Awaited<ReturnType<typeof executeSpaceChatTurn>>; runParams: { Audience?: { Mode: string; UserIDs: string[] } } | undefined }> {
+        let runParams: { Audience?: { Mode: string; UserIDs: string[] } } | undefined;
+        const heldRunAgent = AgentRunner.prototype.RunAgent;
+        AgentRunner.prototype.RunAgent = async (params) => {
+            runParams = stubOf<{ Audience?: { Mode: string; UserIDs: string[] } }>(params);
+            return heldRunAgent.call(AgentRunner.prototype, params) as never;
+        };
+        try {
+            return { result: await executeSpaceChatTurn(provider, callerUser, input), runParams };
+        } finally {
+            AgentRunner.prototype.RunAgent = heldRunAgent;
+        }
+    }
+
+    it('refuses the turn, before a reply is written or an agent runs, when the seats that reach the room cannot be read', async () => {
+        const provider = createMockProvider({
+            messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize this space`,
+            rosterReadFails: true,
+        });
+        const { result, runParams } = await runWatchedTurn(provider, defaultInput);
+        assert.equal(result.ok, false);
+        if (!result.ok) {
+            assert.match(result.message, /Refusing retrieval: the spaces, roles or seats could not be read, so the audience would be incomplete/);
+        }
+        assert.equal(runParams, undefined, 'no agent runs, so none runs bounded by the asker alone');
+        assert.equal(provider.savedDetails.length, 0, 'nothing is written for a refused turn');
+    });
+
+    it('refuses the turn when no audience comes back for it, rather than running for the asker alone', async () => {
+        const provider = createMockProvider({
+            messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize this space`,
+            seatGoneAfterGate: true,
+        });
+        const { result, runParams } = await runWatchedTurn(provider, defaultInput);
+        assert.equal(result.ok, false);
+        if (!result.ok) {
+            assert.match(result.message, /the conversation's audience could not be worked out/);
+        }
+        assert.equal(runParams, undefined);
+        assert.equal(provider.savedDetails.length, 0);
+    });
+
+    it('gives the agent run, and the type\'s driver, every member of a roster longer than one page', async () => {
+        const others = Array.from({ length: 7 }, (_, index) => ({
+            UserID: `dddddddd-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+            User: `Member ${index + 1}`,
+        }));
+        const provider = createMockProvider({
+            messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize this space`,
+            roomSeats: others,
+        });
+        let viewers: Record<string, 'Team' | 'Shared'> | undefined;
+        class WatchingDriver extends BaseSpaceTypeServerDriver {
+            public override BuildAgentContext(input: Parameters<BaseSpaceTypeServerDriver['BuildAgentContext']>[0]): ReturnType<BaseSpaceTypeServerDriver['BuildAgentContext']> {
+                viewers = input.viewerBands;
+                return super.BuildAgentContext(input);
+            }
+        }
+        const held = resolveDriver;
+        resolveDriver = async () => ({ space: {}, spaceType: {}, driver: new WatchingDriver() });
+        let watched: Awaited<ReturnType<typeof runWatchedTurn>>;
+        try {
+            watched = await runWatchedTurn(provider, { ...defaultInput, rosterPageSize: 3 });
+        } finally {
+            resolveDriver = held;
+        }
+        assert.equal(watched.result.ok, true);
+        const everyone = [CALLER_ID, ...others.map((person) => person.UserID)].map((id) => id.toLowerCase()).sort();
+        const audience = watched.runParams?.Audience as { Mode: string; UserIDs: string[] } | undefined;
+        assert.ok(audience, 'Audience was passed to AgentRunner.RunAgent');
+        assert.deepEqual(audience.UserIDs.map((id) => id.toLowerCase()).sort(), everyone, 'all eight people bound the run');
+        assert.ok(viewers, 'the type\'s driver was asked for its context');
+        assert.deepEqual(Object.keys(viewers).map((id) => id.toLowerCase()).sort(), everyone, 'the driver is told of all eight viewers');
+        const pagedReads = provider.seatReads.filter((read) => read.AfterKey);
+        assert.ok(pagedReads.length >= 4, `both seat reads went past their first page (${pagedReads.length} later pages)`);
+        assert.ok(pagedReads.every((read) => read.MaxRows === 3));
     });
 
     it('marks reply detail as Error when agent execution fails', async () => {
@@ -1012,8 +1148,8 @@ describe('executeSpaceChatTurn', () => {
         AgentRunner.prototype.RunAgent = async (params) => {
             runs++;
             await new Promise((resolve) => setTimeout(resolve, 25));
-            if (typeof params.onAgentRunCreated === 'function') await params.onAgentRunCreated('run-mocked-2');
-            return { success: true, agentRun: stubOf<MJAIAgentRunEntityExtended>({ ID: 'run-mocked-2', Message: 'Mocked agent response' }), result: 'Mocked agent response' };
+            if (typeof params.onAgentRunCreated === 'function') await params.onAgentRunCreated(RUN_MOCKED_2);
+            return { success: true, agentRun: stubOf<MJAIAgentRunEntityExtended>({ ID: RUN_MOCKED_2, Message: 'Mocked agent response' }), result: 'Mocked agent response' };
         };
         try {
             const provider = createMockProvider({ messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize this space` });
@@ -1038,11 +1174,11 @@ describe('executeSpaceChatTurn', () => {
         const MENTION = `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize this space`;
         /** A run that waits at the gate, so a test can look at the turn while the agent is still working. */
         const gatedRun = (gate: Promise<void>, seen: { progress: string[]; streamed: string[] }) => async (params: Parameters<AgentRunner['RunAgent']>[0]) => {
-            if (typeof params.onAgentRunCreated === 'function') await params.onAgentRunCreated('run-bg-1');
+            if (typeof params.onAgentRunCreated === 'function') await params.onAgentRunCreated(RUN_BG_1);
             params.onProgress?.({ step: 'prompt_execution', message: 'Thinking it over' });
             params.onStreaming?.({ content: 'Partial words', isComplete: false });
             await gate;
-            return { success: true, agentRun: stubOf<MJAIAgentRunEntityExtended>({ ID: 'run-bg-1', Message: 'The final answer' }), result: 'The final answer' };
+            return { success: true, agentRun: stubOf<MJAIAgentRunEntityExtended>({ ID: RUN_BG_1, Message: 'The final answer' }), result: 'The final answer' };
         };
 
         it('answers with the In-Progress reply before the agent is done, hands progress and text to the observer, and tells it the end', async () => {
@@ -1079,7 +1215,7 @@ describe('executeSpaceChatTurn', () => {
                 const finalReply = provider.savedDetails[provider.savedDetails.length - 1];
                 assert.equal(finalReply.Status, 'Complete');
                 assert.equal(finalReply.Message, 'The final answer');
-                assert.deepEqual(outcomes, [{ replyDetailId: result.ok ? result.replyDetailIds[0] : '', success: true, runId: 'run-bg-1' }]);
+                assert.deepEqual(outcomes, [{ replyDetailId: result.ok ? result.replyDetailIds[0] : '', success: true, runId: RUN_BG_1 }]);
             } finally {
                 AgentRunner.prototype.RunAgent = held;
             }
@@ -1140,7 +1276,7 @@ describe('executeSpaceChatTurn', () => {
         assert.equal(outcomes[0].replyDetailId, started.ok ? started.replyDetailIds[0] : '');
         assert.match(outcomes[0].errorMessage ?? '', /could not be reached/);
         // The run had finished before the throw, so the failure carries it: the chat reads a completion's run
-        assert.equal(outcomes[0].runId, 'run-mocked-1', 'the failure names the run that finished');
+        assert.equal(outcomes[0].runId, RUN_MOCKED_1, 'the failure names the run that finished');
         assert.equal(outcomes[0].hasResult, true, 'and carries its result');
         assert.equal(background.savedDetails[background.savedDetails.length - 1].Status, 'Error', 'the row is marked Error, not left In-Progress');
         // The claim is released: a later call for the same message is judged again
@@ -1268,6 +1404,565 @@ describe('executeSpaceChatTurn', () => {
         assert.equal(disallowedResult.ok, false);
         if (!disallowedResult.ok) {
             assert.match(disallowedResult.message, /not allowed in this space/i);
+        }
+    });
+
+    it('wraps AgentRunner.RunAgent in CT-7 turn authority for Space Participant caller only during execution', async () => {
+        const participantCaller = new UserInfo(undefined, {
+            ID: CALLER_ID,
+            Name: 'Caller',
+            Email: 'caller@example.com',
+            UserRoles: [{ ID: 'ur-caller', UserID: CALLER_ID, RoleID: PARTICIPANT_ROLE_ID, Role: 'Space Participant' }],
+        });
+        const otherParticipant = new UserInfo(undefined, {
+            ID: OTHER_USER_ID,
+            Name: 'Other',
+            Email: 'other@example.com',
+            UserRoles: [{ ID: 'ur-other', UserID: OTHER_USER_ID, RoleID: PARTICIPANT_ROLE_ID, Role: 'Space Participant' }],
+        });
+
+        const observedInsideTurn: Record<string, string | null> = {};
+        const prevRunAgent = AgentRunner.prototype.RunAgent;
+        AgentRunner.prototype.RunAgent = async <C, R>(
+            params: ExecuteAgentParams<C>
+        ): Promise<ExecuteAgentResult<R>> => {
+            for (const entityName of COLLABORATION_AI_RUN_LOCKDOWN_ENTITIES) {
+                observedInsideTurn[`self:${entityName}`] = evaluateParticipantAIRunWriteAccess(
+                    entityName,
+                    'save',
+                    participantCaller
+                );
+                observedInsideTurn[`other:${entityName}`] = evaluateParticipantAIRunWriteAccess(
+                    entityName,
+                    'save',
+                    otherParticipant
+                );
+            }
+            return prevRunAgent(params);
+        };
+
+        try {
+            const provider = createMockProvider({
+                messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} run check`,
+            });
+            const result = await executeSpaceChatTurn(provider, participantCaller, defaultInput);
+            assert.equal(result.ok, true);
+        } finally {
+            AgentRunner.prototype.RunAgent = prevRunAgent;
+        }
+
+        for (const entityName of COLLABORATION_AI_RUN_LOCKDOWN_ENTITIES) {
+            assert.equal(
+                observedInsideTurn[`self:${entityName}`],
+                null,
+                `Caller must be allowed to write ${entityName} during their active turn`
+            );
+            assert.ok(
+                observedInsideTurn[`other:${entityName}`],
+                `Another participant must remain blocked from writing ${entityName} during caller's turn`
+            );
+            assert.ok(
+                evaluateParticipantAIRunWriteAccess(entityName, 'save', participantCaller),
+                `Caller must be locked down again once executeSpaceChatTurn returns (${entityName})`
+            );
+        }
+    });
+
+    it('records tool-retrieved in-reach sources alongside cited receipts while rejecting out-of-reach tool hits and excluding un-retrieved static KnowledgeSource grants (CR-6)', async () => {
+        const ITEM_TOP1 = 'aa100000-0000-4000-8000-000000000001';
+        const ITEM_TOOL_HIT = 'aa100000-0000-4000-8000-000000000002';
+        const ITEM_OUT_OF_REACH_TEAM = 'aa100000-0000-4000-8000-000000000003';
+        const FILE_ENTITY_ID = 'bb100000-0000-4000-8000-000000000001';
+        const FILE_1 = 'cc100000-0000-4000-8000-000000000001';
+        const FILE_2 = 'cc100000-0000-4000-8000-000000000002';
+        const FILE_3 = 'cc100000-0000-4000-8000-000000000003';
+        const STATIC_KNOWLEDGE_ID = 'dd100000-0000-4000-8000-000000000001';
+
+        const baseProvider = createMockProvider({
+            messageText: `@{"type":"agent","id":"${ALLOWED_AGENT_ID}","name":"Sage"} summarize top calibration item`,
+        });
+        const baseRunView = stubOf<IRunViewProvider>(baseProvider);
+        const persistedReceiptRows: Array<Record<string, string | number | boolean | null>> = [];
+
+        const cr6ProviderObj: Partial<IMetadataProvider & IRunViewProvider> = {
+            ...baseProvider,
+            EntityByID(id: string): EntityInfo | undefined {
+                if (id.toLowerCase() === FILE_ENTITY_ID) {
+                    return { ID: FILE_ENTITY_ID, Name: 'MJ: Files' } as Partial<EntityInfo> as EntityInfo;
+                }
+                return baseProvider.EntityByID(id);
+            },
+            EntityByName(name: string): EntityInfo | undefined {
+                if (name === 'MJ: Files' || name === 'MJ: Content Sources') {
+                    return { Name: name } as Partial<EntityInfo> as EntityInfo;
+                }
+                return baseProvider.EntityByName(name);
+            },
+            GetEntityObject: (async <T extends import('@memberjunction/core').BaseEntity>(
+                entityName: string,
+                loadKeyOrUser?: UserInfo,
+                contextUserArg?: UserInfo,
+            ): Promise<T> => {
+                if (entityName === 'MJ_BizApps_Collaboration: Space Agent Source Receipts') {
+                    const row: Record<string, string | number | boolean | null | (() => boolean) | (() => Promise<boolean>)> = {
+                        ID: nextReplyUuid(),
+                        NewRecord() {
+                            return true;
+                        },
+                        async Load() {
+                            return true;
+                        },
+                        async Save() {
+                            const snapshot: Record<string, string | number | boolean | null> = {};
+                            for (const [k, v] of Object.entries(row)) {
+                                if (typeof v !== 'function') snapshot[k] = v;
+                            }
+                            persistedReceiptRows.push(snapshot);
+                            return true;
+                        },
+                    };
+                    return stubOf<T>(row);
+                }
+                if (contextUserArg !== undefined) {
+                    return baseProvider.GetEntityObject<T>(
+                        entityName,
+                        stubOf<import('@memberjunction/core').CompositeKey>(loadKeyOrUser as object),
+                        contextUserArg,
+                    );
+                }
+                return baseProvider.GetEntityObject<T>(entityName, loadKeyOrUser);
+            }) as IMetadataProvider['GetEntityObject'],
+            async RunView<T>(params: RunViewParams, userArg?: UserInfo): Promise<RunViewResult<T>> {
+                const entity = params.EntityName ?? '';
+                const filter = String(params.ExtraFilter ?? '');
+                if (entity === 'MJ_BizApps_Collaboration: Space Grants') {
+                    return mockResult<T>([
+                        {
+                            ID: '10100000-0000-4000-8000-000000000001',
+                            Kind: 'Agent',
+                            Mode: 'Extend',
+                            Band: 'Shared',
+                            TargetEntityID: 'E-AGENTS',
+                            Sequence: 0,
+                            TargetRecordID: ALLOWED_AGENT_ID,
+                            SpaceTypeID: null,
+                            SpaceID: SPACE_ID,
+                            IsDefault: true,
+                        },
+                        {
+                            ID: '10100000-0000-4000-8000-000000000002',
+                            Kind: 'KnowledgeSource',
+                            Mode: 'Extend',
+                            Band: 'Shared',
+                            TargetEntityID: 'E-SOURCES',
+                            Sequence: 1,
+                            TargetRecordID: STATIC_KNOWLEDGE_ID,
+                            SpaceTypeID: null,
+                            SpaceID: SPACE_ID,
+                            IsDefault: false,
+                        },
+                    ]);
+                }
+                if (entity === 'MJ: Content Sources') {
+                    return mockResult<T>([
+                        { ID: STATIC_KNOWLEDGE_ID, Name: 'Unretrieved Knowledge Grant' },
+                    ]);
+                }
+                if (entity === 'MJ_BizApps_Collaboration: Space Items') {
+                    const allItems = [
+                        { ID: ITEM_TOP1, SpaceID: SPACE_ID, EntityID: FILE_ENTITY_ID, RecordID: FILE_1, Band: 'Shared' },
+                        { ID: ITEM_TOOL_HIT, SpaceID: SPACE_ID, EntityID: FILE_ENTITY_ID, RecordID: FILE_2, Band: 'Shared' },
+                        { ID: ITEM_OUT_OF_REACH_TEAM, SpaceID: SPACE_ID, EntityID: FILE_ENTITY_ID, RecordID: FILE_3, Band: 'Team' },
+                    ];
+                    if (filter.includes("Band = 'Shared'")) {
+                        return mockResult<T>(allItems.filter((i) => i.Band === 'Shared'));
+                    }
+                    if (/\bID IN \(/i.test(filter)) {
+                        return mockResult<T>(allItems.filter((i) => filter.toLowerCase().includes(i.ID.toLowerCase())));
+                    }
+                    return mockResult<T>(allItems);
+                }
+                if (entity === 'MJ: Files') {
+                    return mockResult<T>([
+                        { ID: FILE_1, Name: 'calibration-summary-alpha.pdf', Description: 'calibration alpha primary', ContentType: 'application/pdf' },
+                        { ID: FILE_2, Name: 'secondary-addendum.pdf', Description: 'routine appendix discovered via scoped search tool', ContentType: 'application/pdf' },
+                        { ID: FILE_3, Name: 'team-secret-board-notes.pdf', Description: 'confidential team memo', ContentType: 'application/pdf' },
+                    ]);
+                }
+                return baseRunView.RunView<T>(params, userArg);
+            },
+            async RunViews<T>(paramsList: RunViewParams[], userArg?: UserInfo): Promise<RunViewResult<T>[]> {
+                return Promise.all(paramsList.map((p) => cr6ProviderObj.RunView!<T>(p, userArg)));
+            },
+        };
+
+        const prevRunAgent = AgentRunner.prototype.RunAgent;
+        const runId = nextRunUuid();
+        AgentRunner.prototype.RunAgent = async <C, R>(params: ExecuteAgentParams<C>): Promise<ExecuteAgentResult<R>> => {
+            // Simulate an in-turn Scoped Search tool call discovering ITEM_TOOL_HIT (outside topK=1)
+            // plus an out-of-reach Team item ITEM_OUT_OF_REACH_TEAM (in a General/Shared chat).
+            const ctx = params.context as SpaceTurnContext | undefined;
+            if (ctx) {
+                recordScopedSearchHitsOnContext(
+                    {
+                        Context: ctx,
+                        RunScope: {
+                            PrimaryScopeRecordID: SPACE_ID,
+                            SearchScopeIDs: [COLLABORATION_SPACE_SCOPE_ID],
+                        },
+                    },
+                    {
+                        Success: true,
+                        ResultCode: 'SUCCESS',
+                        Params: [
+                            {
+                                Name: 'Results',
+                                Type: 'Output',
+                                Value: [
+                                    { EntityName: 'MJ_BizApps_Collaboration: Space Items', RecordID: ITEM_TOOL_HIT, Score: 0.94 },
+                                    { EntityName: 'MJ_BizApps_Collaboration: Space Items', RecordID: ITEM_OUT_OF_REACH_TEAM, Score: 0.99 },
+                                ],
+                            },
+                        ],
+                    },
+                );
+            }
+            if (typeof params.onAgentRunCreated === 'function') {
+                await params.onAgentRunCreated(runId);
+            }
+            const replyText =
+                `Verified addendum [source:${ITEM_TOOL_HIT}] and blocked ref [source:${ITEM_OUT_OF_REACH_TEAM}].`;
+            const runObj = {
+                ID: runId,
+                Message: replyText,
+                Result: replyText,
+                Status: 'Completed',
+                ExternalReferenceID: params.conversationDetailId,
+            };
+            return {
+                success: true,
+                agentRun: stubOf<MJAIAgentRunEntityExtended>(runObj),
+            };
+        };
+
+        try {
+            const turnResult = await executeSpaceChatTurn(
+                cr6ProviderObj as IMetadataProvider,
+                callerUser,
+                {
+                    ...defaultInput,
+                    topK: 1,
+                },
+            );
+            assert.equal(turnResult.ok, true, turnResult.ok ? '' : turnResult.message);
+            if (!turnResult.ok) return;
+
+            const receipts = turnResult.sourceReceipts ?? [];
+            const ids = receipts.map((r) => r.spaceItemId?.toLowerCase());
+            assert.ok(ids.includes(ITEM_TOP1), 'Initial top-1 supplied item should have a receipt');
+            assert.ok(ids.includes(ITEM_TOOL_HIT), 'Tool-retrieved in-reach item outside initial top-1 must be recorded as Supplied + Cited');
+            assert.ok(!ids.includes(ITEM_OUT_OF_REACH_TEAM), 'Out-of-reach Team tool hit must be rejected even if cited');
+            assert.equal(
+                receipts.some((r) => r.sourceKind === 'KnowledgeSource'),
+                false,
+                'Un-retrieved static KnowledgeSource grant must NOT be marked Supplied (CR-6)',
+            );
+
+            const toolReceipt = receipts.find((r) => r.spaceItemId?.toLowerCase() === ITEM_TOOL_HIT);
+            assert.equal(toolReceipt?.wasSupplied, true);
+            assert.equal(toolReceipt?.wasCited, true);
+            assert.equal(toolReceipt?.citationOrdinal, 1);
+
+            const persistedTool = persistedReceiptRows.find(
+                (r) => String(r['SpaceItemID'] ?? '').toLowerCase() === ITEM_TOOL_HIT,
+            );
+            assert.ok(persistedTool, 'Tool-hit receipt must be persisted to DB');
+            assert.equal(persistedTool?.['WasSupplied'], true);
+            assert.equal(persistedTool?.['WasCited'], true);
+        } finally {
+            AgentRunner.prototype.RunAgent = prevRunAgent;
+        }
+    });
+
+    it('hydrates missing UserCache audience participants via batched RunView and fails closed when any participant cannot be verified (CR-4)', async () => {
+        const EXTRA_SCOPE_ID = 'ee100000-0000-4000-8000-000000000001';
+        const EXTRA_CS_ID = 'ff100000-0000-4000-8000-000000000001';
+        const EXTRA_ROLE_ID = 'aa200000-0000-4000-8000-000000000001';
+
+        const makeAudienceProvider = (opts: { hydrateOtherUser: boolean; otherHasRole: boolean }) => {
+            const baseProvider = createMockProvider({
+                roomSeats: [{ UserID: OTHER_USER_ID, User: 'Other Participant' }],
+            });
+            const baseRunView = stubOf<IRunViewProvider>(baseProvider);
+            const audienceProviderObj: Partial<IMetadataProvider & IRunViewProvider> = {
+                ...baseProvider,
+                async RunView<T>(params: RunViewParams, userArg?: UserInfo): Promise<RunViewResult<T>> {
+                    const entity = params.EntityName ?? '';
+                    const filter = String(params.ExtraFilter ?? '');
+                    if (entity === 'MJ_BizApps_Collaboration: Space Grants') {
+                        return mockResult<T>([
+                            {
+                                ID: '10200000-0000-4000-8000-000000000001',
+                                Kind: 'Agent',
+                                Mode: 'Extend',
+                                Band: 'Shared',
+                                TargetEntityID: 'E-AGENTS',
+                                Sequence: 0,
+                                TargetRecordID: ALLOWED_AGENT_ID,
+                                SpaceTypeID: null,
+                                SpaceID: SPACE_ID,
+                                IsDefault: true,
+                            },
+                            {
+                                ID: '10200000-0000-4000-8000-000000000002',
+                                Kind: 'KnowledgeSource',
+                                Mode: 'Extend',
+                                Band: 'Shared',
+                                TargetEntityID: 'E-SOURCES',
+                                Sequence: 1,
+                                TargetRecordID: EXTRA_CS_ID,
+                                SpaceTypeID: null,
+                                SpaceID: SPACE_ID,
+                                IsDefault: false,
+                                Settings: JSON.stringify({ SearchScopeID: EXTRA_SCOPE_ID }),
+                            },
+                        ]);
+                    }
+                    if (entity === 'MJ: Content Sources') {
+                        return mockResult<T>([{ ID: EXTRA_CS_ID, Name: 'Audience Test KB', Configuration: null }]);
+                    }
+                    if (entity === 'MJ: Search Scopes') {
+                        return mockResult<T>([
+                            { ID: COLLABORATION_SPACE_SCOPE_ID, Name: 'Collaboration Space Scope', Status: 'Active', IsGlobal: false },
+                            { ID: EXTRA_SCOPE_ID, Name: 'Audience Checked Scope', Status: 'Active', IsGlobal: false },
+                        ]);
+                    }
+                    if (entity === 'MJ: Search Scope Permissions') {
+                        return mockResult<T>([
+                            { ID: 'perm-caller', SearchScopeID: EXTRA_SCOPE_ID, UserID: CALLER_ID, RoleID: null, PermissionLevel: 'Search', PrimaryScopeRecordID: null },
+                            { ID: 'perm-role', SearchScopeID: EXTRA_SCOPE_ID, UserID: null, RoleID: EXTRA_ROLE_ID, PermissionLevel: 'Search', PrimaryScopeRecordID: null },
+                        ]);
+                    }
+                    if (entity === 'MJ: Users' && filter.toLowerCase().includes(OTHER_USER_ID.toLowerCase())) {
+                        return opts.hydrateOtherUser
+                            ? mockResult<T>([{ ID: OTHER_USER_ID, Name: 'Other Participant', Email: 'other@example.test', IsActive: true }])
+                            : mockResult<T>([]);
+                    }
+                    if (entity === 'MJ: User Roles' && filter.toLowerCase().includes(OTHER_USER_ID.toLowerCase())) {
+                        return opts.hydrateOtherUser && opts.otherHasRole
+                            ? mockResult<T>([{ ID: 'ur-other-1', UserID: OTHER_USER_ID, RoleID: EXTRA_ROLE_ID, Role: 'Authorized Reader' }])
+                            : mockResult<T>([]);
+                    }
+                    return baseRunView.RunView<T>(params, userArg);
+                },
+                async RunViews<T>(paramsList: RunViewParams[], userArg?: UserInfo): Promise<RunViewResult<T>[]> {
+                    return Promise.all(paramsList.map((p) => audienceProviderObj.RunView!<T>(p, userArg)));
+                },
+            };
+            return stubOf<IMetadataProvider>(audienceProviderObj);
+        };
+
+        // Case 1: Missing from UserCache, fallback RunView fails to find OTHER_USER_ID -> FAIL CLOSED
+        let unverifiedSearchCalled = false;
+        const missingRes = await executeSpaceChatTurn(
+            makeAudienceProvider({ hydrateOtherUser: false, otherHasRole: false }),
+            callerUser,
+            {
+                ...defaultInput,
+                multiScopeSearch: async () => {
+                    unverifiedSearchCalled = true;
+                    return { Success: true, Results: [] };
+                },
+            },
+        );
+        assert.equal(missingRes.ok, true, missingRes.ok ? '' : missingRes.message);
+        if (missingRes.ok) {
+            assert.deepEqual(missingRes.tools?.searchScopeIds, [COLLABORATION_SPACE_SCOPE_ID]);
+            assert.deepEqual(missingRes.tools?.grantedKnowledgeScopeNames, []);
+        }
+        assert.equal(unverifiedSearchCalled, false, 'Must never dispatch multi-scope search without verified full Audience.Readers');
+
+        // Case 2: Fallback RunView hydrates OTHER_USER_ID WITHOUT role -> audience intersection withholds extra scope
+        const deniedRes = await executeSpaceChatTurn(
+            makeAudienceProvider({ hydrateOtherUser: true, otherHasRole: false }),
+            callerUser,
+            {
+                ...defaultInput,
+                multiScopeSearch: async () => ({ Success: true, Results: [] }),
+            },
+        );
+        assert.equal(deniedRes.ok, true, deniedRes.ok ? '' : deniedRes.message);
+        if (deniedRes.ok) {
+            assert.deepEqual(deniedRes.tools?.searchScopeIds, [COLLABORATION_SPACE_SCOPE_ID]);
+            assert.deepEqual(deniedRes.tools?.grantedKnowledgeScopeNames, []);
+        }
+
+        // Case 3: Fallback RunView hydrates OTHER_USER_ID WITH authorized role -> extra scope authorized & Audience.Readers populated
+        let capturedReaderIds: string[] = [];
+        const authorizedRes = await executeSpaceChatTurn(
+            makeAudienceProvider({ hydrateOtherUser: true, otherHasRole: true }),
+            callerUser,
+            {
+                ...defaultInput,
+                multiScopeSearch: async (searchParams) => {
+                    capturedReaderIds = (searchParams.Audience?.Readers ?? []).map((r) => r.ID.toLowerCase());
+                    return { Success: true, Results: [] };
+                },
+            },
+        );
+        assert.equal(authorizedRes.ok, true, authorizedRes.ok ? '' : authorizedRes.message);
+        if (authorizedRes.ok) {
+            assert.deepEqual(authorizedRes.tools?.searchScopeIds, [COLLABORATION_SPACE_SCOPE_ID, EXTRA_SCOPE_ID]);
+            assert.deepEqual(authorizedRes.tools?.grantedKnowledgeScopeNames, ['Audience Checked Scope']);
+        }
+        assert.equal(capturedReaderIds.includes(CALLER_ID.toLowerCase()), true);
+        assert.equal(capturedReaderIds.includes(OTHER_USER_ID.toLowerCase()), true);
+    });
+
+    it('overrides InjectNotes and InjectExamples to false in memory for ambient agents like Sage without ever calling Save()', async () => {
+        const baseProvider = createMockProvider();
+        const baseGetEntityObject = baseProvider.GetEntityObject.bind(baseProvider);
+        let agentSaveCalls = 0;
+        let capturedAgent: { InjectNotes?: boolean; InjectExamples?: boolean } | null = null;
+
+        const providerWithSage = stubOf<IMetadataProvider>({
+            ...baseProvider,
+            EntityByName: baseProvider.EntityByName.bind(baseProvider),
+            EntityByID: baseProvider.EntityByID.bind(baseProvider),
+            RunView: (baseProvider as unknown as IRunViewProvider).RunView.bind(baseProvider),
+            RunViews: (baseProvider as unknown as IRunViewProvider).RunViews.bind(baseProvider),
+            async GetEntityObject(entityName: string, contextUser?: UserInfo) {
+                if (entityName === 'MJ: AI Agents') {
+                    return stubOf<never>({
+                        ID: ALLOWED_AGENT_ID,
+                        Name: 'Sage',
+                        TypeID: 'agent-type-1',
+                        DriverClass: null,
+                        InjectNotes: true,
+                        InjectExamples: true,
+                        async Load(id: string) {
+                            return id.toLowerCase() === ALLOWED_AGENT_ID.toLowerCase();
+                        },
+                        async Save() {
+                            agentSaveCalls++;
+                            return true;
+                        },
+                    });
+                }
+                return baseGetEntityObject(entityName, contextUser);
+            },
+        });
+
+        const prevRunAgent = AgentRunner.prototype.RunAgent;
+        AgentRunner.prototype.RunAgent = stubOf<typeof AgentRunner.prototype.RunAgent>(async (params: ExecuteAgentParams) => {
+            capturedAgent = {
+                InjectNotes: params.agent?.InjectNotes,
+                InjectExamples: params.agent?.InjectExamples,
+            };
+            return prevRunAgent.call(new AgentRunner(providerWithSage), params);
+        });
+        try {
+            const res = await executeSpaceChatTurn(providerWithSage, callerUser, defaultInput);
+            assert.equal(res.ok, true, res.ok ? '' : res.message);
+            assert.deepEqual(capturedAgent, { InjectNotes: false, InjectExamples: false });
+            assert.equal(agentSaveCalls, 0, 'executeSpaceChatTurn must NEVER persist agentEntity.Save()');
+        } finally {
+            AgentRunner.prototype.RunAgent = prevRunAgent;
+        }
+    });
+
+    it('resolves COLLABORATION_SPACE_CHAT_MODEL (cached) and COLLABORATION_SPACE_CHAT_EFFORT_LEVEL overrides, and preserves defaults when unset', async () => {
+        const MODEL_ID = 'aaaa1111-2222-4333-8444-555566667777';
+        const prevModel = process.env['COLLABORATION_SPACE_CHAT_MODEL'];
+        const prevEffort = process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'];
+        clearSpaceChatModelOverrideCache();
+
+        assert.equal(parseSpaceChatEffortLevel(undefined), undefined);
+        assert.equal(parseSpaceChatEffortLevel(''), undefined);
+        assert.equal(parseSpaceChatEffortLevel('Low'), 15);
+        assert.equal(parseSpaceChatEffortLevel('low'), 15);
+        assert.equal(parseSpaceChatEffortLevel('15'), 15);
+        assert.equal(parseSpaceChatEffortLevel('Medium'), 50);
+        assert.equal(parseSpaceChatEffortLevel('High'), 85);
+        assert.equal(parseSpaceChatEffortLevel('42'), 42);
+        assert.equal(parseSpaceChatEffortLevel('not-a-level'), undefined);
+        assert.equal(parseSpaceChatEffortLevel('150'), undefined);
+
+        let modelLookupCount = 0;
+        const makeModelAwareProvider = (modelFound: boolean): IMetadataProvider => {
+            const base = createMockProvider();
+            const baseRv = base as unknown as IRunViewProvider;
+            const wrapped: Partial<IMetadataProvider & IRunViewProvider> = {
+                EntityByName: base.EntityByName.bind(base),
+                EntityByID: base.EntityByID.bind(base),
+                GetEntityObject: base.GetEntityObject.bind(base),
+                async RunView<T>(params: RunViewParams, userArg?: UserInfo): Promise<RunViewResult<T>> {
+                    if (params.EntityName === 'MJ: AI Models') {
+                        modelLookupCount++;
+                        assert.match(String(params.ExtraFilter ?? ''), /IsActive\s*=\s*1/i);
+                        return modelFound
+                            ? mockResult<T>([{ ID: MODEL_ID, Name: 'Gemini 4 Hydrogen' }])
+                            : mockResult<T>([]);
+                    }
+                    return baseRv.RunView<T>(params, userArg);
+                },
+                async RunViews<T>(paramsList: RunViewParams[], userArg?: UserInfo): Promise<RunViewResult<T>[]> {
+                    return Promise.all(paramsList.map((p) => wrapped.RunView!<T>(p, userArg)));
+                },
+            };
+            return stubOf<IMetadataProvider>(wrapped);
+        };
+
+        const capturedParams: Array<{ override?: ExecuteAgentParams['override']; effortLevel?: ExecuteAgentParams['effortLevel'] }> = [];
+        const prevRunAgent = AgentRunner.prototype.RunAgent;
+        AgentRunner.prototype.RunAgent = stubOf<typeof AgentRunner.prototype.RunAgent>(async (params: ExecuteAgentParams) => {
+            capturedParams.push({ override: params.override, effortLevel: params.effortLevel });
+            return prevRunAgent.call(new AgentRunner(createMockProvider()), params);
+        });
+
+        try {
+            // 1. Unset env vars -> standard model/effort selection unchanged
+            delete process.env['COLLABORATION_SPACE_CHAT_MODEL'];
+            delete process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'];
+            const unsetRes = await executeSpaceChatTurn(makeModelAwareProvider(true), callerUser, defaultInput);
+            assert.equal(unsetRes.ok, true, unsetRes.ok ? '' : unsetRes.message);
+            assert.equal(modelLookupCount, 0);
+            assert.equal(capturedParams[0]?.override, undefined);
+            assert.equal(capturedParams[0]?.effortLevel, undefined);
+
+            // 2. Env vars set -> resolves active model once, caches across turns, maps "Low" -> 15
+            process.env['COLLABORATION_SPACE_CHAT_MODEL'] = 'Gemini 4 Hydrogen';
+            process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'] = 'Low';
+            const firstOverrideRes = await executeSpaceChatTurn(makeModelAwareProvider(true), callerUser, defaultInput);
+            assert.equal(firstOverrideRes.ok, true, firstOverrideRes.ok ? '' : firstOverrideRes.message);
+            assert.equal(modelLookupCount, 1);
+            assert.deepEqual(capturedParams[1]?.override, { modelId: MODEL_ID });
+            assert.equal(capturedParams[1]?.effortLevel, 15);
+
+            // Second turn with numeric effort "25" reuses cached model ID without querying MJ: AI Models again
+            process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'] = '25';
+            const secondOverrideRes = await executeSpaceChatTurn(makeModelAwareProvider(true), callerUser, defaultInput);
+            assert.equal(secondOverrideRes.ok, true, secondOverrideRes.ok ? '' : secondOverrideRes.message);
+            assert.equal(modelLookupCount, 1, 'Model lookup should be cached per model name');
+            assert.deepEqual(capturedParams[2]?.override, { modelId: MODEL_ID });
+            assert.equal(capturedParams[2]?.effortLevel, 25);
+
+            // 3. Unknown model name -> falls back cleanly without override
+            clearSpaceChatModelOverrideCache();
+            process.env['COLLABORATION_SPACE_CHAT_MODEL'] = 'Nonexistent Model';
+            delete process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'];
+            const missingModelRes = await executeSpaceChatTurn(makeModelAwareProvider(false), callerUser, defaultInput);
+            assert.equal(missingModelRes.ok, true, missingModelRes.ok ? '' : missingModelRes.message);
+            assert.equal(modelLookupCount, 2);
+            assert.equal(capturedParams[3]?.override, undefined);
+            assert.equal(capturedParams[3]?.effortLevel, undefined);
+        } finally {
+            AgentRunner.prototype.RunAgent = prevRunAgent;
+            clearSpaceChatModelOverrideCache();
+            if (prevModel === undefined) delete process.env['COLLABORATION_SPACE_CHAT_MODEL'];
+            else process.env['COLLABORATION_SPACE_CHAT_MODEL'] = prevModel;
+            if (prevEffort === undefined) delete process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'];
+            else process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'] = prevEffort;
         }
     });
 });

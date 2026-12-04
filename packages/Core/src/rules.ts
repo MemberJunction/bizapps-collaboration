@@ -238,6 +238,41 @@ export function visibleSpaces(
     return spaces.filter((space) => membershipReaches(spaces, memberships, userId, space.id) !== null);
 }
 
+/**
+ * The spaces whose seats decide who reaches `targetId`, and what each of those people reaches below it: the target, each
+ * ancestor on the walk `membershipReaches` makes from it (up while the space it is leaving inherits membership), and every
+ * descendant of the target. A seat on any other space changes neither answer, so a caller that needs both loads the seats of
+ * these spaces and no others. Empty when the target is not among `spaces`.
+ */
+export function seatSpacesForSubtree(spaces: readonly SpaceNode[], targetId: string): string[] {
+    const index = byId(spaces);
+    const target = index.get(idKey(targetId));
+    if (!target) return [];
+    const ids: string[] = [];
+    const taken = new Set<string>();
+    let current: SpaceNode | undefined = target;
+    while (current && !taken.has(idKey(current.id))) {
+        taken.add(idKey(current.id));
+        ids.push(current.id);
+        current = current.inheritsMembership && current.parentId ? index.get(idKey(current.parentId)) : undefined;
+    }
+    const children = new Map<string, SpaceNode[]>();
+    for (const space of spaces) {
+        if (!space.parentId) continue;
+        const siblings = children.get(idKey(space.parentId)) ?? [];
+        siblings.push(space);
+        children.set(idKey(space.parentId), siblings);
+    }
+    const queue: SpaceNode[] = [...(children.get(idKey(target.id)) ?? [])];
+    for (let next = queue.shift(); next; next = queue.shift()) {
+        if (taken.has(idKey(next.id))) continue;
+        taken.add(idKey(next.id));
+        ids.push(next.id);
+        queue.push(...(children.get(idKey(next.id)) ?? []));
+    }
+    return ids;
+}
+
 /** A person may set their own roster row to Removed. They may not change anything else that way. */
 export function isSelfRemoval(input: { callerUserId: string | null; inviteeUserId: string; nextStatus: MemberStatus }): boolean {
     return idKey(input.callerUserId) !== '' && idKey(input.callerUserId) === idKey(input.inviteeUserId) && input.nextStatus === 'Removed';
@@ -490,7 +525,8 @@ export function authorizeItemWrite(input: {
 
 /**
  * Who may be handed the raw sign-in link. An email channel delivers it to the
- * address instead. Otherwise only an Owner-type account, or a role the host
+ * address instead. Otherwise only an Owner-type account, a caller holding the
+ * declarative MJ Authorization (`callerAuthorized`), or a role the host
  * listed in `inviteIssuerRoleNames`, may see it. A space owner is not enough:
  * the link signs in as the address it names.
  */
@@ -498,8 +534,10 @@ export function callerMayReceiveLink(input: {
     userType: string | null | undefined;
     roleNames: readonly string[];
     issuerRoleNames: readonly string[];
+    callerAuthorized?: boolean;
 }): boolean {
     if ((input.userType ?? '').trim().toLowerCase() === 'owner') return true;
+    if (input.callerAuthorized) return true;
     const allowed = new Set(input.issuerRoleNames.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0));
     if (allowed.size === 0) return false;
     return input.roleNames.some((name) => allowed.has(name.trim().toLowerCase()));
@@ -512,13 +550,50 @@ export interface InviteEmail {
     body: string;
 }
 
+const RULE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FALLBACK_COLLAB_APP_ID = '94F5906B-38AB-4A9F-BFCA-3D395BBBC198';
+
+/** Resolves the SpaceType's configured target MJ Application ID, falling back to `defaultApplicationId` when unset or invalid. */
+export function resolveTargetApplicationId(
+    typeTargetApplicationId: string | null | undefined,
+    defaultApplicationId: string = FALLBACK_COLLAB_APP_ID,
+): string {
+    const trimmed = (typeTargetApplicationId ?? '').trim();
+    if (RULE_UUID_RE.test(trimmed)) return trimmed;
+    const trimmedDefault = (defaultApplicationId ?? '').trim();
+    return RULE_UUID_RE.test(trimmedDefault) ? trimmedDefault : FALLBACK_COLLAB_APP_ID;
+}
+
 /** The message MJ's mailer is asked to send. `from` is the host's magicLink.fromAddress. */
-export function inviteEmail(input: { from: string; to: string; url: string }): InviteEmail {
+export function inviteEmail(input: { from: string; to: string; url: string; applicationName?: string }): InviteEmail {
+    const appName = input.applicationName?.trim() || 'Collaboration';
     return {
         from: input.from,
         to: input.to,
-        subject: "You've been invited to Collaboration",
-        body: `Open this link to sign in:\n\n${input.url}\n\nThis link is single-use and will expire.`,
+        subject: `You've been invited to ${appName}`,
+        body: `Open this link to sign in to ${appName}:\n\n${input.url}\n\nThis link is single-use and will expire.`,
+    };
+}
+
+/**
+ * The sign-in notification email sent when magic links are disabled and the invited person
+ * authenticates through an external identity provider (such as Auth0 or WorkOS).
+ */
+export function idpInviteEmail(input: {
+    from: string;
+    to: string;
+    signInUrl: string;
+    applicationName?: string;
+    spaceName?: string | null;
+}): InviteEmail {
+    const appName = input.applicationName?.trim() || 'Collaboration';
+    const space = input.spaceName?.trim();
+    const location = space ? `"${space}" in ${appName}` : appName;
+    return {
+        from: input.from,
+        to: input.to,
+        subject: `You've been invited to ${appName}`,
+        body: `You have been invited to ${location}.\n\nSign in with your organization account at:\n\n${input.signInUrl}\n\nUse the email address ${input.to} when signing in.`,
     };
 }
 

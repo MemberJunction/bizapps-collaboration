@@ -17,6 +17,7 @@ import { LinkDirectivesModule } from '@memberjunction/ng-link-directives';
 // Import Generated Components
 import { mjBizAppsCollaborationItemUseFormComponent } from "./Entities/mjBizAppsCollaborationItemUse/mjbizappscollaborationitemuse.form.component";
 import { mjBizAppsCollaborationShareNoticeFormComponent } from "./Entities/mjBizAppsCollaborationShareNotice/mjbizappscollaborationsharenotice.form.component";
+import { mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent } from "./Entities/mjBizAppsCollaborationSpaceAgentSourceReceipt/mjbizappscollaborationspaceagentsourcereceipt.form.component";
 import { mjBizAppsCollaborationSpaceAnchorFormComponent } from "./Entities/mjBizAppsCollaborationSpaceAnchor/mjbizappscollaborationspaceanchor.form.component";
 import { mjBizAppsCollaborationSpaceChatFormComponent } from "./Entities/mjBizAppsCollaborationSpaceChat/mjbizappscollaborationspacechat.form.component";
 import { mjBizAppsCollaborationSpaceFormComponent } from "./Entities/mjBizAppsCollaborationSpace/mjbizappscollaborationspace.form.component";
@@ -28,6 +29,9 @@ import { mjBizAppsCollaborationSpaceNoteFormComponent } from "./Entities/mjBizAp
 import { mjBizAppsCollaborationSpaceRoleTypeFormComponent } from "./Entities/mjBizAppsCollaborationSpaceRoleType/mjbizappscollaborationspaceroletype.form.component";
 import { mjBizAppsCollaborationSpaceTypeFormComponent } from "./Entities/mjBizAppsCollaborationSpaceType/mjbizappscollaborationspacetype.form.component";
 import { mjBizAppsCollaborationSpaceTypeStatusFormComponent } from "./Entities/mjBizAppsCollaborationSpaceTypeStatus/mjbizappscollaborationspacetypestatus.form.component";
+import { mjBizAppsCollaborationSpaceNoticeEventFormComponent } from "./Entities/mjBizAppsCollaborationSpaceNoticeEvent/mjbizappscollaborationspacenoticeevent.form.component";
+import { mjBizAppsCollaborationSpaceNoticeWatermarkFormComponent } from "./Entities/mjBizAppsCollaborationSpaceNoticeWatermark/mjbizappscollaborationspacenoticewatermark.form.component";
+import { mjBizAppsCollaborationSpaceDigestCheckpointFormComponent } from "./Entities/mjBizAppsCollaborationSpaceDigestCheckpoint/mjbizappscollaborationspacedigestcheckpoint.form.component";
    
 
 @NgModule({
@@ -180,7 +184,11 @@ export class GeneratedForms_SubModule_23 { }
 
 @NgModule({
 declarations: [
-    mjBizAppsCollaborationSpaceAnchorFormComponent
+    mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent,
+    mjBizAppsCollaborationSpaceAnchorFormComponent,
+    mjBizAppsCollaborationSpaceNoticeEventFormComponent,
+    mjBizAppsCollaborationSpaceNoticeWatermarkFormComponent,
+    mjBizAppsCollaborationSpaceDigestCheckpointFormComponent
 ],
 imports: [
     CommonModule,
