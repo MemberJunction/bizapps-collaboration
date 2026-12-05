@@ -331,7 +331,7 @@ export async function loadSpaceMeetings(
                             byId.set(tid.toLowerCase(), {
                                 ID: t.ID,
                                 SourceKind: t.SourceKind ?? 'ExternalImport',
-                                VisibilityScope: t.VisibilityScope ?? 'OwnerOnly',
+                                VisibilityScope: t.VisibilityScope ?? 'Private',
                                 SegmentCount: t.SegmentCount ?? null,
                                 WordCount: t.WordCount ?? null,
                             });

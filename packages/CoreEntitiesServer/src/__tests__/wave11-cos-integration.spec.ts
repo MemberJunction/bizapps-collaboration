@@ -64,8 +64,9 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
 
         const savedPermissions: Array<Record<string, unknown>> = [];
         const deletedPermissionIds: string[] = [];
-        let transcriptVisibility = 'OwnerOnly';
-        let existingPermissions: Array<{ ID: string; UserID: string; PermissionLevel: string; Status: string }> = [];
+        let transcriptVisibility = 'Private';
+        let existingPermissions: Array<{ ID: string; UserID: string; PermissionLevel: string; Status: string; StartSharingAt?: string | null; EndSharingAt?: string | null }> = [];
+        const EXTERNAL_USER_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
         let spaceItems: Array<{ ID: string; SpaceID: string; EntityID: string; RecordID: string; Band: 'Team' | 'Shared' }> = [
             { ID: 'si-1', SpaceID: SPACE_A, EntityID: TRANSCRIPTS_ENTITY_ID, RecordID: TRANSCRIPT_ID, Band: 'Team' },
         ];
@@ -94,7 +95,7 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
                     case NOTETAKER_NOTES_ENTITY_NAME:
                         return ok([{ ID: NOTE_ID, NotetakerSessionID: SESSION_ID }]);
                     case 'MJ: Notetaker Sessions':
-                        return ok([{ ID: SESSION_ID, OwnerUserID: ALICE_ID, VisibilityScope: 'OwnerOnly' }]);
+                        return ok([{ ID: SESSION_ID, OwnerUserID: ALICE_ID, VisibilityScope: 'Private' }]);
                     case 'MJ_BizApps_Collaboration: Space Items':
                         return ok(spaceItems);
                     case 'MJ_BizApps_Collaboration: Spaces':
@@ -102,7 +103,11 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
                             { ID: SPACE_A, ParentID: null, InheritsMembership: false, ClosedAt: null },
                         ]);
                     case 'MJ_BizApps_Collaboration: Space Members':
-                        return ok(members);
+                        return ok(
+                            typeof params.ExtraFilter === 'string' && params.ExtraFilter.includes("Status = 'Active'")
+                                ? members.filter((m) => m.Status === 'Active')
+                                : members
+                        );
                     case 'MJ_BizApps_Collaboration: Space Role Types':
                         return ok([
                             { ID: ROLE_TEAM, Level: 50, CanSeeTeamBand: true, IsOwnerRole: false, CanContribute: true },
@@ -177,22 +182,36 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
             assert.equal(savedPermissions[0].PermissionLevel, 'View');
             assert.equal(savedPermissions[0].Status, 'Approved');
 
-            // 3. Removing Bob from the space revokes his ResourcePermission grant immediately
-            existingPermissions = [{ ID: 'perm-bob', UserID: BOB_ID, PermissionLevel: 'View', Status: 'Approved' }];
-            members = members.filter((m) => m.UserID !== BOB_ID);
-            const syncRevoke = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
+            // 3. Removing Bob from the space (Status -> Removed) revokes ONLY his space-managed View grant,
+            // while preserving direct external owner shares and never auto-approving a Requested Edit grant (ADV-2)
+            existingPermissions = [
+                { ID: 'perm-bob', UserID: BOB_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null },
+                { ID: 'perm-ext-direct', UserID: EXTERNAL_USER_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null },
+                { ID: 'perm-carol-req-edit', UserID: CAROL_ID, PermissionLevel: 'Edit', Status: 'Requested', StartSharingAt: null, EndSharingAt: null },
+            ];
+            members = members.map((m) => (m.UserID === BOB_ID ? { ...m, Status: 'Removed' } : m));
+            const syncRevoke = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID, [SPACE_A]);
             assert.equal(syncRevoke.ok, true);
             assert.equal(syncRevoke.revoked, 1);
-            assert.deepEqual(deletedPermissionIds, ['perm-bob']);
+            assert.deepEqual(deletedPermissionIds, ['perm-bob']); // External direct share & Requested Edit untouched!
 
-            // 4. Promoting item to Shared band grants View to Shared-band member Carol
-            existingPermissions = [];
+            // 4. Promoting item to Shared band grants View to Shared-band member Carol WITHOUT flipping her Requested Edit row
             savedPermissions.length = 0;
             spaceItems = [{ ID: 'si-1', SpaceID: SPACE_A, EntityID: TRANSCRIPTS_ENTITY_ID, RecordID: TRANSCRIPT_ID, Band: 'Shared' }];
-            const syncShared = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
+            const syncShared = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID, [SPACE_A]);
             assert.equal(syncShared.ok, true);
             assert.equal(syncShared.granted, 1);
             assert.equal(savedPermissions[0].UserID, CAROL_ID.toLowerCase());
+            assert.equal(savedPermissions[0].PermissionLevel, 'View');
+
+            // 5. ADV-4: Removing the last SpaceItem when zero external grants remain reverts VisibilityScope to Private
+            spaceItems = [];
+            existingPermissions = [{ ID: 'perm-carol', UserID: CAROL_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null }];
+            deletedPermissionIds.length = 0;
+            const syncUnshare = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID, [SPACE_A]);
+            assert.equal(syncUnshare.ok, true);
+            assert.equal(syncUnshare.revoked, 1);
+            assert.equal(transcriptVisibility, 'Private');
         } finally {
             WellKnownUserSource.Instance.GetSystemUser = origGetSys;
         }
@@ -242,7 +261,7 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
                     case TRANSCRIPTS_ENTITY_NAME:
                         return ok([
                             { ID: TRANSCRIPT_ID, SourceKind: 'ExternalImport', VisibilityScope: 'Shared', SegmentCount: 40, WordCount: 1200 },
-                            { ID: UNSHARED_TRANSCRIPT_ID, SourceKind: 'DeviceCapture', VisibilityScope: 'OwnerOnly', SegmentCount: 12, WordCount: 300 },
+                            { ID: UNSHARED_TRANSCRIPT_ID, SourceKind: 'DeviceCapture', VisibilityScope: 'Private', SegmentCount: 12, WordCount: 300 },
                         ]);
                     case 'MJ_BizApps_Collaboration: Space Items':
                         // Only TRANSCRIPT_ID is filed into SPACE_A at Team band; UNSHARED_TRANSCRIPT_ID is NOT filed
@@ -410,7 +429,8 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
         assert.equal(cosCtx.spaces.length, 2);
         assert.ok(seenContextUsers.every((id) => id === ALICE_ID));
 
-        // 3. Private followed work-surface entities are blocked from shared space context
+        // 3. ADV-1: Private followed work-surface entities (including canonical plural 'MJ: Work Activities') are blocked
+        assert.equal(isPrivateWorkSurfaceEntity('MJ: Work Activities'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: Work Activity'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Work Surface Preferences'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Accounts'), true);

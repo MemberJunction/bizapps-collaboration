@@ -82,6 +82,8 @@ interface ExistingPermissionRow {
     UserID: string | null;
     PermissionLevel: string;
     Status: string;
+    StartSharingAt?: string | Date | null;
+    EndSharingAt?: string | Date | null;
 }
 
 function stripRecordIdPrefix(raw: string | null | undefined): string | null {
@@ -412,21 +414,84 @@ async function collectEntitledUsersForSpaceBand(
 }
 
 /**
+ * Collects all users (Active, Invited, or Removed) who have ever held a seat in `spaceId`
+ * or its membership-inheriting ancestors, so ResourcePermission reconciliation ONLY revokes
+ * space-scoped View grants for space members and NEVER wipes unrelated direct owner shares.
+ */
+async function collectAllKnownSpaceUsers(
+    provider: IMetadataProvider,
+    systemUser: UserInfo,
+    spaceIds: readonly string[]
+): Promise<Set<string> | null> {
+    if (spaceIds.length === 0) {
+        return new Set<string>();
+    }
+    const rv = RunView.FromMetadataProvider(provider);
+    const chainIds = new Set<string>();
+    for (const startId of spaceIds) {
+        let cursor: string | null = parseUuid(startId);
+        while (cursor && !chainIds.has(cursor.toLowerCase())) {
+            chainIds.add(cursor.toLowerCase());
+            const res: RunViewResult<SpaceRow> = await rv.RunView<SpaceRow>(
+                {
+                    EntityName: SPACES_ENTITY,
+                    ExtraFilter: `ID = '${cursor}'`,
+                    Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
+                    MaxRows: 1,
+                    ResultType: 'simple',
+                },
+                systemUser
+            );
+            if (!res.Success) {
+                return null;
+            }
+            const row = res.Results[0];
+            cursor = row?.InheritsMembership && row.ParentID ? parseUuid(row.ParentID) : null;
+        }
+    }
+    if (chainIds.size === 0) {
+        return new Set<string>();
+    }
+    try {
+        const quoted = Array.from(chainIds).map((id) => `'${id}'`).join(', ');
+        const allMembers = await readEveryRow<{ ID: string; UserID: string }>(
+            rv,
+            {
+                EntityName: SPACE_MEMBERS_ENTITY,
+                ExtraFilter: `SpaceID IN (${quoted})`,
+                Fields: ['ID', 'UserID'],
+            },
+            systemUser
+        );
+        const out = new Set<string>();
+        for (const m of allMembers) {
+            const uid = parseUuid(m.UserID);
+            if (uid) out.add(uid.toLowerCase());
+        }
+        return out;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Reconciles `MJ: Resource Permissions` (`View`, `Approved`, `Type = 'User'`) for a single
  * `MJ: Transcripts` or `MJ: Notetaker Sessions` resource across ALL open spaces where that
  * transcript (or any note of that notetaker session) is currently filed as a `SpaceItem`.
  *
- * Ensures MJ Core's sensitive RLS stays the single gate:
- * - Members in the chosen band receive an Approved View grant.
- * - Members outside the chosen band (e.g. `Shared` member on a `Team`-band item) or removed
- *   from the space have their grant revoked immediately.
- * - A transcript/note shared into multiple spaces grants the union of eligible seats across
- *   all open sharing spaces, and removing it from one space preserves grants from other spaces.
+ * Security invariants:
+ * - NEVER modifies or auto-approves non-`View` or non-`Approved` permission rows (zero privilege escalation).
+ * - NEVER deletes direct manual shares (`Edit`/`Owner`, time-boxed `StartSharingAt`/`EndSharingAt`,
+ *   or grants to users outside the space roster).
+ * - Reverts `VisibilityScope` back to `'OwnerOnly'` when zero `SpaceItem` shares and zero
+ *   remaining `Approved` `ResourcePermission` rows remain, closing any participant visibility window.
  */
 export async function syncTranscriptOrNoteResourcePermissions(
     providerOrObject: IMetadataProvider | object,
     entityName: ShareableTranscriptOrNoteEntity,
-    rawRecordId: string
+    rawRecordId: string,
+    affectedSpaceIds?: readonly string[],
+    additionalManagedUserIds?: readonly string[]
 ): Promise<{ ok: boolean; granted: number; revoked: number; message?: string }> {
     const provider = asMetadata(providerOrObject);
     const recordId = stripRecordIdPrefix(rawRecordId);
@@ -577,12 +642,17 @@ export async function syncTranscriptOrNoteResourcePermissions(
     // Compute union of entitled non-owner users across every sharing SpaceItem
     const desiredUsers = new Set<string>();
     const ownerLower = ownerUserId?.toLowerCase() ?? '';
+    const spaceIdsInScope = new Set<string>();
+    for (const sid of affectedSpaceIds ?? []) {
+        const clean = parseUuid(sid);
+        if (clean) spaceIdsInScope.add(clean);
+    }
     for (const item of targetSpaceItems) {
         const sid = parseUuid(item.SpaceID);
         if (!sid) continue;
+        spaceIdsInScope.add(sid);
         const spaceUsers = await collectEntitledUsersForSpaceBand(provider, systemUser, sid, item.Band);
         if (!spaceUsers) {
-            // Stop on failed read to avoid accidental revocation
             return { ok: false, granted: 0, revoked: 0, message: `Failed to compute entitled seats for space ${sid}.` };
         }
         for (const uid of spaceUsers) {
@@ -592,7 +662,22 @@ export async function syncTranscriptOrNoteResourcePermissions(
         }
     }
 
-    // Reconcile existing User-type View grants on MJ: Resource Permissions
+    const managedSpaceUsers = await collectAllKnownSpaceUsers(
+        provider,
+        systemUser,
+        Array.from(spaceIdsInScope)
+    );
+    if (!managedSpaceUsers) {
+        return { ok: false, granted: 0, revoked: 0, message: 'Failed to load space member history for safe permission reconciliation.' };
+    }
+    for (const uid of additionalManagedUserIds ?? []) {
+        const clean = parseUuid(uid);
+        if (clean) managedSpaceUsers.add(clean.toLowerCase());
+    }
+
+    // Reconcile ONLY space-managed Approved View grants (StartSharingAt IS NULL AND EndSharingAt IS NULL).
+    // Never touch Edit/Owner grants, never auto-approve Requested/Rejected/Revoked rows, and never delete
+    // direct owner shares to users outside the space roster (ADV-2).
     let existingRows: ExistingPermissionRow[];
     try {
         existingRows = await readEveryRow<ExistingPermissionRow>(
@@ -600,7 +685,7 @@ export async function syncTranscriptOrNoteResourcePermissions(
             {
                 EntityName: RESOURCE_PERMISSIONS_ENTITY,
                 ExtraFilter: `ResourceTypeID = '${resourceTypeId}' AND ResourceRecordID = '${resourceRecordId}' AND Type = 'User'`,
-                Fields: ['ID', 'UserID', 'PermissionLevel', 'Status'],
+                Fields: ['ID', 'UserID', 'PermissionLevel', 'Status', 'StartSharingAt', 'EndSharingAt'],
             },
             systemUser
         );
@@ -608,33 +693,37 @@ export async function syncTranscriptOrNoteResourcePermissions(
         return { ok: false, granted: 0, revoked: 0, message: err instanceof Error ? err.message : String(err) };
     }
 
-    const existingByUser = new Map<string, ExistingPermissionRow>();
+    const usersWithApprovedAccess = new Set<string>();
+    let remainingApprovedCount = 0;
     let revoked = 0;
     for (const row of existingRows) {
         const uid = parseUuid(row.UserID)?.toLowerCase();
         if (!uid) continue;
-        if (!desiredUsers.has(uid)) {
+        const isApproved = row.Status === 'Approved';
+        const isUnboundedView =
+            row.PermissionLevel === 'View' &&
+            !row.StartSharingAt &&
+            !row.EndSharingAt;
+
+        if (isApproved && isUnboundedView && !desiredUsers.has(uid) && managedSpaceUsers.has(uid)) {
             const permObj = await provider.GetEntityObject<MJResourcePermissionEntity>(RESOURCE_PERMISSIONS_ENTITY, systemUser);
             if (await permObj.Load(row.ID)) {
                 if (await permObj.Delete()) {
                     revoked++;
+                    continue;
                 }
             }
-        } else {
-            existingByUser.set(uid, row);
-            if (row.Status !== 'Approved') {
-                const permObj = await provider.GetEntityObject<MJResourcePermissionEntity>(RESOURCE_PERMISSIONS_ENTITY, systemUser);
-                if (await permObj.Load(row.ID)) {
-                    permObj.Status = 'Approved';
-                    await permObj.Save();
-                }
-            }
+        }
+
+        if (isApproved) {
+            usersWithApprovedAccess.add(uid);
+            remainingApprovedCount++;
         }
     }
 
     let granted = 0;
     for (const uid of desiredUsers) {
-        if (existingByUser.has(uid)) continue;
+        if (usersWithApprovedAccess.has(uid)) continue;
         const permObj = await provider.GetEntityObject<MJResourcePermissionEntity>(RESOURCE_PERMISSIONS_ENTITY, systemUser);
         permObj.NewRecord();
         permObj.ResourceTypeID = resourceTypeId;
@@ -645,8 +734,27 @@ export async function syncTranscriptOrNoteResourcePermissions(
         permObj.Status = 'Approved';
         if (await permObj.Save()) {
             granted++;
+            remainingApprovedCount++;
         } else {
             LogError(`syncTranscriptOrNoteResourcePermissions: failed to save View grant for user ${uid} on ${resourceRecordId}`);
+        }
+    }
+
+    // ADV-4: If zero active SpaceItem shares and zero remaining Approved grants exist,
+    // revert VisibilityScope back to 'OwnerOnly' so participant visibility is not left open.
+    if (desiredUsers.size === 0 && remainingApprovedCount === 0) {
+        if (entityName === TRANSCRIPTS_ENTITY_NAME) {
+            const transcriptObj = await provider.GetEntityObject<MJTranscriptEntity>(TRANSCRIPTS_ENTITY_NAME, systemUser);
+            if (await transcriptObj.Load(resourceRecordId) && transcriptObj.VisibilityScope === 'Shared') {
+                transcriptObj.VisibilityScope = 'Private';
+                await transcriptObj.Save();
+            }
+        } else {
+            const sessionObj = await provider.GetEntityObject<MJNotetakerSessionEntity>(NOTETAKER_SESSIONS_ENTITY_NAME, systemUser);
+            if (await sessionObj.Load(resourceRecordId) && sessionObj.VisibilityScope === 'Shared') {
+                sessionObj.VisibilityScope = 'Private';
+                await sessionObj.Save();
+            }
         }
     }
 
@@ -661,7 +769,8 @@ export async function syncTranscriptOrNoteResourcePermissions(
 export async function syncSharedTranscriptAndNoteGrantsForSpace(
     providerOrObject: IMetadataProvider | object,
     spaceIdInput: string,
-    visitedSpaces: Set<string> = new Set<string>()
+    visitedSpaces: Set<string> = new Set<string>(),
+    additionalManagedUserIds?: readonly string[]
 ): Promise<{ ok: boolean; syncedItems: number; message?: string }> {
     const spaceId = parseUuid(spaceIdInput);
     if (!spaceId || visitedSpaces.has(spaceId.toLowerCase())) {
@@ -704,26 +813,27 @@ export async function syncSharedTranscriptAndNoteGrantsForSpace(
         for (const item of spaceItems) {
             const entityName = resolveTranscriptOrNotetakerNoteEntityName(provider, item.EntityID);
             if (!entityName) continue;
-            const res = await syncTranscriptOrNoteResourcePermissions(provider, entityName, item.RecordID);
+            const res = await syncTranscriptOrNoteResourcePermissions(provider, entityName, item.RecordID, [spaceId], additionalManagedUserIds);
             if (res.ok) {
                 syncedItems++;
             }
         }
     }
 
-    // Recurse into child spaces that inherit membership from this space
+    // Recurse into child spaces that inherit membership from this space (dialect-neutral TS filter, ADV-7)
     try {
-        const children = await readEveryRow<{ ID: string }>(
+        const children = await readEveryRow<{ ID: string; InheritsMembership?: boolean | number | null }>(
             rv,
             {
                 EntityName: SPACES_ENTITY,
-                ExtraFilter: `ParentID = '${spaceId}' AND InheritsMembership = 1`,
-                Fields: ['ID'],
+                ExtraFilter: `ParentID = '${spaceId}'`,
+                Fields: ['ID', 'InheritsMembership'],
             },
             systemUser
         );
         for (const child of children) {
-            const childRes = await syncSharedTranscriptAndNoteGrantsForSpace(provider, child.ID, visitedSpaces);
+            if (!child.InheritsMembership) continue;
+            const childRes = await syncSharedTranscriptAndNoteGrantsForSpace(provider, child.ID, visitedSpaces, additionalManagedUserIds);
             syncedItems += childRes.syncedItems;
         }
     } catch (err) {
