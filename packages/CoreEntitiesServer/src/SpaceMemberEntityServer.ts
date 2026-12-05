@@ -9,6 +9,7 @@ import { failDelete, refusalOf, resolveSpaceDriver, driverBaseContext, subtypeOf
 import { ServerDriverRegistry } from './server-driver-registry.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
 import { syncRoomEditGrantsForSpace } from './room-edit-grants.js';
+import { syncSharedTranscriptAndNoteGrantsForSpace } from './space-transcript-sharing.js';
 import { parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Members';
@@ -254,6 +255,15 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
             } catch (syncErr) {
                 LogError(`Room edit grants sync failed on member change for space ${this.SpaceID}: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
             }
+
+            try {
+                const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(this.ProviderToUse, this.SpaceID);
+                if (!tSyncRes.ok) {
+                    LogError(`Shared transcript/note grants sync failed on member change for space ${this.SpaceID}: ${tSyncRes.message ?? ''}`);
+                }
+            } catch (tSyncErr) {
+                LogError(`Shared transcript/note grants sync failed on member change for space ${this.SpaceID}: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
+            }
         }
         return ok;
     }
@@ -281,6 +291,15 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
                 }
             } catch (syncErr) {
                 LogError(`Room edit grants sync failed on member delete for space ${spaceId}: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
+            }
+
+            try {
+                const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(provider, spaceId);
+                if (!tSyncRes.ok) {
+                    LogError(`Shared transcript/note grants sync failed on member delete for space ${spaceId}: ${tSyncRes.message ?? ''}`);
+                }
+            } catch (tSyncErr) {
+                LogError(`Shared transcript/note grants sync failed on member delete for space ${spaceId}: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
             }
         }
         return ok;

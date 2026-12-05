@@ -19,6 +19,12 @@ import { refusalOf, resolveSpaceDriver, driverBaseContext, subtypeOf } from './s
 import type { ItemChangeKind } from './base-space-type-server-driver.js';
 import { ServerDriverRegistry } from './server-driver-registry.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
+import {
+    resolveTranscriptOrNotetakerNoteEntityName,
+    syncTranscriptOrNoteResourcePermissions,
+    verifyOwnerCanShareTranscriptOrNote,
+} from './space-transcript-sharing.js';
+import { isPrivateWorkSurfaceEntity } from './space-work-activity.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Items';
@@ -147,6 +153,36 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         if (!readable) {
             return fail(result, 'Item change refused: the signer cannot read the record this item points at.');
         }
+        const targetEntityMeta = asMetadata(this.ProviderToUse)?.Entities?.find(
+            (e) => e.ID.toLowerCase() === (this.EntityID ?? '').toLowerCase()
+        );
+        if (targetEntityMeta && isPrivateWorkSurfaceEntity(targetEntityMeta.Name)) {
+            return fail(result, 'Item change refused: private followed work-surface records cannot be filed into a shared space.');
+        }
+        const transcriptOrNoteEntity = resolveTranscriptOrNotetakerNoteEntityName(
+            asMetadata(this.ProviderToUse),
+            this.EntityID
+        );
+        if (transcriptOrNoteEntity) {
+            const isNewOrRepointed =
+                !this.IsSaved ||
+                this.Fields.some((f) => f.Dirty && (f.Name === 'EntityID' || f.Name === 'RecordID'));
+            if (isNewOrRepointed) {
+                const providerMeta = asMetadata(this.ProviderToUse);
+                if (!providerMeta) {
+                    return fail(result, 'Item change refused: metadata provider is not available.');
+                }
+                const ownership = await verifyOwnerCanShareTranscriptOrNote(
+                    providerMeta,
+                    transcriptOrNoteEntity,
+                    this.RecordID,
+                    user
+                );
+                if (!ownership.ok) {
+                    return fail(result, ownership.message);
+                }
+            }
+        }
         const parented = await filedTaskHasParent(this, user);
         if (parented) {
             return fail(result, 'Item change refused: a subtask cannot be filed as a space root.');
@@ -258,6 +294,24 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             });
         }
 
+        if (provider && decided.changed) {
+            const transcriptOrNote = resolveTranscriptOrNotetakerNoteEntityName(provider, this.EntityID);
+            if (transcriptOrNote && this.RecordID) {
+                try {
+                    const permRes = await syncTranscriptOrNoteResourcePermissions(
+                        provider,
+                        transcriptOrNote,
+                        this.RecordID
+                    );
+                    if (!permRes.ok) {
+                        LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem save (${this.ID}): ${permRes.message ?? ''}`);
+                    }
+                } catch (permErr) {
+                    LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem save (${this.ID}): ${permErr instanceof Error ? permErr.message : String(permErr)}`);
+                }
+            }
+        }
+
         return ok;
     }
 
@@ -307,6 +361,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         // because super.Delete clears this.RecordID and this.EntityID upon completion.
         const filesEntity = provider.EntityByName('MJ: Files');
         const isFile = !!filesEntity && !!this.EntityID && this.EntityID.toLowerCase() === filesEntity.ID.toLowerCase();
+        const transcriptOrNoteEntityName = resolveTranscriptOrNotetakerNoteEntityName(provider, this.EntityID);
         const rawRecId = this.RecordID;
         const rawId = isFile && rawRecId ? (rawRecId.toLowerCase().startsWith('id|') ? rawRecId.slice(3) : rawRecId) : null;
         const parsedFileId = rawId ? parseUuid(rawId) : null;
@@ -421,6 +476,15 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                         }
                     });
                 }
+                if (transcriptOrNoteEntityName && rawRecId && typeof tg.TransactionNotifications$?.subscribe === 'function') {
+                    const targetEntityName = transcriptOrNoteEntityName;
+                    const targetRecordId = rawRecId;
+                    tg.TransactionNotifications$.subscribe(async (notification) => {
+                        if (notification?.success) {
+                            await syncTranscriptOrNoteResourcePermissions(provider, targetEntityName, targetRecordId);
+                        }
+                    });
+                }
                 return true;
             }
         } catch (error) {
@@ -442,9 +506,23 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             }
         }
 
-        // 4. Stored file cleanup only runs AFTER the item delete transaction commits!
+        // 4. Stored file cleanup and transcript/note ResourcePermission reconciliation run AFTER commit!
         if (parsedFileId && filesEntity) {
             await cleanupStoredFileIfUnreferenced(provider, this, parsedFileId, filesEntity.ID, currentItemId);
+        }
+        if (transcriptOrNoteEntityName && rawRecId) {
+            try {
+                const permRes = await syncTranscriptOrNoteResourcePermissions(
+                    provider,
+                    transcriptOrNoteEntityName,
+                    rawRecId
+                );
+                if (!permRes.ok) {
+                    LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem delete (${currentItemId}): ${permRes.message ?? ''}`);
+                }
+            } catch (permErr) {
+                LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem delete (${currentItemId}): ${permErr instanceof Error ? permErr.message : String(permErr)}`);
+            }
         }
 
         return true;

@@ -32,6 +32,7 @@ import { ServerDriverRegistry } from './server-driver-registry.js';
 import { failDelete, failSave, refusalOf, resolveSpaceDriver, sameSubtype, subtypeOf, driverBaseContext } from './space-driver-call.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
 import { syncRoomEditGrantsForSpace } from './room-edit-grants.js';
+import { syncSharedTranscriptAndNoteGrantsForSpace } from './space-transcript-sharing.js';
 import { notifySpaceStatusChange } from './space-status-notices.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
@@ -1074,6 +1075,15 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
                     }
                 } catch (syncErr) {
                     LogError(`Room edit grants sync failed on space structure change: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
+                }
+
+                try {
+                    const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(this.ProviderToUse, this.ID);
+                    if (!tSyncRes.ok) {
+                        LogError(`Shared transcript/note grants sync failed on space structure change for space ${this.ID}: ${tSyncRes.message ?? ''}`);
+                    }
+                } catch (tSyncErr) {
+                    LogError(`Shared transcript/note grants sync failed on space structure change: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
                 }
             }
 
