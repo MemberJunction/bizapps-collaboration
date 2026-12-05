@@ -32,7 +32,11 @@ import { ServerDriverRegistry } from './server-driver-registry.js';
 import { failDelete, failSave, refusalOf, resolveSpaceDriver, sameSubtype, subtypeOf, driverBaseContext } from './space-driver-call.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
 import { syncRoomEditGrantsForSpace } from './room-edit-grants.js';
-import { syncSharedTranscriptAndNoteGrantsForSpace } from './space-transcript-sharing.js';
+import {
+    listSharedTranscriptAndNoteRefsInSpace,
+    syncSharedTranscriptAndNoteGrantsForSpace,
+    syncTranscriptOrNoteResourcePermissions,
+} from './space-transcript-sharing.js';
 import { notifySpaceStatusChange } from './space-status-notices.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
@@ -885,7 +889,22 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             const refusal = await this.driverRefusalForDelete();
             if (refusal) return failDelete(this, refusal);
         }
-        return super.Delete(options);
+        const provider = this.ProviderToUse;
+        const spaceId = this.ID;
+        const sharedRefs = spaceId && provider
+            ? await listSharedTranscriptAndNoteRefsInSpace(provider, spaceId)
+            : [];
+        const ok = await super.Delete(options);
+        if (ok && provider && sharedRefs.length > 0) {
+            for (const ref of sharedRefs) {
+                try {
+                    await syncTranscriptOrNoteResourcePermissions(provider, ref.entityName, ref.recordId);
+                } catch (syncErr) {
+                    LogError(`Transcript/Note ResourcePermission sync failed on space delete (${spaceId}): ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
+                }
+            }
+        }
+        return ok;
     }
 
     /** What the subtype's own columns held before this save, by name: only the columns that changed. Empty when nothing did. */

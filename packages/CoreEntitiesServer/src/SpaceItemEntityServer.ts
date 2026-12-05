@@ -195,34 +195,36 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             if (isFilingTargetChanged && this.EntityID && this.RecordID) {
                 const providerMeta = asMetadata(this.ProviderToUse);
                 const entityUuid = parseUuid(this.EntityID);
-                if (providerMeta && entityUuid) {
-                    let sysUser: UserInfo | null = null;
-                    try {
-                        sysUser = await requireSystemUser(this);
-                    } catch {
-                        sysUser = null;
-                    }
-                    if (sysUser) {
-                        const escapedRec = this.RecordID.replace(/'/g, "''");
-                        const selfId = this.IsSaved ? parseUuid(this.ID) : null;
-                        const selfClause = selfId ? ` AND ID <> '${selfId}'` : '';
-                        const existingRes = await RunView.FromMetadataProvider(providerMeta).RunView<{ ID: string; SpaceID: string }>(
-                            {
-                                EntityName: ENTITY,
-                                ExtraFilter: `EntityID = '${entityUuid}' AND RecordID = '${escapedRec}'${selfClause}`,
-                                Fields: ['ID', 'SpaceID'],
-                                MaxRows: 1,
-                                ResultType: 'simple',
-                            },
-                            sysUser
-                        );
-                        if (!existingRes.Success) {
-                            return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
-                        }
-                        if ((existingRes.Results?.length ?? 0) > 0) {
-                            return fail(result, 'Item change refused: this record is already filed in another space.');
-                        }
-                    }
+                if (!providerMeta || !entityUuid) {
+                    return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
+                }
+                let sysUser: UserInfo | null = null;
+                try {
+                    sysUser = await requireSystemUser(this);
+                } catch {
+                    sysUser = null;
+                }
+                if (!sysUser) {
+                    return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
+                }
+                const escapedRec = this.RecordID.replace(/'/g, "''");
+                const selfId = this.IsSaved ? parseUuid(this.ID) : null;
+                const selfClause = selfId ? ` AND ID <> '${selfId}'` : '';
+                const existingRes = await RunView.FromMetadataProvider(providerMeta).RunView<{ ID: string; SpaceID: string }>(
+                    {
+                        EntityName: ENTITY,
+                        ExtraFilter: `EntityID = '${entityUuid}' AND RecordID = '${escapedRec}'${selfClause}`,
+                        Fields: ['ID', 'SpaceID'],
+                        MaxRows: 1,
+                        ResultType: 'simple',
+                    },
+                    sysUser
+                );
+                if (!existingRes.Success) {
+                    return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
+                }
+                if ((existingRes.Results?.length ?? 0) > 0) {
+                    return fail(result, 'Item change refused: this record is already filed in another space.');
                 }
             }
         }
@@ -340,15 +342,13 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         }
 
         if (provider && decided.changed) {
-            const affectedSpaces = [this.SpaceID, ...(previousSpaceId ? [previousSpaceId] : [])];
             const transcriptOrNote = resolveTranscriptOrNotetakerNoteEntityName(provider, this.EntityID);
             if (transcriptOrNote && this.RecordID) {
                 try {
                     const permRes = await syncTranscriptOrNoteResourcePermissions(
                         provider,
                         transcriptOrNote,
-                        this.RecordID,
-                        affectedSpaces
+                        this.RecordID
                     );
                     if (!permRes.ok) {
                         LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem save (${this.ID}): ${permRes.message ?? ''}`);
@@ -367,8 +367,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                     await syncTranscriptOrNoteResourcePermissions(
                         provider,
                         oldTranscriptOrNoteEntity,
-                        oldTranscriptOrNoteRecId,
-                        affectedSpaces
+                        oldTranscriptOrNoteRecId
                     );
                 } catch (oldPermErr) {
                     LogError(`Previous Transcript/Note ResourcePermission sync failed on SpaceItem repoint (${this.ID}): ${oldPermErr instanceof Error ? oldPermErr.message : String(oldPermErr)}`);
@@ -426,7 +425,6 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         const filesEntity = provider.EntityByName('MJ: Files');
         const isFile = !!filesEntity && !!this.EntityID && this.EntityID.toLowerCase() === filesEntity.ID.toLowerCase();
         const transcriptOrNoteEntityName = resolveTranscriptOrNotetakerNoteEntityName(provider, this.EntityID);
-        const deletedSpaceId = this.SpaceID;
         const rawRecId = this.RecordID;
         const rawId = isFile && rawRecId ? (rawRecId.toLowerCase().startsWith('id|') ? rawRecId.slice(3) : rawRecId) : null;
         const parsedFileId = rawId ? parseUuid(rawId) : null;
@@ -544,10 +542,9 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 if (transcriptOrNoteEntityName && rawRecId && typeof tg.TransactionNotifications$?.subscribe === 'function') {
                     const targetEntityName = transcriptOrNoteEntityName;
                     const targetRecordId = rawRecId;
-                    const spaceIds = deletedSpaceId ? [deletedSpaceId] : [];
                     tg.TransactionNotifications$.subscribe(async (notification) => {
                         if (notification?.success) {
-                            await syncTranscriptOrNoteResourcePermissions(provider, targetEntityName, targetRecordId, spaceIds);
+                            await syncTranscriptOrNoteResourcePermissions(provider, targetEntityName, targetRecordId);
                         }
                     });
                 }
@@ -581,8 +578,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 const permRes = await syncTranscriptOrNoteResourcePermissions(
                     provider,
                     transcriptOrNoteEntityName,
-                    rawRecId,
-                    deletedSpaceId ? [deletedSpaceId] : []
+                    rawRecId
                 );
                 if (!permRes.ok) {
                     LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem delete (${currentItemId}): ${permRes.message ?? ''}`);

@@ -281,7 +281,6 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
         const refusal = await this.driverRefusalForDelete();
         if (refusal) return failDelete(this, refusal);
         const spaceId = this.SpaceID;
-        const deletedUserId = this.UserID;
         const provider = this.ProviderToUse;
         const ok = await super.Delete(options);
         if (ok && spaceId) {
@@ -295,12 +294,7 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
             }
 
             try {
-                const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(
-                    provider,
-                    spaceId,
-                    new Set(),
-                    deletedUserId ? [deletedUserId] : undefined
-                );
+                const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(provider, spaceId);
                 if (!tSyncRes.ok) {
                     LogError(`Shared transcript/note grants sync failed on member delete for space ${spaceId}: ${tSyncRes.message ?? ''}`);
                 }

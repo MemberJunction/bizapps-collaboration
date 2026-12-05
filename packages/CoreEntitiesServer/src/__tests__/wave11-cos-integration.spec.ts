@@ -65,8 +65,20 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
         const savedPermissions: Array<Record<string, unknown>> = [];
         const deletedPermissionIds: string[] = [];
         let transcriptVisibility = 'Private';
-        let existingPermissions: Array<{ ID: string; UserID: string; PermissionLevel: string; Status: string; StartSharingAt?: string | null; EndSharingAt?: string | null }> = [];
+        let existingPermissions: Array<{
+            ID: string;
+            Type?: string;
+            UserID?: string | null;
+            RoleID?: string | null;
+            PermissionLevel: string;
+            Status: string;
+            StartSharingAt?: string | null;
+            EndSharingAt?: string | null;
+            SharedByUserID?: string | null;
+        }> = [];
         const EXTERNAL_USER_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+        const FORMER_PARENT_MEMBER_ID = '33333333-3333-4333-8333-333333333333';
+        const ROLE_GRANT_ID = '44444444-4444-4444-8444-444444444444';
         let spaceItems: Array<{ ID: string; SpaceID: string; EntityID: string; RecordID: string; Band: 'Team' | 'Shared' }> = [
             { ID: 'si-1', SpaceID: SPACE_A, EntityID: TRANSCRIPTS_ENTITY_ID, RecordID: TRANSCRIPT_ID, Band: 'Team' },
         ];
@@ -172,6 +184,7 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
             }
 
             // 2. Team-band share grants View ONLY to Team member Bob (NOT Shared-band member Carol, NOT owner Alice)
+            //    and stamps SharedByUserID = SYS_ID to distinguish space-managed grants from direct owner shares.
             const syncTeam = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
             assert.equal(syncTeam.ok, true);
             assert.equal(transcriptVisibility, 'Shared');
@@ -181,34 +194,60 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
             assert.equal(savedPermissions[0].ResourceTypeID, TRANSCRIPTS_RESOURCE_TYPE_ID);
             assert.equal(savedPermissions[0].PermissionLevel, 'View');
             assert.equal(savedPermissions[0].Status, 'Approved');
+            assert.equal(savedPermissions[0].SharedByUserID, SYS_ID);
 
-            // 3. Removing Bob from the space (Status -> Removed) revokes ONLY his space-managed View grant,
-            // while preserving direct external owner shares and never auto-approving a Requested Edit grant (ADV-2)
+            // 3. ADV-2 & ADV-8: Revoking Bob AND a former parent-space member (whose parent link is already gone!)
+            //    deletes ONLY space-managed rows (SharedByUserID = SYS_ID), while preserving:
+            //    - a direct owner View share to Carol WHO IS ON THE SPACE ROSTER (SharedByUserID = ALICE_ID),
+            //    - a legacy direct share to an external user (SharedByUserID = null),
+            //    - and a Requested Edit grant (never auto-approved or deleted).
             existingPermissions = [
-                { ID: 'perm-bob', UserID: BOB_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null },
-                { ID: 'perm-ext-direct', UserID: EXTERNAL_USER_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null },
-                { ID: 'perm-carol-req-edit', UserID: CAROL_ID, PermissionLevel: 'Edit', Status: 'Requested', StartSharingAt: null, EndSharingAt: null },
+                { ID: 'perm-bob-space', Type: 'User', UserID: BOB_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: SYS_ID },
+                { ID: 'perm-parent-detached', Type: 'User', UserID: FORMER_PARENT_MEMBER_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: SYS_ID },
+                { ID: 'perm-carol-direct', Type: 'User', UserID: CAROL_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: ALICE_ID },
+                { ID: 'perm-ext-direct', Type: 'User', UserID: EXTERNAL_USER_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: null },
+                { ID: 'perm-carol-req-edit', Type: 'User', UserID: CAROL_ID, PermissionLevel: 'Edit', Status: 'Requested', StartSharingAt: null, EndSharingAt: null, SharedByUserID: ALICE_ID },
             ];
             members = members.map((m) => (m.UserID === BOB_ID ? { ...m, Status: 'Removed' } : m));
-            const syncRevoke = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID, [SPACE_A]);
+            const syncRevoke = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
             assert.equal(syncRevoke.ok, true);
-            assert.equal(syncRevoke.revoked, 1);
-            assert.deepEqual(deletedPermissionIds, ['perm-bob']); // External direct share & Requested Edit untouched!
+            assert.equal(syncRevoke.revoked, 2);
+            assert.deepEqual(deletedPermissionIds, ['perm-bob-space', 'perm-parent-detached']);
 
-            // 4. Promoting item to Shared band grants View to Shared-band member Carol WITHOUT flipping her Requested Edit row
+            // 4. ADV-11: Promoting item to Shared band grants a space-managed View row to Carol even if she
+            //    only holds an expired/time-boxed direct row, WITHOUT flipping her Requested Edit row.
             savedPermissions.length = 0;
+            existingPermissions = [
+                { ID: 'perm-carol-expired', Type: 'User', UserID: CAROL_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: '2025-01-01T00:00:00Z', EndSharingAt: '2025-01-02T00:00:00Z', SharedByUserID: ALICE_ID },
+                { ID: 'perm-carol-req-edit', Type: 'User', UserID: CAROL_ID, PermissionLevel: 'Edit', Status: 'Requested', StartSharingAt: null, EndSharingAt: null, SharedByUserID: ALICE_ID },
+            ];
             spaceItems = [{ ID: 'si-1', SpaceID: SPACE_A, EntityID: TRANSCRIPTS_ENTITY_ID, RecordID: TRANSCRIPT_ID, Band: 'Shared' }];
-            const syncShared = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID, [SPACE_A]);
+            const syncShared = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
             assert.equal(syncShared.ok, true);
             assert.equal(syncShared.granted, 1);
             assert.equal(savedPermissions[0].UserID, CAROL_ID.toLowerCase());
             assert.equal(savedPermissions[0].PermissionLevel, 'View');
+            assert.equal(savedPermissions[0].SharedByUserID, SYS_ID);
 
-            // 5. ADV-4: Removing the last SpaceItem when zero external grants remain reverts VisibilityScope to Private
+            // 5. ADV-9: Removing the last SpaceItem while a Role-type Approved grant remains keeps VisibilityScope = 'Shared'
             spaceItems = [];
-            existingPermissions = [{ ID: 'perm-carol', UserID: CAROL_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null }];
+            existingPermissions = [
+                { ID: 'perm-carol-space', Type: 'User', UserID: CAROL_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: SYS_ID },
+                { ID: 'perm-role-approved', Type: 'Role', UserID: null, RoleID: ROLE_GRANT_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: ALICE_ID },
+            ];
             deletedPermissionIds.length = 0;
-            const syncUnshare = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID, [SPACE_A]);
+            const syncWithRole = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
+            assert.equal(syncWithRole.ok, true);
+            assert.equal(syncWithRole.revoked, 1);
+            assert.deepEqual(deletedPermissionIds, ['perm-carol-space']);
+            assert.equal(transcriptVisibility, 'Shared');
+
+            // 6. ADV-4: Removing the last SpaceItem when zero Approved (User or Role) grants remain reverts VisibilityScope to Private
+            existingPermissions = [
+                { ID: 'perm-carol-space', Type: 'User', UserID: CAROL_ID, PermissionLevel: 'View', Status: 'Approved', StartSharingAt: null, EndSharingAt: null, SharedByUserID: SYS_ID },
+            ];
+            deletedPermissionIds.length = 0;
+            const syncUnshare = await syncTranscriptOrNoteResourcePermissions(mockProvider, TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID);
             assert.equal(syncUnshare.ok, true);
             assert.equal(syncUnshare.revoked, 1);
             assert.equal(transcriptVisibility, 'Private');
