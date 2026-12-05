@@ -40,6 +40,7 @@ import {
 import { resolveSpaceChatSettings } from './resolve-space-chat-settings.js';
 import { resolveSpaceDriver } from './space-driver-call.js';
 import { buildSpaceMeetingsAgentContext } from './space-meetings.js';
+import { isPrivateWorkSurfaceEntity } from './space-work-activity.js';
 import { resolveTurnAgentViaDecision, type ResolveTurnAgentViaDecisionParams, type SpaceChatDecisionRunner } from './space-chat-decision-routing.js';
 import { parseUuid } from './uuid.js';
 import { spaceWriteRefusal, spaceWriteRefusalMessage } from './space-status-gate.js';
@@ -996,7 +997,9 @@ async function runClaimedTurn(
                         conversationId,
                         audience,
                         allowedItems: audienceQuoted,
-                        suppliedSources: retrieval.suppliedSources ?? [],
+                        suppliedSources: (retrieval.suppliedSources ?? []).filter(
+                            (src) => !isPrivateWorkSurfaceEntity(src.entityName)
+                        ),
                         retrievalStats: retrieval.stats,
                         // B20 / CT-3 / CX-3: what the model is told it may run, and the knowledge scopes + hits in force
                         spaceData: turnTools.spaceData,
