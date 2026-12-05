@@ -891,17 +891,29 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         }
         const provider = this.ProviderToUse;
         const spaceId = this.ID;
+        const tg = this.TransactionGroup;
         const sharedRefs = spaceId && provider
             ? await listSharedTranscriptAndNoteRefsInSpace(provider, spaceId)
             : [];
         const ok = await super.Delete(options);
         if (ok && provider && sharedRefs.length > 0) {
-            for (const ref of sharedRefs) {
-                try {
-                    await syncTranscriptOrNoteResourcePermissions(provider, ref.entityName, ref.recordId);
-                } catch (syncErr) {
-                    LogError(`Transcript/Note ResourcePermission sync failed on space delete (${spaceId}): ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
+            const reconcile = async (): Promise<void> => {
+                for (const ref of sharedRefs) {
+                    try {
+                        await syncTranscriptOrNoteResourcePermissions(provider, ref.entityName, ref.recordId);
+                    } catch (syncErr) {
+                        LogError(`Transcript/Note ResourcePermission sync failed on space delete (${spaceId}): ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
+                    }
                 }
+            };
+            if (tg && typeof tg.TransactionNotifications$?.subscribe === 'function') {
+                tg.TransactionNotifications$.subscribe(async (notification) => {
+                    if (notification?.success) {
+                        await reconcile();
+                    }
+                });
+            } else {
+                await reconcile();
             }
         }
         return ok;
@@ -1095,14 +1107,16 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
                 } catch (syncErr) {
                     LogError(`Room edit grants sync failed on space structure change: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
                 }
+            }
 
+            if (structureChanged || justClosed || justReopened) {
                 try {
                     const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(this.ProviderToUse, this.ID);
                     if (!tSyncRes.ok) {
-                        LogError(`Shared transcript/note grants sync failed on space structure change for space ${this.ID}: ${tSyncRes.message ?? ''}`);
+                        LogError(`Shared transcript/note grants sync failed on space change for space ${this.ID}: ${tSyncRes.message ?? ''}`);
                     }
                 } catch (tSyncErr) {
-                    LogError(`Shared transcript/note grants sync failed on space structure change: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
+                    LogError(`Shared transcript/note grants sync failed on space change: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
                 }
             }
 
