@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { SpaceSettingsSectionDescriptor } from './base-space-type-ui-driver';
 import type { SpaceSettingsModel } from './types';
-import { MJAlertComponent, MJButtonDirective, MJDropdownComponent } from '@memberjunction/ng-ui-components';
+import { MJAlertComponent, MJButtonDirective } from '@memberjunction/ng-ui-components';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { COLLAB_TOKENS_CSS } from './tokens';
 
@@ -11,7 +11,7 @@ import { COLLAB_TOKENS_CSS } from './tokens';
   selector: 'mjc-space-settings',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, MJAlertComponent, MJButtonDirective, MJDropdownComponent, SharedGenericModule],
+  imports: [CommonModule, FormsModule, MJAlertComponent, MJButtonDirective, SharedGenericModule],
   template: `
     <div class="settings-container">
       <div class="settings-header">

@@ -145,6 +145,8 @@ export interface BeforeCloseSpaceEvent extends CancellableSpaceUIEvent {
 export interface AfterSpaceOpenedEvent {
     spaceId: string;
     spaceTypeCode: string;
+    /** The context the space's chips, actions and tabs are built from (the live space, its type, its rules and the viewer). */
+    context?: SpaceUIContext;
 }
 
 // ============================================================================
@@ -191,7 +193,18 @@ export class BaseSpaceTypeUIDriver {
     public BeforeAddToChat(event: BeforeAddToChatEvent): void {}
     public BeforePostMessage(event: BeforePostMessageEvent): void {}
     public BeforeCloseSpace(event: BeforeCloseSpaceEvent): void {}
-    public AfterSpaceOpened(event: AfterSpaceOpenedEvent): void {}
+
+    /**
+     * Called once each time a space of this type is opened (and again when the person opens another one), after the live space
+     * has loaded and its UI has been built. A driver that needs data for its header chips, header actions or tabs loads it here
+     * and returns the promise: when it settles, Collaboration asks the driver for the chips, actions and tabs again. The space
+     * never waits on it, a rejection is logged and leaves the parts already shown, and a result that arrives after the person
+     * has left the space is ignored.
+     *
+     * @param event The space that was opened, its type's code, and the context its UI was built from.
+     * @returns Nothing, or a promise that settles when the driver's data for this space is ready.
+     */
+    public AfterSpaceOpened(event: AfterSpaceOpenedEvent): Promise<void> | void {}
 
     public GetVocabulary(ctx: SpaceUIContext, defaultVocabulary?: string): string {
         return defaultVocabulary ?? ctx.type?.Vocabulary ?? 'Space';

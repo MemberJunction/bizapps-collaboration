@@ -2004,6 +2004,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             component: reg.SubClass as SpaceSettingsSectionDescriptor['component'],
         });
         this.uiContext = ctx;
+        this.runAfterSpaceOpened(space, ctx, code);
         try {
             this.overviewContributedCards = this.uiDriver.GetOverviewCards(ctx, assembleSpaceContributions(BaseSpaceOverviewCard, code, [], cardFactory));
         } catch (err) {
@@ -2025,6 +2026,46 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.logOnce(`settings-sections:${space.ID}`, `The UI driver of space type '${code}' failed building the Settings sections of space ${space.ID}: ${err instanceof Error ? err.message : String(err)}`);
             this.settingsContributedSections = [];
         }
+    }
+
+    /** The space whose driver has been told it was opened; cleared when another space is selected, so it is told once per opening. */
+    private afterOpenedSpaceId: string | null = null;
+    /** The drivers' AfterSpaceOpened hooks in flight: only the newest may rebuild the space's UI (the deep-link pattern, F-23). */
+    private readonly afterOpenedRuns = new LatestOnly();
+
+    /**
+     * Tells the space type's driver, once per opening, that the space is open, and when the promise it returns settles asks it
+     * again for the chips, actions and tabs it builds from what it loaded. The space never waits on the hook: a hook that throws
+     * or rejects is logged and the parts already shown stay, and a hook that settles after the person left the space is ignored.
+     */
+    private runAfterSpaceOpened(space: RawSpaceRecord, ctx: SpaceUIContext, code: string): void {
+        if (this.afterOpenedSpaceId && UUIDsEqual(this.afterOpenedSpaceId, space.ID)) return;
+        this.afterOpenedSpaceId = space.ID;
+        const isNewest = this.afterOpenedRuns.Begin();
+        const driver = this.uiDriver;
+        const stillShown = (): boolean =>
+            isNewest() && driver === this.uiDriver && !!this._loadedSpaceId && UUIDsEqual(this._loadedSpaceId, space.ID)
+            && !!this.afterOpenedSpaceId && UUIDsEqual(this.afterOpenedSpaceId, space.ID);
+        const fail = (err: unknown): void =>
+            this.logOnce(`after-opened:${space.ID}`, `The UI driver of space type '${code}' failed in AfterSpaceOpened for space ${space.ID}: ${err instanceof Error ? err.message : String(err)}`);
+        let pending: Promise<void> | void;
+        try {
+            pending = driver.AfterSpaceOpened({ spaceId: space.ID, spaceTypeCode: code, context: ctx });
+        } catch (err) {
+            fail(err);
+            return;
+        }
+        // A driver that returns nothing has nothing to wait for: what it built already stands
+        if (!pending) return;
+        pending.then(
+            () => {
+                if (!stillShown()) return;
+                // The driver's data is here: build its chips, actions and tabs again from the newest copy of the space's row
+                this.buildSpaceUi(this.rawSpaces.find((sp) => UUIDsEqual(sp.ID, space.ID)) ?? space);
+                this.changeDetector.markForCheck();
+            },
+            (err: unknown) => fail(err),
+        );
     }
 
     private applyHeaderChipsForContext(ctx: SpaceUIContext, spaceId: string, code: string): void {
@@ -3559,6 +3600,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.canConfigureCurrentSpace = false;
         this.canReopenCurrentSpace = false;
         this.canCloseCurrentSpace = false;
+        // The next space's driver is told it was opened, even when it is the space that was open before
+        this.afterOpenedSpaceId = null;
         // The last space's save message must not greet the next space's Settings, its drawer is closed, and both bands start narrow
         Object.assign(this, freshSelectionState());
         this.spaceTabModel = null;
