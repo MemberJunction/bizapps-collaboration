@@ -198,6 +198,33 @@ export type { ResolvedAllowedAgentsResult, SpaceAgentItem } from './resolve-allo
 export { resolveSpaceKnowledgeSources, resolveSpaceAgentSkills } from './resolve-space-agent-context.js';
 export type { SpaceFileStore, StoredSpaceFile, UploadSpaceFileRequest, UploadSpaceFileOutcome } from './upload-space-file.js';
 export { syncRoomEditGrantsForSpace, CONVERSATIONS_RESOURCE_TYPE_ID } from './room-edit-grants.js';
+export {
+    NOTETAKER_NOTES_ENTITY_NAME,
+    NOTETAKER_SESSIONS_ENTITY_NAME,
+    NOTETAKER_SESSIONS_RESOURCE_TYPE_ID,
+    TRANSCRIPTS_ENTITY_NAME,
+    TRANSCRIPTS_RESOURCE_TYPE_ID,
+    resolveTranscriptOrNotetakerNoteEntityName,
+    shareTranscriptOrNoteToSpace,
+    syncSharedTranscriptAndNoteGrantsForSpace,
+    syncTranscriptOrNoteResourcePermissions,
+    verifyOwnerCanShareTranscriptOrNote,
+    type ShareableTranscriptOrNoteEntity,
+    type SharedNotetakerNoteSummary,
+} from './space-transcript-sharing.js';
+export {
+    resolveBoundChannelAudience,
+    resolveLiveBoundChannelAudience,
+    type BoundChannelAudienceResolution,
+    type BoundChannelProviderKind,
+    type UnmatchedChannelMember,
+} from './space-channel-binding.js';
+export {
+    buildCrossSpaceChiefOfStaffContext,
+    collectUserSpaceActivityForHomeThread,
+    isPrivateWorkSurfaceEntity,
+    type CrossSpaceChiefOfStaffSummary,
+} from './space-work-activity.js';
 export { EXPLICIT_ASK_MARKER, executeSpaceChatTurn } from './execute-space-chat-turn.js';
 export type { ExecuteSpaceChatTurnInput, ExecuteSpaceChatTurnResult, SpaceAgentCitation, TurnObserver, TurnOutcome } from './execute-space-chat-turn.js';
 export { isDecisionRoutingAvailable, resolveTurnAgentViaDecision, SERVER_DECISION_ROUTING_TIMEOUT_MS } from './space-chat-decision-routing.js';
@@ -260,6 +287,7 @@ export type {
     SpaceMeetingAgendaItemSummary,
     SpaceMeetingNoteSummary,
     SpaceMeetingSummary,
+    SpaceMeetingTranscriptSummary,
     SpaceMeetingsResult,
 } from './space-meetings.js';
 export {
