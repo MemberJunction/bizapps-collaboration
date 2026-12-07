@@ -18,11 +18,23 @@ import {
     LoadSpaceItemEntityServer,
     LoadSpaceMemberEntityServer,
     LoadSpaceNoteEntityServer,
+    LoadSpaceNoticeEventEntityServer,
+    LoadSpaceNoticeWatermarkEntityServer,
+    LoadSpaceDigestCheckpointEntityServer,
     LoadCollaborationTaskEntityServer,
     LoadTaskAttributionEntityServer,
     LoadSpaceMeetingsAgendaProvider,
     LoadCollaborationAIRunLockdown,
+    LoadCollaborationDigestOperations,
+    LoadCollaborationNotificationOperations,
+    LoadCollaborationSecurityAuditOperations,
+    LoadCollaborationSpaceNoticeOperations,
+    LoadCollaborationChatWritePermissionProvider,
+    LoadCollaborationPromptComponentResolver,
+    LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
+import { InstallCollaborationCommsV2Bridge } from './comms-v2-bridge.js';
 import './generated/generated.js';
 import './space-agent-source-receipt.resolver.js';
 import { createRequire } from 'node:module';
@@ -52,6 +64,7 @@ export const RESOLVER_PATHS = [
     resolve(here, 'grant-operations.resolver.{js,ts}'),
     resolve(here, 'create-space-meeting.resolver.{js,ts}'),
     resolve(here, 'ensure-meeting-space-chat.resolver.{js,ts}'),
+    resolve(here, 'promote-space-note-to-doc.resolver.{js,ts}'),
 ];
 
 export { SpaceAgentSourceReceiptResolver } from './space-agent-source-receipt.resolver.js';
@@ -60,6 +73,19 @@ export {
     mintSpaceLink,
     resolveInvitedSeatsForUser,
 } from './mint-space-link.js';
+
+export {
+    BaseHealthProbe,
+    BaseLiveCrudVerifier,
+    CollaborationPersonaSecurityProbe,
+    CollaborationPersonaSecurityVerifier,
+    LoadCollaborationSecurityAuditOperations,
+    PERSONA_SECURITY_PROBE_KEY,
+    PERSONA_SECURITY_PROBE_OPERATION_KEY,
+    PERSONA_SECURITY_VERIFIER_KEY,
+    PersonaSecurityProbeOperation,
+    runPersonaSecurityProbe,
+} from '@mj-biz-apps/collaboration-core-entities-server';
 
 function installPostgresProviderPrototypeHookFromServer(): void {
     try {
@@ -91,6 +117,18 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadCollaborationTaskEntityServer();
     LoadSpaceMeetingsAgendaProvider();
     LoadCollaborationAIRunLockdown();
+    LoadCollaborationSecurityAuditOperations();
+    LoadCollaborationSpaceNoticeOperations();
+    LoadCollaborationNotificationOperations();
+    LoadCollaborationDigestOperations();
+    InstallCollaborationCommsV2Bridge();
+    LoadSpaceNoticeEventEntityServer();
+    LoadSpaceNoticeWatermarkEntityServer();
+    LoadSpaceDigestCheckpointEntityServer();
+    LoadCollaborationChatWritePermissionProvider();
+    LoadCollaborationPromptComponentResolver();
+    LoadCollaborationSpaceItemArtifactPermissionDelegate();
+    LoadSpaceAudienceActions();
     installPostgresProviderPrototypeHookFromServer();
     try {
         ensurePostgresReceiptContextHook(Metadata.Provider);

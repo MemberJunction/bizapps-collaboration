@@ -29,6 +29,9 @@ import { mjBizAppsCollaborationSpaceNoteFormComponent } from "./Entities/mjBizAp
 import { mjBizAppsCollaborationSpaceRoleTypeFormComponent } from "./Entities/mjBizAppsCollaborationSpaceRoleType/mjbizappscollaborationspaceroletype.form.component";
 import { mjBizAppsCollaborationSpaceTypeFormComponent } from "./Entities/mjBizAppsCollaborationSpaceType/mjbizappscollaborationspacetype.form.component";
 import { mjBizAppsCollaborationSpaceTypeStatusFormComponent } from "./Entities/mjBizAppsCollaborationSpaceTypeStatus/mjbizappscollaborationspacetypestatus.form.component";
+import { mjBizAppsCollaborationSpaceNoticeEventFormComponent } from "./Entities/mjBizAppsCollaborationSpaceNoticeEvent/mjbizappscollaborationspacenoticeevent.form.component";
+import { mjBizAppsCollaborationSpaceNoticeWatermarkFormComponent } from "./Entities/mjBizAppsCollaborationSpaceNoticeWatermark/mjbizappscollaborationspacenoticewatermark.form.component";
+import { mjBizAppsCollaborationSpaceDigestCheckpointFormComponent } from "./Entities/mjBizAppsCollaborationSpaceDigestCheckpoint/mjbizappscollaborationspacedigestcheckpoint.form.component";
    
 
 @NgModule({
@@ -67,24 +70,6 @@ exports: [
 ]
 })
 export class GeneratedForms_SubModule_9 { }
-    
-
-
-@NgModule({
-declarations: [
-    mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent
-],
-imports: [
-    CommonModule,
-    FormsModule,
-    BaseFormsModule,
-    EntityViewerModule,
-    LinkDirectivesModule
-],
-exports: [
-]
-})
-export class GeneratedForms_SubModule_11 { }
     
 
 
@@ -199,7 +184,11 @@ export class GeneratedForms_SubModule_23 { }
 
 @NgModule({
 declarations: [
-    mjBizAppsCollaborationSpaceAnchorFormComponent
+    mjBizAppsCollaborationSpaceAgentSourceReceiptFormComponent,
+    mjBizAppsCollaborationSpaceAnchorFormComponent,
+    mjBizAppsCollaborationSpaceNoticeEventFormComponent,
+    mjBizAppsCollaborationSpaceNoticeWatermarkFormComponent,
+    mjBizAppsCollaborationSpaceDigestCheckpointFormComponent
 ],
 imports: [
     CommonModule,
@@ -221,7 +210,6 @@ declarations: [
 imports: [
     GeneratedForms_SubModule_3,
     GeneratedForms_SubModule_9,
-    GeneratedForms_SubModule_11,
     GeneratedForms_SubModule_14,
     GeneratedForms_SubModule_16,
     GeneratedForms_SubModule_19,

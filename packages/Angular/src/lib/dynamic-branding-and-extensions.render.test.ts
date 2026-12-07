@@ -46,7 +46,6 @@ import {
     CollabSpacePeopleComponent,
     CollabSpaceRailComponent,
     CollabSpaceSettingsComponent,
-    CollabSpaceWorkComponent,
     CollabUploadDialogComponent,
     type SpaceHeaderActionDescriptor,
     type SpaceHeaderChipDescriptor,
@@ -57,7 +56,8 @@ import {
     type SpaceUIContext,
     type AfterSpaceOpenedEvent,
 } from '@mj-biz-apps/collaboration-ng-widgets';
-import { ApprovalInboxComponent, MyTasksComponent, TaskEditPanelComponent, TaskGanttComponent, TaskKanbanComponent } from '@mj-biz-apps/tasks-ng';
+import { ApprovalInboxComponent, MyTasksComponent, TaskEditPanelComponent } from '@mj-biz-apps/tasks-ng';
+import { CollabSpaceWorkWorkspaceComponent } from './space-work-workspace.component.ts';
 import { MJReactModule } from '@memberjunction/ng-react';
 import { CollaborationNoAccessComponent } from './no-access.component.ts';
 import { SpaceDetailsViewComponent } from './space-details-view.component.ts';
@@ -139,35 +139,17 @@ declareComponent(CustomSpaceTabComponent, {
 });
 
 class RailStub {
-    public Mode = 'home';
     public ActiveNav = 'home';
     public Spaces: object[] = [];
     public ActiveSpaceId = '';
-    public SpaceTitle = '';
-    public SpaceIcon = '';
-    public SpaceBand = 'Shared';
-    public ActiveTab = 'Overview';
-    public Tabs: object[] = [];
-    public Conversations: object[] = [];
-    public CanConfigure = false;
-    public ActiveConversationId = '';
-    public CanStartConversation = false;
-    public LibraryCount = 0;
-    public TaskCount = 0;
     public MyTaskCount = 0;
-    public MemberCount = 0;
     public InboxCount = 0;
     public CanCreateSpace = false;
 }
 declareComponent(RailStub, {
     selector: 'mjc-space-rail',
     template: `<nav class="rail-stub"></nav>`,
-    inputs: [
-        'Mode', 'ActiveNav', 'Spaces', 'ActiveSpaceId', 'SpaceTitle', 'SpaceIcon',
-        'SpaceBand', 'ActiveTab', 'Tabs', 'Conversations', 'CanConfigure',
-        'ActiveConversationId', 'CanStartConversation', 'LibraryCount', 'TaskCount',
-        'MyTaskCount', 'MemberCount', 'InboxCount', 'CanCreateSpace',
-    ],
+    inputs: ['ActiveNav', 'Spaces', 'ActiveSpaceId', 'MyTaskCount', 'InboxCount', 'CanCreateSpace'],
 });
 
 class AudiencePillStub {
@@ -281,7 +263,7 @@ function configureProductionSectionTestBed(options: {
                 CollaborationNoAccessComponent,
                 SpaceDetailsViewComponent,
                 CollabSpaceLibraryComponent,
-                CollabSpaceWorkComponent,
+                CollabSpaceWorkWorkspaceComponent,
                 CollabSpaceChatComponent,
                 CollabSpacePeopleComponent,
                 CollabSpaceNotesComponent,
@@ -294,8 +276,6 @@ function configureProductionSectionTestBed(options: {
                 CollabHomeListComponent,
                 TaskEditPanelComponent,
                 MJReactModule,
-                TaskKanbanComponent,
-                TaskGanttComponent,
                 MyTasksComponent,
                 ApprovalInboxComponent,
             ],
@@ -1105,6 +1085,142 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
         expect(collabSource).toContain('<mj-page-layout>');
         expect(collabSource).toContain('this.NotifyLoadComplete()');
         expect(collabSource).not.toContain('Welcome to Collaboration');
+    });
+
+    it('derives overviewHasSharedBand accurately for Team-only vs dual-band spaces and attaches inline tab badge counts', () => {
+        const collabSource = readFileSync(resolve(here, 'collaboration-section.component.ts'), 'utf8');
+        const railTagMatch = collabSource.match(/<mjc-space-rail[\s\S]*?\/>/);
+        expect(railTagMatch).not.toBeNull();
+        expect(railTagMatch![0]).not.toContain('[Tabs]');
+        expect(railTagMatch![0]).not.toContain('[Mode]');
+        expect(collabSource).toContain('[HasSharedBand]="overviewHasSharedBand"');
+        expect(collabSource).toContain('[Conversations]="spaceConversations"');
+
+        configureProductionSectionTestBed({});
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+
+        // Team-only space (staff viewer, Team audience, Team default band, 0 shared items) -> HasSharedBand = false
+        comp.activeSpaceId = SPACE_ID;
+        comp.spaceAudienceBand = 'Team';
+        comp.typeDefaultBand = 'Team';
+        comp.overviewSharedItems = [];
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
+        expect(comp.overviewHasSharedBand).toBe(false);
+
+        // Dual-band space with outside participants -> HasSharedBand = true
+        comp.spaceAudienceBand = 'Shared';
+        expect(comp.overviewHasSharedBand).toBe(true);
+
+        // External / Shared-only viewer always sees the Shared band
+        comp.spaceAudienceBand = 'Team';
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(false);
+        expect(comp.overviewHasSharedBand).toBe(true);
+
+        // Inline badge counts populate on built-in tabs when counts are positive
+        comp.libraryTotalCount = 4;
+        comp.taskCount = 2;
+        comp.spaceConversations = [
+            { id: 'c1', name: 'General', kind: 'General', band: 'Shared' },
+            { id: 'c2', name: 'Team Sync', kind: 'Private', band: 'Team' },
+        ];
+        comp.headerTotalPeople = 6;
+        const tabCounts = new Map(comp.tabs.map((t) => [t.id, t.count]));
+        expect(tabCounts.get('Library')).toBe(4);
+        expect(tabCounts.get('Work')).toBe(2);
+        expect(tabCounts.get('Chat')).toBe(2);
+        expect(tabCounts.get('People')).toBe(6);
+    });
+
+    it('renders full-width custom BaseSpaceTab components when a UI driver overrides built-in Overview or Work tabs (preserving pinned strip on Overview)', async () => {
+        class CustomOverviewTabComponent {
+            public SpaceId = '';
+        }
+        declareComponent(CustomOverviewTabComponent, {
+            selector: 'cx-custom-overview-tab',
+            template: `<div class="custom-overview-body">Custom Full-Width Overview for {{ SpaceId }}</div>`,
+            inputs: ['SpaceId'],
+        });
+
+        class CustomWorkTabComponent {
+            public SpaceId = '';
+        }
+        declareComponent(CustomWorkTabComponent, {
+            selector: 'cx-custom-work-tab',
+            template: `<div class="custom-work-body">Custom Full-Width Work for {{ SpaceId }}</div>`,
+            inputs: ['SpaceId'],
+        });
+
+        class BuiltInOverrideDriver extends BaseSpaceTypeUIDriver {
+            public override GetTabs(_ctx: SpaceUIContext, defaultTabs: SpaceTabDescriptor[]): SpaceTabDescriptor[] {
+                return [
+                    ...defaultTabs.filter((t) => t.key.toLowerCase() !== 'overview' && t.key.toLowerCase() !== 'work'),
+                    { key: 'overview', label: 'Executive Hub', sortKey: 10, component: CustomOverviewTabComponent as never },
+                    { key: 'work', label: 'Work & Tracker', sortKey: 30, component: CustomWorkTabComponent as never },
+                ];
+            }
+        }
+
+        MJGlobal.Instance.ClassFactory.Register(BaseSpaceTypeUIDriver, BuiltInOverrideDriver, 'cx-builtin-override-driver', 1);
+
+        const spaceEntityInfo = buildSpaceEntityInfo();
+        const loadedSpace = new mjBizAppsCollaborationSpaceEntity(spaceEntityInfo);
+        loadedSpace.ID = SPACE_ID;
+        loadedSpace.Name = 'Executive Hub Space';
+        loadedSpace.SpaceTypeID = TYPE_ID;
+        vi.spyOn(loadedSpace, 'Load').mockResolvedValue(true);
+
+        const spaceTypeInfo = buildEntityInfoWithFields(
+            'entity-space-types-override',
+            'MJ_BizApps_Collaboration: Space Types',
+            ['ID', 'Code', 'Name', 'UIDriverClass', 'MessagingPanel', 'LibraryPanel', 'WorkPanel', 'DefaultBand'],
+        );
+        const spaceType = new mjBizAppsCollaborationSpaceTypeEntity(spaceTypeInfo);
+        spaceType.ID = TYPE_ID;
+        spaceType.Code = 'executive-hub';
+        spaceType.Name = 'Executive Hub';
+        spaceType.UIDriverClass = 'cx-builtin-override-driver';
+        spaceType.MessagingPanel = true;
+        spaceType.LibraryPanel = true;
+        spaceType.WorkPanel = true;
+
+        const { providerStub } = createProviderMock({
+            spaceEntityInfo,
+            rawSpaces: [{ ID: SPACE_ID, Name: 'Executive Hub Space', SpaceTypeID: TYPE_ID, OwnerID: USER_ID }],
+            loadSpaceEntity: async () => loadedSpace,
+            spaceType,
+            statusEntities: [],
+        });
+
+        configureProductionSectionTestBed({ queryParams: { view: 'home' } });
+        spyOnSectionProviders(providerStub);
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.Data = { Configuration: { tabId: 'tab-1', queryParams: { view: 'home' } } } as CollaborationSectionResource['Data'];
+        fixture.detectChanges();
+        await flushAsyncWork();
+
+        comp.onSpaceOpenRequested(SPACE_ID);
+        await flushAsyncWork();
+        comp.spacePins = [{ id: 'p1', kind: 'Record', title: 'Pinned Charter', subtitle: 'Note', iconClass: 'fa-solid fa-note-sticky', target: 'note:1', spaceId: SPACE_ID, spaceName: 'Executive Hub Space' }];
+        comp['changeDetector'].markForCheck();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const hostEl = fixture.nativeElement as HTMLElement;
+        // Overview override mounts full-width custom component instead of default mjc-space-overview, keeping pinned strip above it
+        expect(hostEl.querySelector('mjc-space-overview')).toBeNull();
+        expect(hostEl.querySelector('.pinned-wrap')).not.toBeNull();
+        expect(hostEl.querySelector('[data-testid="contributed-tab-stage"] .custom-overview-body')?.textContent).toContain(`Custom Full-Width Overview for ${SPACE_ID}`);
+
+        // Switching to overridden Work tab mounts custom Work component full-width instead of default mjc-space-work-workspace
+        comp.onTabSelectRequested('Work');
+        comp['changeDetector'].markForCheck();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(hostEl.querySelector('mjc-space-work-workspace')).toBeNull();
+        expect(hostEl.querySelector('mjc-space-work')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="contributed-tab-stage"] .custom-work-body')?.textContent).toContain(`Custom Full-Width Work for ${SPACE_ID}`);
     });
 });
 

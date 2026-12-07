@@ -31,7 +31,8 @@ Collaboration's Angular widgets. They take plain values, emit events, and work i
 | `mjc-space-overview` | `CollabSpaceOverviewComponent` | Frame 02 Overview page composite (needs-you strip, cards grid, mini room, sub-spaces), with a read-only About card for the details a space's type keeps of its own, which the host draws in the `[mjcAbout]` slot |
 | `mjc-space-library` | `CollabSpaceLibraryComponent` | Frame 03 Library page composite (collections, files table, item preview drawer) |
 | `mjc-share-check-dialog` | `CollabShareCheckDialogComponent` | Frame 04 Share check modal dialog composite. It opens with the focus on its content, not on a button, so Enter right after it opens shares nothing |
-| `mjc-upload-dialog` | `CollabUploadDialogComponent` | Uploads a file to a space, in a band the seat may choose |
+| `mjc-upload-dialog` | `CollabUploadDialogComponent` | Uploads a file or links a cloud document to a space, in a band the seat may choose, with embedded XS-8 ingest disclosure |
+| `mjc-upload-ingest-disclosure` | `CollabUploadIngestDisclosureComponent` | Inline and expandable domain-neutral upload ingest, indexing, visibility scope, and retention disclosure (`XS-8`) |
 | `mjc-new-conversation-dialog` | `CollabNewConversationDialogComponent` | Starts a conversation: its name and kind (General, Topic or Internal Only) |
 | `mjc-home-list` | `CollabHomeListComponent` | The rows behind one of Home's counts, how many there are in all when the list is cut short, and a failed read with a way to try again |
 | `mjc-new-space-dialog` | `CollabNewSpaceDialogComponent` | Starts a space: its kind, its name and description, and the kind's own details, which the host draws in the `[mjcDetails]` slot and holds Create for until the required ones are filled in |
@@ -58,7 +59,7 @@ The build is `ngc`, into `dist/`. The tests use Vitest, 161 in all: `widgets.tes
 
 ## Stage 4 widgets
 
-- `mjc-space-notes` (B21): the Notes list and composer; promotion asks first (call 15), *Turn into document*, pin, edit and delete are events the section answers.
+- `mjc-space-notes` (B21): the Notes list and composer (`ChangeDetectionStrategy.OnPush`, pure `--mj-*`/`--mjc-*` tokens with zero raw color literals). Promotion asks first (call 15); *Turn into document* guards against concurrent double-click (`TurningIntoDocumentNoteId` + `IsSaving`), displays post-promotion document links (`PromotedDocsByNoteId` / `OpenDocumentRequested`), falls back gracefully for empty/untitled notes (`Untitled Note`), and strips raw Markdown syntax (`formatNotePreviewText`) from rendered note card previews while preserving full Markdown for editing and native `MJ: Artifacts` document promotion.
 - `mjc-pinned-strip` (B22): the viewer's pins, on a space's Overview and on Home across spaces.
 - `mjc-space-data` (B19): what the space's grants offer, the chosen one's rows, or the projected host for a component; the empty state says what the type reaches.
 - `mjc-space-header` gains the star (MJ's User Favorites).

@@ -6,12 +6,20 @@ import { type BaseEntity, CompositeKey, LogError, Metadata, RunView, type UserIn
 import { BaseResourceComponent, SharedService } from '@memberjunction/ng-shared';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { FormResolverService } from '@memberjunction/ng-base-forms';
-import { MJAlertComponent, MJPageLayoutComponent, MJPageBodyComponent, MJButtonDirective, MJClickableDirective, MJDialogComponent, MJEmptyStateComponent, MJViewToggleComponent, type ViewToggleOption } from '@memberjunction/ng-ui-components';
+import { MJAlertComponent, MJPageLayoutComponent, MJPageBodyComponent, MJButtonDirective, MJClickableDirective, MJDialogComponent, MJEmptyStateComponent, type ViewToggleOption } from '@memberjunction/ng-ui-components';
 import type { ResourceData, MJUserEntity } from '@memberjunction/core-entities';
 
 import { buildConversationEntries, chooseActiveConversation } from './logic/conversation-list.js';
 import { rulesForSpace, rulesFromServerDocument, sameRules } from './logic/space-rules';
 import { recordLinkKeyPairs } from './logic/record-link.js';
+import {
+    ARTIFACTS_ENTITY_NAME,
+    artifactIconClass,
+    detectArtifactFileKind,
+    extractArtifactIdFromRecordLink,
+    isArtifactEntityName,
+    parsePinTarget,
+} from './logic/artifact-open.js';
 import { spaceTurnFailure, spaceTurnInput, spaceTurnResult } from './logic/agent-turn.js';
 import {
     buildActiveKnowledgeSourceBands,
@@ -25,7 +33,17 @@ import {
 import { chatState, HostRulesWanted, type ChatState, type SeatLookup } from './logic/chat-state.js';
 import { openSpaceFile, openUseFields } from './logic/open-file.js';
 import { applySettingsChanges, buildSettingsModel, DEFAULT_TYPE_COLOR, SettingsSession } from './logic/settings-model.js';
-import { DEFAULT_SPACE_RULES, type EffectiveSpaceConfiguration, type EffectiveSpaceRules, type NeedsYouItem, GrantsForViewer, noteDocument, notePromotionVerdict, promotionConsequence, SPACE_UPLOAD_MAX_BYTES, uploadBandChoice } from '@mj-biz-apps/collaboration-core';
+import { DEFAULT_SPACE_RULES, type EffectiveSpaceConfiguration, type EffectiveSpaceRules, type NeedsYouItem, GrantsForViewer, notePromotionVerdict, promotionConsequence, SPACE_UPLOAD_MAX_BYTES, uploadBandChoice } from '@mj-biz-apps/collaboration-core';
+import {
+    buildPromotedDocumentLibraryRow,
+    buildPromoteSpaceNoteInput,
+    evaluateNoteTurnIntoDocument,
+    navigateToPromotedArtifactDocument,
+    parsePromoteSpaceNotePayload,
+    upsertPromotedDocumentRow,
+    type PromotedNoteDocumentResult,
+} from './logic/note-to-document.js';
+import { notesVisibleTo } from './logic/visible-notes.js';
 import { summarizeSeats } from './logic/seat-summary.js';
 import { photosByUser, type PersonPhotoRow, type UserPhotoRow } from './logic/member-photos.js';
 import { LatestOnly } from './logic/latest-only.js';
@@ -43,7 +61,7 @@ import { SpaceDetailsViewComponent } from './space-details-view.component';
 import { newSpaceKinds, subSpaceKinds, type NewSpaceKind } from './logic/new-space-types.js';
 import { closeConsequence, readFromPayload, type CloseConsequenceState } from './logic/close-consequence.js';
 import { buildSpaceTabs, buildSpaceTabsSafely, resolveTabId, tabIdFromUrl, type SpaceTabModel } from './logic/space-tabs.js';
-import { railFlags, railModeFor } from './logic/rail-flags.js';
+import { railFlags } from './logic/rail-flags.js';
 import { seatActions } from './logic/seat-actions.js';
 import { grantableRoles, type RoleOption } from './logic/grantable-roles.js';
 import { accessChain, nearestSeats } from './logic/reached-people.js';
@@ -64,17 +82,22 @@ import {
     mjBizAppsCollaborationSpaceMemberPinEntity,
     type mjBizAppsCollaborationSpaceTypeStatusEntity,
 } from '@mj-biz-apps/collaboration-entities';
-import { TaskEntity } from '@mj-biz-apps/tasks-entities';
+import { TaskEntity, type mjBizAppsTasksTaskDependencyEntity } from '@mj-biz-apps/tasks-entities';
 import { CollaborationEngineBase } from '@mj-biz-apps/collaboration-engine-base';
 import { PEOPLE_ENTITY, ResolvePersonIDForUser, ResolvePersonIDsForUsers } from '@mj-biz-apps/common-entities';
+import type { TaskPriorityValue, TaskStatusValue, TaskWidgetItem } from '@mj-biz-apps/tasks-ng-widgets';
 import {
-    TaskKanbanComponent,
-    TaskGanttComponent,
     MyTasksComponent,
     ApprovalInboxComponent,
     type BeforeKanbanStatusChangeEvent,
+    type BeforeStatusChangeEvent,
+    type TaskGanttDependencyInput,
     TaskEditPanelComponent,
 } from '@mj-biz-apps/tasks-ng';
+import {
+    CollabSpaceWorkWorkspaceComponent,
+    type SpaceWorkQuickAddEvent,
+} from './space-work-workspace.component.js';
 import type {
     AgentReplyMode,
     AgentTurnHandler,
@@ -82,6 +105,11 @@ import type {
     AgentTurnResult,
 } from '@memberjunction/ng-conversations';
 import {
+    CollabArtifactSlideoverComponent,
+    COLLAB_OPEN_ARTIFACT,
+    normalizeArtifactOpenRequest,
+    type SpaceArtifactOpenCallback,
+    type SpaceArtifactOpenRequest,
     CollabSpaceRailComponent,
     CollabSpaceHeaderComponent,
     CollabSpaceTabsComponent,
@@ -90,7 +118,6 @@ import {
     CollabShareCheckDialogComponent,
     CollabAudiencePillComponent,
     CollabUploadDialogComponent,
-    CollabSpaceWorkComponent,
     CollabSpaceChatComponent,
     CollabSpacePeopleComponent,
     CollabSpaceSettingsComponent,
@@ -140,11 +167,13 @@ import {
     type SpaceSettingsModel,
     type SpaceDetailsFormDescriptor,
     type SpaceConversationItem,
+    CollabTypeTileComponent,
     CollabSpaceNotesComponent,
     CollabPinnedStripComponent,
     CollabSpaceDataComponent,
-    type NoteModel,
     type NoteDraft,
+    type NoteModel,
+    type PromotedNoteDocLink,
     type PinModel,
     type DataEntryModel,
     type DataRunModel,
@@ -163,7 +192,6 @@ import type { AgendaItem } from '@mj-biz-apps/collaboration-core';
 import { CollabContributedTabHostDirective, type ContributedMeetingTabInstance } from './contributed-tab-host.directive';
 import { MJReactModule } from '@memberjunction/ng-react';
 import type { ComponentSpec } from '@memberjunction/interactive-component-types';
-import { notesVisibleTo } from './logic/visible-notes.js';
 import { chooseTaskSpace } from './logic/task-space.js';
 import { resolveDeepLinkedSpace } from './logic/space-deep-link.js';
 import { type AssignableSeat, assignableUsers, assigneeScopeFilter } from './logic/assignee-scope.js';
@@ -176,13 +204,74 @@ import {
     normalizeSettingsSections,
 } from './logic/space-extensions.js';
 
-/** The Space Notes entity's id on this host, which a pin names as its target entity. */
-const notesEntityId = (): string => Metadata.Provider.EntityByName('MJ_BizApps_Collaboration: Space Notes')?.ID ?? '';
 /** A pin's record key, bare: `ID|<uuid>` and `<uuid>` name the same record. */
 const bareRecordId = (recordId: string): string => (recordId.toLowerCase().startsWith('id|') ? recordId.slice(3) : recordId);
-interface NoteRow { ID: string; SpaceID: string; Title: string; Body: string | null; Band: SpaceBand; Visibility: 'Space' | 'Private'; AuthorUserID: string; AuthorUser?: string | null; __mj_UpdatedAt: string }
 interface PinRow { ID: string; SpaceID: string; UserID: string; Kind: 'Record' | 'Grant'; TargetEntityID: string | null; TargetRecordID: string | null; GrantID: string | null; Sequence: number }
+interface NoteRow { ID: string; SpaceID: string; Title: string | null; Body: string | null; Band: SpaceBand; Visibility: 'Space' | 'Private'; AuthorUserID: string; AuthorUser?: string | null; __mj_UpdatedAt: string }
 interface AnchorRow { ID: string; Role: string; Entity: string; EntityID: string; RecordID: string; IsPrimary: boolean }
+interface RawSpaceItemRow {
+    ID: string;
+    SpaceID: string;
+    EntityID: string;
+    Entity?: string;
+    RecordID: string;
+    Band: SpaceBand;
+    Folder?: string | null;
+    PromotedAt?: string | null;
+    PromotedByUser?: string | null;
+    __mj_CreatedAt: string;
+    __mj_UpdatedAt: string;
+}
+interface RawSpaceChatRow {
+    ID: string;
+    SpaceID: string;
+    ConversationID: string;
+    Name: string;
+    Subject?: string | null;
+    Kind: string;
+    Status: string;
+    __mj_CreatedAt: string;
+    __mj_UpdatedAt: string;
+}
+interface RawSpaceMemberRow {
+    ID: string;
+    SpaceID: string;
+    UserID: string;
+    User?: string | null;
+    UserEmail?: MJUserEntity['Email'];
+    SpaceRoleType?: string | null;
+    SpaceRoleTypeID?: string | null;
+    Space?: string | null;
+    Band: SpaceBand;
+    Status: string;
+    __mj_CreatedAt: string;
+}
+interface OverviewDetailRow {
+    ID: string;
+    Role: string;
+    Message: string;
+    User?: string;
+    UserID?: string | null;
+    __mj_CreatedAt: string;
+}
+interface RawTaskRow {
+    ID: string;
+    Name: string;
+    Description?: string | null;
+    Status?: TaskStatusValue | null;
+    Priority?: TaskPriorityValue | null;
+    PercentComplete?: number | null;
+    DueAt?: string | null;
+    StartedAt?: string | null;
+    ParentID?: string | null;
+    RootParentID?: string | null;
+    Sequence?: number | null;
+    BlockedReason?: string | null;
+    TypeID?: string | null;
+    Type?: string | null;
+    HoursEstimated?: number | null;
+    HoursActual?: number | null;
+}
 import { MentionParser, type MentionPerson } from '@memberjunction/conversations-runtime';
 import { CollaborationNoAccessComponent } from './no-access.component';
 
@@ -191,8 +280,11 @@ interface RawSpaceRecord {
     Name: mjBizAppsCollaborationSpaceEntity['Name'];
     Description?: mjBizAppsCollaborationSpaceEntity['Description'];
     ParentID?: mjBizAppsCollaborationSpaceEntity['ParentID'];
+    /** The organization the space belongs to; read with every other column, so the engine's reach cache keeps the boundary. */
+    OrganizationID?: string | null;
     IconClass?: mjBizAppsCollaborationSpaceEntity['IconClass'];
     Color?: mjBizAppsCollaborationSpaceEntity['Color'];
+    ImageURL?: mjBizAppsCollaborationSpaceEntity['ImageURL'];
     BackgroundImageURL?: mjBizAppsCollaborationSpaceEntity['BackgroundImageURL'];
     SpaceType?: string;
     SpaceTypeID: mjBizAppsCollaborationSpaceEntity['SpaceTypeID'];
@@ -212,7 +304,7 @@ function isValidUuid(id?: string | null): boolean {
     return !!id && UUID_REGEX.test(id.trim());
 }
 
-export type WorkViewMode = 'list' | 'kanban' | 'gantt';
+export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
 
 /**
  * Collaboration section resource host for MemberJunction Explorer (L3).
@@ -232,7 +324,6 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
         MJAlertComponent,
         MJClickableDirective,
         MJEmptyStateComponent,
-        MJViewToggleComponent,
         CollabSpaceRailComponent,
         CollabSpaceHeaderComponent,
         CollabSpaceTabsComponent,
@@ -241,27 +332,36 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
         CollabShareCheckDialogComponent,
         CollabAudiencePillComponent,
         CollabUploadDialogComponent,
-        CollabSpaceWorkComponent,
+        CollabSpaceWorkWorkspaceComponent,
         CollabSpaceChatComponent,
         CollabSpacePeopleComponent,
         CollabSpaceSettingsComponent,
         CollabNewConversationDialogComponent,
         CollabNewSpaceDialogComponent,
         CollabHomeListComponent,
+        CollabTypeTileComponent,
         CollabSpaceNotesComponent,
         CollabPinnedStripComponent,
         CollabSpaceDataComponent,
         CollabContributedTabHostDirective,
+        CollabArtifactSlideoverComponent,
         MJDialogComponent,
         TaskEditPanelComponent,
         MJReactModule,
         CollaborationNoAccessComponent,
-        TaskKanbanComponent,
-        TaskGanttComponent,
         MyTasksComponent,
         ApprovalInboxComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
+    providers: [
+        {
+            provide: COLLAB_OPEN_ARTIFACT,
+            useFactory: (): SpaceArtifactOpenCallback => {
+                const host = inject(CollaborationSectionResource);
+                return (request: string | SpaceArtifactOpenRequest): void => host.openArtifactSlideover(request);
+            },
+        },
+    ],
     styles: [`
         :host {
             display: flex;
@@ -296,6 +396,13 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
             flex: 1 1 auto;
             min-height: 0;
             overflow: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        .contributed-tab-stage {
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
             display: flex;
             flex-direction: column;
         }
@@ -580,8 +687,8 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
             display: flex;
             flex-direction: column;
         }
-        .work-kanban-pane, .work-gantt-pane {
-            padding: 16px;
+        .work-kanban-pane, .work-gantt-pane, .work-workspace-pane {
+            padding: 16px 20px;
             height: 100%;
             box-sizing: border-box;
             flex: 1;
@@ -696,33 +803,16 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                 } @else {
                     <div class="mjc-shell">
                         <mjc-space-rail
-                            [Mode]="railMode"
                             [ActiveNav]="activeView"
                             [Spaces]="spaces"
-                            [ActiveSpaceId]="activeSpaceId"
-                            [SpaceTitle]="spaceTitle"
-                            [SpaceIcon]="headerTypeIcon"
-                            [SpaceBand]="spaceAudienceBand"
-                            [ActiveTab]="activeTab"
-                            [Tabs]="tabs"
-                            [Conversations]="spaceConversations"
-                            [CanConfigure]="showsSettings"
-                            [ActiveConversationId]="activeConversationId"
-                            [CanStartConversation]="canStartConversation"
-                            [LibraryCount]="libraryTotalCount"
-                            [TaskCount]="taskCount"
+                            [ActiveSpaceId]="activeView === 'space' ? activeSpaceId : ''"
                             [MyTaskCount]="myTaskCount"
-                            [MemberCount]="headerTotalPeople"
                             [InboxCount]="0"
                             [CanCreateSpace]="canCreateSpace"
                             (SpaceCreateRequested)="openNewSpaceDialog()"
                             (SpaceOpenRequested)="onSpaceOpenRequested($event)"
                             (SpaceToggleRequested)="onSpaceToggleRequested($event)"
                             (NavSelectRequested)="onNavSelectRequested($event)"
-                            (TabSelectRequested)="onTabSelectRequested($event)"
-                            (ConversationSelectRequested)="onSpaceConversationSelected($event)"
-                            (NewConversationRequested)="openNewConversationDialog()"
-                            (BackToSpacesRequested)="onBackToSpacesRequested()"
                         />
 
                         <main class="main">
@@ -809,9 +899,13 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     @for (space of filteredSpaces; track space.id) {
                                                         <div class="space-directory-card" [class.closed]="space.isClosed" [mjClickable]="space.name" (click)="onSpaceOpenRequested(space.id)">
                                                             <div class="card-top">
-                                                                <div class="space-icon-box" [style.background-color]="space.color || null">
-                                                                    <i [class]="space.iconClass"></i>
-                                                                </div>
+                                                                <mjc-type-tile
+                                                                    [IconClass]="space.iconClass"
+                                                                    [Color]="space.color"
+                                                                    [ImageUrl]="space.imageUrl || null"
+                                                                    [IsClosed]="space.isClosed"
+                                                                    Size="lg"
+                                                                ></mjc-type-tile>
                                                                 <div class="space-type-badge">
                                                                     @if (space.parentName) {
                                                                         <span>{{ space.parentName }} / </span>
@@ -885,6 +979,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                             @if (currentPersonId) {
                                                 <bizapps-my-tasks
                                                     [PersonID]="currentPersonId"
+                                                    [Provider]="ProviderToUse"
                                                     [ShowCreateButton]="false"
                                                     (AfterTaskSelected)="onMyTaskSelected($event.ID)"
                                                     (TaskDoubleClicked)="onTaskDoubleClicked($event.ID)"
@@ -956,6 +1051,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                         [Breadcrumbs]="breadcrumbs"
                                         [TypeColor]="headerTypeColor"
                                         [TypeIconClass]="headerTypeIcon"
+                                        [ImageUrl]="headerImageUrl"
                                         [Title]="spaceTitle"
                                         [TypeName]="spaceTypeName"
                                         [Status]="spaceStatus"
@@ -990,11 +1086,6 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     <span>{{ act.label }}</span>
                                                 </button>
                                             }
-                                            @if (canAddHere && hasTab('Notes') && activeTab !== 'Notes') {
-                                                <button mjButton Variant="secondary" Size="md" (click)="onQuickNoteClicked()" title="Write a note in this space">
-                                                    <i class="fa-solid fa-note-sticky"></i>Note
-                                                </button>
-                                            }
                                             @if (activeTab === 'Overview') {
                                                 @if (canInviteHere) {
                                                     <button mjButton Variant="secondary" Size="md" (click)="onInviteClicked()">
@@ -1023,19 +1114,34 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                         @if (isLoadingSpace) {
                                             <mj-loading Text="Loading space..."></mj-loading>
                                         } @else {
+                                        @if (activeTab === 'Overview' && spacePins.length > 0) {
+                                            <div class="pinned-wrap">
+                                                <mjc-pinned-strip [Pins]="spacePins" [Title]="pinnedLabel" (OpenRequested)="onPinOpen($event)" (UnpinRequested)="onUnpin($event)" />
+                                            </div>
+                                        }
+                                        @if (contributedTabComponent; as tabComponent) {
+                                            <div class="contributed-tab-stage" data-testid="contributed-tab-stage">
+                                                <ng-container
+                                                    [mjcContributedTabHost]="tabComponent"
+                                                    [TabInputs]="{ SpaceId: activeSpaceId, SpaceTypeCode: activeSpaceTypeCode, SpaceName: spaceTitle, CanSchedule: canAddHere, CanSeeTeamSide: canSeeTeamSide, DefaultBand: bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand, AllowedBands: bandChoice?.allowed ?? bothBands, OpenArtifact: openArtifactSlideoverBound }"
+                                                    (CreateMeetingRequested)="onCreateSpaceMeeting($event.draft, $event.instance)"
+                                                    (OpenMeetingChatRequested)="onOpenMeetingChat($event)"
+                                                    (OpenMeetingRequested)="onOpenMeetingRecord($event)"
+                                                    (OpenArtifactRequested)="onOpenArtifactRequested($event)"
+                                                    (OpenTaskRequested)="onOpenMeetingFollowUpTask($event)"
+                                                ></ng-container>
+                                            </div>
+                                        } @else {
                                         @switch (activeTab) {
                                             @case ('Overview') {
-                                                @if (spacePins.length > 0) {
-                                                    <div class="pinned-wrap">
-                                                        <mjc-pinned-strip [Pins]="spacePins" [Title]="pinnedLabel" (OpenRequested)="onPinOpen($event)" (UnpinRequested)="onUnpin($event)" />
-                                                    </div>
-                                                }
                                                 <mjc-space-overview
                                                     #spaceOverview
                                                     [SpaceId]="activeSpaceId"
                                                     [ContributedCards]="overviewContributedCards"
                                                     [ShowLibraryLink]="hasTab('Library')"
                                                     [ShowChatLink]="hasTab('Chat')"
+                                                    [HasSharedBand]="overviewHasSharedBand"
+                                                    [CanUpload]="canAddHere && hasTab('Library')"
                                                     [SpaceName]="spaceTitle"
                                                     [FirmName]="firmName"
                                                     [ClientOrgName]="clientOrgName"
@@ -1056,6 +1162,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     [HasAbout]="hasDetails"
                                                     [AboutTitle]="aboutTitle"
                                                     (OpenLibraryRequested)="onOpenLibraryRequested()"
+                                                    (UploadRequested)="onUploadClicked()"
                                                     (OpenChatRequested)="onOpenChatRequested()"
                                                     (ItemSelectRequested)="onItemSelected($event)"
                                                     (ShareRequested)="onShareRequested($event)"
@@ -1082,6 +1189,12 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     [SmartViews]="librarySmartViews"
                                                     [CanSeeTeamSide]="canSeeTeamSide"
                                                     [CanShareItems]="canShareItems"
+                                                    [ShowUploadDisclosure]="canAddHere"
+                                                    [HasCustomDocsTab]="hasCustomDocsTab"
+                                                    [SpaceName]="spaceTitle"
+                                                    [DefaultUploadBand]="bandChoice?.start ?? typeDefaultBand ?? null"
+                                                    [UploadMaxBytes]="uploadMaxBytes"
+                                                    [AgentRetrieval]="spaceSettings.agentRetrieval || 'Included'"
                                                     [Rows]="libraryRows"
                                                     [SelectedRowId]="selectedItemId || ''"
                                                     [ShowDrawer]="isDrawerOpen"
@@ -1103,52 +1216,31 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                             }
                                             @case ('Work') {
                                                 <div class="work-tab-container">
-                                                    <div class="work-view-toolbar">
-                                                        <mj-view-toggle
-                                                            [Options]="workViewOptions"
-                                                            [ActiveKey]="workViewMode"
-                                                            (KeyChange)="onWorkViewModeChanged($event)"
+                                                    <div class="work-view-body work-workspace-pane">
+                                                        <mjc-space-work-workspace
+                                                            [SpaceId]="activeSpaceId"
+                                                            [Provider]="ProviderToUse"
+                                                            [PersonID]="currentPersonId || null"
+                                                            [Tasks]="spaceWorkWidgetTasks"
+                                                            [Dependencies]="spaceTaskDependencies"
+                                                            [TaskBands]="spaceTaskBands"
+                                                            [ExtraFilter]="taskScopeFilter"
+                                                            [ParentTaskFilter]="taskScopeFilter"
+                                                            [DefaultBand]="bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand"
+                                                            [AllowedBands]="bandChoice?.allowed ?? bothBands"
+                                                            [CanSeeTeamSide]="canSeeTeamSide"
+                                                            [CanCreateTask]="!isSpaceClosed && canContribute"
+                                                            [ReadOnly]="isSpaceClosed || !canContribute"
+                                                            [ShowOpenForm]="canSeeTeamSide"
+                                                            [ShowTimeEffort]="canSeeTeamSide"
+                                                            [ViewMode]="workViewMode"
+                                                            PreferenceKey="Collaboration.SpaceWork.ViewMode"
+                                                            (ViewModeChange)="onWorkViewModeChanged($event)"
+                                                            (TaskAdd)="onWorkspaceTaskAdd($event)"
+                                                            (BeforeStatusChange)="onBeforeWorkStatusChange($event)"
+                                                            (BeforeKanbanStatusChange)="onBeforeKanbanStatusChange($event)"
+                                                            (TaskMutated)="onWorkspaceTaskMutated($event)"
                                                         />
-                                                    </div>
-                                                    <div class="work-view-body">
-                                                        @switch (workViewMode) {
-                                                            @case ('list') {
-                                                                <mjc-space-work
-                                                                    [Tasks]="spaceTasks"
-                                                                    [SpaceName]="spaceTitle"
-                                                                    [DefaultBand]="bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand"
-                                                                    [CanCreateTask]="!isSpaceClosed && canContribute"
-                                                                    [ReadOnly]="isSpaceClosed || !canContribute"
-                                                                    [AllowedBands]="bandChoice?.allowed ?? bothBands"
-                                                                    [CanSeeTeamSide]="canSeeTeamSide"
-                                                                    (TaskSelectRequested)="onTaskSelected($event)"
-                                                                    (TaskToggleRequested)="onTaskToggled($event)"
-                                                                    (CreateTaskRequested)="onCreateTask($event)"
-                                                                />
-                                                            }
-                                                            @case ('kanban') {
-                                                                <div class="work-kanban-pane">
-                                                                    <bizapps-task-kanban
-                                                                        [ExtraFilter]="taskScopeFilter"
-                                                                        [ReadOnly]="isSpaceClosed || !canContribute"
-                                                                        (BeforeStatusChange)="onBeforeKanbanStatusChange($event)"
-                                                                        (TaskClicked)="onTaskDoubleClicked($event)"
-                                                                        (TaskDoubleClicked)="onTaskDoubleClicked($event)"
-                                                                    />
-                                                                </div>
-                                                            }
-                                                            @case ('gantt') {
-                                                                <div class="work-gantt-pane">
-                                                                    <bizapps-task-gantt
-                                                                        [ExtraFilter]="taskScopeFilter"
-                                                                        [Height]="'620px'"
-                                                                        [ReadOnly]="isSpaceClosed || !canContribute"
-                                                                        (TaskClicked)="onTaskDoubleClicked($event)"
-                                                                        (TaskDoubleClicked)="onTaskDoubleClicked($event)"
-                                                                    />
-                                                                </div>
-                                                            }
-                                                        }
                                                     </div>
                                                 </div>
                                             }
@@ -1174,6 +1266,8 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     [EnableDecisionRouting]="chatDecisionRoutingAvailable"
                                                     [CanStartConversation]="canStartConversation && !isSpaceClosed"
                                                     [HasConversations]="spaceConversations.length > 0"
+                                                    [Conversations]="spaceConversations"
+                                                    [ActiveConversationId]="activeConversationId"
                                                     [MentionPeople]="chatMentionPeople"
                                                     [SpaceMembers]="spaceMembers"
                                                     [AgentHistoryFrom]="chatAgentHistoryFrom"
@@ -1185,6 +1279,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     (RetrievalScopeChanged)="onChatRetrievalScopeChanged($event)"
                                                     (CitationClicked)="onChatCitationClicked($event)"
                                                     (SourceReceiptOpenRequested)="onChatSourceReceiptOpen($event)"
+                                                    (ArtifactOpenRequested)="onOpenArtifactRequested($event)"
                                                     (AfterAgentTurnCompleted)="onChatAfterAgentTurnCompleted()"
                                                     [AutoNameConversation]="false"
                                                     [ComposerDraft]="composerDraft"
@@ -1194,6 +1289,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     (PendingMessageConsumed)="pendingChatMessage = null; pendingChatMessageConversationId = null"
                                                     (LinkedItemOpenRequested)="onOpenLinkedWorkstreamItem($event)"
                                                     (RecordLinkOpenRequested)="onOpenRecordLink($event)"
+                                                    (ConversationSelectRequested)="onSpaceConversationSelected($event)"
                                                     (NewConversationRequested)="openNewConversationDialog()"
                                                 />
                                             }
@@ -1225,6 +1321,8 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     [ErrorMessage]="notesError"
                                                     [IsSaving]="isSavingNote"
                                                     [SaveError]="noteSaveError"
+                                                    [TurningIntoDocumentNoteId]="turningIntoDocumentNoteId"
+                                                    [PromotedDocsByNoteId]="promotedDocsByNoteId"
                                                     [CanWrite]="canContribute"
                                                     [CanSeeTeam]="canSeeTeamSide"
                                                     [IsReadOnly]="isSpaceClosed"
@@ -1232,12 +1330,11 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     [SharedLabel]="sharedBandLabel"
                                                     [TeamLabel]="teamBandLabel"
                                                     [PromotionConsequence]="notePromotionConsequence"
-                                                    [AutoOpen]="notesAutoOpen"
-                                                    (ComposerOpenChanged)="onNotesComposerOpenChanged($event)"
                                                     (SaveRequested)="onNoteSave($event)"
                                                     (DeleteRequested)="onNoteDelete($event)"
                                                     (PromoteRequested)="onNotePromote($event)"
                                                     (TurnIntoDocumentRequested)="onNoteTurnIntoDocument($event)"
+                                                    (OpenDocumentRequested)="onOpenPromotedNoteDocument($event)"
                                                     (PinToggleRequested)="onNotePinToggle($event)"
                                                 />
                                             }
@@ -1349,17 +1446,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                                     </section>
                                                 }
                                             }
-                                            @default {
-                                                @if (contributedTabComponent; as tabComponent) {
-                                                    <ng-container
-                                                        [mjcContributedTabHost]="tabComponent"
-                                                        [TabInputs]="{ SpaceId: activeSpaceId, SpaceTypeCode: activeSpaceTypeCode, SpaceName: spaceTitle, CanSchedule: canAddHere, DefaultBand: bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand, AllowedBands: bandChoice?.allowed ?? bothBands }"
-                                                        (CreateMeetingRequested)="onCreateSpaceMeeting($event.draft, $event.instance)"
-                                                        (OpenMeetingChatRequested)="onOpenMeetingChat($event)"
-                                                        (OpenMeetingRequested)="onOpenMeetingRecord($event)"
-                                                    ></ng-container>
-                                                }
-                                            }
+                                        }
                                         }
                                         }
                                     </div>
@@ -1411,6 +1498,7 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                 [MaxBytes]="uploadMaxBytes"
                                 [FolderSuggestions]="libraryFolderNames"
                                 [StartBand]="bandChoice?.start ?? null"
+                                [AgentRetrieval]="spaceSettings.agentRetrieval || 'Included'"
                                 (CancelRequested)="onUploadDialogCancel()"
                                 (SubmitRequested)="onUploadDialogSubmit($event)"
                             />
@@ -1459,6 +1547,19 @@ export type WorkViewMode = 'list' | 'kanban' | 'gantt';
                                 (SubmitRequested)="onSubmitNewConversation($event)"
                             />
                         }
+
+                        <mjc-artifact-slideover
+                            [IsOpen]="isArtifactSlideoverOpen"
+                            [ArtifactId]="activeArtifactSlideoverId"
+                            [VersionNumber]="activeArtifactSlideoverVersion"
+                            [Title]="activeArtifactSlideoverTitle"
+                            [CurrentUser]="currentUser"
+                            [CanEdit]="activeArtifactSlideoverCanEdit"
+                            [CanShare]="activeArtifactSlideoverCanShare"
+                            (Closed)="closeArtifactSlideover()"
+                            (ArtifactSelected)="onArtifactSlideoverSelected($event)"
+                            (OpenEntityRecordRequested)="onArtifactSlideoverOpenEntityRecord($event)"
+                        />
                     </div>
                 }
             </mj-page-body>
@@ -1481,6 +1582,75 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public isDrawerOpen = false;
     public isShareDialogOpen = false;
     public isUploadDialogOpen = false;
+    public isArtifactSlideoverOpen = false;
+    public activeArtifactSlideoverId: string | null = null;
+    public activeArtifactSlideoverVersion: number | undefined = undefined;
+    public activeArtifactSlideoverTitle = '';
+    public activeArtifactSlideoverCanEdit = false;
+    public activeArtifactSlideoverCanShare = false;
+    public readonly openArtifactSlideoverBound: SpaceArtifactOpenCallback = (request) => this.openArtifactSlideover(request);
+    private spacePinArtifacts = new Map<string, { name: string; type: string | null }>();
+
+    private artifactsEntityId(): string {
+        return this.ProviderToUse?.EntityByName?.(ARTIFACTS_ENTITY_NAME)?.ID
+            ?? Metadata.Provider?.EntityByName?.(ARTIFACTS_ENTITY_NAME)?.ID
+            ?? '';
+    }
+
+    private spaceItemsEntityId(): string {
+        return this.ProviderToUse?.EntityByName?.('MJ_BizApps_Collaboration: Space Items')?.ID
+            ?? Metadata.Provider?.EntityByName?.('MJ_BizApps_Collaboration: Space Items')?.ID
+            ?? '';
+    }
+
+    /** Opens an `MJ: Artifacts` record in Collaboration's in-place right-hand slide-over without altering the host route. */
+    public openArtifactSlideover(request: string | SpaceArtifactOpenRequest): void {
+        const normalized = normalizeArtifactOpenRequest(request);
+        if (!normalized) return;
+        this.activeArtifactSlideoverId = normalized.artifactId;
+        this.activeArtifactSlideoverVersion = normalized.versionNumber;
+        this.activeArtifactSlideoverTitle = normalized.title ?? '';
+        this.activeArtifactSlideoverCanEdit = normalized.canEdit === true;
+        this.activeArtifactSlideoverCanShare = normalized.canShare === true;
+        this.isArtifactSlideoverOpen = true;
+        this.RefreshView();
+    }
+
+    public onOpenArtifactRequested(request: SpaceArtifactOpenRequest): void {
+        this.openArtifactSlideover(request);
+    }
+
+    public closeArtifactSlideover(): void {
+        this.isArtifactSlideoverOpen = false;
+        this.activeArtifactSlideoverId = null;
+        this.activeArtifactSlideoverVersion = undefined;
+        this.activeArtifactSlideoverTitle = '';
+        this.activeArtifactSlideoverCanEdit = false;
+        this.activeArtifactSlideoverCanShare = false;
+        this.RefreshView();
+    }
+
+    public onArtifactSlideoverSelected(artifactId: string): void {
+        const cleanId = (artifactId ?? '').trim();
+        if (!cleanId) return;
+        this.activeArtifactSlideoverId = cleanId;
+        this.activeArtifactSlideoverVersion = undefined;
+        this.RefreshView();
+    }
+
+    public onArtifactSlideoverOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {
+        if (!event?.entityName) return;
+        if (isArtifactEntityName(event.entityName)) {
+            const directId = event.compositeKey?.GetValueByFieldName('ID');
+            const fallbackId = event.compositeKey?.KeyValuePairs?.[0]?.Value;
+            const artifactId = String(directId ?? fallbackId ?? '').trim();
+            if (artifactId) {
+                this.openArtifactSlideover({ artifactId });
+                return;
+            }
+        }
+        SharedService.Instance.OpenEntityRecord(event.entityName, event.compositeKey);
+    }
 
     /**
      * The bands the caller's seat on this space may choose for an upload, and the one to start on, from Core's
@@ -1593,6 +1763,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public spaceSubtitle = '';
     public headerTypeColor = '';
     public headerTypeIcon = 'fa-solid fa-compass';
+    public headerImageUrl: string | null = null;
     public headerBackgroundImageUrl: string | null = null;
     public headerStaffAvatars: AvatarItem[] = [];
     public headerOutsideAvatars: AvatarItem[] = [];
@@ -1743,7 +1914,35 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             finalize: (defaults) => defaults,
             labelFor: (_key, label) => label,
         });
-        return model.tabs.filter(tab => tab.id !== 'Settings' || this.showsSettings);
+        return model.tabs
+            .filter(tab => tab.id !== 'Settings' || this.showsSettings)
+            .map(tab => {
+                if (tab.count !== undefined && tab.count !== null) return tab;
+                const count = this.badgeCountForTab(tab.id);
+                return count > 0 ? { ...tab, count } : tab;
+            });
+    }
+
+    private badgeCountForTab(tabId: string): number {
+        switch (tabId) {
+            case 'Library': return this.libraryTotalCount;
+            case 'Work': return this.taskCount;
+            case 'Chat': return this.spaceConversations.length;
+            case 'People': return this.headerTotalPeople;
+            default: return 0;
+        }
+    }
+
+    /** True when this space hosts a contributed Docs Studio / deliverables tab alongside Files. */
+    public get hasCustomDocsTab(): boolean {
+        const contributed = this.spaceTabModel?.contributed;
+        if (!contributed || contributed.size === 0) return false;
+        return this.tabs.some(
+            (t) =>
+                t.id !== 'Library' &&
+                contributed.has(t.id) &&
+                /\bdoc(s|uments)?\b|deliverable/i.test(`${t.id} ${t.label}`),
+        );
     }
 
     /** The tab model of the space shown, built when it is selected. Null until then. */
@@ -1821,6 +2020,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.detailsError = '';
         }
         this.activeTab = resolved ?? 'Overview';
+        this.ensureTabDataLoaded(this.activeTab);
     }
 
     /** Whether the space shown has a tab (its type's panel is on, and no driver removed it). */
@@ -1834,8 +2034,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return (space && CollaborationEngineBase.Instance.SpaceTypeById(space.SpaceTypeID)?.Code) || '';
     }
 
-    /** The component of the contributed tab that is open, or null when a built-in tab is. */
+    /** The component of the contributed tab (or built-in tab override) that is open, or null when a default built-in view is shown. */
     public get contributedTabComponent(): SpaceTabDescriptor['component'] | null {
+        if (this.activeTab === 'Settings' && !this.showsSettings) return null;
         return this.spaceTabModel?.contributed.get(this.activeTab) ?? null;
     }
 
@@ -1901,8 +2102,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return null;
     }
 
-    protected async loadActiveSpaceEntity(space: RawSpaceRecord, isCurrent: () => boolean): Promise<void> {
-        if (this.activeSpaceEntity && UUIDsEqual(this.activeSpaceEntity.ID, space.ID)) {
+    protected async loadActiveSpaceEntity(space: RawSpaceRecord, isCurrent: () => boolean, forceReload = false): Promise<void> {
+        if (!forceReload && this.activeSpaceEntity && UUIDsEqual(this.activeSpaceEntity.ID, space.ID)) {
             return;
         }
         try {
@@ -1920,6 +2121,27 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             }
             if (isCurrent()) {
                 this.activeSpaceEntity = entity;
+                // Sync fresh entity fields back onto rawSpaces so we don't need a separate RunView for Space
+                const idx = this.rawSpaces.findIndex(s => UUIDsEqual(s.ID, space.ID));
+                if (idx >= 0) {
+                    this.rawSpaces[idx] = {
+                        ...this.rawSpaces[idx],
+                        Name: entity.Name,
+                        Description: entity.Description,
+                        ParentID: entity.ParentID,
+                        IconClass: entity.IconClass,
+                        Color: entity.Color,
+                        ImageURL: entity.ImageURL,
+                        BackgroundImageURL: entity.BackgroundImageURL,
+                        SpaceTypeID: entity.SpaceTypeID,
+                        InheritsMembership: entity.InheritsMembership,
+                        AgentRetrieval: entity.AgentRetrieval,
+                        ClosedAt: entity.ClosedAt,
+                        StatusID: entity.StatusID,
+                        OwnerID: entity.OwnerID,
+                        Configuration: entity.Configuration,
+                    };
+                }
             }
         } catch (err) {
             if (isCurrent()) {
@@ -1990,11 +2212,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }, (err) => this.logOnce(`tabs:${space.ID}`, `The UI driver of space type '${code}' failed building the tabs of space ${space.ID}: ${err instanceof Error ? err.message : String(err)}`),
         // The labels the type's own settings give, which need no driver: a driver that failed doesn't take them away
         (key, label) => new BaseSpaceTypeUIDriver().GetTabLabel(ctx, key, label));
-        const cardFactory = (reg: { SubClass: SpaceOverviewCardDescriptor['component'] | object }, meta: { contributionKey: string; title?: string; sortKey?: number; side?: 'Shared' | 'Team' }): SpaceOverviewCardDescriptor => ({
+        const cardFactory = (reg: { SubClass: SpaceOverviewCardDescriptor['component'] | object }, meta: { contributionKey: string; title?: string; sortKey?: number; side?: 'Shared' | 'Team'; placement?: SpaceOverviewCardDescriptor['placement'] }): SpaceOverviewCardDescriptor => ({
             key: meta.contributionKey,
             title: meta.title ?? meta.contributionKey,
             sortKey: meta.sortKey,
             side: meta.side,
+            placement: meta.placement,
             component: reg.SubClass as SpaceOverviewCardDescriptor['component'],
         });
         const settingsSectionFactory = (reg: { SubClass: SpaceSettingsSectionDescriptor['component'] | object }, meta: { contributionKey: string; title?: string; label?: string; sortKey?: number }): SpaceSettingsSectionDescriptor => ({
@@ -2261,24 +2484,38 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     private refreshHomeListRows(): void {
         const date = (iso: string | null | undefined): string => (iso ? formatDateLocale(iso) : '');
+        const spaceByName = new Map<string, RawSpaceRecord>();
+        for (const sp of this.rawSpaces) {
+            if (sp.Name) spaceByName.set(sp.Name.toLowerCase(), sp);
+        }
+        const decorateSpaceVisual = (row: HomeListRow, space?: RawSpaceRecord): HomeListRow => {
+            const resolved = space ?? spaceByName.get((row.spaceName || '').toLowerCase());
+            if (!resolved) return row;
+            const typeDef = this.spaceTypeMap.get(resolved.SpaceTypeID);
+            return {
+                ...row,
+                imageUrl: resolved.ImageURL || null,
+                color: resolved.Color || typeDef?.color || '',
+            };
+        };
         const agendaRows: HomeListRow[] = this.homeAgendaItems.map((item) => {
             const space = this.rawSpaces.find((s) => UUIDsEqual(s.ID, item.spaceId));
             const when = item.date instanceof Date ? date(item.date.toISOString()) : date(String(item.date));
-            return {
+            return decorateSpaceVisual({
                 key: item.id,
                 title: item.title,
                 detail: [item.context ?? 'Meeting', when].filter(Boolean).join(' · '),
                 spaceName: item.spaceName ?? space?.Name ?? 'Space',
                 iconClass: item.typeIcon ?? 'fa-solid fa-calendar-check',
                 actionLabel: 'Open in Meetings',
-            };
+            }, space);
         });
         const rows: HomeRowModel[] = this.homeList === 'pins'
             ? pinRows(this.homePins)
             : this.homeList === 'approvals'
                 ? invitationRows(this.homeInvitations, date)
                 : [...taskRows(this.homeOpenTaskList, date), ...agendaRows];
-        this.homeListRows = rows;
+        this.homeListRows = rows.map((row) => decorateSpaceVisual(row));
     }
 
     /** Opens (or closes, when it is already open) the list behind a count. */
@@ -2489,8 +2726,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     // Work tab state
     public spaceTasks: TaskItemModel[] = [];
-    public workViewMode: WorkViewMode = 'list';
+    public spaceWorkWidgetTasks: TaskWidgetItem[] = [];
+    public spaceTaskBands: Map<string, SpaceBand> = new Map<string, SpaceBand>();
+    public spaceTaskDependencies: TaskGanttDependencyInput[] = [];
+    public workViewMode: WorkViewMode = 'wbs';
     public workViewOptions: ViewToggleOption[] = [
+        { key: 'wbs', icon: 'fa-solid fa-diagram-project', label: 'WBS', title: 'Work Breakdown Structure' },
         { key: 'list', icon: 'fa-solid fa-list', label: 'List', title: 'List View' },
         { key: 'kanban', icon: 'fa-solid fa-table-columns', label: 'Board', title: 'Kanban Board View' },
         { key: 'gantt', icon: 'fa-solid fa-chart-gantt', label: 'Timeline', title: 'Timeline / Gantt View' },
@@ -2587,6 +2828,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return this.headerTotalPeople;
     }
 
+    public onBeforeWorkStatusChange(event: BeforeStatusChangeEvent): void {
+        if (this.isSpaceClosed) {
+            event.Cancel = true;
+            SharedService.Instance.CreateSimpleNotification('Cannot change task status in a closed space.', 'warning', 3000);
+            return;
+        }
+        if (!this.canContribute) {
+            event.Cancel = true;
+            SharedService.Instance.CreateSimpleNotification('You do not have permission to update tasks in this space.', 'warning', 3000);
+            return;
+        }
+    }
+
     public onBeforeKanbanStatusChange(event: BeforeKanbanStatusChangeEvent): void {
         if (this.isSpaceClosed) {
             event.Cancel = true;
@@ -2610,7 +2864,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return `(ID IN (${ids}) OR RootParentID IN (${ids}))`;
     }
 
-    public get rootSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string }[] {
+    public get rootSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; imageUrl: string | null }[] {
         return this.rawSpaces
             .filter(s => !s.ParentID)
             .map(s => {
@@ -2626,6 +2880,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     type: typeName || 'Unknown Type',
                     iconClass: s.IconClass || t?.icon || 'fa-solid fa-compass',
                     color: s.Color || t?.color || '',
+                    imageUrl: s.ImageURL || null,
                 };
             });
     }
@@ -2647,7 +2902,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return found ? found.name : '';
     }
 
-    public get filteredSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; parentName?: string; isClosed: boolean }[] {
+    public get filteredSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; imageUrl: string | null; parentName?: string; isClosed: boolean }[] {
         const query = this.spaceSearchQuery.trim().toLowerCase();
         const spaceMap = new Map<string, RawSpaceRecord>();
         this.rawSpaces.forEach(s => spaceMap.set(s.ID, s));
@@ -2675,6 +2930,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     type: typeName || 'Unknown Type',
                     iconClass: s.IconClass || t?.icon || 'fa-solid fa-compass',
                     color: s.Color || t?.color || '',
+                    imageUrl: s.ImageURL || null,
                     parentName: parent?.Name,
                 };
             });
@@ -2710,6 +2966,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         spaceTypeId: '',
         iconClass: 'fa-solid fa-compass',
         color: DEFAULT_TYPE_COLOR,
+        imageUrl: null,
         backgroundImageUrl: '',
         inheritsMembership: true,
         agentRetrieval: 'Included',
@@ -2811,6 +3068,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     this.hasAccess = true;
                     this.loadErrorMessage = '';
                     this.rawSpaces = spacesRes.Results;
+                    this.primeEngineSpacesCache();
                     this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
                     void this.loadHomeCounts();
                     // The pins count is the viewer's own list, read here so Home shows it before the list is opened
@@ -2855,6 +3113,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 name: space.Name,
                 color: space.Color || typeDef?.color || '',
                 iconClass: space.IconClass || typeDef?.icon || 'fa-solid fa-compass',
+                imageUrl: space.ImageURL || null,
                 level,
                 hasChildren: children.length > 0,
                 isExpanded: true,
@@ -2906,6 +3165,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.spaceTypeName = resolvedType || 'Unknown Type';
         this.headerTypeIcon = space.IconClass || typeDef?.icon || 'fa-solid fa-compass';
         this.headerTypeColor = space.Color || typeDef?.color || '';
+        this.headerImageUrl = space.ImageURL || null;
         this.headerBackgroundImageUrl = space.BackgroundImageURL || null;
 
         // Build breadcrumb lineage
@@ -2918,15 +3178,29 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.breadcrumbs = [{ label: 'Spaces' }, ...lineage];
     }
 
+    private primeEngineSpacesCache(): void {
+        if (!this.currentUser) return;
+        CollaborationEngineBase.Instance.PrimeReachableSpacesCache(
+            this.currentUser,
+            this.rawSpaces.map((s) => ({
+                ID: s.ID,
+                ParentID: s.ParentID ?? null,
+                OrganizationID: s.OrganizationID ?? null,
+                SpaceTypeID: s.SpaceTypeID,
+                InheritsMembership: !!s.InheritsMembership,
+                OwnerID: s.OwnerID ?? '',
+                AgentRetrieval: s.AgentRetrieval,
+                ClosedAt: s.ClosedAt instanceof Date ? s.ClosedAt.toISOString() : (s.ClosedAt ?? null),
+                StatusID: s.StatusID ?? null,
+            })),
+            this.ProviderToUse,
+        );
+    }
+
     /** Everything the last space left on screen goes, and the header shows the new space's own name at once, from what is already loaded. */
-    // ── Stage 4 (B19, B21, B22): the data surface, notes, pins and the star ─────────────────────────────────────────────
+    // ── Stage 4 (B19, B22): the data surface, pins and the star ─────────────────────────────────────────────
     /** The server's whole configuration document per space, cut to the viewer, kept beside its rules for the data surface and Settings. */
     private readonly serverConfigurationBySpace = new Map<string, { configuration: EffectiveSpaceConfiguration; full: boolean }>();
-    public spaceNotes: NoteModel[] = [];
-    public isLoadingNotes = false;
-    public notesError = '';
-    public isSavingNote = false;
-    public noteSaveError = '';
     private rawPins: PinRow[] = [];
     public spacePins: PinModel[] = [];
     public homePins: PinModel[] = [];
@@ -2938,15 +3212,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public isSpaceStarred = false;
     public isTogglingStar = false;
     public spaceAnchors: AnchorRow[] = [];
-    @ViewChild('notesPanel') private notesPanel?: CollabSpaceNotesComponent;
+
+    // Lazy-loaded tab tracking & cached raw data to eliminate redundant RunViews
+    private cachedOverviewDetails: { convId: string; rows: OverviewDetailRow[] } | null = null;
+    private cachedTaskRowsForSpace: { spaceId: string; taskItemMap: Map<string, RawSpaceItemRow>; tasks: RawTaskRow[] } | null = null;
+    private loadedWorkHeavyForSpace: string | null = null;
+    private loadedAnchorsForSpace: string | null = null;
+    private loadedChatHostRulesForKey: string | null = null;
+    private loadedSourceReceiptsForKey: string | null = null;
 
     private resetStage4(_spaceId: string): void {
-        this.spaceNotes = [];
-        this.isLoadingNotes = false;
-        this.notesError = '';
-        this.isSavingNote = false;
-        this.noteSaveError = '';
         this.rawPins = [];
+        this.spacePinArtifacts = new Map();
         this.spacePins = [];
         this.dataEntries = [];
         this.selectedDataGrantId = null;
@@ -2956,19 +3233,46 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.isSpaceStarred = false;
         this.isTogglingStar = false;
         this.spaceAnchors = [];
+        this.cachedOverviewDetails = null;
+        this.cachedTaskRowsForSpace = null;
+        this.loadedWorkHeavyForSpace = null;
+        this.loadedAnchorsForSpace = null;
+        this.loadedChatHostRulesForKey = null;
+        this.loadedSourceReceiptsForKey = null;
     }
 
-    /** The stage 4 reads for the space shown: notes, pins, the star and (for Settings) the anchors. The data entries follow the server's document. */
-    private async loadStage4(spaceId: string, isCurrent: () => boolean): Promise<void> {
-        await Promise.all([
-            this.loadSpaceNotes(spaceId, isCurrent),
-            this.loadSpacePins(spaceId, isCurrent),
-            this.loadStar(spaceId, isCurrent),
-            this.loadSpaceAnchors(spaceId, isCurrent),
-        ]);
-        if (!isCurrent()) return;
-        this.refreshDataEntries(spaceId);
-        this.RefreshView();
+    /** Triggers lazy-loaded heavy queries when the user navigates to Work, Settings, or Chat. */
+    private ensureTabDataLoaded(tabId: string): void {
+        const spaceId = this.activeSpaceId;
+        if (!spaceId || !isValidUuid(spaceId)) return;
+        const isCurrent = this.currentSelection();
+
+        if (tabId === 'Settings' && !UUIDsEqual(this.loadedAnchorsForSpace ?? '', spaceId)) {
+            this.loadedAnchorsForSpace = spaceId;
+            void this.loadSpaceAnchors(spaceId, isCurrent).then(() => {
+                if (isCurrent()) this.RefreshView();
+            });
+        }
+
+        if (tabId === 'Work' && !UUIDsEqual(this.loadedWorkHeavyForSpace ?? '', spaceId)) {
+            if (this.cachedTaskRowsForSpace && UUIDsEqual(this.cachedTaskRowsForSpace.spaceId, spaceId)) {
+                this.loadedWorkHeavyForSpace = spaceId;
+                void this.hydrateWorkHeavyDetails(spaceId, this.cachedTaskRowsForSpace.taskItemMap, this.cachedTaskRowsForSpace.tasks, isCurrent);
+            }
+        }
+
+        if (tabId === 'Chat') {
+            const convId = this.activeConversationId || '';
+            const rulesKey = `${spaceId.toLowerCase()}|${convId.toLowerCase()}`;
+            if (this.loadedChatHostRulesForKey !== rulesKey) {
+                this.loadedChatHostRulesForKey = rulesKey;
+                void this.loadSpaceChatHostRules(spaceId, convId || undefined);
+            }
+            if (convId && this.loadedSourceReceiptsForKey !== rulesKey) {
+                this.loadedSourceReceiptsForKey = rulesKey;
+                void this.loadConversationSourceReceipts(spaceId, convId, isCurrent);
+            }
+        }
     }
 
     private rememberConfiguration(key: string, json: string | null, full: boolean): void {
@@ -3019,7 +3323,31 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public get sharedBandLabel(): string { return this.bandLabel('Shared'); }
     public get teamBandLabel(): string { return this.bandLabel('Team'); }
-    public get notesLabel(): string { return this.tabs.find((tab) => tab.id === 'Notes')?.label ?? 'Notes'; }
+
+    /** True when the active space has a Shared band (outside sharing); false for Team-only spaces. */
+    public get overviewHasSharedBand(): boolean {
+        if (!this.canSeeTeamSide) return true;
+        const config = this.configurationOf(this.activeSpaceId);
+        if (config?.Audience === 'StaffOnly') return false;
+        const space = this.activeSpaceRecord;
+        const type = space ? CollaborationEngineBase.Instance.SpaceTypeById(space.SpaceTypeID) : undefined;
+        if (type?.Configuration) {
+            try {
+                const parsed = JSON.parse(type.Configuration) as { Seats?: { Audience?: string } };
+                if (parsed?.Seats?.Audience === 'StaffOnly') return false;
+            } catch {
+                // malformed type configuration falls back to audience-band check below
+            }
+        }
+        if (
+            this.spaceAudienceBand === 'Team'
+            && (this.typeDefaultBand === 'Team' || type?.DefaultBand === 'Team')
+            && this.overviewSharedItems.length === 0
+        ) {
+            return false;
+        }
+        return true;
+    }
     public get pinnedLabel(): string { return 'Pinned'; }
 
     /** What the type offers, for the Data tab's empty state. */
@@ -3032,196 +3360,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             : `This space's type offers no views, queries, dashboards or components.`;
     }
 
-    // ── notes (B21) ──────────────────────────────────────────────────────────────
-
-    private noteModel(row: NoteRow): NoteModel {
-        const me = this.currentUser?.ID ?? '';
-        const author = this.spaceMembers.find((m) => UUIDsEqual(m.userId, row.AuthorUserID));
-        const verdict = notePromotionVerdict(
-            { userId: me, isSpaceOwner: !!this.activeSpaceRecord && UUIDsEqual(this.activeSpaceRecord.OwnerID, me), role: this.callerSeat?.role ?? null, administers: this.mayAdministerSpaces },
-            { Band: row.Band, Visibility: row.Visibility, AuthorUserID: row.AuthorUserID },
-        );
-        return {
-            id: row.ID,
-            title: row.Title,
-            body: row.Body ?? '',
-            band: row.Band,
-            visibility: row.Visibility,
-            authorUserId: row.AuthorUserID,
-            authorName: row.AuthorUser || author?.name || (UUIDsEqual(row.AuthorUserID, me) ? 'You' : 'A member'),
-            updatedLabel: formatDateLocale(row.__mj_UpdatedAt),
-            isMine: UUIDsEqual(row.AuthorUserID, me),
-            canPromote: verdict.ok,
-            isPinned: this.rawPins.some((pin) => pin.Kind === 'Record' && UUIDsEqual(pin.TargetEntityID, notesEntityId()) && bareRecordId(pin.TargetRecordID ?? '').toLowerCase() === row.ID.toLowerCase()),
-        };
-    }
-
-    private async loadSpaceNotes(spaceId: string, isCurrent: () => boolean): Promise<void> {
-        if (!isValidUuid(spaceId)) return;
-        this.isLoadingNotes = true;
-        this.notesError = '';
-        try {
-            const res = await new RunView(this.RunViewToUse).RunView<NoteRow>({
-                EntityName: 'MJ_BizApps_Collaboration: Space Notes',
-                BypassCache: true, // a note or pin just written or removed must show at once
-                ExtraFilter: `SpaceID = '${spaceId}'`,
-                OrderBy: '__mj_UpdatedAt DESC',
-                ResultType: 'simple',
-                MaxRows: 200,
-            });
-            if (!isCurrent()) return;
-            if (!res?.Success) {
-                this.notesError = `The notes could not be read: ${res?.ErrorMessage ?? 'unknown error'}`;
-                this.spaceNotes = [];
-                return;
-            }
-            // Another person's private note is never shown, whatever the viewer's roles read on the server
-            this.spaceNotes = notesVisibleTo(res.Results ?? [], this.currentUser?.ID).map((row) => this.noteModel(row));
-        } catch (err) {
-            if (!isCurrent()) return;
-            this.notesError = `The notes could not be read: ${err instanceof Error ? err.message : String(err)}`;
-        } finally {
-            if (isCurrent()) {
-                this.isLoadingNotes = false;
-                this.RefreshView();
-            }
-        }
-    }
-
-    /** The band a new note starts on: the upload choice the seat was given, else what the seat may see. */
-    public get noteDefaultBand(): SpaceBand {
-        return this.bandChoice?.start ?? (this.canSeeTeamSide ? (this.typeDefaultBand ?? 'Shared') : 'Shared');
-    }
-
-    public notePromotionConsequence = (note: NoteModel): string => promotionConsequence({ Title: note.title }, this.sharedBandLabel);
-
-    /** Set by the quick add: the Notes tab opens with its composer, and the flag drops once the composer closes. */
-    public notesAutoOpen = false;
-
-    public onNotesComposerOpenChanged(open: boolean): void {
-        if (!open) this.notesAutoOpen = false;
-    }
-
-    /** The quick add (B21): from any tab, the Notes tab opens with the composer. */
-    public onQuickNoteClicked(): void {
-        this.notesAutoOpen = true;
-        if (this.activeTab === 'Notes') this.notesPanel?.openComposer(null);
-        else {
-            this.setTab('Notes');
-            this.UpdateQueryParams({ tab: 'notes' });
-        }
-        this.RefreshView();
-    }
-
-    public async onNoteSave(draft: NoteDraft): Promise<void> {
-        const spaceId = this.activeSpaceId;
-        this.isSavingNote = true;
-        this.noteSaveError = '';
-        this.RefreshView();
-        try {
-            const md = new Metadata();
-            const note = await md.GetEntityObject<mjBizAppsCollaborationSpaceNoteEntity>('MJ_BizApps_Collaboration: Space Notes');
-            if (draft.id) {
-                if (!(await note.Load(draft.id))) throw new Error('The note could not be loaded.');
-            } else {
-                note.NewRecord();
-                note.SpaceID = spaceId;
-                // The author is the signed-in person; the server stamps and checks it too, but MJ's required-field check runs here first
-                note.AuthorUserID = this.currentUser?.ID ?? '';
-            }
-            note.Title = draft.title;
-            note.Body = draft.body || null;
-            note.Band = draft.band;
-            note.Visibility = draft.visibility;
-            if (!(await note.Save())) throw new Error(note.LatestResult?.CompleteMessage || 'The note was not saved.');
-            this.notesPanel?.closeComposer();
-            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
-        } catch (err) {
-            this.noteSaveError = err instanceof Error ? err.message : String(err);
-            LogError(`Note action failed: ${this.noteSaveError}`);
-        } finally {
-            this.isSavingNote = false;
-            this.RefreshView();
-        }
-    }
-
-    public async onNoteDelete(note: NoteModel): Promise<void> {
-        const spaceId = this.activeSpaceId;
-        this.noteSaveError = '';
-        try {
-            const md = new Metadata();
-            const entity = await md.GetEntityObject<mjBizAppsCollaborationSpaceNoteEntity>('MJ_BizApps_Collaboration: Space Notes');
-            if (!(await entity.Load(note.id))) throw new Error('The note could not be loaded.');
-            if (!(await entity.Delete())) throw new Error(entity.LatestResult?.CompleteMessage || 'The note was not deleted.');
-            const pin = this.rawPins.find((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, notesEntityId()) && bareRecordId(p.TargetRecordID ?? '').toLowerCase() === note.id.toLowerCase());
-            if (pin) await this.removePin(pin.ID);
-            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
-            await this.loadSpacePins(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
-        } catch (err) {
-            this.noteSaveError = err instanceof Error ? err.message : String(err);
-            LogError(`Note action failed: ${this.noteSaveError}`);
-        } finally {
-            this.RefreshView();
-        }
-    }
-
-    /** Call 15: the note moves to Shared, the same record, the server judging and logging it. */
-    public async onNotePromote(note: NoteModel): Promise<void> {
-        const spaceId = this.activeSpaceId;
-        this.isSavingNote = true;
-        this.noteSaveError = '';
-        this.RefreshView();
-        try {
-            const md = new Metadata();
-            const entity = await md.GetEntityObject<mjBizAppsCollaborationSpaceNoteEntity>('MJ_BizApps_Collaboration: Space Notes');
-            if (!(await entity.Load(note.id))) throw new Error('The note could not be loaded.');
-            entity.Band = 'Shared';
-            if (!(await entity.Save())) throw new Error(entity.LatestResult?.CompleteMessage || 'The note was not shared.');
-            SharedService.Instance.CreateSimpleNotification(`"${note.title}" is now shared with ${this.sharedBandLabel}.`, 'success', 4000);
-            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
-        } catch (err) {
-            this.noteSaveError = err instanceof Error ? err.message : String(err);
-            LogError(`Note action failed: ${this.noteSaveError}`);
-        } finally {
-            this.isSavingNote = false;
-            this.RefreshView();
-        }
-    }
-
-    /** *Turn into document* (B21): the note as a Markdown file through the upload path, on the note's band; the note stays. */
-    public async onNoteTurnIntoDocument(note: NoteModel): Promise<void> {
-        const spaceId = this.activeSpaceId;
-        this.isSavingNote = true;
-        this.noteSaveError = '';
-        this.RefreshView();
-        try {
-            const doc = noteDocument({ Title: note.title, Body: note.body });
-            const base64 = btoa(unescape(encodeURIComponent(doc.content)));
-            const res = await new CollaborationClient(this.graphQLExecutor).UploadSpaceFile({ SpaceID: spaceId, FileName: doc.fileName, MimeType: doc.mimeType, Base64Data: base64, Folder: 'Notes', Band: note.band });
-            if (!res.Success) throw new Error(res.ErrorMessage || 'The document was not created.');
-            SharedService.Instance.CreateSimpleNotification(`${doc.fileName} is in the library.`, 'success', 4000);
-            if (UUIDsEqual(this.activeSpaceId, spaceId)) await this.loadSpaceItems(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
-        } catch (err) {
-            this.noteSaveError = err instanceof Error ? err.message : String(err);
-            LogError(`Note action failed: ${this.noteSaveError}`);
-        } finally {
-            this.isSavingNote = false;
-            this.RefreshView();
-        }
-    }
-
-    public async onNotePinToggle(note: NoteModel): Promise<void> {
-        const existing = this.rawPins.find((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, notesEntityId()) && bareRecordId(p.TargetRecordID ?? '').toLowerCase() === note.id.toLowerCase());
-        if (existing) await this.removePin(existing.ID);
-        else await this.addPin({ Kind: 'Record', TargetEntityID: notesEntityId(), TargetRecordID: `ID|${note.id}`, GrantID: null });
-    }
-
     // ── pins (B22) ───────────────────────────────────────────────────────────────
 
     private async loadSpacePins(spaceId: string, isCurrent: () => boolean): Promise<void> {
         if (!isValidUuid(spaceId) || !this.currentUser) return;
         try {
-            const res = await new RunView(this.RunViewToUse).RunView<PinRow>({
+            const rv = new RunView(this.RunViewToUse);
+            const res = await rv.RunView<PinRow>({
                 EntityName: 'MJ_BizApps_Collaboration: Space Member Pins',
                 BypassCache: true, // a note or pin just written or removed must show at once
                 ExtraFilter: `SpaceID = '${spaceId}' AND UserID = '${this.currentUser.ID}'`,
@@ -3233,8 +3378,36 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             if (!res?.Success) {
                 this.logOnce(`pins:${spaceId}`, `The pins could not be read: ${res?.ErrorMessage ?? 'unknown error'}`);
                 this.rawPins = [];
+                this.spacePinArtifacts = new Map();
             } else {
                 this.rawPins = res.Results ?? [];
+                const artifactEntityId = this.artifactsEntityId();
+                const artifactPinIds = artifactEntityId
+                    ? [...new Set(
+                        this.rawPins
+                            .filter((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, artifactEntityId))
+                            .map((p) => bareRecordId(p.TargetRecordID ?? ''))
+                            .filter((id) => isValidUuid(id)),
+                    )]
+                    : [];
+                const pinArtifactMap = new Map<string, { name: string; type: string | null }>();
+                if (artifactPinIds.length > 0) {
+                    const artRes = await rv.RunView<{ ID: string; Name: string | null; Type?: string | null }>({
+                        EntityName: ARTIFACTS_ENTITY_NAME,
+                        ExtraFilter: `ID IN (${artifactPinIds.map((id) => `'${id}'`).join(',')})`,
+                        Fields: ['ID', 'Name', 'Type'],
+                        ResultType: 'simple',
+                        MaxRows: artifactPinIds.length,
+                    });
+                    if (!isCurrent()) return;
+                    for (const art of artRes?.Results ?? []) {
+                        pinArtifactMap.set(art.ID.toLowerCase(), {
+                            name: (art.Name ?? '').trim() || 'Untitled artifact',
+                            type: art.Type ?? null,
+                        });
+                    }
+                }
+                this.spacePinArtifacts = pinArtifactMap;
             }
             this.refreshPinModels();
         } catch (err) {
@@ -3243,7 +3416,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    /** A pin as the strip shows it: what it points at, found among the space's items, notes and data entries. */
+    /** A pin as the strip shows it: what it points at, found among the space's items, artifacts, notes and data entries. */
     private pinModel(pin: PinRow, spaceName: string): PinModel | null {
         const base = { id: pin.ID, spaceId: pin.SpaceID, spaceName };
         if (pin.Kind === 'Grant') {
@@ -3255,19 +3428,41 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             return { ...base, kind: 'Grant', title: label, subtitle: kind, iconClass: 'fa-solid fa-table-cells', target: `grant:${pin.GrantID}` };
         }
         const recordId = bareRecordId(pin.TargetRecordID ?? '');
-        if (UUIDsEqual(pin.TargetEntityID, notesEntityId())) {
-            const note = this.spaceNotes.find((n) => UUIDsEqual(n.id, recordId));
-            return { ...base, kind: 'Record', title: note?.title ?? 'A note', subtitle: 'Note', iconClass: 'fa-solid fa-note-sticky', target: `note:${recordId}` };
+        const artifactEntityId = this.artifactsEntityId();
+        if (artifactEntityId && UUIDsEqual(pin.TargetEntityID, artifactEntityId)) {
+            const matchedRow = this.libraryRows.find((row) => UUIDsEqual(row.artifactId ?? '', recordId));
+            const resolved = this.spacePinArtifacts.get(recordId.toLowerCase());
+            const title = matchedRow?.name || resolved?.name || 'Untitled artifact';
+            const type = matchedRow?.artifactType || resolved?.type || null;
+            return {
+                ...base,
+                kind: 'Record',
+                title,
+                subtitle: type || matchedRow?.folder || 'Artifact',
+                iconClass: artifactIconClass(type, title),
+                target: `artifact:${recordId}`,
+            };
         }
-        const item = this.libraryRows.find((row) => UUIDsEqual(row.fileId ?? '', recordId) || UUIDsEqual(row.id, recordId));
+        const item = this.libraryRows.find(
+            (row) => UUIDsEqual(row.fileId ?? '', recordId) || UUIDsEqual(row.artifactId ?? '', recordId) || UUIDsEqual(row.id, recordId),
+        );
         if (!item) return null;
+        if (item.artifactId) {
+            return {
+                ...base,
+                kind: 'Record',
+                title: item.name,
+                subtitle: item.artifactType || item.folder || 'Artifact',
+                iconClass: artifactIconClass(item.artifactType, item.name),
+                target: `artifact:${item.artifactId}`,
+            };
+        }
         return { ...base, kind: 'Record', title: item.name, subtitle: item.folder || 'File', iconClass: 'fa-solid fa-file-lines', target: `item:${item.id}` };
     }
 
     private refreshPinModels(): void {
         const spaceName = this.spaceTitle;
         this.spacePins = this.rawPins.map((pin) => this.pinModel(pin, spaceName)).filter((pin): pin is PinModel => pin !== null);
-        this.spaceNotes = this.spaceNotes.map((note) => ({ ...note, isPinned: this.rawPins.some((pin) => pin.Kind === 'Record' && UUIDsEqual(pin.TargetEntityID, notesEntityId()) && bareRecordId(pin.TargetRecordID ?? '').toLowerCase() === note.id.toLowerCase()) }));
         this.dataEntries = this.dataEntries.map((entry) => ({ ...entry, isPinned: this.rawPins.some((pin) => pin.Kind === 'Grant' && UUIDsEqual(pin.GrantID ?? '', entry.grantId)) }));
     }
 
@@ -3314,17 +3509,21 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         void this.removePin(pin.id);
     }
 
-    /** A pin opens where the thing lives: the note on Notes, the file in the library's drawer, the report on Data. */
+    /** A pin opens where the thing lives: artifacts in the in-place slide-over, notes on Notes, files in the library's drawer, reports on Data. */
     public onPinOpen(pin: PinModel): void {
         this.openPin(pin);
     }
 
     private openPin(pin: PinModel): void {
-        const [kind, id] = pin.target.split(':');
+        const { kind, id } = parsePinTarget(pin.target);
+        if (kind === 'artifact' && id) {
+            this.openArtifactSlideover({ artifactId: id, title: pin.title });
+            return;
+        }
         const here = UUIDsEqual(pin.spaceId, this.activeSpaceId) && this.activeView === 'space';
         if (!here) {
             this.pendingPinTarget = pin.target;
-            this.openSpaceOnTab(pin.spaceId, kind === 'note' ? 'Notes' : kind === 'grant' ? 'Data' : 'Library');
+            this.openSpaceOnTab(pin.spaceId, kind === 'grant' ? 'Data' : 'Library');
             return;
         }
         this.showPinTarget(kind, id);
@@ -3333,16 +3532,21 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     private pendingPinTarget: string | null = null;
 
     private showPinTarget(kind: string, id: string): void {
-        if (kind === 'note') {
-            this.setTab('Notes');
-            this.UpdateQueryParams({ tab: 'notes' });
-        } else if (kind === 'grant') {
+        if (kind === 'artifact' && id) {
+            this.openArtifactSlideover({ artifactId: id });
+            return;
+        }
+        if (kind === 'grant') {
             this.setTab('Data');
             this.UpdateQueryParams({ tab: 'data' });
             const entry = this.dataEntries.find((e) => UUIDsEqual(e.grantId, id));
             if (entry) void this.onDataEntrySelected(entry);
         } else {
             const row = this.libraryRows.find((r) => UUIDsEqual(r.id, id));
+            if (row?.artifactId) {
+                this.openArtifactSlideover({ artifactId: row.artifactId, title: row.name });
+                return;
+            }
             if (row) this.onItemSelected({ id: row.id, kind: row.kind, title: row.name, meta: '', stamp: '' });
         }
         this.RefreshView();
@@ -3356,7 +3560,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.homeListError = '';
         this.RefreshView();
         try {
-            const res = await new RunView(this.RunViewToUse).RunView<PinRow>({
+            const rv = new RunView(this.RunViewToUse);
+            const res = await rv.RunView<PinRow>({
                 EntityName: 'MJ_BizApps_Collaboration: Space Member Pins',
                 BypassCache: true, // a note or pin just written or removed must show at once
                 ExtraFilter: `UserID = '${this.currentUser.ID}'`,
@@ -3366,51 +3571,179 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             });
             if (token !== this.homeListLoadToken) return;
             if (!res?.Success) throw new Error(res?.ErrorMessage ?? 'unknown error');
-            const noteIds = (res.Results ?? []).filter((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, notesEntityId())).map((p) => bareRecordId(p.TargetRecordID ?? ''));
-            const noteTitles = new Map<string, string>();
-            if (noteIds.length) {
-                const notes = await new RunView(this.RunViewToUse).RunView<{ ID: string; Title: string }>({
-                    EntityName: 'MJ_BizApps_Collaboration: Space Notes',
-                    BypassCache: true, // a note or pin just written or removed must show at once
-                    ExtraFilter: `ID IN (${noteIds.map((id) => `'${id}'`).join(',')})`,
-                    Fields: ['ID', 'Title'],
+            const pins = res.Results ?? [];
+            const artifactEntityId = this.artifactsEntityId();
+            const spaceItemEntityId = this.spaceItemsEntityId();
+
+            const directArtifactIds = artifactEntityId
+                ? [...new Set(
+                    pins
+                        .filter((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, artifactEntityId))
+                        .map((p) => bareRecordId(p.TargetRecordID ?? ''))
+                        .filter((id) => isValidUuid(id)),
+                )]
+                : [];
+            const spaceItemPinIds = spaceItemEntityId
+                ? [...new Set(
+                    pins
+                        .filter((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, spaceItemEntityId))
+                        .map((p) => bareRecordId(p.TargetRecordID ?? ''))
+                        .filter((id) => isValidUuid(id)),
+                )]
+                : [];
+            const otherRecordIds = [...new Set(
+                pins
+                    .filter(
+                        (p) =>
+                            p.Kind === 'Record' &&
+                            (!artifactEntityId || !UUIDsEqual(p.TargetEntityID, artifactEntityId)) &&
+                            (!spaceItemEntityId || !UUIDsEqual(p.TargetEntityID, spaceItemEntityId)),
+                    )
+                    .map((p) => bareRecordId(p.TargetRecordID ?? ''))
+                    .filter((id) => isValidUuid(id)),
+            )];
+
+            const spaceItemById = new Map<string, { id: string; entityId: string; entity: string | null; recordId: string }>();
+
+            if (spaceItemPinIds.length > 0) {
+                const itemsRes = await rv.RunView<{ ID: string; EntityID: string; Entity?: string | null; RecordID: string }>({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                    ExtraFilter: `ID IN (${spaceItemPinIds.map((id) => `'${id}'`).join(',')})`,
+                    Fields: ['ID', 'EntityID', 'Entity', 'RecordID'],
                     ResultType: 'simple',
+                    MaxRows: spaceItemPinIds.length,
                 });
-                for (const note of notes?.Results ?? []) noteTitles.set(note.ID.toLowerCase(), note.Title);
-            }
-            const itemIds = (res.Results ?? []).filter((p) => p.Kind === 'Record' && !UUIDsEqual(p.TargetEntityID, notesEntityId())).map((p) => bareRecordId(p.TargetRecordID ?? ''));
-            const itemNames = new Map<string, { title: string; itemId: string }>();
-            if (itemIds.length) {
-                // The item points at the file; the file's name is on the MJ Files row
-                const [items, files] = await Promise.all([
-                    new RunView(this.RunViewToUse).RunView<{ ID: string; RecordID: string }>({
-                        EntityName: 'MJ_BizApps_Collaboration: Space Items',
-                        ExtraFilter: `RecordID IN (${itemIds.map((id) => `'ID|${id}'`).join(',')})`,
-                        Fields: ['ID', 'RecordID'],
-                        ResultType: 'simple',
-                    }),
-                    new RunView(this.RunViewToUse).RunView<{ ID: string; Name: string | null }>({
-                        EntityName: 'MJ: Files',
-                        ExtraFilter: `ID IN (${itemIds.map((id) => `'${id}'`).join(',')})`,
-                        Fields: ['ID', 'Name'],
-                        ResultType: 'simple',
-                    }),
-                ]);
-                const names = new Map((files?.Results ?? []).map((file) => [file.ID.toLowerCase(), file.Name || 'A file']));
-                for (const item of items?.Results ?? []) {
-                    const fileId = bareRecordId(item.RecordID).toLowerCase();
-                    itemNames.set(fileId, { title: names.get(fileId) ?? 'A file', itemId: item.ID });
+                for (const item of itemsRes?.Results ?? []) {
+                    spaceItemById.set(item.ID.toLowerCase(), {
+                        id: item.ID,
+                        entityId: item.EntityID,
+                        entity: item.Entity ?? null,
+                        recordId: bareRecordId(item.RecordID ?? ''),
+                    });
                 }
             }
             if (token !== this.homeListLoadToken) return;
-            this.homePins = (res.Results ?? []).map((pin): PinModel => {
+
+            const wrappedArtifactIds: string[] = [];
+            const wrappedFileIds: string[] = [];
+            for (const item of spaceItemById.values()) {
+                if (!isValidUuid(item.recordId)) continue;
+                if ((artifactEntityId && UUIDsEqual(item.entityId, artifactEntityId)) || isArtifactEntityName(item.entity)) {
+                    wrappedArtifactIds.push(item.recordId);
+                } else {
+                    wrappedFileIds.push(item.recordId);
+                }
+            }
+
+            const allArtifactIds = [...new Set([...directArtifactIds, ...wrappedArtifactIds])];
+            const allFileIds = [...new Set([...otherRecordIds, ...wrappedFileIds])];
+            const artifactMeta = new Map<string, { title: string; type: string | null }>();
+            const fileNames = new Map<string, string>();
+            const itemIdByFileId = new Map<string, string>();
+
+            const pinMetaQueries: Array<{
+                EntityName: string;
+                ExtraFilter: string;
+                Fields: string[];
+                ResultType: 'simple';
+                MaxRows?: number;
+            }> = [];
+            let pinArtIdx = -1;
+            let pinItemIdx = -1;
+            let pinFileIdx = -1;
+
+            if (allArtifactIds.length > 0) {
+                pinArtIdx = pinMetaQueries.length;
+                pinMetaQueries.push({
+                    EntityName: ARTIFACTS_ENTITY_NAME,
+                    ExtraFilter: `ID IN (${allArtifactIds.map((id) => `'${id}'`).join(',')})`,
+                    Fields: ['ID', 'Name', 'Type'],
+                    ResultType: 'simple',
+                    MaxRows: allArtifactIds.length,
+                });
+            }
+            if (otherRecordIds.length > 0) {
+                pinItemIdx = pinMetaQueries.length;
+                pinMetaQueries.push({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                    ExtraFilter: `RecordID IN (${otherRecordIds.flatMap((id) => [`'ID|${id}'`, `'${id}'`]).join(',')})`,
+                    Fields: ['ID', 'RecordID'],
+                    ResultType: 'simple',
+                });
+            }
+            if (allFileIds.length > 0) {
+                pinFileIdx = pinMetaQueries.length;
+                pinMetaQueries.push({
+                    EntityName: 'MJ: Files',
+                    ExtraFilter: `ID IN (${allFileIds.map((id) => `'${id}'`).join(',')})`,
+                    Fields: ['ID', 'Name'],
+                    ResultType: 'simple',
+                });
+            }
+
+            if (pinMetaQueries.length > 0) {
+                const pinMetaResults = await rv.RunViews(pinMetaQueries);
+                if (pinArtIdx >= 0) {
+                    const arts = pinMetaResults[pinArtIdx] as { Results?: Array<{ ID: string; Name: string | null; Type?: string | null }> } | undefined;
+                    for (const art of arts?.Results ?? []) {
+                        artifactMeta.set(art.ID.toLowerCase(), {
+                            title: (art.Name ?? '').trim() || 'Untitled artifact',
+                            type: art.Type ?? null,
+                        });
+                    }
+                }
+                if (pinItemIdx >= 0) {
+                    const items = pinMetaResults[pinItemIdx] as { Results?: Array<{ ID: string; RecordID: string }> } | undefined;
+                    for (const item of items?.Results ?? []) {
+                        itemIdByFileId.set(bareRecordId(item.RecordID).toLowerCase(), item.ID);
+                    }
+                }
+                if (pinFileIdx >= 0) {
+                    const files = pinMetaResults[pinFileIdx] as { Results?: Array<{ ID: string; Name: string | null }> } | undefined;
+                    for (const file of files?.Results ?? []) {
+                        fileNames.set(file.ID.toLowerCase(), file.Name || 'A file');
+                    }
+                }
+            }
+            if (token !== this.homeListLoadToken) return;
+
+            this.homePins = pins.map((pin): PinModel => {
                 const space = this.rawSpaces.find((s) => UUIDsEqual(s.ID, pin.SpaceID));
                 const base = { id: pin.ID, spaceId: pin.SpaceID, spaceName: space?.Name ?? 'A space' };
                 if (pin.Kind === 'Grant') return { ...base, kind: 'Grant', title: 'A granted report', subtitle: 'Report', iconClass: 'fa-solid fa-table-cells', target: `grant:${pin.GrantID}` };
                 const recordId = bareRecordId(pin.TargetRecordID ?? '');
-                if (UUIDsEqual(pin.TargetEntityID, notesEntityId())) return { ...base, kind: 'Record', title: noteTitles.get(recordId.toLowerCase()) ?? 'A note', subtitle: 'Note', iconClass: 'fa-solid fa-note-sticky', target: `note:${recordId}` };
-                const item = itemNames.get(recordId.toLowerCase());
-                return { ...base, kind: 'Record', title: item?.title ?? 'A file', subtitle: 'File', iconClass: 'fa-solid fa-file-lines', target: `item:${item?.itemId ?? recordId}` };
+                if (artifactEntityId && UUIDsEqual(pin.TargetEntityID, artifactEntityId)) {
+                    const art = artifactMeta.get(recordId.toLowerCase());
+                    const title = art?.title ?? 'Untitled artifact';
+                    return {
+                        ...base,
+                        kind: 'Record',
+                        title,
+                        subtitle: art?.type || 'Artifact',
+                        iconClass: artifactIconClass(art?.type, title),
+                        target: `artifact:${recordId}`,
+                    };
+                }
+                if (spaceItemEntityId && UUIDsEqual(pin.TargetEntityID, spaceItemEntityId)) {
+                    const wrapped = spaceItemById.get(recordId.toLowerCase());
+                    if (wrapped && ((artifactEntityId && UUIDsEqual(wrapped.entityId, artifactEntityId)) || isArtifactEntityName(wrapped.entity))) {
+                        const art = artifactMeta.get(wrapped.recordId.toLowerCase());
+                        const title = art?.title ?? 'Untitled artifact';
+                        return {
+                            ...base,
+                            kind: 'Record',
+                            title,
+                            subtitle: art?.type || 'Artifact',
+                            iconClass: artifactIconClass(art?.type, title),
+                            target: `artifact:${wrapped.recordId}`,
+                        };
+                    }
+                    const fileTitle = wrapped ? (fileNames.get(wrapped.recordId.toLowerCase()) ?? 'A file') : 'A file';
+                    return { ...base, kind: 'Record', title: fileTitle, subtitle: 'File', iconClass: 'fa-solid fa-file-lines', target: `item:${recordId}` };
+                }
+                const fileTitle = fileNames.get(recordId.toLowerCase()) ?? 'A file';
+                const resolvedItemId = itemIdByFileId.get(recordId.toLowerCase()) ?? recordId;
+                return { ...base, kind: 'Record', title: fileTitle, subtitle: 'File', iconClass: 'fa-solid fa-file-lines', target: `item:${resolvedItemId}` };
             });
             this.refreshHomeListRows();
         } catch (err) {
@@ -3596,6 +3929,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.libraryCollections = [];
         this.librarySmartViews = [];
         this.spaceTasks = [];
+        this.spaceWorkWidgetTasks = [];
+        this.spaceTaskBands = new Map<string, SpaceBand>();
+        this.spaceTaskDependencies = [];
         this.taskCount = 0;
         this.canConfigureCurrentSpace = false;
         this.canReopenCurrentSpace = false;
@@ -3630,6 +3966,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.previewMeta = '';
         this.previewBandLabel = '';
         this.previewAudienceSub = '';
+        this.spaceNotes = [];
+        this.isLoadingNotes = false;
+        this.notesError = '';
+        this.isSavingNote = false;
+        this.noteSaveError = '';
+        this.turningIntoDocumentNoteId = null;
+        this.promotedDocsByNoteId = {};
     }
 
     private async selectSpaceBody(spaceId: string, requestId: number, quiet: boolean): Promise<void> {
@@ -3641,45 +3984,45 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         // arrive: Settings stays in the tabs, and the counts don't fall to 0. A new selection starts from nothing.
         if (!quiet) this.resetForSelection(spaceId);
 
-        // Refresh space record from server to ensure ClosedAt and status are completely fresh
-        try {
-            const rv = new RunView(this.RunViewToUse);
-            const freshSpaceRes = await rv.RunView<RawSpaceRecord>({
-                EntityName: 'MJ_BizApps_Collaboration: Spaces',
-                ExtraFilter: `ID = '${spaceId}'`,
-                ResultType: 'simple',
-                MaxRows: 1,
-            });
-            if (this.selectSpaceRequestId !== requestId || !UUIDsEqual(this.activeSpaceId, spaceId)) {
+        const isCurrent = (): boolean => isSelectionCurrent(requestId, this.selectSpaceRequestId, spaceId, this.activeSpaceId);
+
+        // Single Space entity load (eliminates triple Space reads across refresh + loadActiveSpaceEntity + SpaceDetails.Load)
+        let space = this.rawSpaces.find(s => UUIDsEqual(s.ID, spaceId));
+        if (!space) {
+            try {
+                const rv = new RunView(this.RunViewToUse);
+                const freshSpaceRes = await rv.RunView<RawSpaceRecord>({
+                    EntityName: 'MJ_BizApps_Collaboration: Spaces',
+                    ExtraFilter: `ID = '${spaceId}'`,
+                    ResultType: 'simple',
+                    MaxRows: 1,
+                });
+                if (!isCurrent()) return;
+                if (freshSpaceRes?.Success && freshSpaceRes.Results?.[0]) {
+                    space = freshSpaceRes.Results[0];
+                    this.rawSpaces = [...this.rawSpaces, space];
+                    this.primeEngineSpacesCache();
+                } else {
+                    LogError(`Failed to refresh space record for ${spaceId}: ${freshSpaceRes?.ErrorMessage || 'space not found'}`);
+                    return;
+                }
+            } catch (e) {
+                LogError(`Failed to refresh space record for ${spaceId}: ${e}`);
                 return;
             }
-            if (!freshSpaceRes?.Success) {
-                LogError(`Failed to refresh space record for ${spaceId}: ${freshSpaceRes?.ErrorMessage || 'Unknown error'}`);
-            } else if (freshSpaceRes.Results?.[0]) {
-                const fresh = freshSpaceRes.Results[0];
-                const idx = this.rawSpaces.findIndex(s => UUIDsEqual(s.ID, spaceId));
-                if (idx >= 0) {
-                    this.rawSpaces[idx] = { ...this.rawSpaces[idx], ...fresh };
-                }
-            } else {
-                LogError(`Failed to refresh space record for ${spaceId}: space not found`);
-            }
-        } catch (e) {
-            LogError(`Failed to refresh space record for ${spaceId}: ${e}`);
         }
 
-        if (this.selectSpaceRequestId !== requestId || !UUIDsEqual(this.activeSpaceId, spaceId)) {
-            return;
-        }
+        // Load live Space entity ONCE (forces reload on quiet refresh so ClosedAt/StatusID/ImageURL sync into rawSpaces)
+        await this.loadActiveSpaceEntity(space, isCurrent, quiet);
+        if (!isCurrent()) return;
 
-        const space = this.rawSpaces.find(s => UUIDsEqual(s.ID, spaceId));
-        if (!space) return;
-
+        // Re-read the updated cached record (loadActiveSpaceEntity synced fresh columns into rawSpaces)
+        space = this.rawSpaces.find(s => UUIDsEqual(s.ID, spaceId)) ?? space;
         const typeDef = this.spaceTypeMap.get(space.SpaceTypeID);
         const resolvedType = space.SpaceType || typeDef?.name;
         this.showHeaderFor(space);
 
-        // Overview sub-spaces
+        // Overview sub-spaces (derived from rawSpaces in memory)
         const children = this.rawSpaces.filter(s => UUIDsEqual(s.ParentID, spaceId));
         this.overviewSubSpaces = children.map(c => {
             const cType = this.spaceTypeMap.get(c.SpaceTypeID);
@@ -3693,6 +4036,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 type: subType || 'Unknown Type',
                 iconClass: c.IconClass || cType?.icon || 'fa-solid fa-compass',
                 color: c.Color || cType?.color || '',
+                imageUrl: c.ImageURL || null,
                 description: c.Description || '',
             };
         });
@@ -3713,38 +4057,335 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         });
         this.settingsSession.Open(this.spaceSettings);
         this.spaceSettings = this.settingsSession.Shown;
-        const isCurrent = (): boolean => isSelectionCurrent(requestId, this.selectSpaceRequestId, spaceId, this.activeSpaceId);
-        await this.loadActiveSpaceEntity(space, isCurrent);
-        if (!isCurrent()) return;
-        // What the type's UI driver and other apps contribute: the tabs, Overview cards, header chips/actions, and Settings sections; the server's rules are re-read here
+
+        // What the type's UI driver and other apps contribute: the tabs, Overview cards, header chips/actions, and Settings sections
         this.buildSpaceUi(space, true);
         // The tabs the space has may differ from the ones the last space's URL asked for
         this.setTab(this.activeTab);
 
-        await this.updateCanConfigureCurrentSpace();
-        if (this.selectSpaceRequestId !== requestId || !UUIDsEqual(this.activeSpaceId, spaceId)) return;
-        await this.loadSpaceDetails(space, isCurrent);
-        if (this.selectSpaceRequestId !== requestId || !UUIDsEqual(this.activeSpaceId, spaceId)) return;
-        await this.updateBandChoice(space, isCurrent);
+        // Stage-1: Batch [Space Items, Space Chats, Space Members, Space Member Pins] into ONE RunViews round-trip
+        // in parallel with cached seat checks, SpaceDetails (reusing activeSpaceEntity), and Star lookup!
+        const rv = new RunView(this.RunViewToUse);
+        const chain = accessChain(spaceId, this.rawSpaces.map(sp => ({
+            ID: sp.ID,
+            Name: sp.Name,
+            ParentID: sp.ParentID ?? null,
+            InheritsMembership: !!sp.InheritsMembership,
+            ClosedAt: sp.ClosedAt,
+            Status: CollaborationEngineBase.Instance.StatusReachForSpace(sp),
+        })));
+        if (chain.length === 0) chain.push({ id: spaceId, name: '' });
 
-        // Each loader checks the selection itself, before it writes: a slow read for a space
-        // the person has already left must not put its lists under the space they're in now
+        const chatFilter = this.isSpaceClosed
+            ? `SpaceID = '${spaceId}' AND Status IN ('Active', 'Archived')`
+            : `SpaceID = '${spaceId}' AND Status = 'Active'`;
+
+        const stage1Queries: Array<{
+            EntityName: string;
+            ExtraFilter?: string;
+            OrderBy?: string;
+            Fields?: string[];
+            ResultType: 'simple';
+            MaxRows?: number;
+            BypassCache?: boolean;
+        }> = [
+            {
+                EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                ExtraFilter: `SpaceID = '${spaceId}'`,
+                OrderBy: '__mj_UpdatedAt DESC',
+                ResultType: 'simple',
+                // row-cap-ok: batched space items UI display cap
+                MaxRows: 200,
+            },
+            {
+                EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                ExtraFilter: chatFilter,
+                OrderBy: '__mj_UpdatedAt DESC',
+                Fields: ['ID', 'SpaceID', 'ConversationID', 'Name', 'Subject', 'Kind', 'Status', '__mj_CreatedAt', '__mj_UpdatedAt'],
+                ResultType: 'simple',
+                // row-cap-ok: batched space conversations UI display cap
+                MaxRows: 100,
+            },
+            {
+                EntityName: 'MJ_BizApps_Collaboration: Space Members',
+                ExtraFilter: `SpaceID IN (${chain.map(c => `'${c.id}'`).join(',')})`,
+                ResultType: 'simple',
+                // row-cap-ok: batched space roster UI display cap
+                MaxRows: 500,
+            },
+        ];
+        const hasPinsQuery = !!this.currentUser;
+        if (hasPinsQuery && this.currentUser) {
+            stage1Queries.push({
+                EntityName: 'MJ_BizApps_Collaboration: Space Member Pins',
+                BypassCache: true,
+                ExtraFilter: `SpaceID = '${spaceId}' AND UserID = '${this.currentUser.ID}'`,
+                OrderBy: 'Sequence ASC, __mj_CreatedAt ASC',
+                ResultType: 'simple',
+                // row-cap-ok: per-user space pins display cap
+                MaxRows: 100,
+            });
+        }
+
+        const [stage1Results] = await Promise.all([
+            rv.RunViews(stage1Queries),
+            this.updateCanConfigureCurrentSpace(),
+            this.loadSpaceDetails(space, isCurrent),
+            this.updateBandChoice(space, isCurrent),
+            this.loadStar(spaceId, isCurrent),
+        ]);
+        if (!isCurrent()) return;
+
+        const itemsRes = stage1Results[0] as { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceItemRow[] } | undefined;
+        const chatsRes = stage1Results[1] as { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceChatRow[] } | undefined;
+        const membersRes = stage1Results[2] as { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceMemberRow[] } | undefined;
+        const pinsRes = hasPinsQuery
+            ? (stage1Results[3] as { Success?: boolean; ErrorMessage?: string; Results?: PinRow[] } | undefined)
+            : undefined;
+
+        // Partition the SINGLE Space Items result in memory into files, artifacts, and tasks (eliminates duplicate Space Items read!)
+        const allItems = itemsRes?.Success && itemsRes.Results ? itemsRes.Results : [];
+        const fileEntityId = this.ProviderToUse.EntityByName('MJ: Files')?.ID ?? '29248F34-2837-EF11-86D4-6045BDEE16E6';
+        const artifactEntityId = this.artifactsEntityId();
+        const tasksEntityInfo = this.ProviderToUse.EntityByName('MJ_BizApps_Tasks: Tasks');
+
+        const isFileItem = (item: { EntityID: string; Entity?: string }): boolean =>
+            UUIDsEqual(item.EntityID, fileEntityId) || item.Entity === 'MJ: Files';
+        const isArtifactItem = (item: { EntityID: string; Entity?: string }): boolean =>
+            (!!artifactEntityId && UUIDsEqual(item.EntityID, artifactEntityId)) || isArtifactEntityName(item.Entity);
+        const isTaskItem = (item: { EntityID: string; Entity?: string }): boolean =>
+            (!!tasksEntityInfo && UUIDsEqual(item.EntityID, tasksEntityInfo.ID)) || item.Entity === 'MJ_BizApps_Tasks: Tasks';
+
+        const fileIds: string[] = [];
+        const artifactIds: string[] = [];
+        const taskItems: RawSpaceItemRow[] = [];
+        const taskIds: string[] = [];
+        for (const item of allItems) {
+            const targetId = bareRecordId(item.RecordID ?? '');
+            if (!isValidUuid(targetId)) continue;
+            if (isFileItem(item)) {
+                fileIds.push(targetId);
+            } else if (isArtifactItem(item)) {
+                artifactIds.push(targetId);
+            } else if (isTaskItem(item)) {
+                taskItems.push(item);
+                taskIds.push(targetId);
+            }
+        }
+
+        const pinRowsList = pinsRes?.Success && pinsRes.Results ? pinsRes.Results : [];
+        if (hasPinsQuery && !pinsRes?.Success) {
+            this.logOnce(`pins:${spaceId}`, `The pins could not be read: ${pinsRes?.ErrorMessage ?? 'unknown error'}`);
+        }
+        const artifactPinIds = artifactEntityId
+            ? pinRowsList
+                .filter((p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, artifactEntityId))
+                .map((p) => bareRecordId(p.TargetRecordID ?? ''))
+                .filter((id) => isValidUuid(id))
+            : [];
+
+        const uniqueFileIds = [...new Set(fileIds)];
+        const uniqueArtifactIds = [...new Set([...artifactIds, ...artifactPinIds])];
+        const uniqueTaskIds = [...new Set(taskIds)];
+
+        const chatEntries = chatsRes?.Success && chatsRes.Results ? buildConversationEntries(chatsRes.Results) : [];
+        if (!chatsRes?.Success) {
+            LogError(`Failed to load space conversations for space ${spaceId}: ${chatsRes?.ErrorMessage ?? 'unknown error'}`);
+        }
+        const convIds = [...new Set(chatEntries.map(i => NormalizeUUID(i.id)))];
+
+        const reachedMembers = membersRes?.Success && membersRes.Results ? nearestSeats(membersRes.Results, chain) : null;
+        const memberUserIds = reachedMembers ? [...new Set(reachedMembers.map(r => r.row.UserID).filter(Boolean))] : [];
+
+        // Stage-2: ONE batched RunViews for [MJ: Files, MJ: Artifacts, MJ: Conversations, Tasks, MJ: Users]
+        // plus separate People photos lookup (RLS-isolated so outside participants don't fail the batch)
+        const stage2Queries: Array<{
+            EntityName: string;
+            ExtraFilter?: string;
+            OrderBy?: string;
+            Fields?: string[];
+            ResultType: 'simple';
+            MaxRows?: number;
+        }> = [];
+        let filesIdx = -1;
+        let artifactsIdx = -1;
+        let convsIdx = -1;
+        let tasksIdx = -1;
+        let usersIdx = -1;
+        let peopleIdx = -1;
+
+        if (uniqueFileIds.length > 0) {
+            filesIdx = stage2Queries.length;
+            stage2Queries.push({
+                EntityName: 'MJ: Files',
+                ExtraFilter: `ID IN ('${uniqueFileIds.join("','")}')`,
+                ResultType: 'simple',
+                MaxRows: uniqueFileIds.length,
+            });
+        }
+        if (uniqueArtifactIds.length > 0) {
+            artifactsIdx = stage2Queries.length;
+            stage2Queries.push({
+                EntityName: ARTIFACTS_ENTITY_NAME,
+                ExtraFilter: `ID IN ('${uniqueArtifactIds.join("','")}')`,
+                Fields: ['ID', 'Name', 'Type'],
+                ResultType: 'simple',
+                MaxRows: uniqueArtifactIds.length,
+            });
+        }
+        if (convIds.length > 0) {
+            convsIdx = stage2Queries.length;
+            stage2Queries.push({
+                EntityName: 'MJ: Conversations',
+                ExtraFilter: `ID IN ('${convIds.join("','")}')`,
+                Fields: ['ID', '__mj_UpdatedAt'],
+                OrderBy: '__mj_UpdatedAt DESC',
+                ResultType: 'simple',
+                MaxRows: convIds.length,
+            });
+        }
+        if (tasksEntityInfo && uniqueTaskIds.length > 0) {
+            tasksIdx = stage2Queries.length;
+            const quotedTaskIds = uniqueTaskIds.map(id => `'${id}'`).join(',');
+            stage2Queries.push({
+                EntityName: 'MJ_BizApps_Tasks: Tasks',
+                ExtraFilter: `(ID IN (${quotedTaskIds}) OR RootParentID IN (${quotedTaskIds}))`,
+                Fields: [
+                    'ID', 'Name', 'Description', 'Status', 'Priority', 'PercentComplete',
+                    'DueAt', 'StartedAt', 'ParentID', 'RootParentID', 'Sequence',
+                    'BlockedReason', 'TypeID', 'Type', 'HoursEstimated', 'HoursActual',
+                ],
+                ResultType: 'simple',
+                // row-cap-ok: space work hierarchy display cap
+                MaxRows: 500,
+            });
+        }
+        if (memberUserIds.length > 0) {
+            const userFilter = memberUserIds.map(id => `'${id}'`).join(',');
+            usersIdx = stage2Queries.length;
+            stage2Queries.push({
+                EntityName: 'MJ: Users',
+                ExtraFilter: `ID IN (${userFilter})`,
+                Fields: ['ID', 'Email', 'UserImageURL'],
+                ResultType: 'simple',
+                MaxRows: memberUserIds.length,
+            });
+            peopleIdx = stage2Queries.length;
+            stage2Queries.push({
+                EntityName: PEOPLE_ENTITY,
+                ExtraFilter: `LinkedUserID IN (${userFilter})`,
+                Fields: ['ID', 'LinkedUserID', 'PhotoURL'],
+                ResultType: 'simple',
+            });
+        }
+
+        const stage2Results = stage2Queries.length > 0 ? await rv.RunViews(stage2Queries) : [];
+        if (!isCurrent()) return;
+
+        // 1. Hydrate Space Members FIRST so Overview messages get outside rings + photos on the single initial pass!
+        const usersStage2 = usersIdx >= 0
+            ? (stage2Results[usersIdx] as { Success?: boolean; Results?: Array<UserPhotoRow & { Email: string }> } | undefined)
+            : undefined;
+        const peopleStage2 = peopleIdx >= 0
+            ? (stage2Results[peopleIdx] as { Success?: boolean; ErrorMessage?: string; Results?: PersonPhotoRow[] } | undefined)
+            : undefined;
+        if (peopleIdx >= 0 && peopleStage2 && !peopleStage2.Success) {
+            LogError(`Member photos from People could not be read: ${peopleStage2.ErrorMessage ?? 'unknown error'}`);
+        }
+        const personRows: PersonPhotoRow[] = peopleStage2?.Success ? (peopleStage2.Results ?? []) : [];
+        this.applySpaceMembersResult(spaceId, membersRes, chain, usersStage2?.Success ? (usersStage2.Results ?? []) : [], personRows);
+
+        // Prime EngineBase caller membership cache from the members we already fetched for this space chain
+        if (this.currentUser && membersRes?.Success && membersRes.Results) {
+            const myActiveSeats = membersRes.Results
+                .filter((m) => UUIDsEqual(m.UserID, this.currentUser!.ID) && m.Status === 'Active' && !!m.SpaceRoleTypeID)
+                .map((m) => ({
+                    SpaceID: m.SpaceID,
+                    UserID: m.UserID,
+                    Status: 'Active' as const,
+                    Band: m.Band,
+                    SpaceRoleTypeID: m.SpaceRoleTypeID!,
+                }));
+            if (myActiveSeats.length > 0) {
+                CollaborationEngineBase.Instance.PrimeUserSpaceMembershipsCache(this.currentUser, myActiveSeats, this.ProviderToUse, false);
+            }
+        }
+
+        // 2. Hydrate Space Items (Files & Artifacts) + Pins in memory
+        const filesMap = new Map<string, { ID: string; Name: string; ProviderID: string; ProviderKey?: string; ContentType?: string }>();
+        if (filesIdx >= 0) {
+            const fRes = stage2Results[filesIdx] as { Success?: boolean; ErrorMessage?: string; Results?: Array<{ ID: string; Name: string; ProviderID: string; ProviderKey?: string; ContentType?: string }> } | undefined;
+            if (fRes?.Success && fRes.Results) {
+                fRes.Results.forEach((f) => filesMap.set(f.ID.toLowerCase(), f));
+            } else if (fRes) {
+                LogError(`Failed to read the files behind space ${spaceId}'s items: ${fRes.ErrorMessage ?? 'unknown error'}`);
+            }
+        }
+        const artifactsMap = new Map<string, { ID: string; Name: string | null; Type?: string | null }>();
+        if (artifactsIdx >= 0) {
+            const aRes = stage2Results[artifactsIdx] as { Success?: boolean; ErrorMessage?: string; Results?: Array<{ ID: string; Name: string | null; Type?: string | null }> } | undefined;
+            if (aRes?.Success && aRes.Results) {
+                aRes.Results.forEach((a) => artifactsMap.set(a.ID.toLowerCase(), a));
+            } else if (aRes) {
+                LogError(`Failed to read the artifacts behind space ${spaceId}'s items: ${aRes.ErrorMessage ?? 'unknown error'}`);
+            }
+        }
+        this.applySpaceItemsResult(spaceId, itemsRes, filesMap, artifactsMap);
+
+        // Apply Pins (reusing artifactsMap from Stage-2!)
+        this.rawPins = pinRowsList;
+        const pinArtifactMap = new Map<string, { name: string; type: string | null }>();
+        for (const artId of artifactPinIds) {
+            const art = artifactsMap.get(artId.toLowerCase());
+            if (art) {
+                pinArtifactMap.set(art.ID.toLowerCase(), {
+                    name: (art.Name ?? '').trim() || 'Untitled artifact',
+                    type: art.Type ?? null,
+                });
+            }
+        }
+        this.spacePinArtifacts = pinArtifactMap;
+        this.refreshPinModels();
+        this.refreshDataEntries(spaceId);
+
+        // 3. Hydrate Space Conversations (using Stage-2 Conversations sort order) + SINGLE Overview messages load
         const pendingConvId = this._pendingConvId ?? undefined;
-        await this.loadSpaceItems(spaceId, isCurrent);
-        if (!isCurrent()) return;
-        await this.loadSpaceConversations(spaceId, isCurrent, pendingConvId);
-        if (!isCurrent()) return;
-        // Cleared only once this selection is known to be the current one, and only if it is still the value applied: a deep link
-        // that arrived while the load ran is a different one, and waits for its own selection
+        const convStage2 = convsIdx >= 0
+            ? (stage2Results[convsIdx] as { Success?: boolean; ErrorMessage?: string; Results?: Array<{ ID: string; __mj_UpdatedAt: string }> } | undefined)
+            : undefined;
+        if (convStage2?.Success && convStage2.Results) {
+            const orderMap = new Map<string, number>();
+            convStage2.Results.forEach((c, idx) => orderMap.set(c.ID.toLowerCase(), idx));
+            chatEntries.sort((a, b) => (orderMap.get(a.id.toLowerCase()) ?? 9999) - (orderMap.get(b.id.toLowerCase()) ?? 9999));
+        }
+        this.spaceConversations = chatEntries;
+        this.activeConversationId = chooseActiveConversation(chatEntries, pendingConvId)?.id ?? '';
+        const activeConvItem = chatEntries.find(i => UUIDsEqual(i.id, this.activeConversationId));
+        this.chatAudienceBand = activeConvItem && activeConvItem.band !== 'Team' ? 'Shared' : 'Team';
         if (this._pendingConvId === (pendingConvId ?? null)) this._pendingConvId = null;
-        await this.loadSpaceTasks(spaceId, isCurrent);
-        if (!isCurrent()) return;
-        await this.loadSpaceMembers(spaceId, isCurrent);
-        if (!isCurrent()) return;
-        await this.loadStage4(spaceId, isCurrent);
-        if (!isCurrent()) return;
-        await this.loadSpaceChatHostRules(spaceId, this.activeConversationId || undefined);
-        if (!isCurrent()) return;
+
+        // 4. Hydrate lightweight Tasks from Stage-2 (deferring heavy WBS assignees & dependencies unless on Work tab!)
+        const tasksStage2 = tasksIdx >= 0
+            ? (stage2Results[tasksIdx] as { Success?: boolean; ErrorMessage?: string; Results?: RawTaskRow[] } | undefined)
+            : undefined;
+        this.applyLightweightTasks(spaceId, taskItems, tasksStage2);
+
+        // 5. Load Overview messages ONCE (members are already loaded, so zero second pass needed!)
+        if (this.activeConversationId) {
+            await this.loadOverviewMessages(this.activeConversationId, isCurrent);
+            if (!isCurrent()) return;
+        } else {
+            this.cachedOverviewDetails = null;
+            this.overviewRoomMessages = [];
+            this.clearConversationSourceReceipts();
+        }
+
+        // 6. Trigger lazy tab-specific heavy loaders ONLY if the user is currently on Work, Settings, Chat, or Notes
+        this.ensureTabDataLoaded(this.activeTab);
+        if (this.activeTab === 'Notes') {
+            void this.loadSpaceNotes(spaceId, isCurrent);
+        }
+
         void this.loadSpaceNeedsYou(space, isCurrent);
         void this.loadSpaceHeaderChips(space, isCurrent);
 
@@ -3772,7 +4413,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
         if (this.spaceDetails?.Dirty) return;
         try {
-            const details = await SpaceDetails.Load(this.ProviderToUse, user, space.ID);
+            const reusableEntity = this.activeSpaceEntity && UUIDsEqual(this.activeSpaceEntity.ID, space.ID)
+                ? this.activeSpaceEntity
+                : null;
+            const details = await SpaceDetails.Load(this.ProviderToUse, user, space.ID, reusableEntity);
             if (!isCurrent()) return;
             const uiContext = this.uiContext;
             // The driver's hidden columns decide which of the form's sections can be shown alone
@@ -3860,172 +4504,232 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return () => isSelectionCurrent(requestId, this.selectSpaceRequestId, spaceId, this.activeSpaceId);
     }
 
+    private applySpaceItemsResult(
+        spaceId: string,
+        itemsRes: { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceItemRow[] } | undefined,
+        filesMap: Map<string, { ID: string; Name: string; ProviderID: string; ProviderKey?: string; ContentType?: string }>,
+        artifactsMap: Map<string, { ID: string; Name: string | null; Type?: string | null }>,
+    ): void {
+        if (!itemsRes?.Success) {
+            LogError(`Failed to load space items for space ${spaceId}: ${itemsRes?.ErrorMessage ?? 'unknown error'}`);
+        }
+        if (!itemsRes?.Success || !itemsRes.Results || itemsRes.Results.length === 0) {
+            this.libraryRows = [];
+            this.librarySpaceIdLoaded = itemsRes?.Success ? spaceId : null;
+            this.libraryTotalCount = 0;
+            this.librarySharedCount = 0;
+            this.libraryTeamCount = 0;
+            this.overviewSharedItems = [];
+            this.overviewTeamItems = [];
+            this.libraryCollections = [];
+            this.librarySmartViews = [];
+            if (itemsRes?.Success && UUIDsEqual(this.activeSpaceId, spaceId)) {
+                this.refreshVisibleSourceReceipts(spaceId);
+            }
+            return;
+        }
+
+        const fileEntityId = this.ProviderToUse.EntityByName('MJ: Files')?.ID ?? '29248F34-2837-EF11-86D4-6045BDEE16E6';
+        const artifactEntityId = this.artifactsEntityId();
+        const isFileItem = (item: { EntityID: string; Entity?: string }): boolean =>
+            UUIDsEqual(item.EntityID, fileEntityId) || item.Entity === 'MJ: Files';
+        const isArtifactItem = (item: { EntityID: string; Entity?: string }): boolean =>
+            (!!artifactEntityId && UUIDsEqual(item.EntityID, artifactEntityId)) || isArtifactEntityName(item.Entity);
+
+        const rows: LibraryRowModel[] = [];
+        const shared: ItemCardModel[] = [];
+        const team: ItemRowModel[] = [];
+        const folderCounts = new Map<string, { count: number; band: SpaceBand }>();
+
+        for (const item of itemsRes.Results) {
+            const fileMatch = isFileItem(item);
+            const artifactMatch = !fileMatch && isArtifactItem(item);
+            if (!fileMatch && !artifactMatch) continue;
+            const targetId = bareRecordId(item.RecordID ?? '');
+            let name = '[Untitled Document]';
+            let kind: FileKind = 'doc';
+            let fileId: string | undefined;
+            let artifactId: string | undefined;
+            let artifactType: string | undefined;
+            const entityName = artifactMatch ? ARTIFACTS_ENTITY_NAME : 'MJ: Files';
+
+            if (fileMatch) {
+                fileId = targetId;
+                const file = filesMap.get(targetId.toLowerCase());
+                if (!file?.Name) {
+                    LogError(`File record could not be read for item ID ${item.ID} (fileId ${targetId})`);
+                }
+                name = file?.Name || '[Untitled Document]';
+                kind = this.detectFileKind(name, file?.ProviderKey, file?.ContentType);
+            } else {
+                artifactId = targetId;
+                const artifact = artifactsMap.get(targetId.toLowerCase());
+                if (!artifact?.Name) {
+                    LogError(`Artifact record could not be read for item ID ${item.ID} (artifactId ${targetId})`);
+                }
+                name = (artifact?.Name ?? '').trim() || '[Untitled Artifact]';
+                artifactType = artifact?.Type ?? undefined;
+                kind = detectArtifactFileKind(name, artifactType);
+            }
+
+            const folder = item.Folder || 'General';
+            const dateStr = this.formatDate(item.__mj_CreatedAt);
+            const author = item.PromotedByUser || 'Staff team';
+
+            rows.push({
+                id: item.ID,
+                ...(fileId ? { fileId } : {}),
+                ...(artifactId ? { artifactId } : {}),
+                ...(artifactType ? { artifactType } : {}),
+                entityName,
+                name,
+                folder,
+                band: item.Band,
+                who: author,
+                when: dateStr,
+                updatedAt: item.__mj_UpdatedAt,
+                kind,
+            });
+
+            if (item.Band === 'Shared') {
+                shared.push({
+                    id: item.ID,
+                    ...(fileId ? { fileId } : {}),
+                    ...(artifactId ? { artifactId } : {}),
+                    ...(artifactType ? { artifactType } : {}),
+                    entityName,
+                    kind,
+                    title: name,
+                    meta: `${folder} · Shared`,
+                    stamp: dateStr,
+                });
+            } else {
+                team.push({
+                    id: item.ID,
+                    ...(fileId ? { fileId } : {}),
+                    ...(artifactId ? { artifactId } : {}),
+                    ...(artifactType ? { artifactType } : {}),
+                    entityName,
+                    kind,
+                    title: name,
+                    author,
+                    timestamp: dateStr,
+                    canShare: this.canShareItems,
+                });
+            }
+
+            const cur = folderCounts.get(folder) || { count: 0, band: item.Band };
+            cur.count++;
+            folderCounts.set(folder, cur);
+        }
+
+        this.libraryRows = rows;
+        this.librarySpaceIdLoaded = spaceId;
+        this.libraryTotalCount = rows.length;
+        this.librarySharedCount = shared.length;
+        this.libraryTeamCount = team.length;
+        this.overviewSharedItems = shared;
+        this.overviewTeamItems = team;
+        this.refreshPinModels();
+        if (UUIDsEqual(this.activeSpaceId, spaceId)) {
+            this.refreshVisibleSourceReceipts(spaceId);
+        }
+
+        this.libraryCollections = Array.from(folderCounts.entries()).map(([folder, info], idx) => ({
+            id: 'folder-' + idx,
+            name: folder,
+            band: info.band,
+            count: info.count,
+        }));
+
+        this.librarySmartViews = [
+            { id: 'recent', name: 'Recently updated', iconClass: 'fa-solid fa-clock-rotate-left', count: rows.length },
+            { id: 'shared', name: 'Shared', iconClass: 'fa-solid fa-eye', count: shared.length },
+            ...(this.canSeeTeamSide ? [{ id: 'team', name: 'Team only', iconClass: 'fa-solid fa-lock', count: team.length }] : []),
+        ];
+        if (this.pendingPinTarget?.startsWith('item:')) {
+            const target = this.pendingPinTarget;
+            this.pendingPinTarget = null;
+            this.showPinTarget('item', target.slice('item:'.length));
+        }
+    }
+
     private async loadSpaceItems(spaceId: string, isCurrent: () => boolean): Promise<void> {
         if (!isValidUuid(spaceId)) return;
         try {
             const rv = new RunView(this.RunViewToUse);
-            const itemsRes = await rv.RunView<{
-                ID: string;
-                SpaceID: string;
-                EntityID: string;
-                Entity?: string;
-                RecordID: string;
-                Band: SpaceBand;
-                Folder?: string | null;
-                PromotedAt?: string | null;
-                PromotedByUser?: string | null;
-                __mj_CreatedAt: string;
-                __mj_UpdatedAt: string;
-            }>({
+            const itemsRes = await rv.RunView<RawSpaceItemRow>({
                 EntityName: 'MJ_BizApps_Collaboration: Space Items',
                 ExtraFilter: `SpaceID = '${spaceId}'`,
                 OrderBy: '__mj_UpdatedAt DESC',
                 ResultType: 'simple',
-                MaxRows: 100,
+                MaxRows: 200,
             });
-
             if (!isCurrent()) return;
-            if (!itemsRes?.Success) {
-                LogError(`Failed to load space items for space ${spaceId}: ${itemsRes?.ErrorMessage ?? 'unknown error'}`);
-            }
             if (!itemsRes?.Success || !itemsRes.Results || itemsRes.Results.length === 0) {
-                this.libraryRows = [];
-                this.librarySpaceIdLoaded = itemsRes?.Success ? spaceId : null;
-                this.libraryTotalCount = 0;
-                this.librarySharedCount = 0;
-                this.libraryTeamCount = 0;
-                this.overviewSharedItems = [];
-                this.overviewTeamItems = [];
-                this.libraryCollections = [];
-                this.librarySmartViews = [];
-                if (itemsRes?.Success && UUIDsEqual(this.activeSpaceId, spaceId)) {
-                    this.refreshVisibleSourceReceipts(spaceId);
-                }
+                this.applySpaceItemsResult(spaceId, itemsRes, new Map(), new Map());
                 return;
             }
 
-            const fileEntityId = '29248F34-2837-EF11-86D4-6045BDEE16E6';
-            const fileItemMap = new Map<string, typeof itemsRes.Results[0]>();
+            const fileEntityId = this.ProviderToUse.EntityByName('MJ: Files')?.ID ?? '29248F34-2837-EF11-86D4-6045BDEE16E6';
+            const artifactEntityId = this.artifactsEntityId();
+            const isFileItem = (item: { EntityID: string; Entity?: string }): boolean =>
+                UUIDsEqual(item.EntityID, fileEntityId) || item.Entity === 'MJ: Files';
+            const isArtifactItem = (item: { EntityID: string; Entity?: string }): boolean =>
+                (!!artifactEntityId && UUIDsEqual(item.EntityID, artifactEntityId)) || isArtifactEntityName(item.Entity);
+
             const fileIds: string[] = [];
-
+            const artifactIds: string[] = [];
             for (const item of itemsRes.Results) {
-                if (UUIDsEqual(item.EntityID, fileEntityId) || item.Entity === 'MJ: Files') {
-                    const fileId = item.RecordID.replace(/^ID\|/, '');
-                    if (isValidUuid(fileId)) {
-                        fileIds.push(fileId);
-                        fileItemMap.set(fileId, item);
-                    }
-                }
+                const targetId = bareRecordId(item.RecordID ?? '');
+                if (!isValidUuid(targetId)) continue;
+                if (isFileItem(item)) fileIds.push(targetId);
+                else if (isArtifactItem(item)) artifactIds.push(targetId);
             }
 
+            const uniqueFileIds = [...new Set(fileIds)];
+            const uniqueArtifactIds = [...new Set(artifactIds)];
             const filesMap = new Map<string, { ID: string; Name: string; ProviderID: string; ProviderKey?: string; ContentType?: string }>();
-            if (fileIds.length > 0) {
-                const filesRes = await rv.RunView<{
-                    ID: string;
-                    Name: string;
-                    ProviderID: string;
-                    ProviderKey?: string;
-                    ContentType?: string;
-                }>({
+            const artifactsMap = new Map<string, { ID: string; Name: string | null; Type?: string | null }>();
+
+            const queries: Array<{ EntityName: string; ExtraFilter: string; Fields?: string[]; ResultType: 'simple'; MaxRows: number }> = [];
+            let fIdx = -1;
+            let aIdx = -1;
+            if (uniqueFileIds.length > 0) {
+                fIdx = queries.length;
+                queries.push({
                     EntityName: 'MJ: Files',
-                    ExtraFilter: `ID IN ('${fileIds.join("','")}')`,
+                    ExtraFilter: `ID IN ('${uniqueFileIds.join("','")}')`,
                     ResultType: 'simple',
-                    MaxRows: 100,
+                    MaxRows: uniqueFileIds.length,
                 });
-                if (filesRes?.Success && filesRes.Results) {
-                    filesRes.Results.forEach(f => filesMap.set(f.ID, f));
-                } else {
-                    LogError(`Failed to read the files behind space ${spaceId}'s items: ${filesRes?.ErrorMessage ?? 'unknown error'}`);
+            }
+            if (uniqueArtifactIds.length > 0) {
+                aIdx = queries.length;
+                queries.push({
+                    EntityName: ARTIFACTS_ENTITY_NAME,
+                    ExtraFilter: `ID IN ('${uniqueArtifactIds.join("','")}')`,
+                    Fields: ['ID', 'Name', 'Type'],
+                    ResultType: 'simple',
+                    MaxRows: uniqueArtifactIds.length,
+                });
+            }
+            if (queries.length > 0) {
+                const batch = await rv.RunViews(queries);
+                if (!isCurrent()) return;
+                if (fIdx >= 0) {
+                    const filesRes = batch[fIdx] as { Success?: boolean; ErrorMessage?: string; Results?: Array<{ ID: string; Name: string; ProviderID: string; ProviderKey?: string; ContentType?: string }> };
+                    if (filesRes?.Success && filesRes.Results) filesRes.Results.forEach((f) => filesMap.set(f.ID.toLowerCase(), f));
+                    else LogError(`Failed to read the files behind space ${spaceId}'s items: ${filesRes?.ErrorMessage ?? 'unknown error'}`);
+                }
+                if (aIdx >= 0) {
+                    const artifactsRes = batch[aIdx] as { Success?: boolean; ErrorMessage?: string; Results?: Array<{ ID: string; Name: string | null; Type?: string | null }> };
+                    if (artifactsRes?.Success && artifactsRes.Results) artifactsRes.Results.forEach((a) => artifactsMap.set(a.ID.toLowerCase(), a));
+                    else LogError(`Failed to read the artifacts behind space ${spaceId}'s items: ${artifactsRes?.ErrorMessage ?? 'unknown error'}`);
                 }
             }
-
             if (!isCurrent()) return;
-            const rows: LibraryRowModel[] = [];
-            const shared: ItemCardModel[] = [];
-            const team: ItemRowModel[] = [];
-            const folderCounts = new Map<string, { count: number; band: SpaceBand }>();
-
-            for (const item of itemsRes.Results) {
-                if (!UUIDsEqual(item.EntityID, fileEntityId) && item.Entity !== 'MJ: Files') {
-                    continue;
-                }
-                const fileId = item.RecordID.replace(/^ID\|/, '');
-                const file = filesMap.get(fileId);
-                if (!file?.Name) {
-                    LogError(`File record could not be read for item ID ${item.ID} (fileId ${fileId})`);
-                }
-                const name = file?.Name || '[Untitled Document]';
-                const folder = item.Folder || 'General';
-                const kind = this.detectFileKind(name, file?.ProviderKey, file?.ContentType);
-                const dateStr = this.formatDate(item.__mj_CreatedAt);
-                const author = item.PromotedByUser || 'Staff team';
-
-                rows.push({
-                    id: item.ID,
-                    fileId,
-                    name,
-                    folder,
-                    band: item.Band,
-                    who: author,
-                    when: dateStr,
-                    updatedAt: item.__mj_UpdatedAt,
-                    kind,
-                });
-
-                if (item.Band === 'Shared') {
-                    shared.push({
-                        id: item.ID,
-                        fileId,
-                        kind,
-                        title: name,
-                        meta: `${folder} · Shared`,
-                        stamp: dateStr,
-                    });
-                } else {
-                    team.push({
-                        id: item.ID,
-                        fileId,
-                        kind,
-                        title: name,
-                        author,
-                        timestamp: dateStr,
-                        canShare: this.canShareItems,
-                    });
-                }
-
-                const cur = folderCounts.get(folder) || { count: 0, band: item.Band };
-                cur.count++;
-                folderCounts.set(folder, cur);
-            }
-
-            this.libraryRows = rows;
-            this.librarySpaceIdLoaded = spaceId;
-            this.libraryTotalCount = rows.length;
-            this.librarySharedCount = shared.length;
-            this.libraryTeamCount = team.length;
-            this.overviewSharedItems = shared;
-            this.overviewTeamItems = team;
-            if (UUIDsEqual(this.activeSpaceId, spaceId)) {
-                this.refreshVisibleSourceReceipts(spaceId);
-            }
-
-            this.libraryCollections = Array.from(folderCounts.entries()).map(([folder, info], idx) => ({
-                id: 'folder-' + idx,
-                name: folder,
-                band: info.band,
-                count: info.count,
-            }));
-
-            this.librarySmartViews = [
-                { id: 'recent', name: 'Recently updated', iconClass: 'fa-solid fa-clock-rotate-left', count: rows.length },
-                { id: 'shared', name: 'Shared', iconClass: 'fa-solid fa-eye', count: shared.length },
-                ...(this.canSeeTeamSide ? [{ id: 'team', name: 'Team only', iconClass: 'fa-solid fa-lock', count: team.length }] : []),
-            ];
-            if (this.pendingPinTarget?.startsWith('item:')) {
-                const target = this.pendingPinTarget;
-                this.pendingPinTarget = null;
-                this.showPinTarget('item', target.slice('item:'.length));
-            }
+            this.applySpaceItemsResult(spaceId, itemsRes, filesMap, artifactsMap);
         } catch (err) {
             LogError('Error loading space items: ' + (err instanceof Error ? err.message : String(err)));
             if (!isCurrent()) return;
@@ -4113,8 +4817,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
             if (this.activeConversationId) {
                 await this.loadOverviewMessages(this.activeConversationId, isCurrent);
-                void this.loadConversationSourceReceipts(spaceId, this.activeConversationId, isCurrent);
+                if (this.activeTab === 'Chat') {
+                    const rulesKey = `${spaceId.toLowerCase()}|${this.activeConversationId.toLowerCase()}`;
+                    this.loadedSourceReceiptsForKey = rulesKey;
+                    void this.loadConversationSourceReceipts(spaceId, this.activeConversationId, isCurrent);
+                }
             } else {
+                this.cachedOverviewDetails = null;
                 this.overviewRoomMessages = [];
                 this.clearConversationSourceReceipts();
             }
@@ -4124,6 +4833,21 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     private readonly overviewReads = new LatestOnly();
+
+    /** Re-decorates cached Overview messages in memory (outside rings & member photos) with zero network reads. */
+    private rebuildOverviewMessagesFromCache(): void {
+        if (!this.cachedOverviewDetails || !UUIDsEqual(this.cachedOverviewDetails.convId, this.activeConversationId)) {
+            return;
+        }
+        const parser = new MentionParser();
+        this.overviewRoomMessages = toOverviewMessages(
+            this.cachedOverviewDetails.rows,
+            (message) => parser.ToPlainText(message),
+            (userId) => this.isOutsideUser(userId),
+            (iso) => formatDateTime(iso),
+            (userId) => this.photoOfUser(userId),
+        );
+    }
 
     /**
      * Loads the Overview's latest messages for a conversation. Only the newest read of these may write, and only while the
@@ -4138,14 +4862,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             await guardedLoad(
                 () => isLatest() && isCurrent(),
                 async () => {
-                    const res = await rv.RunView<{
-                        ID: string;
-                        Role: string;
-                        Message: string;
-                        User?: string;
-                        UserID?: string | null;
-                        __mj_CreatedAt: string;
-                    }>({
+                    const res = await rv.RunView<OverviewDetailRow>({
                         EntityName: 'MJ: Conversation Details',
                         ExtraFilter: `ConversationID = '${convId}'`,
                         OrderBy: '__mj_CreatedAt DESC',
@@ -4158,23 +4875,170 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 },
                 (detailRes) => {
                     if (!detailRes.Success || !detailRes.Results) {
+                        this.cachedOverviewDetails = null;
                         this.overviewRoomMessages = [];
                         return;
                     }
-                    const parser = new MentionParser();
-                    this.overviewRoomMessages = toOverviewMessages(
-                        detailRes.Results,
-                        (message) => parser.ToPlainText(message),
-                        (userId) => this.isOutsideUser(userId),
-                        (iso) => formatDateTime(iso),
-                        (userId) => this.photoOfUser(userId),
-                    );
+                    this.cachedOverviewDetails = { convId, rows: detailRes.Results };
+                    this.rebuildOverviewMessagesFromCache();
                 },
             );
         } catch (err) {
             LogError('Error loading overview messages: ' + (err instanceof Error ? err.message : String(err)));
-            if (isLatest() && isCurrent()) this.overviewRoomMessages = [];
+            if (isLatest() && isCurrent()) {
+                this.cachedOverviewDetails = null;
+                this.overviewRoomMessages = [];
+            }
         }
+    }
+
+    private buildTaskModels(
+        taskItemMap: Map<string, RawSpaceItemRow>,
+        tasks: readonly RawTaskRow[],
+        assignees: Map<string, string>,
+        dependencies: TaskGanttDependencyInput[],
+    ): void {
+        const bandsByTaskId = new Map<string, SpaceBand>();
+        const modelRows: TaskItemModel[] = [];
+        const widgetRows: TaskWidgetItem[] = [];
+
+        for (const t of tasks) {
+            const directItem = taskItemMap.get(t.ID.toLowerCase());
+            const rootItem = t.RootParentID ? taskItemMap.get(t.RootParentID.toLowerCase()) : undefined;
+            const resolvedBand: SpaceBand = directItem?.Band ?? rootItem?.Band ?? 'Shared';
+            bandsByTaskId.set(t.ID.toLowerCase(), resolvedBand);
+
+            const assigned = assignees.get(t.ID.toLowerCase());
+            const status: TaskStatusValue = t.Status ?? 'Open';
+            const priority: TaskPriorityValue = t.Priority ?? 'Medium';
+
+            modelRows.push({
+                id: t.ID,
+                name: t.Name,
+                description: t.Description || undefined,
+                status,
+                priority,
+                band: resolvedBand,
+                assigneeName: assigned,
+                assigneeInitials: assigned ? assigned.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : undefined,
+                assigneeNames: assigned ? [assigned] : undefined,
+                dueDate: t.DueAt ? this.formatDate(t.DueAt) : undefined,
+                percentComplete: t.PercentComplete ?? null,
+                parentId: t.ParentID ?? null,
+                blockedReason: t.BlockedReason ?? null,
+                kindLabel: t.Type ?? null,
+                sequence: t.Sequence ?? null,
+            });
+
+            widgetRows.push({
+                ID: t.ID,
+                Name: t.Name,
+                Description: t.Description ?? null,
+                ParentID: t.ParentID ?? null,
+                Status: status,
+                Priority: priority,
+                PercentComplete: t.PercentComplete ?? null,
+                DueAt: t.DueAt ?? null,
+                StartedAt: t.StartedAt ?? null,
+                Sequence: t.Sequence ?? null,
+                BlockedReason: t.BlockedReason ?? null,
+                TypeID: t.TypeID ?? undefined,
+                TypeName: t.Type ?? null,
+                TaskTypeName: t.Type ?? null,
+                HoursEstimated: t.HoursEstimated ?? null,
+                HoursActual: t.HoursActual ?? null,
+                AssigneeNames: assigned ? [assigned] : undefined,
+            });
+        }
+
+        this.spaceTasks = modelRows;
+        this.spaceWorkWidgetTasks = widgetRows;
+        this.spaceTaskBands = bandsByTaskId;
+        this.spaceTaskDependencies = dependencies;
+        this.taskCount = this.spaceTasks.filter(t => t.status !== 'Completed').length;
+    }
+
+    private applyLightweightTasks(
+        spaceId: string,
+        taskItems: readonly RawSpaceItemRow[],
+        tasksRes: { Success?: boolean; ErrorMessage?: string; Results?: RawTaskRow[] } | undefined,
+    ): void {
+        if (taskItems.length === 0 || !tasksRes?.Success || !tasksRes.Results) {
+            if (taskItems.length > 0 && tasksRes && !tasksRes.Success) {
+                LogError(`Failed to load tasks for space ${spaceId}: ${tasksRes.ErrorMessage ?? 'unknown error'}`);
+            }
+            this.cachedTaskRowsForSpace = null;
+            this.spaceTasks = [];
+            this.spaceWorkWidgetTasks = [];
+            this.spaceTaskBands = new Map<string, SpaceBand>();
+            this.spaceTaskDependencies = [];
+            this.taskCount = 0;
+            return;
+        }
+        const taskItemMap = new Map<string, RawSpaceItemRow>();
+        for (const item of taskItems) {
+            const rawId = bareRecordId(item.RecordID ?? '');
+            if (rawId && isValidUuid(rawId)) {
+                taskItemMap.set(rawId.toLowerCase(), item);
+            }
+        }
+        this.cachedTaskRowsForSpace = { spaceId, taskItemMap, tasks: tasksRes.Results };
+        this.buildTaskModels(taskItemMap, tasksRes.Results, new Map(), []);
+    }
+
+    private async hydrateWorkHeavyDetails(
+        spaceId: string,
+        taskItemMap: Map<string, RawSpaceItemRow>,
+        tasks: readonly RawTaskRow[],
+        isCurrent: () => boolean,
+    ): Promise<void> {
+        const allTaskIds = tasks.map(t => t.ID).filter(id => isValidUuid(id));
+        if (allTaskIds.length === 0) return;
+        const rv = new RunView(this.RunViewToUse);
+        const quoted = allTaskIds.map(id => `'${id}'`).join(',');
+        let assignees = new Map<string, string>();
+        let dependencies: TaskGanttDependencyInput[] = [];
+        try {
+            const [assignmentsRes, depsRes] = await rv.RunViews([
+                {
+                    EntityName: 'MJ_BizApps_Tasks: Task Assignments',
+                    ExtraFilter: `TaskID IN (${quoted})`,
+                    Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status', 'AssignedAt'],
+                    ResultType: 'simple',
+                },
+                {
+                    EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
+                    ExtraFilter: `TaskID IN (${quoted})`,
+                    Fields: ['ID', 'TaskID', 'DependsOnTaskID', 'DependencyType'],
+                    ResultType: 'simple',
+                    // row-cap-ok: space task dependency display cap
+                    MaxRows: 500,
+                },
+            ]);
+            if (depsRes?.Success && depsRes.Results) {
+                dependencies = (depsRes.Results as Array<{
+                    ID: string;
+                    TaskID: string;
+                    DependsOnTaskID: string;
+                    DependencyType?: mjBizAppsTasksTaskDependencyEntity['DependencyType'];
+                }>).map(d => ({
+                    ID: d.ID,
+                    TaskID: d.TaskID,
+                    DependsOnTaskID: d.DependsOnTaskID,
+                    DependencyType: d.DependencyType,
+                }));
+            }
+            if (assignmentsRes?.Success) {
+                assignees = await this.resolveTaskAssigneeLabels(rv, (assignmentsRes.Results ?? []) as TaskAssignmentRow[]);
+            } else if (assignmentsRes) {
+                LogError(`Failed to load task assignments: ${assignmentsRes.ErrorMessage ?? 'unknown error'}`);
+            }
+        } catch (err) {
+            LogError('Error loading work heavy details: ' + (err instanceof Error ? err.message : String(err)));
+        }
+        if (!isCurrent() || !UUIDsEqual(this.activeSpaceId, spaceId)) return;
+        this.buildTaskModels(taskItemMap, tasks, assignees, dependencies);
+        this.RefreshView();
     }
 
     private async loadSpaceTasks(spaceId: string, isCurrent: () => boolean): Promise<void> {
@@ -4185,14 +5049,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             const tasksEntityInfo = md.EntityByName('MJ_BizApps_Tasks: Tasks');
             if (!tasksEntityInfo) return;
 
-            const itemsRes = await rv.RunView<{
-                ID: string;
-                SpaceID: string;
-                EntityID: string;
-                Entity?: string;
-                RecordID: string;
-                Band: SpaceBand;
-            }>({
+            const itemsRes = await rv.RunView<RawSpaceItemRow>({
                 EntityName: 'MJ_BizApps_Collaboration: Space Items',
                 ExtraFilter: `SpaceID = '${spaceId}' AND (EntityID = '${tasksEntityInfo.ID}' OR Entity = 'MJ_BizApps_Tasks: Tasks')`,
                 ResultType: 'simple',
@@ -4204,73 +5061,43 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 LogError(`Failed to load task items for space ${spaceId}: ${itemsRes?.ErrorMessage ?? 'unknown error'}`);
             }
             if (!itemsRes?.Success || !itemsRes.Results || itemsRes.Results.length === 0) {
-                this.spaceTasks = [];
-                this.taskCount = 0;
+                this.applyLightweightTasks(spaceId, [], undefined);
                 return;
             }
 
-            const taskItemMap = new Map<string, typeof itemsRes.Results[0]>();
             const taskIds: string[] = [];
             for (const item of itemsRes.Results) {
-                const rawId = (item.RecordID ?? '').replace(/^ID\|/i, '');
-                if (rawId && isValidUuid(rawId)) {
-                    taskIds.push(rawId);
-                    taskItemMap.set(rawId.toLowerCase(), item);
-                }
+                const rawId = bareRecordId(item.RecordID ?? '');
+                if (rawId && isValidUuid(rawId)) taskIds.push(rawId);
             }
-
             if (taskIds.length === 0) {
-                this.spaceTasks = [];
-                this.taskCount = 0;
+                this.applyLightweightTasks(spaceId, [], undefined);
                 return;
             }
 
-            const tasksRes = await rv.RunView<{
-                ID: string;
-                Name: string;
-                Description?: string | null;
-                Status?: string | null;
-                Priority?: string | null;
-                PercentComplete?: number | null;
-                DueAt?: string | null;
-            }>({
+            const quotedIds = taskIds.map(id => `'${id}'`).join(',');
+            const tasksRes = await rv.RunView<RawTaskRow>({
                 EntityName: 'MJ_BizApps_Tasks: Tasks',
-                ExtraFilter: `ID IN (${taskIds.map(id => `'${id}'`).join(',')})`,
+                ExtraFilter: `(ID IN (${quotedIds}) OR RootParentID IN (${quotedIds}))`,
+                Fields: [
+                    'ID', 'Name', 'Description', 'Status', 'Priority', 'PercentComplete',
+                    'DueAt', 'StartedAt', 'ParentID', 'RootParentID', 'Sequence',
+                    'BlockedReason', 'TypeID', 'Type', 'HoursEstimated', 'HoursActual',
+                ],
                 ResultType: 'simple',
-                MaxRows: 100,
+                // row-cap-ok: space work hierarchy display cap
+                MaxRows: 500,
             });
-
             if (!isCurrent()) return;
-            if (!tasksRes?.Success) {
-                LogError(`Failed to load tasks for space ${spaceId}: ${tasksRes?.ErrorMessage ?? 'unknown error'}`);
-                this.spaceTasks = [];
-                this.taskCount = 0;
-            } else if (tasksRes.Results) {
-                const assignees = await this.loadTaskAssignees(rv, taskIds);
-                if (!isCurrent()) return;
-                this.spaceTasks = tasksRes.Results.map(t => {
-                    const spaceItem = taskItemMap.get(t.ID.toLowerCase());
-                    const assigned = assignees.get(t.ID.toLowerCase());
-                    return {
-                        id: t.ID,
-                        name: t.Name,
-                        description: t.Description || undefined,
-                        status: t.Status || 'Open',
-                        priority: t.Priority || 'Medium',
-                        band: spaceItem?.Band || 'Shared',
-                        assigneeName: assigned,
-                        assigneeInitials: assigned ? assigned.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : undefined,
-                        dueDate: t.DueAt ? this.formatDate(t.DueAt) : undefined,
-                        percentComplete: t.PercentComplete || 0,
-                    };
-                });
-                this.taskCount = this.spaceTasks.filter(t => t.status !== 'Completed').length;
+            this.applyLightweightTasks(spaceId, itemsRes.Results, tasksRes);
+            if (this.cachedTaskRowsForSpace && this.activeTab === 'Work') {
+                this.loadedWorkHeavyForSpace = spaceId;
+                await this.hydrateWorkHeavyDetails(spaceId, this.cachedTaskRowsForSpace.taskItemMap, this.cachedTaskRowsForSpace.tasks, isCurrent);
             }
         } catch (err) {
             LogError('Error loading space tasks: ' + (err instanceof Error ? err.message : String(err)));
             if (isCurrent()) {
-                this.spaceTasks = [];
-                this.taskCount = 0;
+                this.applyLightweightTasks(spaceId, [], undefined);
             }
         }
     }
@@ -4313,11 +5140,87 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return { canApprove: actions.approve, canRemove: actions.remove, canChangeRole: actions.changeRole };
     }
 
+    private applySpaceMembersResult(
+        spaceId: string,
+        membersRes: { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceMemberRow[] } | undefined,
+        chain: Array<{ id: string; name: string }>,
+        userRows: Array<UserPhotoRow & { Email: string }>,
+        personRows: PersonPhotoRow[],
+    ): void {
+        if (!membersRes?.Success || !membersRes.Results) {
+            LogError(`Failed to load members for space ${spaceId}: ${membersRes?.ErrorMessage ?? 'unknown error'}`);
+            this.spaceMembers = [];
+            this.headerTotalPeople = 0;
+            this.headerStaffAvatars = [];
+            this.headerOutsideAvatars = [];
+            this.headerAudienceSummary = '';
+            this.spaceAudienceBand = 'Team';
+            return;
+        }
+        const reached = nearestSeats(membersRes.Results, chain);
+        const userEmailMap = new Map<string, string>();
+        for (const u of userRows) userEmailMap.set(u.ID, u.Email || '');
+        const photos = photosByUser(userRows, personRows);
+
+        this.memberSeats = reached.map(({ row: m, from }) => {
+            const roleType = m.SpaceRoleTypeID ? CollaborationEngineBase.Instance.SpaceRoleTypeById(m.SpaceRoleTypeID) : null;
+            return {
+                userId: m.UserID,
+                seatSpaceId: from.id,
+                role: {
+                    level: roleType?.Level ?? 0,
+                    maxGrantableLevel: roleType?.MaxGrantableLevel ?? 0,
+                    canInvite: !!roleType?.CanInvite,
+                    canPromoteBand: !!roleType?.CanPromoteBand,
+                    canSeeTeamBand: !!roleType?.CanSeeTeamBand,
+                    isOwnerRole: !!roleType?.IsOwnerRole,
+                    canContribute: !!roleType?.CanContribute,
+                },
+            };
+        });
+        this.spaceMembers = reached.map(({ row: m, from, inherited, ownSeat }, _i, all) => {
+            const name = m.User || 'Member';
+            const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+            const roleType = m.SpaceRoleTypeID
+                ? CollaborationEngineBase.Instance.SpaceRoleTypeById(m.SpaceRoleTypeID)
+                : null;
+            const roleCode = roleType?.Code || 'member';
+            const canContribute = roleType ? roleType.CanContribute : false;
+            return {
+                id: m.ID,
+                userId: m.UserID,
+                name,
+                email: userEmailMap.get(m.UserID) || '',
+                initials,
+                avatarUrl: m.UserID ? photos.get(m.UserID.toLowerCase()) : undefined,
+                roleName: roleType?.Name || m.SpaceRoleType || 'Member',
+                roleCode,
+                roleId: m.SpaceRoleTypeID || undefined,
+                canContribute,
+                band: m.Band || 'Team',
+                status: m.Status || 'Active',
+                joinedDate: this.formatDate(m.__mj_CreatedAt),
+                inherited,
+                source: inherited ? (m.Space || from.name || 'a parent space') : undefined,
+                ownSeat: ownSeat ? this.ownSeatModel(ownSeat, all) : undefined,
+                ...this.actionsFor(m, roleType, inherited, reached),
+            };
+        });
+
+        const seats = summarizeSeats(this.spaceMembers);
+        this.headerTotalPeople = seats.totalPeople;
+        this.headerStaffAvatars = seats.staffAvatars;
+        this.headerOutsideAvatars = seats.outsideAvatars;
+        this.headerAudienceSummary = seats.audienceSummary;
+        this.spaceAudienceBand = seats.audienceBand;
+        // Re-decorate cached overview messages in memory with zero extra RunView!
+        this.rebuildOverviewMessagesFromCache();
+    }
+
     private async loadSpaceMembers(spaceId: string, isCurrent: () => boolean): Promise<void> {
         if (!isValidUuid(spaceId)) return;
         try {
             const rv = new RunView(this.RunViewToUse);
-            // Everyone who reaches the space: its own seats, then each ancestor's while the chain inherits, the nearest seat per person
             const chain = accessChain(spaceId, this.rawSpaces.map(sp => ({
                 ID: sp.ID,
                 Name: sp.Name,
@@ -4327,22 +5230,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 Status: CollaborationEngineBase.Instance.StatusReachForSpace(sp),
             })));
             if (chain.length === 0) chain.push({ id: spaceId, name: '' });
-            const membersRes = await rv.RunView<{
-                ID: string;
-                SpaceID: string;
-                UserID: string;
-                User?: string | null;
-                UserEmail?: MJUserEntity['Email'];
-                SpaceRoleType?: string | null;
-                SpaceRoleTypeID?: string | null;
-                Space?: string | null;
-                Band: SpaceBand;
-                Status: string;
-                __mj_CreatedAt: string;
-            }>({
+            const membersRes = await rv.RunView<RawSpaceMemberRow>({
                 EntityName: 'MJ_BizApps_Collaboration: Space Members',
-                // Every seat, not only Active ones: the People tab shows invited and removed seats, and re-inviting
-                // someone needs to find their old one. The header's counts leave the others out (summarizeSeats).
                 ExtraFilter: `SpaceID IN (${chain.map(c => `'${c.id}'`).join(',')})`,
                 ResultType: 'simple',
                 MaxRows: 500,
@@ -4350,103 +5239,43 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
             if (!isCurrent()) return;
             if (!membersRes?.Success || !membersRes.Results) {
-                // The previous space's people must not stay under this one
-                LogError(`Failed to load members for space ${spaceId}: ${membersRes?.ErrorMessage ?? 'unknown error'}`);
-                this.spaceMembers = [];
-                this.headerTotalPeople = 0;
-                this.headerStaffAvatars = [];
-                this.headerOutsideAvatars = [];
-                this.headerAudienceSummary = '';
-                this.spaceAudienceBand = 'Team'; // no band is claimed when the seats could not be read
+                this.applySpaceMembersResult(spaceId, membersRes, chain, [], []);
                 return;
             }
-            if (membersRes.Results) {
-                const reached = nearestSeats(membersRes.Results, chain);
-                const userIds = [...new Set(reached.map(r => r.row.UserID).filter(Boolean))];
-                const userEmailMap = new Map<string, string>();
-                const userRows: Array<UserPhotoRow & { Email: string }> = [];
-                let personRows: PersonPhotoRow[] = [];
-                if (userIds.length > 0) {
-                    const userFilter = userIds.map(id => `'${id}'`).join(',');
-                    // Two reads, not one batch: an outside participant reads only their own user, and a host that has not
-                    // opened the People photo to them refuses the second read, which must not take the emails with it
-                    const [users, people] = await Promise.all([
-                        rv.RunView<UserPhotoRow & { Email: string }>({
-                            EntityName: 'MJ: Users',
-                            ExtraFilter: `ID IN (${userFilter})`,
-                            Fields: ['ID', 'Email', 'UserImageURL'],
-                            ResultType: 'simple',
-                            MaxRows: userIds.length,
-                        }).catch((userErr: Error | object | string | number | boolean | null | undefined) => {
-                            LogError('Error loading user emails and photos for space members: ' + (userErr instanceof Error ? userErr.message : String(userErr)));
-                            return null;
-                        }),
-                        this.loadPeoplePhotos(rv, userFilter),
-                    ]);
-                    if (users?.Success && users.Results) {
-                        userRows.push(...users.Results);
-                        for (const u of users.Results) userEmailMap.set(u.ID, u.Email || '');
-                    }
-                    personRows = people;
+            const reached = nearestSeats(membersRes.Results, chain);
+            const userIds = [...new Set(reached.map(r => r.row.UserID).filter(Boolean))];
+            const userRows: Array<UserPhotoRow & { Email: string }> = [];
+            let personRows: PersonPhotoRow[] = [];
+            if (userIds.length > 0) {
+                const userFilter = userIds.map(id => `'${id}'`).join(',');
+                const [usersRes, peopleRes] = await rv.RunViews([
+                    {
+                        EntityName: 'MJ: Users',
+                        ExtraFilter: `ID IN (${userFilter})`,
+                        Fields: ['ID', 'Email', 'UserImageURL'],
+                        ResultType: 'simple',
+                        MaxRows: userIds.length,
+                    },
+                    {
+                        EntityName: PEOPLE_ENTITY,
+                        ExtraFilter: `LinkedUserID IN (${userFilter})`,
+                        Fields: ['ID', 'LinkedUserID', 'PhotoURL'],
+                        ResultType: 'simple',
+                    },
+                ]);
+                if (usersRes?.Success && usersRes.Results) {
+                    userRows.push(...(usersRes.Results as Array<UserPhotoRow & { Email: string }>));
+                } else if (usersRes && !usersRes.Success) {
+                    LogError(`Error loading user emails and photos for space members: ${usersRes.ErrorMessage ?? 'unknown error'}`);
                 }
-                // A user's own photo is the one MJ's chat draws, so it comes first; the People record's fills in
-                const photos = photosByUser(userRows, personRows);
-
-                if (!isCurrent()) return;
-                this.memberSeats = reached.map(({ row: m, from }) => {
-                    const roleType = m.SpaceRoleTypeID ? CollaborationEngineBase.Instance.SpaceRoleTypeById(m.SpaceRoleTypeID) : null;
-                    return {
-                        userId: m.UserID,
-                        seatSpaceId: from.id,
-                        role: {
-                            level: roleType?.Level ?? 0,
-                            maxGrantableLevel: roleType?.MaxGrantableLevel ?? 0,
-                            canInvite: !!roleType?.CanInvite,
-                            canPromoteBand: !!roleType?.CanPromoteBand,
-                            canSeeTeamBand: !!roleType?.CanSeeTeamBand,
-                            isOwnerRole: !!roleType?.IsOwnerRole,
-                            canContribute: !!roleType?.CanContribute,
-                        },
-                    };
-                });
-                this.spaceMembers = reached.map(({ row: m, from, inherited, ownSeat }, _i, all) => {
-                    const name = m.User || 'Member';
-                    const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-                    const roleType = m.SpaceRoleTypeID
-                        ? CollaborationEngineBase.Instance.SpaceRoleTypeById(m.SpaceRoleTypeID)
-                        : null;
-                    const roleCode = roleType?.Code || 'member';
-                    const canContribute = roleType ? roleType.CanContribute : false;
-                    return {
-                        id: m.ID,
-                        userId: m.UserID,
-                        name,
-                        email: userEmailMap.get(m.UserID) || '',
-                        initials,
-                        avatarUrl: m.UserID ? photos.get(m.UserID.toLowerCase()) : undefined,
-                        roleName: roleType?.Name || m.SpaceRoleType || 'Member',
-                        roleCode,
-                        roleId: m.SpaceRoleTypeID || undefined,
-                        canContribute,
-                        band: m.Band || 'Team',
-                        status: m.Status || 'Active',
-                        joinedDate: this.formatDate(m.__mj_CreatedAt),
-                        inherited,
-                        source: inherited ? (m.Space || from.name || 'a parent space') : undefined,
-                        ownSeat: ownSeat ? this.ownSeatModel(ownSeat, all) : undefined,
-                        ...this.actionsFor(m, roleType, inherited, reached),
-                    };
-                });
-
-                const seats = summarizeSeats(this.spaceMembers);
-                this.headerTotalPeople = seats.totalPeople;
-                this.headerStaffAvatars = seats.staffAvatars;
-                this.headerOutsideAvatars = seats.outsideAvatars;
-                this.headerAudienceSummary = seats.audienceSummary;
-                this.spaceAudienceBand = seats.audienceBand;
-                // The Discussion card's outside ring and photos need the seats: map its messages again now that they are here
-                if (this.activeConversationId) void this.loadOverviewMessages(this.activeConversationId, isCurrent);
+                if (peopleRes?.Success && peopleRes.Results) {
+                    personRows = peopleRes.Results as PersonPhotoRow[];
+                } else if (peopleRes && !peopleRes.Success) {
+                    LogError(`Member photos from People could not be read: ${peopleRes.ErrorMessage ?? 'unknown error'}`);
+                }
             }
+            if (!isCurrent()) return;
+            this.applySpaceMembersResult(spaceId, membersRes, chain, userRows, personRows);
         } catch (err) {
             LogError('Error loading space members: ' + (err instanceof Error ? err.message : String(err)));
             if (isCurrent()) {
@@ -4472,24 +5301,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /**
-     * Who each task is assigned to, by lower-case task ID. Tasks keep assignees in Task Assignments, each naming a People
-     * record (or an IS-A subtype of People) or a User, so the names are read from those two. A failed read leaves the
-     * rows Unassigned rather than failing the Work tab.
+     * Resolves display labels for already-loaded `Task Assignments` rows in one batched `rv.RunViews([...])`
+     * (skipping the query completely when no Person or User assignee IDs are present).
      */
-    private async loadTaskAssignees(rv: RunView, taskIds: string[]): Promise<Map<string, string>> {
+    private async resolveTaskAssigneeLabels(rv: RunView, rows: TaskAssignmentRow[]): Promise<Map<string, string>> {
+        if (rows.length === 0) return new Map();
         try {
             const md = this.ProviderToUse;
-            const assignmentsRes = await rv.RunView<TaskAssignmentRow>({
-                EntityName: 'MJ_BizApps_Tasks: Task Assignments',
-                ExtraFilter: `TaskID IN (${taskIds.map(id => `'${id}'`).join(',')})`,
-                Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status', 'AssignedAt'],
-                ResultType: 'simple',
-            });
-            if (!assignmentsRes?.Success) {
-                LogError(`Failed to load task assignments: ${assignmentsRes?.ErrorMessage ?? 'unknown error'}`);
-                return new Map();
-            }
-            const rows = assignmentsRes.Results ?? [];
             const usersEntityId = md.EntityByName('MJ: Users')?.ID;
             const kindOf = (entityId: string): AssigneeKind => {
                 if (usersEntityId && UUIDsEqual(entityId, usersEntityId)) return 'user';
@@ -4501,29 +5319,48 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 [...new Set(rows.filter(r => kindOf(r.AssigneeEntityID) === kind && isValidUuid(r.AssigneeRecordID)).map(r => r.AssigneeRecordID))];
             const personIds = idsOf('person');
             const userIds = idsOf('user');
-            const [peopleRes, usersRes] = await rv.RunViews([
-                {
+            const lookupQueries: Array<{
+                EntityName: string;
+                ExtraFilter: string;
+                Fields: string[];
+                ResultType: 'simple';
+            }> = [];
+            let personIdx = -1;
+            let userIdx = -1;
+            if (personIds.length > 0) {
+                personIdx = lookupQueries.length;
+                lookupQueries.push({
                     EntityName: 'MJ_BizApps_Common: People',
-                    ExtraFilter: personIds.length ? `ID IN (${personIds.map(id => `'${id}'`).join(',')})` : '1=0',
+                    ExtraFilter: `ID IN (${personIds.map(id => `'${id}'`).join(',')})`,
                     Fields: ['ID', 'DisplayName', 'FirstName', 'LastName'],
                     ResultType: 'simple',
-                },
-                {
+                });
+            }
+            if (userIds.length > 0) {
+                userIdx = lookupQueries.length;
+                lookupQueries.push({
                     EntityName: 'MJ: Users',
-                    ExtraFilter: userIds.length ? `ID IN (${userIds.map(id => `'${id}'`).join(',')})` : '1=0',
+                    ExtraFilter: `ID IN (${userIds.map(id => `'${id}'`).join(',')})`,
                     Fields: ['ID', 'FirstLast', 'Name'],
                     ResultType: 'simple',
-                },
-            ]);
+                });
+            }
+            const lookupResults = lookupQueries.length > 0 ? await rv.RunViews(lookupQueries) : [];
             const person = new Map<string, string>();
-            for (const p of (peopleRes?.Results ?? []) as { ID: string; DisplayName?: string | null; FirstName?: string | null; LastName?: string | null }[]) {
-                const name = p.DisplayName || [p.FirstName, p.LastName].filter(Boolean).join(' ');
-                if (name) person.set(p.ID.toLowerCase(), name);
+            if (personIdx >= 0) {
+                const peopleRes = lookupResults[personIdx];
+                for (const p of (peopleRes?.Results ?? []) as { ID: string; DisplayName?: string | null; FirstName?: string | null; LastName?: string | null }[]) {
+                    const name = p.DisplayName || [p.FirstName, p.LastName].filter(Boolean).join(' ');
+                    if (name) person.set(p.ID.toLowerCase(), name);
+                }
             }
             const user = new Map<string, string>();
-            for (const u of (usersRes?.Results ?? []) as { ID: string; FirstLast?: string | null; Name?: string | null }[]) {
-                const name = u.FirstLast || u.Name;
-                if (name) user.set(u.ID.toLowerCase(), name);
+            if (userIdx >= 0) {
+                const usersRes = lookupResults[userIdx];
+                for (const u of (usersRes?.Results ?? []) as { ID: string; FirstLast?: string | null; Name?: string | null }[]) {
+                    const name = u.FirstLast || u.Name;
+                    if (name) user.set(u.ID.toLowerCase(), name);
+                }
             }
             return taskAssigneeLabels(rows, kindOf, { person, user });
         } catch (err) {
@@ -4539,30 +5376,6 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     /** Whether the user holds an Active outside (Shared band) seat on the space shown. */
     private isOutsideUser(userId: string): boolean {
         return this.spaceMembers.some((m) => m.status === 'Active' && m.band === 'Shared' && UUIDsEqual(m.userId, userId));
-    }
-
-    /**
-     * The photos on the People records linked to these users, for whoever may read them. An outside participant reads the
-     * People records of everyone they share a space with, which is how they see a photo of someone whose user they can not
-     * read. A refused or failed read leaves those members on initials; it never fails the People tab.
-     */
-    private async loadPeoplePhotos(rv: RunView, userFilter: string): Promise<PersonPhotoRow[]> {
-        try {
-            const res = await rv.RunView<PersonPhotoRow>({
-                EntityName: PEOPLE_ENTITY,
-                ExtraFilter: `LinkedUserID IN (${userFilter})`,
-                Fields: ['ID', 'LinkedUserID', 'PhotoURL'],
-                ResultType: 'simple',
-            });
-            if (!res?.Success) {
-                LogError(`Member photos from People could not be read: ${res?.ErrorMessage ?? 'unknown error'}`);
-                return [];
-            }
-            return res.Results ?? [];
-        } catch (err) {
-            LogError('Error loading member photos from People: ' + (err instanceof Error ? err.message : String(err)));
-            return [];
-        }
     }
 
     /** The photo of a person who holds a seat on the space shown, whatever the seat's status. */
@@ -4581,6 +5394,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public override ngOnInit(): void {
         super.ngOnInit();
+        queueMicrotask(() => {
+            if (this.isLoading) {
+                this.NotifyLoadStarted();
+            }
+        });
         const params = this.GetQueryParams();
         if (params['tab']) {
             this.activeTab = tabIdFromUrl(params['tab']);
@@ -4630,7 +5448,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.activeView = params['view'];
         }
 
-        if (params['workView'] === 'list' || params['workView'] === 'kanban' || params['workView'] === 'gantt') {
+        if (params['workView'] === 'wbs' || params['workView'] === 'list' || params['workView'] === 'kanban' || params['workView'] === 'gantt') {
             this.workViewMode = params['workView'];
         }
 
@@ -4671,7 +5489,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
         const targetSpaceId = resolved.targetId;
 
+        let selectedSpace = false;
         if (targetSpaceId && !UUIDsEqual(targetSpaceId, this._loadedSpaceId)) {
+            selectedSpace = true;
             await this.selectSpaceInternal(targetSpaceId);
         }
 
@@ -4682,6 +5502,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             else if (!resolveTabId(this.spaceTabModel, this.activeTab)) this.activeTab = 'Overview';
             // A link to a tab the space doesn't have: the URL says the tab that opened
             if (params['tab'] && !named) this.UpdateQueryParams({ tab: this.activeTab.toLowerCase() });
+        }
+
+        if (!selectedSpace && this.activeTab === 'Notes' && this.activeSpaceId) {
+            void this.loadSpaceNotes(this.activeSpaceId, this.currentSelection());
         }
 
         if (params['item'] && isValidUuid(params['item'])) {
@@ -4704,11 +5528,6 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    /** The rail on the page shown: the home rail on Home and the global pages, the space rail on a space. */
-    public get railMode(): 'home' | 'space' {
-        return railModeFor(this.activeView);
-    }
-
     private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
     /** The Active Spaces pill on Home: the directory of spaces is on Home itself, so it takes the person to its search box. */
@@ -4725,6 +5544,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             SharedService.Instance.CreateSimpleNotification('You do not have permission to configure this space.', 'warning', 3000);
         }
         this.setTab(tabId);
+        if (this.activeTab === 'Notes' && this.activeSpaceId) {
+            void this.loadSpaceNotes(this.activeSpaceId, this.currentSelection());
+        }
         this.settingsSaveSuccess = '';
         this.settingsInfoMessage = '';
         // The URL names the tab that opened, which is the Overview when the type has no such tab
@@ -4734,11 +5556,25 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onWorkViewModeChanged(mode: string): void {
-        if (mode === 'list' || mode === 'kanban' || mode === 'gantt') {
+        if (mode === 'wbs' || mode === 'list' || mode === 'kanban' || mode === 'gantt') {
             this.workViewMode = mode;
             this.UpdateQueryParams({ workView: mode });
             this.RefreshView();
         }
+    }
+
+    public async onWorkspaceTaskAdd(event: SpaceWorkQuickAddEvent): Promise<void> {
+        await this.onCreateTask({
+            name: event.Title,
+            band: event.Band,
+            priority: event.Priority,
+        });
+    }
+
+    public async onWorkspaceTaskMutated(_taskId: string): Promise<void> {
+        if (!this.activeSpaceId) return;
+        await this.loadSpaceTasks(this.activeSpaceId, this.currentSelection());
+        this.RefreshView();
     }
 
     public onTaskDoubleClicked(taskId: string): void {
@@ -4789,8 +5625,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onOpenMeetingRecord(meeting: SpaceMeetingCardItem): void {
-        if (!meeting?.ID) return;
+        if (!meeting?.ID || !this.canSeeTeamSide) return;
         SharedService.Instance.OpenEntityRecord('MJ_BizApps_Tasks: Meetings', CompositeKey.FromID(meeting.ID));
+    }
+
+    public onOpenMeetingFollowUpTask(taskId: string): void {
+        const cleanId = (taskId ?? '').trim();
+        if (!cleanId) return;
+        this.setTab('Work');
+        this.UpdateQueryParams({ tab: 'work' });
+        if (this.canSeeTeamSide) {
+            SharedService.Instance.OpenEntityRecord('MJ_BizApps_Tasks: Tasks', CompositeKey.FromID(cleanId));
+        }
+        this.RefreshView();
     }
 
     public async onCreateSpaceMeeting(draft: NewSpaceMeetingDraft, instance: ContributedMeetingTabInstance | null): Promise<void> {
@@ -4834,12 +5681,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public async onOpenMeetingChat(meeting: SpaceMeetingCardItem): Promise<void> {
         if (!meeting?.ID) return;
-        const spaceId = this.activeSpaceId;
+        const targetSpaceId = (meeting.SpaceID ?? '').trim() || this.activeSpaceId;
         const isCurrent = this.currentSelection();
         try {
             const client = new CollaborationClient(this.graphQLExecutor);
             const res = await client.EnsureMeetingSpaceChat({
-                SpaceID: spaceId,
+                SpaceID: targetSpaceId,
                 MeetingID: meeting.ID,
                 MeetingName: meeting.Name,
                 Visibility: meeting.Visibility,
@@ -4851,12 +5698,27 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 return;
             }
             if (!isCurrent()) return;
-            await this.loadSpaceConversations(spaceId, isCurrent, res.ConversationID);
+            if (!UUIDsEqual(targetSpaceId, this.activeSpaceId)) {
+                this.activeView = 'space';
+                this.activeTab = 'Chat';
+                this.activeConversationId = res.ConversationID;
+                await this.selectSpaceInternal(targetSpaceId);
+                if (UUIDsEqual(this.activeSpaceId, targetSpaceId)) {
+                    this.activeConversationId = res.ConversationID;
+                    this.setTab('Chat');
+                    this.UpdateQueryParams({ view: 'space', space: targetSpaceId, tab: 'chat', conv: res.ConversationID });
+                    await this.loadSpaceChatHostRules(targetSpaceId, res.ConversationID);
+                    this.syncStateWithAgent();
+                    this.RefreshView();
+                }
+                return;
+            }
+            await this.loadSpaceConversations(targetSpaceId, isCurrent, res.ConversationID);
             if (!isCurrent()) return;
             this.activeConversationId = res.ConversationID;
             this.setTab('Chat');
             this.UpdateQueryParams({ tab: 'chat', conv: res.ConversationID });
-            await this.loadSpaceChatHostRules(spaceId, res.ConversationID);
+            await this.loadSpaceChatHostRules(targetSpaceId, res.ConversationID);
             if (!isCurrent()) return;
             this.syncStateWithAgent();
             this.RefreshView();
@@ -4936,6 +5798,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onItemSelected(item: ItemCardModel | ItemRowModel): void {
+        const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, item.id));
+        const artifactId = item.artifactId || matchedRow?.artifactId;
+        if (artifactId) {
+            this.openArtifactSlideover({ artifactId, title: item.title || matchedRow?.name });
+            void this.recordSpaceItemOpen(item.id);
+            return;
+        }
         // A space whose type has no Library has no drawer to open
         if (!this.hasTab('Library')) return;
         this.selectedItemId = item.id;
@@ -4947,6 +5816,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onRowSelected(row: LibraryRowModel): void {
+        if (row.artifactId) {
+            this.openArtifactSlideover({ artifactId: row.artifactId, title: row.name });
+            void this.recordSpaceItemOpen(row.id);
+            return;
+        }
         this.selectedItemId = row.id;
         this.isDrawerOpen = true;
         this.UpdateQueryParams({ item: row.id });
@@ -4999,9 +5873,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public async onOpenFileRequested(fileId?: string): Promise<void> {
         if (!fileId) return;
-        const targetItem = this.libraryRows.find(r => UUIDsEqual(r.id, fileId) || UUIDsEqual(r.fileId, fileId));
+        const targetItem = this.libraryRows.find(
+            (r) => UUIDsEqual(r.id, fileId) || UUIDsEqual(r.fileId ?? '', fileId) || UUIDsEqual(r.artifactId ?? '', fileId),
+        );
         if (!targetItem) {
             SharedService.Instance.CreateSimpleNotification('File not found in this space library.', 'error', 5000);
+            return;
+        }
+        if (targetItem.artifactId) {
+            this.openArtifactSlideover({ artifactId: targetItem.artifactId, title: targetItem.name });
+            void this.recordSpaceItemOpen(targetItem.id);
             return;
         }
 
@@ -5160,6 +6041,333 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
         await this.loadSpaceItems(this.activeSpaceId, this.currentSelection());
         this.RefreshView();
+    }
+
+    @ViewChild('notesPanel') public notesPanelComponent?: CollabSpaceNotesComponent;
+    public spaceNotes: NoteModel[] = [];
+    public isLoadingNotes = false;
+    public notesError = '';
+    public isSavingNote = false;
+    public noteSaveError = '';
+    public turningIntoDocumentNoteId: string | null = null;
+    public promotedDocsByNoteId: Readonly<Record<string, PromotedNoteDocLink>> = {};
+
+    public get notesLabel(): string {
+        return this.tabs.find((t) => t.id === 'Notes')?.label || 'Notes';
+    }
+
+    public get noteDefaultBand(): SpaceBand {
+        return this.bandChoice?.start ?? this.typeDefaultBand ?? (this.canSeeTeamSide ? 'Team' : 'Shared');
+    }
+
+    public readonly notePromotionConsequence = (note: NoteModel): string =>
+        promotionConsequence({ Title: (note.title ?? '').trim() || 'Untitled Note' }, this.sharedBandLabel);
+
+    private notesEntityId(): string {
+        return this.ProviderToUse?.EntityByName?.('MJ_BizApps_Collaboration: Space Notes')?.ID
+            ?? Metadata.Provider?.EntityByName?.('MJ_BizApps_Collaboration: Space Notes')?.ID
+            ?? '';
+    }
+
+    public async loadSpaceNotes(spaceId: string, isCurrent: () => boolean): Promise<void> {
+        const cleanSpaceId = typeof spaceId === 'string' ? spaceId.trim() : '';
+        if (!isValidUuid(cleanSpaceId) || !this.currentUser) return;
+        this.isLoadingNotes = true;
+        this.notesError = '';
+        this.RefreshView();
+        try {
+            const rv = new RunView(this.RunViewToUse);
+            const res = await rv.RunView<NoteRow>({
+                EntityName: 'MJ_BizApps_Collaboration: Space Notes',
+                BypassCache: true,
+                ExtraFilter: `SpaceID = '${cleanSpaceId}'`,
+                Fields: ['ID', 'SpaceID', 'Title', 'Body', 'Band', 'Visibility', 'AuthorUserID', 'AuthorUser', '__mj_UpdatedAt'],
+                OrderBy: '__mj_UpdatedAt DESC',
+                ResultType: 'simple',
+                MaxRows: 200,
+            });
+            if (!isCurrent()) return;
+            if (!res?.Success) {
+                this.notesError = res?.ErrorMessage || 'The space notes could not be loaded.';
+                this.spaceNotes = [];
+            } else {
+                const visible = notesVisibleTo(res.Results ?? [], this.currentUser.ID);
+                const notesEntId = this.notesEntityId();
+                const pinnedNoteIds = new Set(
+                    this.rawPins
+                        .filter((p) => p.Kind === 'Record' && !!notesEntId && UUIDsEqual(p.TargetEntityID, notesEntId))
+                        .map((p) => NormalizeUUID(bareRecordId(p.TargetRecordID ?? ''))),
+                );
+                const isSpaceOwner = !!this.activeSpaceRecord?.OwnerID && UUIDsEqual(this.activeSpaceRecord.OwnerID, this.currentUser.ID);
+                this.spaceNotes = visible.map((row) => {
+                    const verdict = notePromotionVerdict(
+                        {
+                            userId: this.currentUser!.ID,
+                            isSpaceOwner,
+                            role: this.callerSeat?.role ?? null,
+                            administers: this.mayAdministerSpaces,
+                        },
+                        {
+                            Band: row.Band,
+                            Visibility: row.Visibility,
+                            AuthorUserID: row.AuthorUserID,
+                        },
+                    );
+                    return {
+                        id: row.ID,
+                        title: row.Title ?? '',
+                        body: row.Body ?? '',
+                        band: row.Band,
+                        visibility: row.Visibility,
+                        authorUserId: row.AuthorUserID,
+                        authorName: row.AuthorUser || 'Space member',
+                        updatedLabel: this.formatDate(row.__mj_UpdatedAt),
+                        isMine: UUIDsEqual(row.AuthorUserID, this.currentUser!.ID),
+                        canPromote: verdict.ok,
+                        isPinned: pinnedNoteIds.has(NormalizeUUID(row.ID)),
+                    };
+                });
+            }
+        } catch (err) {
+            if (!isCurrent()) return;
+            this.notesError = err instanceof Error ? err.message : String(err);
+            LogError(`Error loading space notes for ${cleanSpaceId}: ${this.notesError}`);
+        } finally {
+            if (isCurrent()) {
+                this.isLoadingNotes = false;
+                this.RefreshView();
+            }
+        }
+    }
+
+    public async onNoteSave(draft: NoteDraft): Promise<void> {
+        const spaceId = this.activeSpaceId;
+        if (!spaceId || !this.currentUser) return;
+        this.isSavingNote = true;
+        this.noteSaveError = '';
+        this.RefreshView();
+        try {
+            const md = this.ProviderToUse;
+            const entity = await md.GetEntityObject<mjBizAppsCollaborationSpaceNoteEntity>('MJ_BizApps_Collaboration: Space Notes', this.currentUser);
+            if (draft.id) {
+                if (!(await entity.Load(draft.id))) throw new Error('The note could not be loaded.');
+            } else {
+                entity.NewRecord();
+                entity.SpaceID = spaceId;
+                entity.AuthorUserID = this.currentUser.ID;
+            }
+            entity.Title = draft.title.trim();
+            entity.Body = draft.body;
+            entity.Band = draft.band;
+            entity.Visibility = draft.visibility;
+            if (!(await entity.Save())) throw new Error(entity.LatestResult?.CompleteMessage || 'The note was not saved.');
+            this.notesPanelComponent?.closeComposer();
+            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
+        } catch (err) {
+            this.noteSaveError = err instanceof Error ? err.message : String(err);
+            LogError(`Note save failed: ${this.noteSaveError}`);
+        } finally {
+            this.isSavingNote = false;
+            this.RefreshView();
+        }
+    }
+
+    public async onNoteDelete(note: NoteModel): Promise<void> {
+        const spaceId = this.activeSpaceId;
+        if (!spaceId || !this.currentUser) return;
+        this.isSavingNote = true;
+        this.noteSaveError = '';
+        this.RefreshView();
+        try {
+            const md = this.ProviderToUse;
+            const entity = await md.GetEntityObject<mjBizAppsCollaborationSpaceNoteEntity>('MJ_BizApps_Collaboration: Space Notes', this.currentUser);
+            if (!(await entity.Load(note.id))) throw new Error('The note could not be loaded.');
+            if (!(await entity.Delete())) throw new Error(entity.LatestResult?.CompleteMessage || 'The note was not deleted.');
+            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
+        } catch (err) {
+            this.noteSaveError = err instanceof Error ? err.message : String(err);
+            LogError(`Note delete failed: ${this.noteSaveError}`);
+        } finally {
+            this.isSavingNote = false;
+            this.RefreshView();
+        }
+    }
+
+    /** Call 15: the note moves to Shared, the same record, the server judging and logging it. */
+    public async onNotePromote(note: NoteModel): Promise<void> {
+        const spaceId = this.activeSpaceId;
+        if (!spaceId || !this.currentUser) return;
+        this.isSavingNote = true;
+        this.noteSaveError = '';
+        this.RefreshView();
+        try {
+            const md = this.ProviderToUse;
+            const entity = await md.GetEntityObject<mjBizAppsCollaborationSpaceNoteEntity>('MJ_BizApps_Collaboration: Space Notes', this.currentUser);
+            if (!(await entity.Load(note.id))) throw new Error('The note could not be loaded.');
+            entity.Band = 'Shared';
+            if (!(await entity.Save())) throw new Error(entity.LatestResult?.CompleteMessage || 'The note was not shared.');
+            SharedService.Instance.CreateSimpleNotification(`"${(note.title ?? '').trim() || 'Untitled Note'}" is now shared with ${this.sharedBandLabel}.`, 'success', 4000);
+            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
+        } catch (err) {
+            this.noteSaveError = err instanceof Error ? err.message : String(err);
+            LogError(`Note promote failed: ${this.noteSaveError}`);
+        } finally {
+            this.isSavingNote = false;
+            this.RefreshView();
+        }
+    }
+
+    /**
+     * *Turn into document*: promotes a SpaceNote into a native, editable `MJ: Artifacts`
+     * (`Markdown Document`) + initial v1 `MJ: Artifact Versions` + `SpaceItem` with
+     * `DelegateEntityID` / `DelegateRecordID` permission delegation via `PromoteSpaceNoteToDoc`
+     * (never `UploadSpaceFile`), refreshes local SpaceItem/document state without full-page reload,
+     * and navigates cleanly to the created document via `NavigationService`.
+     */
+    public async onNoteTurnIntoDocument(note: NoteModel): Promise<PromotedNoteDocumentResult | null> {
+        if (!note || this.turningIntoDocumentNoteId !== null || this.isSavingNote) {
+            return null;
+        }
+        const spaceId = this.activeSpaceId;
+        const built = buildPromoteSpaceNoteInput(spaceId, note);
+        if (!built.ok) {
+            this.noteSaveError = built.message;
+            SharedService.Instance.CreateSimpleNotification(built.message, 'error', 5000);
+            this.RefreshView();
+            return null;
+        }
+
+        if (this.currentUser) {
+            const isSpaceOwner = !!this.activeSpaceRecord?.OwnerID && UUIDsEqual(this.activeSpaceRecord.OwnerID, this.currentUser.ID);
+            const verdict = evaluateNoteTurnIntoDocument(
+                {
+                    userId: this.currentUser.ID,
+                    isSpaceOwner,
+                    role: this.callerSeat?.role ?? (this.canContribute ? { canSeeTeamBand: this.canSeeTeamSide, canContribute: this.canContribute } : null),
+                    administers: this.mayAdministerSpaces,
+                    spaceReadOnly: this.isSpaceClosed,
+                },
+                note,
+            );
+            if (!verdict.ok) {
+                this.noteSaveError = verdict.message;
+                SharedService.Instance.CreateSimpleNotification(verdict.message, 'error', 5000);
+                this.RefreshView();
+                return null;
+            }
+        }
+
+        this.turningIntoDocumentNoteId = note.id;
+        this.isSavingNote = true;
+        this.noteSaveError = '';
+        this.RefreshView();
+
+        try {
+            const client = new CollaborationClient(this.graphQLExecutor);
+            const payload = await client.PromoteSpaceNoteToDoc(built.input);
+            const parsed = parsePromoteSpaceNotePayload(
+                payload,
+                built.normalizedTitle,
+                built.effectiveBand,
+                note.visibility,
+                note.id || null,
+            );
+            if (!parsed.ok) {
+                throw new Error(parsed.message);
+            }
+
+            const createdDoc = parsed.data;
+            this.promotedDocsByNoteId = {
+                ...this.promotedDocsByNoteId,
+                [note.id]: {
+                    artifactId: createdDoc.artifactId,
+                    spaceItemId: createdDoc.spaceItemId,
+                    title: createdDoc.title,
+                    versionNumber: createdDoc.versionNumber,
+                },
+            };
+
+            const stillHere = UUIDsEqual(this.activeSpaceId, spaceId);
+            if (stillHere) {
+                const nowIso = new Date().toISOString();
+                const optimisticRow = buildPromotedDocumentLibraryRow(
+                    createdDoc,
+                    this.currentUser?.Name || note.authorName || 'Staff team',
+                    'Just now',
+                    nowIso,
+                );
+                this.libraryRows = upsertPromotedDocumentRow(this.libraryRows, optimisticRow);
+                this.libraryTotalCount = this.libraryRows.length;
+                this.librarySharedCount = this.libraryRows.filter((r) => r.band === 'Shared').length;
+                this.libraryTeamCount = this.libraryRows.filter((r) => r.band === 'Team').length;
+                this.RefreshView();
+                await this.loadSpaceItems(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
+            }
+
+            SharedService.Instance.CreateSimpleNotification(
+                `"${createdDoc.title}" is now an editable document.`,
+                'success',
+                4000,
+            );
+
+            navigateToPromotedArtifactDocument(
+                {
+                    artifactId: createdDoc.artifactId,
+                    title: createdDoc.title,
+                    versionNumber: createdDoc.versionNumber,
+                },
+                {
+                    navigationService: this.navigationService,
+                    openSlideover: (request) => this.openArtifactSlideover(request),
+                    canEdit: this.canContribute && !this.isSpaceClosed,
+                    canShare: this.canShareItems,
+                },
+            );
+
+            return createdDoc;
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.noteSaveError = msg;
+            LogError(`Turn into document failed: ${msg}`);
+            SharedService.Instance.CreateSimpleNotification(msg, 'error', 5000);
+            return null;
+        } finally {
+            this.turningIntoDocumentNoteId = null;
+            this.isSavingNote = false;
+            this.RefreshView();
+        }
+    }
+
+    /** Re-opens a previously promoted native `MJ: Artifacts` Markdown Document via `NavigationService`. */
+    public onOpenPromotedNoteDocument(doc: PromotedNoteDocLink): void {
+        if (!doc?.artifactId) return;
+        navigateToPromotedArtifactDocument(
+            {
+                artifactId: doc.artifactId,
+                title: doc.title,
+                versionNumber: doc.versionNumber,
+            },
+            {
+                navigationService: this.navigationService,
+                openSlideover: (request) => this.openArtifactSlideover(request),
+                canEdit: this.canContribute && !this.isSpaceClosed,
+                canShare: this.canShareItems,
+            },
+        );
+    }
+
+    public async onNotePinToggle(note: NoteModel): Promise<void> {
+        const spaceId = this.activeSpaceId;
+        const notesEntId = this.notesEntityId();
+        if (!isValidUuid(spaceId) || !notesEntId) return;
+        const existing = this.rawPins.find(
+            (p) => p.Kind === 'Record' && UUIDsEqual(p.TargetEntityID, notesEntId) && UUIDsEqual(bareRecordId(p.TargetRecordID ?? ''), note.id),
+        );
+        if (existing) await this.removePin(existing.ID);
+        else await this.addPin({ Kind: 'Record', TargetEntityID: notesEntId, TargetRecordID: `ID|${note.id}`, GrantID: null });
+        if (UUIDsEqual(this.activeSpaceId, spaceId)) {
+            await this.loadSpaceNotes(spaceId, () => UUIDsEqual(this.activeSpaceId, spaceId));
+        }
     }
 
     public onUploadClicked(): void {
@@ -5342,6 +6550,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 description: payload.description,
                 parentId: this.newSpaceParentId,
                 inheritsMembership: payload.inheritsMembership,
+                iconClass: payload.iconClass,
+                color: payload.color,
+                imageUrl: payload.imageUrl,
             });
             if (outcome.status === 'refused') {
                 LogError(`Could not create the space: ${outcome.message}`);
@@ -5405,6 +6616,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         const [row] = res.Results ?? [];
         if (!row) throw new Error('The new space was created but cannot be read by you yet.');
         this.rawSpaces = [...this.rawSpaces.filter((sp) => !UUIDsEqual(sp.ID, row.ID)), row];
+        CollaborationEngineBase.Instance.InvalidateSpaceCache();
+        this.primeEngineSpacesCache();
         this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
     }
 
@@ -5478,8 +6691,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    /** Opens the record a thread reply links to, its key read against the entity's own primary key; a link that does not fit opens nothing. */
+    /** Opens the record a thread reply or chat message links to; `MJ: Artifacts` opens in-place in Collaboration's slide-over. */
     public onOpenRecordLink(link: ChatRecordLink): void {
+        const artifactId = extractArtifactIdFromRecordLink(link);
+        if (artifactId) {
+            this.openArtifactSlideover({ artifactId });
+            return;
+        }
         const pairs = recordLinkKeyPairs(link.keys, this.ProviderToUse.EntityByName(link.entityName)?.PrimaryKeys.map((pk) => pk.Name) ?? []);
         if (!pairs) {
             LogError(`Record link: ${link.entityName} is not an entity here, or the link lacks part of its primary key`);
@@ -5769,6 +6987,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public onChatCitationClicked(citation: SpaceChatCitationModel): void {
         if (!citation?.SpaceItemID) return;
+        const artifactEntityId = typeof this.artifactsEntityId === 'function' ? this.artifactsEntityId() : '';
+        const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, citation.SpaceItemID));
+        if (matchedRow?.artifactId) {
+            this.openArtifactSlideover({ artifactId: matchedRow.artifactId, title: matchedRow.name || citation.Name });
+            return;
+        }
+        if (artifactEntityId && citation.EntityID && UUIDsEqual(citation.EntityID, artifactEntityId)) {
+            const artifactId = bareRecordId(citation.RecordID ?? '');
+            if (artifactId) {
+                this.openArtifactSlideover({ artifactId, title: citation.Name });
+                return;
+            }
+        }
         if (!this.hasTab('Library')) return;
         this.selectedItemId = citation.SpaceItemID;
         this.isDrawerOpen = true;
@@ -5779,13 +7010,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onChatSourceReceiptOpen(receipt: SpaceChatAnswerSourceReceipt): void {
+        const artifactEntityId = typeof this.artifactsEntityId === 'function' ? this.artifactsEntityId() : '';
         const target = resolveSourceReceiptOpenTarget(
             receipt,
             this.activeSpaceId,
             this.libraryRows,
             this.hasTab('Library'),
+            artifactEntityId,
         );
         switch (target.kind) {
+            case 'artifact-slideover':
+                this.openArtifactSlideover({ artifactId: target.artifactId, title: target.title });
+                break;
             case 'library-preview':
                 this.selectedItemId = target.spaceItemId;
                 this.isDrawerOpen = true;
@@ -6073,6 +7309,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 this.inviteRedemptionUrl = result.RedemptionUrl ?? null;
             }
             SharedService.Instance.CreateSimpleNotification(message, 'info', 6000);
+            CollaborationEngineBase.Instance.InvalidateSpaceCache(spaceId);
             await this.loadSpaceMembers(spaceId, isCurrent);
         } catch (error) {
             failed(error instanceof Error ? error.message : String(error));
@@ -6106,6 +7343,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 return;
             }
             SharedService.Instance.CreateSimpleNotification(`Done: ${doing} for ${member.name}.`, 'info', 3000);
+            CollaborationEngineBase.Instance.InvalidateSpaceCache(spaceId);
             // A change to the caller's own seat changes what they may do here: resolve the seat (and the right to configure) again
             if (this.currentUser && UUIDsEqual(member.userId, this.currentUser.ID) && isCurrent()) {
                 const space = this.activeSpaceRecord;
@@ -6200,6 +7438,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 raw.ClosedAt = spaceEntity.ClosedAt;
                 this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
             }
+            CollaborationEngineBase.Instance.InvalidateSpaceCache(spaceId);
+            this.primeEngineSpacesCache();
             if (isCurrent()) {
                 this.activeSpaceEntity = spaceEntity;
                 // Read the space again as it now is: the header, the caller's seat and bands, the host rules and the conversations
@@ -6279,11 +7519,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     raw.Description = savedCopy.description;
                     raw.IconClass = savedCopy.iconClass;
                     raw.Color = savedCopy.color;
+                    raw.ImageURL = savedCopy.imageUrl || null;
                     raw.BackgroundImageURL = savedCopy.backgroundImageUrl || null;
                     raw.InheritsMembership = savedCopy.inheritsMembership;
                     raw.AgentRetrieval = savedCopy.agentRetrieval as mjBizAppsCollaborationSpaceEntity['AgentRetrieval'];
                     this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
                 }
+                CollaborationEngineBase.Instance.InvalidateSpaceCache(targetId);
+                this.primeEngineSpacesCache();
 
                 // The screen, its baseline and the header change only if this space is still the one shown; otherwise they belong to another
                 if (stillShown()) {
@@ -6293,6 +7536,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     this.spaceSubtitle = savedCopy.description;
                     this.headerTypeIcon = savedCopy.iconClass;
                     this.headerTypeColor = savedCopy.color;
+                    this.headerImageUrl = savedCopy.imageUrl || null;
                     this.headerBackgroundImageUrl = savedCopy.backgroundImageUrl || null;
                     this.settingsSaveSuccess = 'Space settings saved successfully.';
                 }

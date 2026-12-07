@@ -33,6 +33,35 @@ export interface UploadSpaceFilePayload {
     ErrorMessage?: string;
 }
 
+export interface PromoteSpaceNoteToDocGraphQLInput {
+    SpaceID: string;
+    NoteID?: string | null;
+    Title?: string | null;
+    Body?: string | null;
+    Band?: 'Team' | 'Shared';
+    Visibility?: 'Space' | 'Private';
+    Folder?: string | null;
+}
+
+export interface PromoteSpaceNoteToDocGraphQLPayload {
+    Success: boolean;
+    SpaceItemID?: string;
+    ArtifactID?: string;
+    VersionID?: string;
+    VersionNumber?: number;
+    Title?: string;
+    Band?: 'Team' | 'Shared';
+    Visibility?: 'Space' | 'Private';
+    Folder?: string | null;
+    DelegateEntityID?: string;
+    DelegateRecordID?: string;
+    ArtifactTypeName?: string;
+    ContentMode?: string;
+    SourceNoteID?: string | null;
+    ErrorCode?: string;
+    ErrorMessage?: string;
+}
+
 export interface CreateSpaceTaskInput {
     SpaceID: string;
     Name: string;
@@ -163,7 +192,7 @@ export interface SpaceDashboardGraphQLPayload {
     PropertiesJSON?: string;
 }
 
-/** `EnsureSpaceForRecord` (item 85): the space of a type anchored to a record, created the first time. Needs update rights on the record. */
+/** `EnsureSpaceForRecord`: the space of a type anchored to a record, created the first time (sealed by default). Needs update rights on the record. */
 export interface EnsureSpaceForRecordGraphQLInput {
     TypeCode: string;
     EntityName: string;
@@ -171,6 +200,7 @@ export interface EnsureSpaceForRecordGraphQLInput {
     SpaceName?: string | null;
     AnchorRole?: string | null;
     InheritsMembership?: boolean | null;
+    Details?: string | null;
     /** The organization a new top-level space belongs to. A sub-space takes its parent's. */
     OrganizationID?: string | null;
 }
@@ -251,6 +281,14 @@ export interface CreateSpaceGraphQLInput {
     ParentID?: string;
     /** D22: whether a sub-space's members come from its parent. Read only with a parent. */
     InheritsMembership?: boolean;
+    /** Optional Font Awesome icon class overriding the space type default. */
+    IconClass?: string | null;
+    /** Optional accent hex color overriding the space type default. */
+    Color?: string | null;
+    /** Optional square avatar/logo URL or 128x128 WebP data URI. */
+    ImageURL?: string | null;
+    /** Optional hero banner or background image URL. */
+    BackgroundImageURL?: string | null;
     /** The organization a top-level space belongs to. A sub-space takes its parent's. */
     OrganizationID?: string;
     Details?: Record<string, {} | null | undefined>;
@@ -464,6 +502,29 @@ mutation UploadSpaceFile($input: UploadSpaceFileInput!) {
 }
 `;
 
+const PROMOTE_SPACE_NOTE_TO_DOC_MUTATION = `
+mutation PromoteSpaceNoteToDoc($input: PromoteSpaceNoteToDocInput!) {
+    PromoteSpaceNoteToDoc(input: $input) {
+        Success
+        SpaceItemID
+        ArtifactID
+        VersionID
+        VersionNumber
+        Title
+        Band
+        Visibility
+        Folder
+        DelegateEntityID
+        DelegateRecordID
+        ArtifactTypeName
+        ContentMode
+        SourceNoteID
+        ErrorCode
+        ErrorMessage
+    }
+}
+`;
+
 const CREATE_SPACE_TASK_MUTATION = `
 mutation CreateSpaceTask($input: CreateSpaceTaskInput!) {
     CreateSpaceTask(input: $input) {
@@ -571,6 +632,11 @@ export class CollaborationClient {
     async UploadSpaceFile(input: UploadSpaceFileInput): Promise<UploadSpaceFilePayload> {
         const res = await this.activeExecutor.ExecuteGQL(UPLOAD_SPACE_FILE_MUTATION, { input });
         return (res?.UploadSpaceFile as UploadSpaceFilePayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
+    }
+
+    async PromoteSpaceNoteToDoc(input: PromoteSpaceNoteToDocGraphQLInput): Promise<PromoteSpaceNoteToDocGraphQLPayload> {
+        const res = await this.activeExecutor.ExecuteGQL(PROMOTE_SPACE_NOTE_TO_DOC_MUTATION, { input });
+        return (res?.PromoteSpaceNoteToDoc as PromoteSpaceNoteToDocGraphQLPayload) ?? { Success: false, ErrorMessage: 'No payload returned' };
     }
 
     async CreateSpaceTask(input: CreateSpaceTaskInput): Promise<CreateSpaceTaskPayload> {

@@ -98,19 +98,19 @@ function ensure(provider: IMetadataProvider, organizationId?: string) {
 describe('EnsureSpaceForRecord seats the owner it names', () => {
     const engine = CollaborationEngine.Instance;
     let heldSystem: typeof WellKnownUserSource.Instance.GetSystemUser;
-    let held: { config: typeof engine.Config; role: typeof engine.SpaceRoleTypeByCode };
+    let held: { ensureLoaded: typeof engine.EnsureLoaded; role: typeof engine.SpaceRoleTypeByCode };
     let ownerRole: { ID: string } | undefined;
 
     before(() => {
         heldSystem = WellKnownUserSource.Instance.GetSystemUser.bind(WellKnownUserSource.Instance);
         WellKnownUserSource.Instance.GetSystemUser = async () => SYSTEM;
-        held = { config: engine.Config.bind(engine), role: engine.SpaceRoleTypeByCode.bind(engine) };
-        engine.Config = (async () => undefined) as unknown as typeof engine.Config;
+        held = { ensureLoaded: engine.EnsureLoaded.bind(engine), role: engine.SpaceRoleTypeByCode.bind(engine) };
+        engine.EnsureLoaded = async () => undefined;
         engine.SpaceRoleTypeByCode = ((code: string) => (code === 'owner' ? ownerRole : undefined)) as unknown as typeof engine.SpaceRoleTypeByCode;
     });
     after(() => {
         WellKnownUserSource.Instance.GetSystemUser = heldSystem;
-        engine.Config = held.config;
+        engine.EnsureLoaded = held.ensureLoaded;
         engine.SpaceRoleTypeByCode = held.role;
     });
     beforeEach(() => {

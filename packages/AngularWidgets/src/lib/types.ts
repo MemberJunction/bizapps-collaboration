@@ -33,6 +33,7 @@ export interface RailSpaceNode {
   name: string;
   iconClass: string;
   color?: string;
+  imageUrl?: string | null;
   level?: 0 | 1 | 2;
   unread?: boolean;
   isLocked?: boolean;
@@ -57,11 +58,17 @@ export interface ItemCardModel {
   citationCount?: number;
   isImage?: boolean;
   fileId?: string;
+  entityName?: string;
+  artifactId?: string;
+  artifactType?: string;
 }
 
 export interface ItemRowModel {
   id: string;
   fileId?: string;
+  entityName?: string;
+  artifactId?: string;
+  artifactType?: string;
   kind: FileKind;
   title: string;
   author: string;
@@ -92,6 +99,9 @@ export interface FindingModel {
 export interface LibraryRowModel {
   id: string;
   fileId?: string;
+  entityName?: string;
+  artifactId?: string;
+  artifactType?: string;
   kind: FileKind;
   name: string;
   folder: string;
@@ -217,9 +227,14 @@ export interface TaskItemModel {
   assigneeName?: string;
   assigneeInitials?: string;
   assigneeAvatarUrl?: string;
+  assigneeNames?: readonly string[];
   dueDate?: string;
-  percentComplete?: number;
+  percentComplete?: number | null;
   subtaskCount?: number;
+  parentId?: string | null;
+  blockedReason?: string | null;
+  kindLabel?: string | null;
+  sequence?: number | null;
 }
 
 export interface SpaceMemberModel {
@@ -257,6 +272,7 @@ export interface SpaceSettingsModel {
   spaceTypeId: string;
   iconClass: string;
   color: string;
+  imageUrl?: string | null;
   backgroundImageUrl: string;
   inheritsMembership: boolean;
   agentRetrieval: 'Included' | 'ExcludedFromParentScope' | 'ExcludedEntirely' | string;
@@ -345,6 +361,8 @@ export interface SpaceChatAnswerSourceReceipt {
   estimatedTokens: number;
   wasTruncated: boolean;
   sequence: number;
+  originatingScopeId?: string | null;
+  originatingScopeName?: string | null;
 }
 
 export type DataRowValue = string | number | boolean | Date | object | null | undefined;

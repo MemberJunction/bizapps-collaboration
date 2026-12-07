@@ -65,6 +65,51 @@ import {
     SpaceSubtypeDirectory,
 } from '@mj-biz-apps/collaboration-entities';
 import type { MJApplicationSettingEntity } from '@memberjunction/core-entities';
+import {
+    ADVANCE_SPACE_NOTICE_WATERMARK_OPERATION_KEY,
+    type AdvanceSpaceNoticeWatermarkInput,
+    type AdvanceSpaceNoticeWatermarkResult,
+    GET_SPACE_NOTICES_OPERATION_KEY,
+    GET_SPACE_UNREAD_NOTICE_COUNTS_OPERATION_KEY,
+    type GetSpaceNoticesInput,
+    type GetSpaceNoticesResult,
+    type GetSpaceUnreadNoticeCountsInput,
+    type GetSpaceUnreadNoticeCountsResult,
+    invokeCollaborationRemoteOperation,
+    PUBLISH_SPACE_NOTICE_EVENT_OPERATION_KEY,
+    type PublishSpaceNoticeEventInput,
+    type PublishSpaceNoticeEventResult,
+} from './space-notices.js';
+import {
+    GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    type GetUserNotificationPreferencesInput,
+    type GetUserNotificationPreferencesResult,
+    invokeCollaborationNotificationOperation,
+    readCollaborationPreferencesFromUserInfoEngine,
+    ROUTE_COLLABORATION_NOTIFICATIONS_OPERATION_KEY,
+    type RouteCollaborationNotificationsInput,
+    type RouteCollaborationNotificationsResult,
+    UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    type UpdateUserNotificationPreferencesInput,
+    type UpdateUserNotificationPreferencesResult,
+    writeCollaborationPreferencesToUserInfoEngine,
+} from './notifications.js';
+import {
+    invokeCollaborationDigestOperation,
+    PREVIEW_SCOPED_SPACE_DIGEST_OPERATION_KEY,
+    type PreviewScopedSpaceDigestInput,
+    type PreviewScopedSpaceDigestResult,
+    RUN_SCOPED_SPACE_DIGESTS_OPERATION_KEY,
+    type RunScopedSpaceDigestsInput,
+    type RunScopedSpaceDigestsResult,
+    UPDATE_SPACE_DIGEST_CHECKPOINT_OPERATION_KEY,
+    type UpdateSpaceDigestCheckpointInput,
+    type UpdateSpaceDigestCheckpointResult,
+} from './space-digests.js';
+import type {
+    CollaborationUserNotificationPreferences,
+    CollaborationUserNotificationPreferencesPatch,
+} from '@mj-biz-apps/collaboration-core';
 
 const normalizeKey = (key: string | null | undefined): string => (key ?? '').trim().toLowerCase();
 
@@ -90,8 +135,45 @@ export interface RoleTypeFlags {
     CanContribute: boolean;
 }
 
+/** Minimal space projection cached per-user for reachability and parent/child hierarchy lookups. */
+export interface CachedSpaceReachRow {
+    ID: string;
+    ParentID: string | null;
+    /** The organization the space belongs to (a sub-space carries its root's). Absent when a caller primes rows read without it. */
+    OrganizationID?: string | null;
+    SpaceTypeID: string | null;
+    InheritsMembership: boolean;
+    OwnerID: string;
+    AgentRetrieval?: AgentRetrieval;
+    AllowParentAssignees?: boolean;
+    ClosedAt: string | null;
+    StatusID: string | null;
+}
+
+/** Minimal active Space Member row cached per-user for seat lookups. */
+export interface CachedUserSpaceMemberRow {
+    SpaceID: string;
+    UserID: string;
+    Status: MemberSnapshot['status'];
+    Band: MemberSnapshot['band'];
+    SpaceRoleTypeID: string;
+}
+
+interface UserProviderSpaceCache {
+    epoch: number;
+    userId: string;
+    spacesById: Map<string, CachedSpaceReachRow>;
+    childrenByParentId: Map<string, CachedSpaceReachRow[]>;
+    allSpacesLoaded: boolean;
+    membersBySpaceId: Map<string, CachedUserSpaceMemberRow[]>;
+    allMembersLoaded: boolean;
+    reachedSeatByKey: Map<string, ReturnType<typeof membershipReaches>>;
+}
+
 @RegisterForStartup()
 export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase> {
+    private _activeProvider: IMetadataProvider | null = null;
+    private _lastConfiguredUserId = '';
     private _spaceTypes: mjBizAppsCollaborationSpaceTypeEntity[] = [];
     private _spaceTypeStatuses: mjBizAppsCollaborationSpaceTypeStatusEntity[] = [];
     private _spaceRoleTypes: mjBizAppsCollaborationSpaceRoleTypeEntity[] = [];
@@ -106,8 +188,22 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
     private _statusesByType: Map<string, mjBizAppsCollaborationSpaceTypeStatusEntity[]> | null = null;
     private _cachedParsedSettings: CollaborationSettings | null | undefined = undefined;
 
+    // Per-provider, per-user memoized caches for reachable spaces, caller memberships, and ReachedSeat results.
+    // Automatically reset whenever the active userId changes (e.g. persona impersonation) or cache epoch increments.
+    private _providerUserCaches = new WeakMap<IMetadataProvider, UserProviderSpaceCache>();
+    private _lastActiveCache: UserProviderSpaceCache | null = null;
+    private _userCacheEpoch = 0;
+
     public static get Instance(): CollaborationEngineBase {
         return super.getInstance<CollaborationEngineBase>();
+    }
+
+    /**
+     * Follows the active provider passed to `Config()`, falling back to `super.ProviderToUse`
+     * (`Metadata.Provider`). Keeps multi-provider servers and browser impersonation sessions isolated.
+     */
+    public override get ProviderToUse(): IMetadataProvider {
+        return this._activeProvider ?? super.ProviderToUse;
     }
 
     public async Config(
@@ -116,6 +212,12 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         provider?: IMetadataProvider
     ): Promise<void> {
         const md = provider ?? Metadata.Provider;
+        this._activeProvider = md;
+        const nextUserId = normalizeKey((contextUser ?? md.CurrentUser)?.ID);
+        if (nextUserId !== this._lastConfiguredUserId) {
+            this._lastConfiguredUserId = nextUserId;
+            this.ClearUserCaches();
+        }
         const params: Array<Partial<BaseEnginePropertyConfig>> = [
             {
                 PropertyName: '_spaceTypes',
@@ -154,8 +256,213 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         this._statusesByType = null;
         this._cachedParsedSettings = undefined;
         this._settingsError = null;
+        this.ClearUserCaches();
         // The subtype each space type names, for the Spaces subtype resolver: it answers a load's hint from memory, never by a read
         SpaceSubtypeDirectory.Instance.Replace(this.SpaceTypes.map((type) => ({ ID: type.ID, SpaceExtensionEntity: type.SpaceExtensionEntity })));
+    }
+
+    // ─── Per-User Reachability & Hierarchy Caches ──────────────────────────────
+
+    /**
+     * Clears all per-user memoized space, membership, and `ReachedSeat` caches across all providers.
+     * Call on sign-out, persona switch, or full reload.
+     */
+    public ClearUserCaches(): void {
+        this._userCacheEpoch += 1;
+        this._lastActiveCache = null;
+    }
+
+    /**
+     * Invalidates cached space/membership/seat data after space or member create/update/delete.
+     * When `spaceId` is provided, drops that space's cached row and any derived `ReachedSeat` / child-hierarchy entries
+     * (since descendant spaces may inherit from `spaceId`); when omitted, clears all user caches.
+     */
+    public InvalidateSpaceCache(spaceId?: string | null): void {
+        if (!spaceId) {
+            this.ClearUserCaches();
+            return;
+        }
+        const key = normalizeKey(spaceId);
+        if (!key) {
+            this.ClearUserCaches();
+            return;
+        }
+        const active = this._lastActiveCache;
+        if (active && active.epoch === this._userCacheEpoch) {
+            active.spacesById.delete(key);
+            active.childrenByParentId.clear();
+            active.allSpacesLoaded = false;
+            active.membersBySpaceId.delete(key);
+            active.allMembersLoaded = false;
+            active.reachedSeatByKey.clear();
+            // Rebuild parent->children index from remaining cached spaces
+            for (const row of active.spacesById.values()) {
+                this.indexChildSpace(active.childrenByParentId, row);
+            }
+        } else {
+            this.ClearUserCaches();
+        }
+    }
+
+    private getUserCache(provider: IMetadataProvider, userId: string): UserProviderSpaceCache {
+        const normalizedUserId = normalizeKey(userId);
+        let entry = this._providerUserCaches.get(provider);
+        if (!entry || entry.epoch !== this._userCacheEpoch || entry.userId !== normalizedUserId) {
+            entry = {
+                epoch: this._userCacheEpoch,
+                userId: normalizedUserId,
+                spacesById: new Map<string, CachedSpaceReachRow>(),
+                childrenByParentId: new Map<string, CachedSpaceReachRow[]>(),
+                allSpacesLoaded: false,
+                membersBySpaceId: new Map<string, CachedUserSpaceMemberRow[]>(),
+                allMembersLoaded: false,
+                reachedSeatByKey: new Map<string, ReturnType<typeof membershipReaches>>(),
+            };
+            this._providerUserCaches.set(provider, entry);
+        }
+        this._lastActiveCache = entry;
+        return entry;
+    }
+
+    private indexChildSpace(childrenByParentId: Map<string, CachedSpaceReachRow[]>, row: CachedSpaceReachRow): void {
+        const parentKey = row.ParentID ? normalizeKey(row.ParentID) : '__root__';
+        const list = childrenByParentId.get(parentKey) ?? [];
+        const rowKey = normalizeKey(row.ID);
+        if (!list.some((existing) => normalizeKey(existing.ID) === rowKey)) {
+            list.push(row);
+            childrenByParentId.set(parentKey, list);
+        }
+    }
+
+    /**
+     * Primes the per-user reachable spaces map and child hierarchy from an already-fetched Spaces list
+     * (e.g. `CollaborationSectionComponent`'s initial space load) so subsequent `ReachedSeat` and child
+     * lookups require zero extra `RunView` round-trips.
+     */
+    public PrimeReachableSpacesCache(
+        user: UserInfo,
+        spaces: readonly CachedSpaceReachRow[],
+        provider?: IMetadataProvider,
+    ): void {
+        if (!user?.ID) return;
+        const md = provider ?? this.ProviderToUse;
+        const cache = this.getUserCache(md, user.ID);
+        cache.spacesById.clear();
+        cache.childrenByParentId.clear();
+        for (const s of spaces) {
+            if (!s.ID) continue;
+            cache.spacesById.set(normalizeKey(s.ID), s);
+            this.indexChildSpace(cache.childrenByParentId, s);
+        }
+        cache.allSpacesLoaded = true;
+        cache.reachedSeatByKey.clear();
+    }
+
+    /**
+     * Primes the per-user active `Space Members` rows cache so subsequent `ReachedSeat` checks
+     * resolve caller seats in memory without issuing serial `RunView` queries.
+     */
+    public PrimeUserSpaceMembershipsCache(
+        user: UserInfo,
+        memberships: readonly CachedUserSpaceMemberRow[],
+        provider?: IMetadataProvider,
+        isComplete = true,
+    ): void {
+        if (!user?.ID) return;
+        const md = provider ?? this.ProviderToUse;
+        const cache = this.getUserCache(md, user.ID);
+        const normalizedUserId = normalizeKey(user.ID);
+        if (isComplete) {
+            cache.membersBySpaceId.clear();
+            cache.allMembersLoaded = true;
+        }
+        for (const m of memberships) {
+            if (!m.SpaceID || normalizeKey(m.UserID) !== normalizedUserId) continue;
+            const spaceKey = normalizeKey(m.SpaceID);
+            const list = cache.membersBySpaceId.get(spaceKey) ?? [];
+            list.push(m);
+            cache.membersBySpaceId.set(spaceKey, list);
+        }
+        cache.reachedSeatByKey.clear();
+    }
+
+    /**
+     * Returns the caller's reachable `Spaces` map (keyed by normalized lowercase Space ID), memoized per user.
+     */
+    public async GetReachableSpaces(
+        user: UserInfo,
+        provider?: IMetadataProvider,
+        options?: { forceRefresh?: boolean },
+    ): Promise<ReadonlyMap<string, CachedSpaceReachRow>> {
+        if (!user?.ID) return new Map();
+        const md = provider ?? this.ProviderToUse;
+        const cache = this.getUserCache(md, user.ID);
+        if (cache.allSpacesLoaded && !options?.forceRefresh) {
+            return cache.spacesById;
+        }
+        const rv = RunView.FromMetadataProvider(md);
+        const res = await rv.RunView<CachedSpaceReachRow>({
+            EntityName: 'MJ_BizApps_Collaboration: Spaces',
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
+            ResultType: 'simple',
+            // row-cap-ok: bounded by caller's reachable spaces catalog
+            MaxRows: 2000,
+        }, user);
+        if (res.Success && res.Results) {
+            this.PrimeReachableSpacesCache(user, res.Results, md);
+        }
+        return cache.spacesById;
+    }
+
+    /**
+     * Returns direct child spaces of `parentSpaceId` (or top-level spaces when `parentSpaceId` is null)
+     * from the memoized per-user hierarchy cache.
+     */
+    public async GetChildSpaces(
+        user: UserInfo,
+        parentSpaceId: string | null,
+        provider?: IMetadataProvider,
+        options?: { forceRefresh?: boolean },
+    ): Promise<readonly CachedSpaceReachRow[]> {
+        if (!user?.ID) return [];
+        const md = provider ?? this.ProviderToUse;
+        await this.GetReachableSpaces(user, md, options);
+        const cache = this.getUserCache(md, user.ID);
+        const key = parentSpaceId ? normalizeKey(parentSpaceId) : '__root__';
+        return cache.childrenByParentId.get(key) ?? [];
+    }
+
+    /**
+     * Returns the caller's active `Space Members` rows across all reachable spaces, memoized per user.
+     */
+    public async GetUserSpaceMemberships(
+        user: UserInfo,
+        provider?: IMetadataProvider,
+        options?: { forceRefresh?: boolean },
+    ): Promise<readonly CachedUserSpaceMemberRow[]> {
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!user?.ID || !uuidRegex.test(user.ID.trim())) return [];
+        const md = provider ?? this.ProviderToUse;
+        const cache = this.getUserCache(md, user.ID);
+        if (cache.allMembersLoaded && !options?.forceRefresh) {
+            const all: CachedUserSpaceMemberRow[] = [];
+            for (const rows of cache.membersBySpaceId.values()) all.push(...rows);
+            return all;
+        }
+        const rv = RunView.FromMetadataProvider(md);
+        const res = await rv.RunView<CachedUserSpaceMemberRow>({
+            EntityName: 'MJ_BizApps_Collaboration: Space Members',
+            ExtraFilter: `UserID = '${user.ID}' AND Status = 'Active'`,
+            Fields: ['SpaceID', 'UserID', 'Status', 'Band', 'SpaceRoleTypeID'],
+            ResultType: 'simple',
+            // row-cap-ok: bounded by caller's active space memberships
+            MaxRows: 2000,
+        }, user);
+        if (res.Success && res.Results) {
+            this.PrimeUserSpaceMembershipsCache(user, res.Results, md, true);
+            return res.Results;
+        }
+        return [];
     }
 
     // ─── Collections ───────────────────────────────────────────────────────────
@@ -359,7 +666,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
      * Refuses name-only matches outside the Collaboration hierarchy.
      */
     public FindCollaborationAuthorization(subAuthName: string, provider?: IMetadataProvider): AuthorizationInfo | null {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auths = md?.Authorizations ?? [];
         const root = auths.find(a => (a.Name ?? '').trim().toLowerCase() === 'collaboration' && !a.ParentID);
         if (root) {
@@ -378,7 +685,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
      * Checks if a user has the "Configure Space Types" authorization under the "Collaboration" root.
      */
     public UserCanConfigureSpaceTypes(user: UserInfo, provider?: IMetadataProvider): boolean {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auth = this.FindCollaborationAuthorization('Configure Space Types', md);
         if (!auth) {
             LogError("Missing authorization: 'Configure Space Types'");
@@ -398,7 +705,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         provider?: IMetadataProvider,
         roleTypeOf: (id: string) => RoleTypeFlags | undefined = (id) => this.SpaceRoleTypeById(id)
     ): Promise<boolean> {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auth = this.FindCollaborationAuthorization('Configure Spaces', md);
         if (!auth) {
             LogError("Missing authorization: 'Configure Spaces'");
@@ -424,7 +731,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
      * looks at a role's name.
      */
     public UserMayAdministerSpaces(user: UserInfo, provider?: IMetadataProvider): boolean {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auth = this.FindCollaborationAuthorization('Administer Spaces', md);
         if (!auth) {
             LogError("Missing authorization: 'Administer Spaces'");
@@ -454,7 +761,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
      * evaluated declaratively via MemberJunction Authorization metadata rather than hardcoded role names.
      */
     public UserCanIssueSpaceInviteLinks(user: UserInfo, provider?: IMetadataProvider): boolean {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auth = this.FindCollaborationAuthorization('Issue Space Invite Links', md);
         if (!auth) {
             return false;
@@ -467,7 +774,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
      * 'Configure Spaces', or 'Configure Space Types'), evaluated declaratively via MJ Authorization metadata.
      */
     public UserHasStaffAuthorization(user: UserInfo, provider?: IMetadataProvider): boolean {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auths = md?.Authorizations ?? [];
         const evaluator = new AuthorizationEvaluator();
         for (const name of ['Administer Spaces', 'Issue Space Invite Links', 'Configure Spaces', 'Configure Space Types']) {
@@ -481,7 +788,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
 
     /** Whether a user holds the 'Close and Reopen Spaces' authorization. It is granted apart from 'Configure Spaces', which changes settings. */
     public UserHoldsLifecycleAuthorization(user: UserInfo, provider?: IMetadataProvider): boolean {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const auth = this.FindCollaborationAuthorization('Close and Reopen Spaces', md);
         if (!auth) {
             LogError("Missing authorization: 'Close and Reopen Spaces'");
@@ -501,7 +808,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         provider?: IMetadataProvider,
         roleTypeOf: (id: string) => RoleTypeFlags | undefined = (id) => this.SpaceRoleTypeById(id)
     ): Promise<boolean> {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         if (!this.UserHoldsLifecycleAuthorization(user, md)) return false;
         const reached = await this.ReachedSeat(user, spaceId, md, roleTypeOf, true);
         return !!reached?.role.isOwnerRole;
@@ -517,7 +824,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         provider?: IMetadataProvider,
         roleTypeOf: (id: string) => RoleTypeFlags | undefined = (id) => this.SpaceRoleTypeById(id)
     ): Promise<boolean> {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         if (!this.UserHoldsLifecycleAuthorization(user, md)) return false;
         const reached = await this.ReachedSeat(user, spaceId, md, roleTypeOf);
         return !!reached?.role.isOwnerRole;
@@ -538,7 +845,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         provider?: IMetadataProvider,
         roleTypeOf: (id: string) => RoleTypeFlags | undefined = (id) => this.SpaceRoleTypeById(id)
     ): Promise<boolean> {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         if (!this.UserHoldsLifecycleAuthorization(user, md)) return false;
         const reached = await this.ReachedSeat(user, spaceId, md, roleTypeOf, true);
         return !!reached?.role.isOwnerRole;
@@ -552,13 +859,21 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         user: UserInfo,
         spaceId: string,
         provider?: IMetadataProvider,
-        roleTypeOf: (id: string) => RoleTypeFlags | undefined = (id) => this.SpaceRoleTypeById(id),
+        roleTypeOf?: (id: string) => RoleTypeFlags | undefined,
         ignoreStatusFilter: boolean = false
     ): Promise<ReturnType<typeof membershipReaches>> {
-        const md = provider ?? Metadata.Provider;
+        const md = provider ?? this.ProviderToUse;
         const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         if (!uuidRegex.test(spaceId.trim()) || !user?.ID || !uuidRegex.test(user.ID.trim())) {
             return null;
+        }
+
+        const useDefaultRoleLookup = !roleTypeOf;
+        const resolveRoleType = roleTypeOf ?? ((id: string) => this.SpaceRoleTypeById(id));
+        const cache = this.getUserCache(md, user.ID);
+        const seatCacheKey = `${normalizeKey(spaceId)}|${ignoreStatusFilter ? '1' : '0'}`;
+        if (useDefaultRoleLookup && cache.reachedSeatByKey.has(seatCacheKey)) {
+            return cache.reachedSeatByKey.get(seatCacheKey) ?? null;
         }
 
         try {
@@ -569,40 +884,41 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
             const spaces: SpaceNode[] = [];
             let currentSpaceId: string | null = spaceId;
             const seen = new Set<string>();
+            let spaceReadFailed = false;
 
             while (currentSpaceId && !seen.has(currentSpaceId.toLowerCase())) {
                 if (!uuidRegex.test(currentSpaceId.trim())) {
                     break;
                 }
-                seen.add(currentSpaceId.toLowerCase());
-                interface SpaceReachRow {
-                    ID: string;
-                    ParentID: string | null;
-                    OrganizationID: string | null;
-                    SpaceTypeID: string | null;
-                    InheritsMembership: boolean;
-                    OwnerID: string;
-                    AgentRetrieval?: AgentRetrieval;
-                    AllowParentAssignees?: boolean;
-                    ClosedAt: string | null;
-                    StatusID: string | null;
-                }
-                const spaceRes: RunViewResult<SpaceReachRow> = await rv.RunView<SpaceReachRow>({
-                    EntityName: 'MJ_BizApps_Collaboration: Spaces',
-                    ExtraFilter: `ID = '${currentSpaceId}'`,
-                    Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
-                    ResultType: 'simple',
-                    MaxRows: 1,
-                }, user);
+                const currentKey = currentSpaceId.toLowerCase();
+                seen.add(currentKey);
 
-                if (!spaceRes.Success) {
-                    LogError(`ReachedSeat: space ${currentSpaceId} could not be read: ${spaceRes.ErrorMessage ?? 'unknown error'}`);
+                let s = cache.spacesById.get(currentKey);
+                if (!s && !cache.allSpacesLoaded) {
+                    const spaceRes: RunViewResult<CachedSpaceReachRow> = await rv.RunView<CachedSpaceReachRow>({
+                        EntityName: 'MJ_BizApps_Collaboration: Spaces',
+                        ExtraFilter: `ID = '${currentSpaceId}'`,
+                        Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
+                        ResultType: 'simple',
+                        MaxRows: 1,
+                    }, user);
+
+                    if (!spaceRes.Success) {
+                        LogError(`ReachedSeat: space ${currentSpaceId} could not be read: ${spaceRes.ErrorMessage ?? 'unknown error'}`);
+                        spaceReadFailed = true;
+                        break;
+                    }
+                    if (!spaceRes.Results?.[0]) {
+                        break;
+                    }
+                    s = spaceRes.Results[0];
+                    cache.spacesById.set(normalizeKey(s.ID), s);
+                    this.indexChildSpace(cache.childrenByParentId, s);
+                }
+
+                if (!s) {
                     break;
                 }
-                if (!spaceRes.Results?.[0]) {
-                    break;
-                }
-                const s = spaceRes.Results[0];
                 spaces.push({
                     id: s.ID,
                     parentId: s.ParentID,
@@ -624,28 +940,55 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 return null;
             }
 
-            const spaceFilter = spaces.map(sp => `'${sp.id}'`).join(',');
-            const memberRes = await rv.RunView<{
-                SpaceID: string;
-                UserID: string;
-                Status: MemberSnapshot['status'];
-                Band: MemberSnapshot['band'];
-                SpaceRoleTypeID: string;
-            }>({
-                EntityName: 'MJ_BizApps_Collaboration: Space Members',
-                ExtraFilter: `UserID = '${user.ID}' AND Status = 'Active' AND SpaceID IN (${spaceFilter})`,
-                Fields: ['SpaceID', 'UserID', 'Status', 'Band', 'SpaceRoleTypeID'],
-                ResultType: 'simple',
-                MaxRows: 100,
-            }, user);
+            const memberRows: CachedUserSpaceMemberRow[] = [];
+            if (cache.allMembersLoaded) {
+                for (const sp of spaces) {
+                    const rows = cache.membersBySpaceId.get(normalizeKey(sp.id));
+                    if (rows) memberRows.push(...rows);
+                }
+            } else {
+                const uncachedSpaceIds: string[] = [];
+                for (const sp of spaces) {
+                    const spKey = normalizeKey(sp.id);
+                    const cachedRows = cache.membersBySpaceId.get(spKey);
+                    if (cachedRows !== undefined) {
+                        memberRows.push(...cachedRows);
+                    } else {
+                        uncachedSpaceIds.push(sp.id);
+                    }
+                }
 
-            if (!memberRes.Success || !memberRes.Results) {
-                LogError(`ReachedSeat: the seats of ${user.ID} could not be read: ${memberRes.ErrorMessage ?? 'unknown error'}`);
-                return null;
+                if (uncachedSpaceIds.length > 0) {
+                    const spaceFilter = uncachedSpaceIds.map(id => `'${id}'`).join(',');
+                    const memberRes = await rv.RunView<CachedUserSpaceMemberRow>({
+                        EntityName: 'MJ_BizApps_Collaboration: Space Members',
+                        ExtraFilter: `UserID = '${user.ID}' AND Status = 'Active' AND SpaceID IN (${spaceFilter})`,
+                        Fields: ['SpaceID', 'UserID', 'Status', 'Band', 'SpaceRoleTypeID'],
+                        ResultType: 'simple',
+                        MaxRows: 100,
+                    }, user);
+
+                    if (!memberRes.Success || !memberRes.Results) {
+                        LogError(`ReachedSeat: the seats of ${user.ID} could not be read: ${memberRes.ErrorMessage ?? 'unknown error'}`);
+                        return null;
+                    }
+
+                    // Record every queried spaceId in cache (even empty) so repeated checks don't re-query
+                    for (const queriedId of uncachedSpaceIds) {
+                        cache.membersBySpaceId.set(normalizeKey(queriedId), []);
+                    }
+                    for (const row of memberRes.Results) {
+                        const spKey = normalizeKey(row.SpaceID);
+                        const list = cache.membersBySpaceId.get(spKey) ?? [];
+                        list.push(row);
+                        cache.membersBySpaceId.set(spKey, list);
+                        memberRows.push(row);
+                    }
+                }
             }
 
-            const memberships: MemberSnapshot[] = memberRes.Results.map(m => {
-                const roleType = roleTypeOf(m.SpaceRoleTypeID);
+            const memberships: MemberSnapshot[] = memberRows.map(m => {
+                const roleType = resolveRoleType(m.SpaceRoleTypeID);
                 return {
                     spaceId: m.SpaceID,
                     userId: m.UserID,
@@ -663,7 +1006,11 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 };
             });
 
-            return membershipReaches(spaces, memberships, user.ID, spaceId, new Date(), ignoreStatusFilter);
+            const result = membershipReaches(spaces, memberships, user.ID, spaceId, new Date(), ignoreStatusFilter);
+            if (useDefaultRoleLookup && !spaceReadFailed) {
+                cache.reachedSeatByKey.set(seatCacheKey, result);
+            }
+            return result;
         } catch (e) {
             LogError(`Error resolving the seat of user ${user.ID} on space ${spaceId}: ${e instanceof Error ? e.message : String(e)}`);
             return null;
@@ -714,7 +1061,8 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 ? options.pageSize
                 : 500;
 
-        const rv = RunView.FromMetadataProvider(provider ?? Metadata.Provider);
+        const md = provider ?? this.ProviderToUse;
+        const rv = RunView.FromMetadataProvider(md);
         const allRows: mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType[] = [];
         const seenIds = new Set<string>();
         let afterKey: CompositeKey | undefined;
@@ -781,21 +1129,73 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
             ),
         ];
 
+        const knowledgeSpaceIds = [
+            ...new Set(
+                allRows
+                    .filter((r) => r.SourceKind === 'KnowledgeSource')
+                    .map((r) => normalizeReceiptUuid(r.SpaceID))
+                    .filter((id): id is string => !!id),
+            ),
+        ];
+
+        const needsLiveKnowledgeSourceLookup =
+            knowledgeSpaceIds.length > 0 && !options?.activeKnowledgeSourceBandsBySpace;
+
+        // Build ONE batched rv.RunViews([...]) for all live Space Item chunks + KnowledgeSource verification queries
+        const verificationBatch: Array<{
+            EntityName: string;
+            ExtraFilter?: string;
+            Fields: string[];
+            ResultType: 'simple';
+            MaxRows: number;
+        }> = [];
+
+        const batchSize = 200;
+        const spaceItemChunkIndices: number[] = [];
+        for (let offset = 0; offset < spaceItemIds.length; offset += batchSize) {
+            const batch = spaceItemIds.slice(offset, offset + batchSize);
+            spaceItemChunkIndices.push(verificationBatch.length);
+            verificationBatch.push({
+                EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                ExtraFilter: `ID IN (${batch.map((id) => `'${id}'`).join(', ')})`,
+                Fields: ['ID', 'SpaceID', 'Band'],
+                ResultType: 'simple',
+                // row-cap-ok: bounded by deduplicated receipt SpaceItemID batch (<= 200)
+                MaxRows: batchSize,
+            });
+        }
+
+        let grantsIdx = -1;
+        let spacesIdx = -1;
+        if (needsLiveKnowledgeSourceLookup) {
+            grantsIdx = verificationBatch.length;
+            verificationBatch.push({
+                EntityName: 'MJ_BizApps_Collaboration: Space Grants',
+                ExtraFilter: `Kind = 'KnowledgeSource'`,
+                Fields: ['ID', 'SpaceID', 'SpaceTypeID', 'Kind', 'Mode', 'Band', 'TargetEntityID', 'TargetRecordID', 'Sequence'],
+                ResultType: 'simple',
+                // row-cap-ok: bounded by KnowledgeSource grant configuration catalog
+                MaxRows: 2000,
+            });
+            spacesIdx = verificationBatch.length;
+            verificationBatch.push({
+                EntityName: 'MJ_BizApps_Collaboration: Spaces',
+                Fields: ['ID', 'ParentID', 'SpaceTypeID', 'Configuration'],
+                ResultType: 'simple',
+                // row-cap-ok: bounded by space hierarchy for grant inheritance resolution
+                MaxRows: 2000,
+            });
+        }
+
+        const verificationResults =
+            verificationBatch.length > 0 ? await rv.RunViews(verificationBatch, user) : [];
+
         if (spaceItemIds.length > 0) {
             const spaceItemsById = new Map<string, { spaceId: string; band: SourceReceiptBand }>();
-            const batchSize = 200;
-            for (let offset = 0; offset < spaceItemIds.length; offset += batchSize) {
-                const batch = spaceItemIds.slice(offset, offset + batchSize);
-                const itemsRes = await rv.RunView<{ ID: string; SpaceID: string; Band: string }>({
-                    EntityName: 'MJ_BizApps_Collaboration: Space Items',
-                    ExtraFilter: `ID IN (${batch.map((id) => `'${id}'`).join(', ')})`,
-                    Fields: ['ID', 'SpaceID', 'Band'],
-                    ResultType: 'simple',
-                    // row-cap-ok: bounded by deduplicated receipt SpaceItemID batch (<= 200)
-                    MaxRows: batchSize,
-                }, user);
-                if (!itemsRes.Success || !itemsRes.Results) {
-                    LogError(`LoadSpaceAgentSourceReceiptsForConversation failed to verify live Space Items: ${itemsRes.ErrorMessage ?? 'unknown error'}`);
+            for (const idx of spaceItemChunkIndices) {
+                const itemsRes = verificationResults[idx] as RunViewResult<{ ID: string; SpaceID: string; Band: string }> | undefined;
+                if (!itemsRes?.Success || !itemsRes.Results) {
+                    LogError(`LoadSpaceAgentSourceReceiptsForConversation failed to verify live Space Items: ${itemsRes?.ErrorMessage ?? 'unknown error'}`);
                     return [];
                 }
                 for (const item of itemsRes.Results) {
@@ -808,15 +1208,6 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
             }
             liveSnapshot.spaceItemsById = spaceItemsById;
         }
-
-        const knowledgeSpaceIds = [
-            ...new Set(
-                allRows
-                    .filter((r) => r.SourceKind === 'KnowledgeSource')
-                    .map((r) => normalizeReceiptUuid(r.SpaceID))
-                    .filter((id): id is string => !!id),
-            ),
-        ];
 
         if (knowledgeSpaceIds.length > 0) {
             if (options?.activeKnowledgeSourceBandsBySpace) {
@@ -835,25 +1226,12 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 }
                 liveSnapshot.knowledgeSourceBandsBySpace = bySpace;
             } else {
-                const grantsRes = await rv.RunView<LiveKnowledgeSourceGrantInput>({
-                    EntityName: 'MJ_BizApps_Collaboration: Space Grants',
-                    ExtraFilter: `Kind = 'KnowledgeSource'`,
-                    Fields: ['ID', 'SpaceID', 'SpaceTypeID', 'Kind', 'Mode', 'Band', 'TargetEntityID', 'TargetRecordID', 'Sequence'],
-                    ResultType: 'simple',
-                    // row-cap-ok: bounded by KnowledgeSource grant configuration catalog
-                    MaxRows: 2000,
-                }, user);
+                const grantsRes = verificationResults[grantsIdx] as RunViewResult<LiveKnowledgeSourceGrantInput> | undefined;
+                const spacesRes = verificationResults[spacesIdx] as RunViewResult<LiveSpaceChainNodeInput> | undefined;
 
-                if (grantsRes.Success && grantsRes.Results) {
-                    const spacesRes = await rv.RunView<LiveSpaceChainNodeInput>({
-                        EntityName: 'MJ_BizApps_Collaboration: Spaces',
-                        Fields: ['ID', 'ParentID', 'SpaceTypeID', 'Configuration'],
-                        ResultType: 'simple',
-                        // row-cap-ok: bounded by space hierarchy for grant inheritance resolution
-                        MaxRows: 2000,
-                    }, user);
-                    if (!spacesRes.Success || !spacesRes.Results) {
-                        LogError(`LoadSpaceAgentSourceReceiptsForConversation failed to read Spaces for grant resolution: ${spacesRes.ErrorMessage ?? 'unknown error'}`);
+                if (grantsRes?.Success && grantsRes.Results) {
+                    if (!spacesRes?.Success || !spacesRes.Results) {
+                        LogError(`LoadSpaceAgentSourceReceiptsForConversation failed to read Spaces for grant resolution: ${spacesRes?.ErrorMessage ?? 'unknown error'}`);
                         return [];
                     }
 
@@ -906,9 +1284,8 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                         appSettings,
                     });
                 } else {
-                    const errMsg = grantsRes.ErrorMessage ?? 'unknown error';
+                    const errMsg = grantsRes?.ErrorMessage ?? 'unknown error';
                     const isPermissionDenied = /permission|denied|does not have read|unauthorized/i.test(errMsg);
-                    const md = provider ?? Metadata.Provider;
                     const canResolveViaServer = Boolean(options?.resolveSpaceConfiguration) || hasExecuteGQL(md);
                     if (!isPermissionDenied && !canResolveViaServer) {
                         LogError(`LoadSpaceAgentSourceReceiptsForConversation failed to verify Space Grants: ${errMsg}`);
@@ -961,6 +1338,189 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                 liveSnapshot,
             );
         });
+    }
+
+    /**
+     * Publishes a single fan-out-on-read Space Notice Event row (`O(1)` write) via the registered
+     * `Collaboration.PublishSpaceNoticeEvent` `BaseRemotableOperation`.
+     */
+    public async PublishSpaceNoticeEvent(
+        input: PublishSpaceNoticeEventInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<PublishSpaceNoticeEventResult> {
+        return invokeCollaborationRemoteOperation<PublishSpaceNoticeEventInput, PublishSpaceNoticeEventResult>(
+            PUBLISH_SPACE_NOTICE_EVENT_OPERATION_KEY,
+            input,
+            provider ?? this.ProviderToUse,
+            user,
+        );
+    }
+
+    /**
+     * Resolves fan-out-on-read space notice events and per-member unread status using batched
+     * `RunView` (`ResultType: 'simple'`) and per-member watermarks.
+     */
+    public async GetSpaceNotices(
+        input: GetSpaceNoticesInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<GetSpaceNoticesResult> {
+        return invokeCollaborationRemoteOperation<GetSpaceNoticesInput, GetSpaceNoticesResult>(
+            GET_SPACE_NOTICES_OPERATION_KEY,
+            input,
+            provider ?? this.ProviderToUse,
+            user,
+        );
+    }
+
+    /**
+     * Computes per-space unread notice counts across reachable spaces using batched `RunView`
+     * (`ResultType: 'simple'`) and per-member watermarks.
+     */
+    public async GetSpaceUnreadNoticeCounts(
+        input: GetSpaceUnreadNoticeCountsInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<GetSpaceUnreadNoticeCountsResult> {
+        return invokeCollaborationRemoteOperation<GetSpaceUnreadNoticeCountsInput, GetSpaceUnreadNoticeCountsResult>(
+            GET_SPACE_UNREAD_NOTICE_COUNTS_OPERATION_KEY,
+            input,
+            provider ?? this.ProviderToUse,
+            user,
+        );
+    }
+
+    /**
+     * Monotonically advances the caller's per-space notice watermark `(LastReadEventTimestamp, LastReadEventID)`
+     * via the registered `Collaboration.AdvanceSpaceNoticeWatermark` `BaseRemotableOperation`.
+     */
+    public async AdvanceSpaceNoticeWatermark(
+        input: AdvanceSpaceNoticeWatermarkInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<AdvanceSpaceNoticeWatermarkResult> {
+        return invokeCollaborationRemoteOperation<AdvanceSpaceNoticeWatermarkInput, AdvanceSpaceNoticeWatermarkResult>(
+            ADVANCE_SPACE_NOTICE_WATERMARK_OPERATION_KEY,
+            input,
+            provider ?? this.ProviderToUse,
+            user,
+        );
+    }
+
+    // ─── NT-1 Comms v2 Notifications & User Preferences ────────────────────────
+
+    /**
+     * Reads the current user's Collaboration notification preferences synchronously via `UserInfoEngine`
+     * (never browser localStorage/sessionStorage).
+     */
+    public GetCurrentUserNotificationPreferences(): CollaborationUserNotificationPreferences {
+        return readCollaborationPreferencesFromUserInfoEngine();
+    }
+
+    /**
+     * Persists a preference update for the current user via `UserInfoEngine.SetSettingDebounced`
+     * (and optional immediate flush).
+     */
+    public async SetCurrentUserNotificationPreferences(
+        patch: CollaborationUserNotificationPreferencesPatch,
+        options?: { contextUser?: UserInfo; flush?: boolean },
+    ): Promise<CollaborationUserNotificationPreferences> {
+        return writeCollaborationPreferencesToUserInfoEngine(patch, options);
+    }
+
+    /**
+     * Resolves the authenticated caller's notification preferences via the registered
+     * `Collaboration.GetNotificationPreferences` `BaseRemotableOperation`.
+     */
+    public async GetUserNotificationPreferences(
+        user: UserInfo,
+        input: GetUserNotificationPreferencesInput = {},
+        provider?: IMetadataProvider,
+    ): Promise<GetUserNotificationPreferencesResult> {
+        return invokeCollaborationNotificationOperation<
+            GetUserNotificationPreferencesInput,
+            GetUserNotificationPreferencesResult
+        >(GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY, input, provider ?? this.ProviderToUse, user);
+    }
+
+    /**
+     * Updates the authenticated caller's notification preferences via the registered
+     * `Collaboration.UpdateNotificationPreferences` `BaseRemotableOperation`.
+     */
+    public async UpdateUserNotificationPreferences(
+        input: UpdateUserNotificationPreferencesInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<UpdateUserNotificationPreferencesResult> {
+        return invokeCollaborationNotificationOperation<
+            UpdateUserNotificationPreferencesInput,
+            UpdateUserNotificationPreferencesResult
+        >(UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY, input, provider ?? this.ProviderToUse, user);
+    }
+
+    /**
+     * Routes an NT-1 collaboration notification (mention, reply, share, status change, task, approval)
+     * through MJ Comms v2 after batched preference resolution via `Collaboration.RouteNotifications`.
+     */
+    public async RouteCollaborationNotifications(
+        input: RouteCollaborationNotificationsInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<RouteCollaborationNotificationsResult> {
+        return invokeCollaborationNotificationOperation<
+            RouteCollaborationNotificationsInput,
+            RouteCollaborationNotificationsResult
+        >(ROUTE_COLLABORATION_NOTIFICATIONS_OPERATION_KEY, input, provider ?? this.ProviderToUse, user);
+    }
+
+    // ─── NT-2 Reach-Verified Scoped Digests ────────────────────────────────────
+
+    /**
+     * Executes scheduled NT-2 scoped digests using deterministic composite `(EventTimestamp, ID)`
+     * keyset pagination, fail-closed assembly-time reach verification, and empty-digest suppression.
+     */
+    public async RunScopedSpaceDigests(
+        input: RunScopedSpaceDigestsInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<RunScopedSpaceDigestsResult> {
+        return invokeCollaborationDigestOperation<RunScopedSpaceDigestsInput, RunScopedSpaceDigestsResult>(
+            RUN_SCOPED_SPACE_DIGESTS_OPERATION_KEY,
+            input,
+            provider ?? this.ProviderToUse,
+            user,
+        );
+    }
+
+    /**
+     * Previews a single member's reach-verified scoped digest without dispatching or advancing checkpoints.
+     */
+    public async PreviewScopedSpaceDigest(
+        input: PreviewScopedSpaceDigestInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<PreviewScopedSpaceDigestResult> {
+        return invokeCollaborationDigestOperation<PreviewScopedSpaceDigestInput, PreviewScopedSpaceDigestResult>(
+            PREVIEW_SCOPED_SPACE_DIGEST_OPERATION_KEY,
+            input,
+            provider ?? this.ProviderToUse,
+            user,
+        );
+    }
+
+    /**
+     * Updates or pauses/resumes the authenticated caller's `SpaceDigestCheckpoint`.
+     */
+    public async UpdateSpaceDigestCheckpoint(
+        input: UpdateSpaceDigestCheckpointInput,
+        user: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<UpdateSpaceDigestCheckpointResult> {
+        return invokeCollaborationDigestOperation<
+            UpdateSpaceDigestCheckpointInput,
+            UpdateSpaceDigestCheckpointResult
+        >(UPDATE_SPACE_DIGEST_CHECKPOINT_OPERATION_KEY, input, provider ?? this.ProviderToUse, user);
     }
 }
 

@@ -18,6 +18,9 @@ export { LoadSpaceGrantEntityServer, SpaceGrantEntityServer, grantRuleRefusal } 
 export { LoadSpaceNoteEntityServer, SpaceNoteEntityServer } from './SpaceNoteEntityServer.js';
 export { LoadSpaceMemberPinEntityServer, SpaceMemberPinEntityServer } from './SpaceMemberPinEntityServer.js';
 export { LoadSpaceTypeStatusEntityServer, SpaceTypeStatusEntityServer } from './SpaceTypeStatusEntityServer.js';
+export { LoadSpaceNoticeEventEntityServer, SpaceNoticeEventEntityServer } from './SpaceNoticeEventEntityServer.js';
+export { LoadSpaceNoticeWatermarkEntityServer, SpaceNoticeWatermarkEntityServer } from './SpaceNoticeWatermarkEntityServer.js';
+export { LoadSpaceDigestCheckpointEntityServer, SpaceDigestCheckpointEntityServer } from './SpaceDigestCheckpointEntityServer.js';
 export { notifySpaceStatusChange, SPACE_STATUS_NOTIFICATION_TYPE } from './space-status-notices.js';
 export type { SpaceStatusNoticeInput } from './space-status-notices.js';
 export { loadWriteContext, requireSystemUser } from './load-graph.js';
@@ -68,6 +71,7 @@ export type {
     PersonSeatInput,
     SpaceChangeContext,
     SpaceChangeKind,
+    SyncSeatsOptions,
     SyncSeatsResult,
     TaskFiledContext,
 } from './base-space-type-server-driver.js';
@@ -78,6 +82,25 @@ export { BaseSpaceSignalProvider } from './space-signal-provider.js';
 export type { SpaceSignalObservation } from './space-signal-provider.js';
 export { EnsureSpaceForRecord } from './ensure-space-for-record.js';
 export type { EnsureSpaceForRecordParams } from './ensure-space-for-record.js';
+export { applySubtypeDetails, parseSpaceDetailsJson, type ParseSpaceDetailsResult } from './subtype-details.js';
+export {
+    CollaborationChatWritePermissionProvider,
+    LoadCollaborationChatWritePermissionProvider,
+    RegisterCollaborationChatWritePermissionProvider,
+    ResetCollaborationChatWritePermissionRegistrationForTests,
+    type ChatWriteDetailSnapshot,
+    type ChatWritePermissionContext,
+} from './chat-write-permission-provider.js';
+export {
+    CollaborationPromptComponentResolver,
+    LoadCollaborationPromptComponentResolver,
+    resolveSpaceScopedPromptParts,
+    type ResolveSpaceScopedPromptPartsParams,
+} from './scoped-prompt-parts.js';
+export {
+    createCollaborationServerSubstrate,
+    type CollaborationServerSubstrateOptions,
+} from './substrate-adapter.js';
 export type {
     RetrievalRankingMode,
     SearchEngineLike,
@@ -109,7 +132,62 @@ export { loadSpaceConfiguration, typeSettingsOf } from './space-configuration.js
 export { getSpaceConfigurationForUser } from './get-space-configuration.js';
 export { ensureSpaceForRecordForUser } from './ensure-space-for-record-operation.js';
 export { resolveBindings } from './resolve-bindings.js';
-export type { BoundValue, ResolveBindingsOutcome } from './resolve-bindings.js';
+export type { BoundValue, ResolveBindingsExtraContext, ResolveBindingsOutcome } from './resolve-bindings.js';
+export {
+    resolvePerRootDeliveryPrincipal,
+    type PerRootDeliveryPrincipalFailure,
+    type PerRootDeliveryPrincipalOutcome,
+    type ResolvedPerRootDeliveryPrincipal,
+} from './delivery-principal.js';
+export {
+    CollaborationBoundActionGrantRegistry,
+    type BoundActionParamsMap,
+    type InvokeBoundSpaceAgentActionParams,
+    type ResolvedTurnBoundActions,
+} from './bound-agent-action-grants.js';
+export {
+    createSpaceDraftApprovalTask,
+    decideAndPromoteSpaceDraft,
+    DRAFT_PROMOTED_AUDIT_LOG_TYPE,
+    getSpaceApprovalTask,
+    listSpaceApprovalTasks,
+    type ApprovalWorkflowOutcome,
+    type CreateSpaceDraftApprovalInput,
+    type SpaceDraftApprovalSummary,
+} from './approval-promotion.js';
+export {
+    CollaborationSpaceItemArtifactPermissionDelegate,
+    createSpaceDoc,
+    getSpaceDoc,
+    listSpaceDocs,
+    LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    promoteSpaceDocToShared,
+    promoteSpaceNoteToDoc,
+    SpaceDocMetadataCache,
+    turnSpaceNoteIntoDocument,
+    updateSpaceDoc,
+    type PromotedSpaceNoteDocRecord,
+    type PromoteSpaceNoteToDocParams,
+    type SpaceDocOutcome,
+    type SpaceDocRecord,
+} from './space-docs.js';
+export {
+    LoadSpaceAudienceActions,
+    MANAGE_SPACE_DOC_ACTION,
+    ManageSpaceDocAction,
+    PROMOTE_SPACE_DRAFT_TO_SHARED_ACTION,
+    PromoteSpaceDraftToSharedAction,
+    PROPOSE_SPACE_AUDIENCE_OUTPUT_ACTION,
+    ProposeSpaceAudienceOutputAction,
+    PUBLISH_SPACE_SHARED_UPDATE_ACTION,
+    PublishSpaceSharedUpdateAction,
+    type SpaceActionAudienceContract,
+    type SpaceActionAudienceMode,
+    type SpaceHiddenScopeParamSpec,
+    type SpaceRunActionParams,
+    type SpaceServerBoundScopeMap,
+    type SpaceServerBoundScopeValue,
+} from './space-audience-actions.js';
 export { runSpaceView, runSpaceQuery, getSpaceDashboard, getSpaceComponent, GRANT_RUN_AUDIT_LOG_TYPE } from './grant-operations.js';
 export type { ClientValues, GrantRunRequest, RowsOutcome, DashboardOutcome, ComponentOutcome } from './grant-operations.js';
 export type { EnsureSpaceForRecordInput, EnsureSpaceForRecordOutcome } from './ensure-space-for-record-operation.js';
@@ -122,6 +200,33 @@ export type { ResolvedAllowedAgentsResult, SpaceAgentItem } from './resolve-allo
 export { resolveSpaceKnowledgeSources, resolveSpaceAgentSkills } from './resolve-space-agent-context.js';
 export type { SpaceFileStore, StoredSpaceFile, UploadSpaceFileRequest, UploadSpaceFileOutcome } from './upload-space-file.js';
 export { syncRoomEditGrantsForSpace, CONVERSATIONS_RESOURCE_TYPE_ID } from './room-edit-grants.js';
+export {
+    NOTETAKER_NOTES_ENTITY_NAME,
+    NOTETAKER_SESSIONS_ENTITY_NAME,
+    NOTETAKER_SESSIONS_RESOURCE_TYPE_ID,
+    TRANSCRIPTS_ENTITY_NAME,
+    TRANSCRIPTS_RESOURCE_TYPE_ID,
+    resolveTranscriptOrNotetakerNoteEntityName,
+    shareTranscriptOrNoteToSpace,
+    syncSharedTranscriptAndNoteGrantsForSpace,
+    syncTranscriptOrNoteResourcePermissions,
+    verifyOwnerCanShareTranscriptOrNote,
+    type ShareableTranscriptOrNoteEntity,
+    type SharedNotetakerNoteSummary,
+} from './space-transcript-sharing.js';
+export {
+    resolveBoundChannelAudience,
+    resolveLiveBoundChannelAudience,
+    type BoundChannelAudienceResolution,
+    type BoundChannelProviderKind,
+    type UnmatchedChannelMember,
+} from './space-channel-binding.js';
+export {
+    buildCrossSpaceChiefOfStaffContext,
+    collectUserSpaceActivityForHomeThread,
+    isPrivateWorkSurfaceEntity,
+    type CrossSpaceChiefOfStaffSummary,
+} from './space-work-activity.js';
 export { EXPLICIT_ASK_MARKER, executeSpaceChatTurn } from './execute-space-chat-turn.js';
 export type { ExecuteSpaceChatTurnInput, ExecuteSpaceChatTurnResult, SpaceAgentCitation, TurnObserver, TurnOutcome } from './execute-space-chat-turn.js';
 export { isDecisionRoutingAvailable, resolveTurnAgentViaDecision, SERVER_DECISION_ROUTING_TIMEOUT_MS } from './space-chat-decision-routing.js';
@@ -139,16 +244,30 @@ export type { CreateSpaceConversationInput, CreateSpaceConversationResult } from
 
 
 export {
+    COLLABORATION_SPACE_SCOPE_NAME,
+    dispatchMultiScopeTurnSearch,
+    escapeSqlLiteral,
+    resolveTurnKnowledgeScopes,
+    type DispatchMultiScopeTurnSearchResult,
+    type GrantedKnowledgeScopeSearchHit,
+    type MultiScopeTurnSearchDispatchInput,
+    type MultiScopeTurnSearchDispatcher,
+    type RejectedKnowledgeScope,
+    type ResolvedKnowledgeScope,
+    type ResolvedTurnKnowledgeScopesResult,
+    type ResolveTurnKnowledgeScopesParams,
+} from './turn-knowledge-scopes.js';
+export {
     resolveTurnTools,
     findSpaceDataGrant,
+    recordScopedSearchHitsOnContext,
     RUN_SPACE_DATA_ACTION_ID,
     RUN_SPACE_DATA_ACTION_NAME,
     SCOPED_SEARCH_ACTION_ID,
     COLLABORATION_SPACE_SCOPE_ID,
 } from './turn-tools.js';
-export type { ResolvedTurnTools, SpaceTurnContext, TurnSpaceDataGrant, TurnToolSourceHit } from './turn-tools.js';
+export type { ResolvedTurnTools, ResolveTurnToolsOptions, SpaceTurnContext, TurnSpaceDataGrant, TurnToolSourceHit } from './turn-tools.js';
 export { RunSpaceDataAction, LoadRunSpaceDataAction } from './RunSpaceDataAction.js';
-export { CollaborationScopedSearchAction, LoadCollaborationScopedSearchAction, recordScopedSearchHitsOnContext, unquoteSpaceSearch, unwrapPhraseQuotes } from './CollaborationScopedSearchAction.js';
 export type { TurnToolsGiven } from './execute-space-chat-turn.js';
 export { IsPeopleEntity, PEOPLE_ENTITY, ResolvePersonIDForUser, ResolveUserIDForPerson, ResolveUserIDsForPeople } from '@mj-biz-apps/common-entities';
 export {
@@ -170,6 +289,7 @@ export type {
     SpaceMeetingAgendaItemSummary,
     SpaceMeetingNoteSummary,
     SpaceMeetingSummary,
+    SpaceMeetingTranscriptSummary,
     SpaceMeetingsResult,
 } from './space-meetings.js';
 export {
@@ -236,4 +356,198 @@ export {
     type ResolveToolSuppliedSourcesParams,
     type ResolveToolSuppliedSourcesResult,
 } from './space-agent-source-receipts.js';
+export {
+    buildStructuralChatScopeQuery,
+    COLLABORATION_CHAT_SCOPE_FUNCTION_NAME,
+    COLLABORATION_SCHEMA_PG,
+    COLLABORATION_SCHEMA_TSQL,
+    detectStructuralChatScopeDialect,
+    resolveStructuralChatScope,
+    type BuiltStructuralChatScopeQuery,
+    type ResolveStructuralChatScopeParams,
+    type StructuralChatScopeDialect,
+    type StructuralChatScopeExecutableProvider,
+    type StructuralChatScopeExecuteOptions,
+    type StructuralChatScopeSqlParam,
+} from './structural-chat-scope.js';
+export {
+    BOOT_ENTITY_GRANT_INVENTORY_OPERATION_KEY,
+    BootEntityGrantInventoryOperation,
+    BaseHealthProbe,
+    BaseLiveCrudVerifier,
+    COLLABORATION_BOOT_ENTITY_REGISTRY,
+    COLLABORATION_HEALTH_OWNER_APP,
+    COLLABORATION_POLYMORPHIC_FK_SPECS,
+    COLLABORATION_ROOT_AUTHORIZATION_NAME,
+    COLLABORATION_SCHEMA_NAME,
+    CollaborationPersonaSecurityProbe,
+    CollaborationPersonaSecurityVerifier,
+    DEFAULT_PROBE_MAX_ROWS,
+    DEFAULT_PROBE_TIMEOUT_MS,
+    DISCLOSURE_SURFACES,
+    HealthProbeRollbackError,
+    LoadCollaborationSecurityAuditOperations,
+    MAX_PROBE_ROW_CAP,
+    PARTICIPANT_ROLE_ID,
+    PERSONA_SECURITY_PROBE_KEY,
+    PERSONA_SECURITY_PROBE_OPERATION_KEY,
+    PERSONA_SECURITY_VERIFIER_KEY,
+    PersonaSecurityProbeOperation,
+    runBootEntityGrantInventory,
+    runPersonaSecurityProbe,
+    runSpaceParticipantRoleAudit,
+    runStaffRoleAudit,
+    SPACE_PARTICIPANT_ROLE_AUDIT_OPERATION_KEY,
+    SpaceParticipantRoleAuditOperation,
+    STAFF_ROLE_AUDIT_OPERATION_KEY,
+    StaffRoleAuditOperation,
+    type AgentRemediationPlaybook,
+    type BootEntityGrantAuditEntry,
+    type BootEntityGrantInventoryFinding,
+    type BootEntityGrantInventoryFindingCode,
+    type BootEntityGrantInventoryInput,
+    type BootEntityGrantInventoryResult,
+    type BootEntityGrantPolicyKind,
+    type BootEntityGrantPolicySpec,
+    type DirectIdResolverLookupFn,
+    type DisclosureSurface,
+    type HealthLayer,
+    type HealthProbeContext,
+    type HealthSignalDefinition,
+    type HealthSignalEvaluation,
+    type HealthStatus,
+    type LiveCrudVerifierResult,
+    type PersonaSecurityProbeFinding,
+    type PersonaSecurityProbeInput,
+    type PersonaSecurityProbeResult,
+    type PersonaSecurityProbeStats,
+    type PersonaSurfaceSummary,
+    type PolymorphicFkSpec,
+    type ProbeDatabaseProvider,
+    type ProbeDatasetTarget,
+    type ProbeExecutionMode,
+    type ProbeOutOfSpaceRecordTarget,
+    type ProbePersonaFixtureOverrides,
+    type ProbePersonaKind,
+    type ProbeQueryTarget,
+    type ProbeReportExecutionOutcome,
+    type ProbeReportExecutor,
+    type ProbeReportTarget,
+    type ProbeRowRecord,
+    type ProbeRowScalar,
+    type SpaceParticipantRoleAuditFinding,
+    type SpaceParticipantRoleAuditFindingCode,
+    type SpaceParticipantRoleAuditInput,
+    type SpaceParticipantRoleAuditResult,
+    type SpaceParticipantRoleAuditStats,
+    type StaffRoleAuditFinding,
+    type StaffRoleAuditFindingCode,
+    type StaffRoleAuditInput,
+    type StaffRoleAuditResult,
+    type StaffRoleAuditStats,
+    ADVANCE_SPACE_NOTICE_WATERMARK_OPERATION_KEY,
+    type AdvanceSpaceNoticeWatermarkInput,
+    AdvanceSpaceNoticeWatermarkOperation,
+    type AdvanceSpaceNoticeWatermarkResult,
+    GET_SPACE_NOTICES_OPERATION_KEY,
+    GET_SPACE_UNREAD_NOTICE_COUNTS_OPERATION_KEY,
+    type GetSpaceNoticesInput,
+    GetSpaceNoticesOperation,
+    type GetSpaceNoticesResult,
+    type GetSpaceUnreadNoticeCountsInput,
+    GetSpaceUnreadNoticeCountsOperation,
+    type GetSpaceUnreadNoticeCountsResult,
+    invokeCollaborationRemoteOperation,
+    LoadCollaborationSpaceNoticeOperations,
+    PUBLISH_SPACE_NOTICE_EVENT_OPERATION_KEY,
+    type PublishSpaceNoticeEventInput,
+    PublishSpaceNoticeEventOperation,
+    type PublishSpaceNoticeEventResult,
+    runAdvanceSpaceNoticeWatermark,
+    runGetSpaceNotices,
+    runGetSpaceUnreadNoticeCounts,
+    runPublishSpaceNoticeEvent,
+    SPACE_DIGEST_CHECKPOINT_ENTITY,
+    SPACE_NOTICE_EVENT_ENTITY,
+    SPACE_NOTICE_WATERMARK_ENTITY,
+    type SpaceNoticeEventDTO,
+    type SpaceNoticeEventScalarBand,
+    type SpaceNoticeEventScalarKind,
+    type SpaceNoticeWatermarkDTO,
+    type SpaceUnreadNoticeCountSummary,
+    CollaborationCommsV2TransportRegistry,
+    type CollaborationCommsV2Transport,
+    type CollaborationRecipientDeliveryOutcome,
+    type CommsV2TransportDispatchRequest,
+    type CommsV2TransportDispatchResult,
+    GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    GetCollaborationCommsV2Transport,
+    type GetUserNotificationPreferencesInput,
+    GetUserNotificationPreferencesOperation,
+    type GetUserNotificationPreferencesResult,
+    invokeCollaborationNotificationOperation,
+    LoadCollaborationNotificationOperations,
+    readCollaborationPreferencesFromUserInfoEngine,
+    RegisterCollaborationCommsV2Transport,
+    ResetCollaborationCommsV2Transport,
+    ROUTE_COLLABORATION_NOTIFICATIONS_OPERATION_KEY,
+    type RouteCollaborationNotificationsInput,
+    RouteCollaborationNotificationsOperation,
+    type RouteCollaborationNotificationsResult,
+    runGetUserNotificationPreferences,
+    runRouteCollaborationNotifications,
+    runUpdateUserNotificationPreferences,
+    UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    type UpdateUserNotificationPreferencesInput,
+    UpdateUserNotificationPreferencesOperation,
+    type UpdateUserNotificationPreferencesResult,
+    type UserInfoEnginePreferenceBridge,
+    USER_NOTIFICATION_PREFERENCES_ENTITY,
+    USER_NOTIFICATION_TYPES_ENTITY,
+    USER_SETTINGS_ENTITY,
+    USERS_ENTITY,
+    writeCollaborationPreferencesToUserInfoEngine,
+    buildCompositeKeysetCursorFilter,
+    buildCompositeKeysetUpperBoundFilter,
+    DEFAULT_DIGEST_KEYSET_PAGE_SIZE,
+    invokeCollaborationDigestOperation,
+    type KeysetNoticeEventReadOptions,
+    type KeysetNoticeEventReadResult,
+    LoadCollaborationDigestOperations,
+    PREVIEW_SCOPED_SPACE_DIGEST_OPERATION_KEY,
+    type PreviewScopedSpaceDigestInput,
+    PreviewScopedSpaceDigestOperation,
+    type PreviewScopedSpaceDigestResult,
+    readEverySpaceNoticeEventKeyset,
+    type RecipientDigestExecutionOutcome,
+    RUN_SCOPED_SPACE_DIGESTS_OPERATION_KEY,
+    type RunScopedSpaceDigestsInput,
+    RunScopedSpaceDigestsOperation,
+    type RunScopedSpaceDigestsResult,
+    runPreviewScopedSpaceDigest,
+    runRunScopedSpaceDigests,
+    runUpdateSpaceDigestCheckpoint,
+    type SpaceDigestCheckpointDTO,
+    UPDATE_SPACE_DIGEST_CHECKPOINT_OPERATION_KEY,
+    type UpdateSpaceDigestCheckpointInput,
+    UpdateSpaceDigestCheckpointOperation,
+    type UpdateSpaceDigestCheckpointResult,
+} from '@mj-biz-apps/collaboration-engine-base';
+export {
+    buildSpaceAgentContextSystemMessage,
+    DEFAULT_SPACE_CONTEXT_SYSTEM_MESSAGE_MAX_TOKENS,
+    extractArtifactVersionChunks,
+    isShippedCollaborationSpaceAgent,
+    SHIPPED_COLLABORATION_AGENT_ID,
+    type SpaceAgentContextMessageParams,
+} from './space-agent-artifact-content.js';
+export {
+    type CommsV2DirectMessageDispatcher,
+    type CommsV2DirectMessagePayload,
+    EnsureCollaborationCommsV2TransportRegistered,
+    GetCollaborationCommsV2DirectMessageDispatcher,
+    MJCommsV2NotificationTransport,
+    ResetCollaborationCommsV2DirectMessageDispatcher,
+    SetCollaborationCommsV2DirectMessageDispatcher,
+} from './comms-v2-notifications.js';
 

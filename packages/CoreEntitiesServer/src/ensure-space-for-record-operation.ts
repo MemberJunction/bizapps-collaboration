@@ -5,6 +5,7 @@
  * refuses, which `EnsureSpaceForRecord` asks on the way.
  */
 import { type IMetadataProvider, LogError, RunView, type UserInfo } from '@memberjunction/core';
+import type { SpaceDetailsMap } from '@mj-biz-apps/collaboration-core';
 import { EnsureSpaceForRecord } from './ensure-space-for-record.js';
 import { asMetadata } from './uuid.js';
 
@@ -17,6 +18,7 @@ export interface EnsureSpaceForRecordInput {
     InheritsMembership?: boolean | null;
     /** The organization a new top-level space belongs to (`MJ_BizApps_Common: Organizations`). */
     OrganizationID?: string | null;
+    Details?: SpaceDetailsMap | null;
 }
 
 export interface EnsureSpaceForRecordOutcome {
@@ -41,7 +43,7 @@ export async function ensureSpaceForRecordForUser(provider: IMetadataProvider, u
     // The record, read as the caller: row-level security decides whether they see it at all
     const key = entity.PrimaryKeys[0];
     const value = recordId.toLowerCase().startsWith('id|') ? recordId.slice(3) : recordId;
-    const read = await RunView.FromMetadataProvider(provider).RunView<Record<string, unknown>>({
+    const read = await RunView.FromMetadataProvider(provider).RunView<Record<string, string | number | null>>({
         EntityName: entity.Name,
         ExtraFilter: `[${key.Name}] = '${value.replace(/'/g, "''")}'`,
         Fields: [key.Name],
@@ -60,6 +62,7 @@ export async function ensureSpaceForRecordForUser(provider: IMetadataProvider, u
             anchorRole: input.AnchorRole?.trim() || undefined,
             inheritsMembership: input.InheritsMembership ?? undefined,
             organizationId: input.OrganizationID?.trim() || null,
+            details: input.Details ?? undefined,
             contextUser: user,
             provider,
         });

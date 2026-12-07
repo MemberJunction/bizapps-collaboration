@@ -42,6 +42,14 @@ export interface SpaceMeetingNoteSummary {
     Source: string;
 }
 
+export interface SpaceMeetingTranscriptSummary {
+    ID: string;
+    SourceKind: string;
+    VisibilityScope: string;
+    SegmentCount: number | null;
+    WordCount: number | null;
+}
+
 export interface SpaceMeetingSummary {
     ID: string;
     Name: string;
@@ -60,6 +68,7 @@ export interface SpaceMeetingSummary {
     ConversationID?: string | null;
     AgendaItems?: SpaceMeetingAgendaItemSummary[];
     Notes?: SpaceMeetingNoteSummary[];
+    Transcripts?: SpaceMeetingTranscriptSummary[];
 }
 
 export interface SpaceMeetingsResult {
@@ -231,6 +240,7 @@ export async function loadSpaceMeetings(
 
     const agendaByMeetingId = new Map<string, SpaceMeetingAgendaItemSummary[]>();
     const notesByMeetingId = new Map<string, SpaceMeetingNoteSummary[]>();
+    const transcriptsByMeetingId = new Map<string, SpaceMeetingTranscriptSummary[]>();
 
     if (options?.includeDetails) {
         const allMeetingIds = (meetingsRes.Results ?? [])
@@ -239,7 +249,7 @@ export async function loadSpaceMeetings(
 
         if (allMeetingIds.length > 0) {
             const quotedMeetingIds = allMeetingIds.map((id) => `'${id}'`).join(', ');
-            const [agendaRes, notesRes] = await Promise.all([
+            const [agendaRes, notesRes, meetingTranscriptLinksRes] = await Promise.all([
                 view.RunView<{
                     ID: string;
                     MeetingID: string;
@@ -273,7 +283,73 @@ export async function loadSpaceMeetings(
                     },
                     contextUser
                 ),
+                view.RunView<{
+                    ID: string;
+                    MeetingID: string;
+                    TranscriptID: string | null;
+                }>(
+                    {
+                        EntityName: 'MJ_BizApps_Tasks: Meeting Transcripts',
+                        ExtraFilter: `MeetingID IN (${quotedMeetingIds})`,
+                        Fields: ['ID', 'MeetingID', 'TranscriptID'],
+                        ResultType: 'simple',
+                    },
+                    contextUser
+                ),
             ]);
+
+            if (meetingTranscriptLinksRes.Success && (meetingTranscriptLinksRes.Results?.length ?? 0) > 0) {
+                const transcriptIds = Array.from(
+                    new Set(
+                        meetingTranscriptLinksRes.Results
+                            .map((r) => parseUuid(r.TranscriptID))
+                            .filter((id): id is string => !!id)
+                    )
+                );
+                if (transcriptIds.length > 0) {
+                    const quotedTIds = transcriptIds.map((id) => `'${id}'`).join(', ');
+                    const coreTranscriptsRes = await view.RunView<{
+                        ID: string;
+                        SourceKind?: string | null;
+                        VisibilityScope?: string | null;
+                        SegmentCount?: number | null;
+                        WordCount?: number | null;
+                    }>(
+                        {
+                            EntityName: 'MJ: Transcripts',
+                            ExtraFilter: `ID IN (${quotedTIds})`,
+                            Fields: ['ID', 'SourceKind', 'VisibilityScope', 'SegmentCount', 'WordCount'],
+                            ResultType: 'simple',
+                        },
+                        contextUser
+                    );
+                    if (coreTranscriptsRes.Success) {
+                        const byId = new Map<string, SpaceMeetingTranscriptSummary>();
+                        for (const t of coreTranscriptsRes.Results ?? []) {
+                            const tid = parseUuid(t.ID);
+                            if (!tid) continue;
+                            byId.set(tid.toLowerCase(), {
+                                ID: t.ID,
+                                SourceKind: t.SourceKind ?? 'ExternalImport',
+                                VisibilityScope: t.VisibilityScope ?? 'Private',
+                                SegmentCount: t.SegmentCount ?? null,
+                                WordCount: t.WordCount ?? null,
+                            });
+                        }
+                        for (const link of meetingTranscriptLinksRes.Results ?? []) {
+                            const mId = parseUuid(link.MeetingID);
+                            const tId = parseUuid(link.TranscriptID);
+                            const summary = tId ? byId.get(tId.toLowerCase()) : undefined;
+                            if (!mId || !summary) continue;
+                            const list = transcriptsByMeetingId.get(mId) ?? [];
+                            if (!list.some((existing) => existing.ID.toLowerCase() === summary.ID.toLowerCase())) {
+                                list.push(summary);
+                                transcriptsByMeetingId.set(mId, list);
+                            }
+                        }
+                    }
+                }
+            }
 
             if (agendaRes.Success) {
                 for (const item of agendaRes.Results ?? []) {
@@ -347,6 +423,7 @@ export async function loadSpaceMeetings(
                 ? {
                       AgendaItems: agendaByMeetingId.get(mId) ?? [],
                       Notes: notesByMeetingId.get(mId) ?? [],
+                      Transcripts: transcriptsByMeetingId.get(mId) ?? [],
                   }
                 : {}),
         };
@@ -867,7 +944,7 @@ export async function buildSpaceMeetingsAgentContext(
         }
     }
 
-    const visibleMeetings = loaded.meetings.filter((m) => {
+    const visibleMeetingsRaw = loaded.meetings.filter((m) => {
         if (m.Visibility === 'Standard') return true;
         if (!allViewersOnTeam || viewerUserIds.length === 0) return false;
         const mKey = (parseUuid(m.ID) ?? m.ID).toUpperCase();
@@ -876,6 +953,48 @@ export async function buildSpaceMeetingsAgentContext(
         return viewerUserIds.every((uid) => attendees.has(uid));
     });
 
+    // Shared space-chat transcript isolation: a core MJ: Transcripts row is exposed to the
+    // space chat agent ONLY if it was deliberately shared into this space via SpaceItem at a
+    // band every viewer in `viewerBands` can read (never leaking private unshared transcripts).
+    const allowedSharedTranscriptIds = new Set<string>();
+    const transcriptsEntity = provider.EntityByName?.('MJ: Transcripts');
+    const cleanSpaceIdForTranscripts = parseUuid(spaceId);
+    if (transcriptsEntity && cleanSpaceIdForTranscripts && visibleMeetingsRaw.some((m) => (m.Transcripts?.length ?? 0) > 0)) {
+        const view = RunView.FromMetadataProvider(provider);
+        const sharedItemsRes = await view.RunView<{ RecordID: string; Band: Band }>(
+            {
+                EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                ExtraFilter: `SpaceID = '${cleanSpaceIdForTranscripts}' AND EntityID = '${transcriptsEntity.ID}'`,
+                Fields: ['RecordID', 'Band'],
+                ResultType: 'simple',
+            },
+            contextUser
+        );
+        if (sharedItemsRes.Success) {
+            for (const row of sharedItemsRes.Results ?? []) {
+                if (row.Band === 'Team' && !allViewersOnTeam) {
+                    continue;
+                }
+                const raw = row.RecordID.toLowerCase().startsWith('id|') ? row.RecordID.slice(3) : row.RecordID;
+                const tid = parseUuid(raw);
+                if (tid) {
+                    allowedSharedTranscriptIds.add(tid.toLowerCase());
+                }
+            }
+        }
+    }
+
+    const visibleMeetings = visibleMeetingsRaw.map((m) => ({
+        ...m,
+        ...(m.Transcripts
+            ? {
+                  Transcripts: m.Transcripts.filter((t) =>
+                      allowedSharedTranscriptIds.has((parseUuid(t.ID) ?? t.ID).toLowerCase())
+                  ),
+              }
+            : {}),
+    }));
+
     if (visibleMeetings.length === 0) {
         return { instructions: [], contextData: {} };
     }
@@ -883,7 +1002,9 @@ export async function buildSpaceMeetingsAgentContext(
     const lines = visibleMeetings.map((m) => {
         const agendaNames = (m.AgendaItems ?? []).map((a) => a.Name).join(', ');
         const agendaPart = agendaNames ? ` | Agenda: ${agendaNames}` : '';
-        return `- ${m.Name} (${m.StartsAt} to ${m.EndsAt}, Status: ${m.Status})${agendaPart}`;
+        const transcriptCount = m.Transcripts?.length ?? 0;
+        const transcriptPart = transcriptCount > 0 ? ` | Shared Transcripts: ${transcriptCount}` : '';
+        return `- ${m.Name} (${m.StartsAt} to ${m.EndsAt}, Status: ${m.Status})${agendaPart}${transcriptPart}`;
     });
 
     return {

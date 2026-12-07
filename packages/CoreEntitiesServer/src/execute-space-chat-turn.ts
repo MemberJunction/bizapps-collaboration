@@ -2,9 +2,11 @@ import {
     BaseEntity,
     LogError,
     RunView,
+    UserInfo,
+    UserRoleInfo,
     type IMetadataProvider,
-    type UserInfo,
 } from '@memberjunction/core';
+import { UserCache } from '@memberjunction/generic-database-provider';
 import {
     ConversationEngine,
     MJConversationDetailEntity,
@@ -38,6 +40,7 @@ import {
 import { resolveSpaceChatSettings } from './resolve-space-chat-settings.js';
 import { resolveSpaceDriver } from './space-driver-call.js';
 import { buildSpaceMeetingsAgentContext } from './space-meetings.js';
+import { isPrivateWorkSurfaceEntity } from './space-work-activity.js';
 import { resolveTurnAgentViaDecision, type ResolveTurnAgentViaDecisionParams, type SpaceChatDecisionRunner } from './space-chat-decision-routing.js';
 import { parseUuid } from './uuid.js';
 import { spaceWriteRefusal, spaceWriteRefusalMessage } from './space-status-gate.js';
@@ -46,13 +49,103 @@ import {
     buildSourceReceiptReachContext,
     ensurePostgresReceiptContextHook,
     persistSpaceAgentSourceReceipts,
+    type ResolveSuppliedKnowledgeScopeMeta,
     resolveSuppliedKnowledgeSources,
     resolveToolSuppliedSourceCandidates,
 } from './space-agent-source-receipts.js';
+import {
+    dispatchMultiScopeTurnSearch,
+    type MultiScopeTurnSearchDispatcher,
+    resolveTurnKnowledgeScopes,
+} from './turn-knowledge-scopes.js';
+import { resolveSpaceScopedPromptParts } from './scoped-prompt-parts.js';
+import {
+    buildSpaceAgentContextSystemMessage,
+    isShippedCollaborationSpaceAgent,
+} from './space-agent-artifact-content.js';
+import type { BoundActionParamsMap } from './bound-agent-action-grants.js';
 
 const DETAILS = 'MJ: Conversation Details';
 const SPACE_CHATS = 'MJ_BizApps_Collaboration: Space Chats';
 const SPACES = 'MJ_BizApps_Collaboration: Spaces';
+const AI_MODELS = 'MJ: AI Models';
+
+/** Named effort level presets mapped onto MJ's 1-100 `ExecuteAgentParams.effortLevel` numeric scale. */
+const NAMED_EFFORT_LEVELS: Readonly<Record<string, number>> = {
+    minimal: 5,
+    min: 5,
+    low: 15,
+    medium: 50,
+    med: 50,
+    high: 85,
+    max: 100,
+    maximum: 100,
+};
+
+/** In-memory cache of resolved active `MJ: AI Models` IDs keyed by trimmed lowercase model name. */
+const spaceChatModelOverrideCache = new Map<string, string>();
+
+/** Clears the cached `COLLABORATION_SPACE_CHAT_MODEL` name-to-ID lookup (intended for tests and runtime refreshes). */
+export function clearSpaceChatModelOverrideCache(): void {
+    spaceChatModelOverrideCache.clear();
+}
+
+/**
+ * Parses `COLLABORATION_SPACE_CHAT_EFFORT_LEVEL` (either a named preset like `"Low"`, `"Medium"`, `"High"`,
+ * or a numeric string in `[1, 100]` such as `"15"`) into the numeric `ExecuteAgentParams.effortLevel`.
+ * Returns `undefined` when unset or invalid so standard agent/system effort selection stays intact.
+ */
+export function parseSpaceChatEffortLevel(raw: string | undefined): number | undefined {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return undefined;
+    const named = NAMED_EFFORT_LEVELS[trimmed.toLowerCase()];
+    if (named !== undefined) return named;
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+        const parsed = Math.round(Number(trimmed));
+        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) {
+            return parsed;
+        }
+    }
+    LogError(`executeSpaceChatTurn: ignoring invalid COLLABORATION_SPACE_CHAT_EFFORT_LEVEL value "${trimmed}" (expected Low/Medium/High or integer 1-100).`);
+    return undefined;
+}
+
+/**
+ * Resolves the active `MJ: AI Models` row matching `modelName` (case-insensitive cache per model name).
+ * Returns `null` when not found or when the lookup fails so standard agent model selection remains intact.
+ */
+async function resolveSpaceChatModelOverrideId(
+    view: RunView,
+    system: UserInfo,
+    modelName: string,
+): Promise<string | null> {
+    const trimmed = modelName.trim();
+    if (!trimmed) return null;
+    const cacheKey = trimmed.toLowerCase();
+    const cached = spaceChatModelOverrideCache.get(cacheKey);
+    if (cached) return cached;
+
+    const escaped = trimmed.replace(/'/g, "''");
+    try {
+        const res = await view.RunView<{ ID: string; Name: string }>({
+            EntityName: AI_MODELS,
+            ExtraFilter: `Name = '${escaped}' AND IsActive = 1`,
+            Fields: ['ID', 'Name'],
+            MaxRows: 1,
+            ResultType: 'simple',
+        }, system);
+        const foundId = res?.Success ? parseUuid(res.Results?.[0]?.ID) : null;
+        if (!foundId) {
+            LogError(`executeSpaceChatTurn: COLLABORATION_SPACE_CHAT_MODEL "${trimmed}" did not match an active MJ: AI Models row; falling back to default model selection.`);
+            return null;
+        }
+        spaceChatModelOverrideCache.set(cacheKey, foundId);
+        return foundId;
+    } catch (err) {
+        LogError(`executeSpaceChatTurn: failed resolving COLLABORATION_SPACE_CHAT_MODEL "${trimmed}": ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+    }
+}
 
 /** How a turn ended, told to whoever is watching it once its reply row is final. */
 export interface TurnOutcome {
@@ -105,8 +198,12 @@ export interface ExecuteSpaceChatTurnInput {
     maxContextTokens?: number;
     /** Optional vector search adapter for testing or host injection. */
     vectorSearch?: SpaceAgentVectorSearchAdapter;
+    /** Optional multi-scope SearchEngine dispatcher seam for testing or host injection (CT-3). */
+    multiScopeSearch?: MultiScopeTurnSearchDispatcher;
     /** Optional page size for keyset-paged `Space Items` reads. */
     itemsPageSize?: number;
+    /** Optional CX-3 override enabling server-bound action grants on this turn even if space config omits Agents.EnableBoundActionGrants. */
+    enableBoundActionGrants?: boolean;
 }
 
 /** Candidate item in retrieval scope for the turn (sources-in-scope chip). */
@@ -129,6 +226,10 @@ export interface TurnToolsGiven {
     dataGrantNames: string[];
     /** The Content Source ids in force. */
     knowledgeSourceIds: string[];
+    /** Resolved Search Scope IDs handed to the agent turn (native space scope + authorized granted extra knowledge scopes). */
+    searchScopeIds?: string[];
+    /** Human-readable Search Scope names corresponding to `searchScopeIds`. */
+    grantedKnowledgeScopeNames?: string[];
     /** What was in force but not given, and why (D36's closures, settings MJ's run cannot take). */
     withheld: string[];
 }
@@ -470,21 +571,39 @@ async function runClaimedTurn(
         return { ok: false, message: `The agent ${targetAgentId} is not allowed in this space.` };
     }
 
-    // 7b. The turn's tools (B20): the grants in force for the conversation's audience, and the agent grant's run settings
+    // 7b. The turn's tools (B20 / CX-3) and authorized knowledge scopes (CT-3):
     const audience = isOneToOneAssistant
         ? (reach.role.canSeeTeamBand ? 'Team' : 'Shared')
         : audienceOfConversationKind(foundChat.Kind);
+    const enableBoundActions =
+        input.enableBoundActionGrants === true ||
+        loaded.configuration.Settings.Agents?.EnableBoundActionGrants === true;
     let turnTools: Awaited<ReturnType<typeof resolveTurnTools>>;
     try {
-        turnTools = await resolveTurnTools(provider, system, loaded.configuration, audience, targetAgentId);
+        turnTools = await resolveTurnTools(provider, system, loaded.configuration, audience, targetAgentId, {
+            includeBoundActions: enableBoundActions,
+            spaceId,
+            callerUser: user,
+            loadedConfiguration: loaded,
+        });
     } catch (toolsError) {
         return { ok: false, message: `The turn's tools could not be resolved: ${toolsError instanceof Error ? toolsError.message : String(toolsError)}` };
     }
+    const turnKnowledgeScopes = await resolveTurnKnowledgeScopes({
+        provider,
+        systemUser: system,
+        contextUser: user,
+        configuration: loaded.configuration,
+        audience,
+        primaryScopeRecordId: foundChat.ID,
+    });
     const toolsGiven: TurnToolsGiven = {
         audience,
         actionIds: turnTools.actionIds,
         dataGrantNames: turnTools.spaceData.map((grant) => grant.Name),
         knowledgeSourceIds: turnTools.tools.KnowledgeSourceIDs,
+        searchScopeIds: turnKnowledgeScopes.searchScopeIds,
+        grantedKnowledgeScopeNames: turnKnowledgeScopes.grantedScopes.map((s) => s.scopeName),
         withheld: turnTools.withheld,
     };
     // What Run space data reads when the agent calls it; the run's id is filled in once the run exists (A2)
@@ -517,8 +636,21 @@ async function runClaimedTurn(
         }
         const built = await driver.call.driver.BuildAgentContext({ ...driver.call.base, chatId: foundChat.ID, viewerBands });
         const meetingsContext = await buildSpaceMeetingsAgentContext(provider, spaceId, viewerBands, user);
+        let scopedInstructions: readonly string[] = [];
+        try {
+            const scopedPromptResult = await resolveSpaceScopedPromptParts({
+                provider,
+                systemUser: system,
+                spaceId,
+                audience,
+                loadedConfiguration: loaded,
+            });
+            scopedInstructions = scopedPromptResult.instructions;
+        } catch (scopedPromptErr) {
+            LogError(`executeSpaceChatTurn: scoped prompt parts resolution failed for space ${spaceId}: ${scopedPromptErr instanceof Error ? scopedPromptErr.message : String(scopedPromptErr)}`);
+        }
         typeContext = {
-            instructions: [...(built?.instructions ?? []), ...(meetingsContext.instructions ?? [])],
+            instructions: [...scopedInstructions, ...(built?.instructions ?? []), ...(meetingsContext.instructions ?? [])],
             contextData: { ...(built?.contextData ?? {}), ...(meetingsContext.contextData ?? {}) },
         };
     } catch (contextError) {
@@ -568,6 +700,188 @@ async function runClaimedTurn(
         Band: item.Band,
     }));
     const participantUserIds = retrieval.audienceUserIds;
+
+    // Re-evaluate granted knowledge scopes against every hydrated reader in the conversation's audience (CR-4: fail closed)
+    interface HydratedUserRow {
+        ID: string;
+        Name: string | null;
+        Email: string | null;
+        IsActive?: boolean | null;
+    }
+    interface HydratedUserRoleRow {
+        ID: string;
+        UserID: string;
+        RoleID: string;
+        Role: string | null;
+    }
+
+    const normalizedParticipantIds: string[] = [];
+    const seenParticipantIds = new Set<string>();
+    let audienceHydrationFailed = participantUserIds.length === 0;
+    for (const pid of participantUserIds) {
+        const cleanPid = parseUuid(pid);
+        if (!cleanPid) {
+            audienceHydrationFailed = true;
+            break;
+        }
+        const lowerPid = cleanPid.toLowerCase();
+        if (!seenParticipantIds.has(lowerPid)) {
+            seenParticipantIds.add(lowerPid);
+            normalizedParticipantIds.push(lowerPid);
+        }
+    }
+
+    const hydratedById = new Map<string, UserInfo>();
+    const callerNormalized = parseUuid(user.ID)?.toLowerCase();
+    if (callerNormalized) {
+        hydratedById.set(callerNormalized, user);
+    }
+    for (const cachedUser of UserCache.Users ?? []) {
+        const cachedNormalized = parseUuid(cachedUser?.ID)?.toLowerCase();
+        if (cachedNormalized && !hydratedById.has(cachedNormalized)) {
+            hydratedById.set(cachedNormalized, cachedUser);
+        }
+    }
+
+    const missingAudienceIds = audienceHydrationFailed
+        ? []
+        : normalizedParticipantIds.filter((pid) => !hydratedById.has(pid));
+
+    if (!audienceHydrationFailed && missingAudienceIds.length > 0) {
+        const inClause = missingAudienceIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(', ');
+        try {
+            const [userRows, roleRows] = await Promise.all([
+                readEveryRow<HydratedUserRow>(
+                    view,
+                    {
+                        EntityName: 'MJ: Users',
+                        ExtraFilter: `ID IN (${inClause})`,
+                        Fields: ['ID', 'Name', 'Email', 'IsActive'],
+                    },
+                    system,
+                    input.rosterPageSize,
+                ),
+                readEveryRow<HydratedUserRoleRow>(
+                    view,
+                    {
+                        EntityName: 'MJ: User Roles',
+                        ExtraFilter: `UserID IN (${inClause})`,
+                        Fields: ['ID', 'UserID', 'RoleID', 'Role'],
+                    },
+                    system,
+                    input.rosterPageSize,
+                ),
+            ]);
+
+            const rolesByUserId = new Map<string, UserRoleInfo[]>();
+            for (const roleRow of roleRows) {
+                const uid = parseUuid(roleRow.UserID)?.toLowerCase();
+                if (!uid) continue;
+                const list = rolesByUserId.get(uid) ?? [];
+                list.push(
+                    new UserRoleInfo({
+                        ID: roleRow.ID,
+                        UserID: roleRow.UserID,
+                        RoleID: roleRow.RoleID,
+                        Role: roleRow.Role ?? undefined,
+                    }),
+                );
+                rolesByUserId.set(uid, list);
+            }
+
+            for (const userRow of userRows) {
+                const uid = parseUuid(userRow.ID)?.toLowerCase();
+                if (!uid || userRow.IsActive === false) continue;
+                hydratedById.set(
+                    uid,
+                    new UserInfo(provider, {
+                        ID: userRow.ID,
+                        Name: userRow.Name ?? undefined,
+                        Email: userRow.Email ?? undefined,
+                        IsActive: userRow.IsActive ?? true,
+                        UserRoles: rolesByUserId.get(uid) ?? [],
+                    }),
+                );
+            }
+        } catch (hydrationError) {
+            audienceHydrationFailed = true;
+            LogError(
+                `executeSpaceChatTurn: failed to hydrate missing audience users for space ${spaceId}; withholding extra knowledge scopes (fail closed): ${hydrationError instanceof Error ? hydrationError.message : String(hydrationError)}`,
+            );
+        }
+    }
+
+    const hydratedAudienceUsers: UserInfo[] = [];
+    if (!audienceHydrationFailed) {
+        for (const pid of normalizedParticipantIds) {
+            const hydrated = hydratedById.get(pid);
+            if (!hydrated) {
+                audienceHydrationFailed = true;
+                break;
+            }
+            hydratedAudienceUsers.push(hydrated);
+        }
+    }
+
+    const allAudienceVerified =
+        !audienceHydrationFailed &&
+        normalizedParticipantIds.length > 0 &&
+        hydratedAudienceUsers.length === normalizedParticipantIds.length;
+
+    const audienceAuthorizedScopes = !allAudienceVerified
+        ? {
+              nativeScope: turnKnowledgeScopes.nativeScope,
+              grantedScopes: [],
+              searchScopeIds: [COLLABORATION_SPACE_SCOPE_ID],
+              scopeById: new Map(),
+              scopeByContentSourceId: new Map(),
+              contentSourceNamesById: new Map(),
+              maxBandByContentSourceId: new Map(),
+              rejectedScopes: turnKnowledgeScopes.grantedScopes.map((s) => ({
+                  scopeId: s.scopeId,
+                  scopeName: s.scopeName,
+                  reason: 'Failed closed: one or more conversation audience users could not be hydrated',
+              })),
+          }
+        : hydratedAudienceUsers.length > 1 || hydratedAudienceUsers[0]?.ID.toLowerCase() !== callerId.toLowerCase()
+            ? await resolveTurnKnowledgeScopes({
+                  provider,
+                  systemUser: system,
+                  contextUser: user,
+                  configuration: loaded.configuration,
+                  audience,
+                  audienceUsers: hydratedAudienceUsers,
+                  primaryScopeRecordId: foundChat.ID,
+              })
+            : turnKnowledgeScopes;
+    toolsGiven.searchScopeIds = audienceAuthorizedScopes.searchScopeIds;
+    toolsGiven.grantedKnowledgeScopeNames = audienceAuthorizedScopes.grantedScopes.map((s) => s.scopeName);
+
+    const multiScopeSearchResult = allAudienceVerified
+        ? await dispatchMultiScopeTurnSearch(
+              {
+                  query: rankingQuery || stripMentionMarkup(messageText),
+                  spaceId,
+                  spaceChatId: foundChat.ID,
+                  maxResults: input.topK ?? 20,
+                  nativeScope: audienceAuthorizedScopes.nativeScope,
+                  grantedScopes: audienceAuthorizedScopes.grantedScopes,
+                  scopeById: audienceAuthorizedScopes.scopeById,
+                  scopeByContentSourceId: audienceAuthorizedScopes.scopeByContentSourceId,
+                  contentSourceNamesById: audienceAuthorizedScopes.contentSourceNamesById,
+                  maxBandByContentSourceId: audienceAuthorizedScopes.maxBandByContentSourceId,
+                  searchScopeIds: audienceAuthorizedScopes.searchScopeIds,
+                  audienceUsers: hydratedAudienceUsers,
+                  contextUser: user,
+                  provider,
+              },
+              input.multiScopeSearch,
+          )
+        : {
+              extraKnowledgeCandidates: [],
+              grantedKnowledgeHits: [],
+              nativeToolHits: [],
+          };
 
     // 10. Write reply as system user (Item 5 / A19 Part 2)
     const assistantDetail = await provider.GetEntityObject<MJConversationDetailEntity>(DETAILS, system);
@@ -628,8 +942,42 @@ async function runClaimedTurn(
 
             const agentEntity = await provider.GetEntityObject<MJAIAgentEntityExtended>('MJ: AI Agents', system);
             if (agentEntity && (await agentEntity.Load(targetAgentId))) {
+                // Prevent cross-space global memory/note/example leakage when an ambient/global agent (such as Sage)
+                // runs inside a Collaboration space turn. Mutated in memory only — NEVER call .Save() on agentEntity.
+                agentEntity.InjectNotes = false;
+                agentEntity.InjectExamples = false;
+
+                const envModelName = process.env['COLLABORATION_SPACE_CHAT_MODEL']?.trim() ?? '';
+                const overrideModelId = envModelName
+                    ? await resolveSpaceChatModelOverrideId(view, system, envModelName)
+                    : null;
+                const envEffortLevel = parseSpaceChatEffortLevel(process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL']);
+                const effectiveEffortLevel = envEffortLevel !== undefined ? envEffortLevel : turnTools.runSettings.effortLevel;
+
+                const turnMessages = [...assembledMessages];
+                if (!isShippedCollaborationSpaceAgent(agentEntity.Name, targetAgentId)) {
+                    const spaceContextSystemMessage = buildSpaceAgentContextSystemMessage({
+                        audience,
+                        typeInstructions: typeContext.instructions ?? [],
+                        allowedItems: audienceQuoted,
+                        grantedKnowledgeHits: multiScopeSearchResult.grantedKnowledgeHits,
+                        spaceData: turnTools.spaceData,
+                        boundActions: turnTools.boundActionCatalog ?? [],
+                    });
+                    if (spaceContextSystemMessage) {
+                        turnMessages.unshift({
+                            role: 'system',
+                            content: spaceContextSystemMessage,
+                        });
+                    }
+                }
+
                 const runner = new AgentRunner(provider);
-                const runnerParams: ExecuteAgentParams & { Audience?: { Mode: 'Intersection'; UserIDs: string[] } } = {
+                type SpaceExecuteAgentParams = ExecuteAgentParams & {
+                    Audience?: { Mode: 'Intersection'; UserIDs: string[] };
+                    boundActionParams?: BoundActionParamsMap;
+                };
+                const runnerParams: SpaceExecuteAgentParams = {
                     agent: agentEntity,
                     contextUser: user,
                     userId: user.ID,
@@ -638,8 +986,8 @@ async function runClaimedTurn(
                     ConversationHistoryFrom: conversationHistoryFrom,
                     PrimaryScopeEntityName: 'MJ_BizApps_Collaboration: Space Chats',
                     PrimaryScopeRecordID: foundChat.ID,
-                    // The space's search, for whichever agent runs: the scope derives the space and the audience from the chat
-                    SearchScopeIDs: [COLLABORATION_SPACE_SCOPE_ID],
+                    // The space's native scope + authorized granted extra knowledge scopes (CT-3)
+                    SearchScopeIDs: audienceAuthorizedScopes.searchScopeIds,
                     Audience: {
                         Mode: 'Intersection',
                         UserIDs: participantUserIds,
@@ -649,23 +997,36 @@ async function runClaimedTurn(
                         conversationId,
                         audience,
                         allowedItems: audienceQuoted,
-                        suppliedSources: retrieval.suppliedSources ?? [],
+                        suppliedSources: (retrieval.suppliedSources ?? []).filter(
+                            (src) => !isPrivateWorkSurfaceEntity(src.entityName)
+                        ),
                         retrievalStats: retrieval.stats,
-                        // B20: what the model is told it may run, and the knowledge in force; the values stay the server's
+                        // B20 / CT-3 / CX-3: what the model is told it may run, and the knowledge scopes + hits in force
                         spaceData: turnTools.spaceData,
+                        ...(turnTools.boundActionCatalog ? { boundActions: turnTools.boundActionCatalog } : {}),
                         knowledgeSourceIds: turnTools.tools.KnowledgeSourceIDs,
+                        grantedKnowledgeScopes: audienceAuthorizedScopes.grantedScopes.map((s) => ({
+                            scopeId: s.scopeId,
+                            scopeName: s.scopeName,
+                            contentSourceIds: s.contentSourceIds,
+                        })),
+                        grantedKnowledgeHits: multiScopeSearchResult.grantedKnowledgeHits,
                         // Item 83: what the space's type adds to the turn
                         typeInstructions: typeContext.instructions ?? [],
                         typeContextData: typeContext.contextData ?? {},
                     },
                     context: turnContext,
+                    ...(overrideModelId ? { override: { modelId: overrideModelId } } : {}),
+                    ...(turnTools.boundActionParams && Object.keys(turnTools.boundActionParams).length > 0
+                        ? { boundActionParams: turnTools.boundActionParams }
+                        : {}),
                     ...(turnTools.actionChanges.length ? { actionChanges: turnTools.actionChanges } : {}),
                     ...(turnTools.runSettings.planMode !== undefined ? { planMode: turnTools.runSettings.planMode } : {}),
-                    ...(turnTools.runSettings.effortLevel !== undefined ? { effortLevel: turnTools.runSettings.effortLevel } : {}),
+                    ...(effectiveEffortLevel !== undefined ? { effortLevel: effectiveEffortLevel } : {}),
                     ...(turnTools.runSettings.requestedSkillIDs.length ? { requestedSkillIDs: turnTools.runSettings.requestedSkillIDs } : {}),
                     ...(turnTools.runSettings.absoluteMaxIterations !== undefined ? { absoluteMaxIterations: turnTools.runSettings.absoluteMaxIterations } : {}),
                     ...(turnTools.runSettings.maxExecutionTimeMs !== undefined ? { maxExecutionTimeMs: turnTools.runSettings.maxExecutionTimeMs } : {}),
-                    conversationMessages: assembledMessages,
+                    conversationMessages: turnMessages,
                     onProgress: input.observer?.OnProgress,
                     onStreaming: input.observer?.OnStreaming,
                     onAgentRunCreated: async (createdRunId: string) => {
@@ -728,7 +1089,8 @@ async function runClaimedTurn(
             return { ok: false, message: ASSISTANT_FAILED_MESSAGE };
         }
 
-        // Validate & persist source receipts BEFORE marking assistant reply Complete (fail-closed CT-2 commit boundary)
+        // Validate & persist source receipts BEFORE marking assistant reply Complete (fail-closed CT-2 / CT-3 commit boundary)
+        const nativeScopeMeta = audienceAuthorizedScopes.nativeScope;
         const suppliedItemCandidates: ValidatedSuppliedSourceCandidate[] =
             retrieval.suppliedSources && retrieval.suppliedSources.length > 0
                 ? retrieval.suppliedSources.map((src) => ({
@@ -745,6 +1107,8 @@ async function runClaimedTurn(
                       rankingMode: src.rankingMode,
                       estimatedTokens: src.estimatedTokens,
                       wasTruncated: src.truncated,
+                      originatingScopeId: nativeScopeMeta.scopeId,
+                      originatingScopeName: nativeScopeMeta.scopeName,
                   }))
                 : audienceQuoted.map((item) => ({
                       sourceKind: 'SpaceItem',
@@ -760,11 +1124,28 @@ async function runClaimedTurn(
                       rankingMode: 'none',
                       estimatedTokens: 0,
                       wasTruncated: false,
+                      originatingScopeId: nativeScopeMeta.scopeId,
+                      originatingScopeName: nativeScopeMeta.scopeName,
                   }));
 
-        // Accumulate validated sources returned by in-turn search/knowledge tools (e.g. Scoped Search)
+        // Accumulate validated sources returned by in-turn search/knowledge tools (e.g. Scoped Search) and multi-scope search
         const stepToolHits = extractToolSourceHitsFromAgentRun(finishedResult);
-        const allToolHits: TurnToolSourceHit[] = [...(turnContext.toolSourceHits ?? []), ...stepToolHits];
+        const nativeDispatchHits: TurnToolSourceHit[] = multiScopeSearchResult.nativeToolHits.map((hit) => ({
+            sourceKind: 'SpaceItem',
+            ...(hit.EntityName === 'MJ_BizApps_Collaboration: Space Items' ? { spaceItemId: parseUuid(hit.RecordID) } : {}),
+            entityName: hit.EntityName || null,
+            recordId: hit.RecordID || null,
+            title: hit.Title ?? hit.RecordName ?? null,
+            score: typeof hit.Score === 'number' && Number.isFinite(hit.Score) ? hit.Score : null,
+            rankingMode: hit.SourceType === 'vector' ? 'vector' : 'lexical',
+            originatingScopeId: hit.OriginatingScopeID ?? nativeScopeMeta.scopeId,
+            originatingScopeName: hit.OriginatingScopeName ?? nativeScopeMeta.scopeName,
+        }));
+        const allToolHits: TurnToolSourceHit[] = [
+            ...(turnContext.toolSourceHits ?? []),
+            ...stepToolHits,
+            ...nativeDispatchHits,
+        ];
 
         const receiptReachContext = buildSourceReceiptReachContext(
             audience,
@@ -784,7 +1165,23 @@ async function runClaimedTurn(
             toolHits: allToolHits,
             reachContext: receiptReachContext,
             alreadySuppliedSpaceItemIds: initialItemIdSet,
+            nativeScope: nativeScopeMeta,
         });
+
+        const mergedScopeByContentSource = new Map<string, ResolveSuppliedKnowledgeScopeMeta>();
+        for (const [csId, scope] of audienceAuthorizedScopes.scopeByContentSourceId.entries()) {
+            mergedScopeByContentSource.set(csId, { scopeId: scope.scopeId, scopeName: scope.scopeName });
+        }
+        for (const [csId, meta] of toolResolved.originatingScopeByContentSourceId.entries()) {
+            mergedScopeByContentSource.set(csId, meta);
+        }
+
+        const extraKnowledgeSourceIdSet = new Set<string>(toolResolved.suppliedKnowledgeSourceIds);
+        for (const extraCand of multiScopeSearchResult.extraKnowledgeCandidates) {
+            if (extraCand.contentSourceId) {
+                extraKnowledgeSourceIdSet.add(extraCand.contentSourceId);
+            }
+        }
 
         const suppliedKnowledgeCandidates = await resolveSuppliedKnowledgeSources(
             provider,
@@ -793,11 +1190,17 @@ async function runClaimedTurn(
             loaded.configuration.Grants.KnowledgeSource,
             toolsGiven.knowledgeSourceIds,
             audience,
-            toolResolved.suppliedKnowledgeSourceIds,
+            extraKnowledgeSourceIdSet,
+            mergedScopeByContentSource,
         );
 
         const receiptExtraction = extractAndValidateSourceReceipts(
-            [...suppliedItemCandidates, ...toolResolved.spaceItemCandidates, ...suppliedKnowledgeCandidates],
+            [
+                ...suppliedItemCandidates,
+                ...toolResolved.spaceItemCandidates,
+                ...multiScopeSearchResult.extraKnowledgeCandidates,
+                ...suppliedKnowledgeCandidates,
+            ],
             agentReplyText,
             receiptReachContext,
         );
@@ -984,6 +1387,8 @@ interface ParsedStepSearchItem {
     SourceType?: string | null;
     ContentSourceID?: string | null;
     SpaceItemID?: string | null;
+    OriginatingScopeID?: string | null;
+    OriginatingScopeName?: string | null;
     RawMetadata?: string | Record<string, string | number | boolean | null> | null;
 }
 
@@ -991,17 +1396,26 @@ interface ParsedStepOutput {
     Results?: ParsedStepSearchItem[];
     ContentSourceID?: string | null;
     KnowledgeSourceIDs?: string[];
+    ScopeID_Resolved?: string | null;
+    ScopeName_Resolved?: string | null;
     result?: {
         success?: boolean;
         data?: {
             Results?: ParsedStepSearchItem[];
             ContentSourceID?: string | null;
             KnowledgeSourceIDs?: string[];
+            ScopeID_Resolved?: string | null;
+            ScopeName_Resolved?: string | null;
         };
     };
 }
 
-function collectSearchItemsFromArray(rawItems: readonly ParsedStepSearchItem[], out: TurnToolSourceHit[]): void {
+function collectSearchItemsFromArray(
+    rawItems: readonly ParsedStepSearchItem[],
+    out: TurnToolSourceHit[],
+    fallbackScopeId: string | null,
+    fallbackScopeName: string | null,
+): void {
     for (const item of rawItems) {
         if (!item || typeof item !== 'object') continue;
         const entityName = typeof item.EntityName === 'string' ? item.EntityName.trim() : '';
@@ -1012,6 +1426,10 @@ function collectSearchItemsFromArray(rawItems: readonly ParsedStepSearchItem[], 
             null;
         const score = typeof item.Score === 'number' && Number.isFinite(item.Score) ? item.Score : null;
         const rankingMode: TurnToolSourceHit['rankingMode'] = item.SourceType === 'vector' ? 'vector' : 'lexical';
+        const itemScopeId = parseUuid(item.OriginatingScopeID) ?? fallbackScopeId;
+        const itemScopeName =
+            (typeof item.OriginatingScopeName === 'string' && item.OriginatingScopeName.trim()) ||
+            fallbackScopeName;
         let contentSourceId = typeof item.ContentSourceID === 'string' ? parseUuid(item.ContentSourceID) : null;
         if (!contentSourceId && item.RawMetadata && typeof item.RawMetadata === 'object') {
             const rawCid = item.RawMetadata['ContentSourceID'];
@@ -1039,6 +1457,8 @@ function collectSearchItemsFromArray(rawItems: readonly ParsedStepSearchItem[], 
                     title,
                     score,
                     rankingMode: 'grant',
+                    originatingScopeId: itemScopeId,
+                    originatingScopeName: itemScopeName,
                 });
             }
             continue;
@@ -1057,6 +1477,8 @@ function collectSearchItemsFromArray(rawItems: readonly ParsedStepSearchItem[], 
                 title,
                 score,
                 rankingMode,
+                originatingScopeId: itemScopeId,
+                originatingScopeName: itemScopeName,
             });
         }
     }
@@ -1077,33 +1499,74 @@ function extractToolSourceHitsFromAgentRun(runResult: ExecuteAgentResult | undef
             continue;
         }
         if (!parsed || typeof parsed !== 'object') continue;
+        const parsedScopeId = parseUuid(parsed.ScopeID_Resolved);
+        const parsedScopeName =
+            typeof parsed.ScopeName_Resolved === 'string' && parsed.ScopeName_Resolved.trim()
+                ? parsed.ScopeName_Resolved.trim()
+                : null;
         if (Array.isArray(parsed.Results)) {
-            collectSearchItemsFromArray(parsed.Results, out);
+            collectSearchItemsFromArray(parsed.Results, out, parsedScopeId, parsedScopeName);
         }
         if (parsed.result?.success !== false && parsed.result?.data) {
             const data = parsed.result.data;
+            const dataScopeId = parseUuid(data.ScopeID_Resolved) ?? parsedScopeId;
+            const dataScopeName =
+                (typeof data.ScopeName_Resolved === 'string' && data.ScopeName_Resolved.trim()) ||
+                parsedScopeName;
             if (Array.isArray(data.Results)) {
-                collectSearchItemsFromArray(data.Results, out);
+                collectSearchItemsFromArray(data.Results, out, dataScopeId, dataScopeName);
             }
             if (typeof data.ContentSourceID === 'string') {
                 const cid = parseUuid(data.ContentSourceID);
-                if (cid) out.push({ sourceKind: 'KnowledgeSource', contentSourceId: cid, rankingMode: 'grant' });
+                if (cid) {
+                    out.push({
+                        sourceKind: 'KnowledgeSource',
+                        contentSourceId: cid,
+                        rankingMode: 'grant',
+                        originatingScopeId: dataScopeId,
+                        originatingScopeName: dataScopeName,
+                    });
+                }
             }
             if (Array.isArray(data.KnowledgeSourceIDs)) {
                 for (const rawCid of data.KnowledgeSourceIDs) {
                     const cid = parseUuid(rawCid);
-                    if (cid) out.push({ sourceKind: 'KnowledgeSource', contentSourceId: cid, rankingMode: 'grant' });
+                    if (cid) {
+                        out.push({
+                            sourceKind: 'KnowledgeSource',
+                            contentSourceId: cid,
+                            rankingMode: 'grant',
+                            originatingScopeId: dataScopeId,
+                            originatingScopeName: dataScopeName,
+                        });
+                    }
                 }
             }
         }
         if (typeof parsed.ContentSourceID === 'string') {
             const cid = parseUuid(parsed.ContentSourceID);
-            if (cid) out.push({ sourceKind: 'KnowledgeSource', contentSourceId: cid, rankingMode: 'grant' });
+            if (cid) {
+                out.push({
+                    sourceKind: 'KnowledgeSource',
+                    contentSourceId: cid,
+                    rankingMode: 'grant',
+                    originatingScopeId: parsedScopeId,
+                    originatingScopeName: parsedScopeName,
+                });
+            }
         }
         if (Array.isArray(parsed.KnowledgeSourceIDs)) {
             for (const rawCid of parsed.KnowledgeSourceIDs) {
                 const cid = parseUuid(rawCid);
-                if (cid) out.push({ sourceKind: 'KnowledgeSource', contentSourceId: cid, rankingMode: 'grant' });
+                if (cid) {
+                    out.push({
+                        sourceKind: 'KnowledgeSource',
+                        contentSourceId: cid,
+                        rankingMode: 'grant',
+                        originatingScopeId: parsedScopeId,
+                        originatingScopeName: parsedScopeName,
+                    });
+                }
             }
         }
     }
