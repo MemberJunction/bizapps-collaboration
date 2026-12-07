@@ -33,10 +33,13 @@ const PRIVATE_WORK_SURFACE_ENTITIES = new Set<string>([
     'mj: user work surface preferences',
     'mj: user connected accounts',
     'mj: user connected account tokens',
+    'mj: user connected account bindings',
+    'mj: user connected account binding',
     'workactivity',
     'userworksurfacepreference',
     'userconnectedaccount',
     'userconnectedaccounttoken',
+    'userconnectedaccountbinding',
 ]);
 
 /**
