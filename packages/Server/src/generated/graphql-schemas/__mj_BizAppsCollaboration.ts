@@ -18,7 +18,6 @@ import * as mj_core_schema_server_object_types from '@memberjunction/server'
 
 
 import { mjBizAppsCollaborationItemUseEntity, mjBizAppsCollaborationShareNoticeEntity, mjBizAppsCollaborationSpaceAgentSourceReceiptEntity, mjBizAppsCollaborationSpaceAnchorEntity, mjBizAppsCollaborationSpaceChatEntity, mjBizAppsCollaborationSpaceDigestCheckpointEntity, mjBizAppsCollaborationSpaceGrantEntity, mjBizAppsCollaborationSpaceItemEntity, mjBizAppsCollaborationSpaceMemberPinEntity, mjBizAppsCollaborationSpaceMemberEntity, mjBizAppsCollaborationSpaceNoteEntity, mjBizAppsCollaborationSpaceNoticeEventEntity, mjBizAppsCollaborationSpaceNoticeWatermarkEntity, mjBizAppsCollaborationSpaceRoleTypeEntity, mjBizAppsCollaborationSpaceTypeStatusEntity, mjBizAppsCollaborationSpaceTypeEntity, mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
-import { ensurePostgresReceiptContextHook, loadSpaceAgentSourceReceiptById } from '@mj-biz-apps/collaboration-core-entities-server';
     
 
 //****************************************************************************
@@ -389,122 +388,131 @@ export class mjBizAppsCollaborationShareNoticeResolver extends ResolverBase {
 //****************************************************************************
 @ObjectType({ description: "Relational provenance receipt on a space agent answer message, recording each in-reach space item or knowledge source supplied to the turn and whether it was cited in the answer." })
 export class mjBizAppsCollaborationSpaceAgentSourceReceipt_ {
-    @Field()
+    @Field() 
     @MaxLength(36)
     ID: string;
-
-    @Field({ nullable: true, description: "The space that owns the source (for SpaceItem) or the chat anchor space (for KnowledgeSource)." })
+        
+    @Field({nullable: true, description: "The space that owns the source (for SpaceItem) or the chat anchor space (for KnowledgeSource)."}) 
     @MaxLength(36)
     SpaceID?: string;
-
-    @Field({ nullable: true, description: "The SpaceChat record in which the agent turn ran." })
+        
+    @Field({nullable: true, description: "The SpaceChat record in which the agent turn ran."}) 
     @MaxLength(36)
     SpaceChatID?: string;
-
-    @Field({ nullable: true, description: "The MJ Conversation in which the agent message was authored." })
+        
+    @Field({nullable: true, description: "The MJ Conversation in which the agent message was authored."}) 
     @MaxLength(36)
     ConversationID?: string;
-
-    @Field({ nullable: true, description: "The assistant ConversationDetail message this receipt belongs to." })
+        
+    @Field({nullable: true, description: "The assistant ConversationDetail message this receipt belongs to."}) 
     @MaxLength(36)
     ConversationDetailID?: string;
-
-    @Field({ nullable: true, description: "The AI Agent Run associated with this answer turn, when available." })
+        
+    @Field({nullable: true, description: "The AI Agent Run associated with this answer turn, when available."}) 
     @MaxLength(36)
     AgentRunID?: string;
-
-    @Field({ nullable: true, description: "Discriminator identifying whether the source is a SpaceItem or a KnowledgeSource." })
+        
+    @Field({nullable: true, description: "Discriminator identifying whether the source is a SpaceItem or a KnowledgeSource."}) 
     @MaxLength(30)
     SourceKind?: string;
-
-    @Field({ nullable: true, description: "The in-reach SpaceItem supplied or cited when SourceKind is SpaceItem." })
+        
+    @Field({nullable: true, description: "The in-reach SpaceItem supplied or cited when SourceKind is SpaceItem."}) 
     @MaxLength(36)
     SpaceItemID?: string;
-
-    @Field({ nullable: true, description: "The in-reach ContentSource supplied or cited when SourceKind is KnowledgeSource." })
+        
+    @Field({nullable: true, description: "The in-reach ContentSource supplied or cited when SourceKind is KnowledgeSource."}) 
     @MaxLength(36)
     ContentSourceID?: string;
-
-    @Field({ nullable: true, description: "The underlying target MJ Entity ID for this source (polymorphic pair with TargetRecordID)." })
+        
+    @Field({nullable: true, description: "The underlying target MJ Entity ID for this source (polymorphic pair with TargetRecordID)."}) 
     @MaxLength(36)
     TargetEntityID?: string;
-
-    @Field({ nullable: true, description: "The canonical target record key (e.g. ID|<uuid>) for opening the in-reach source." })
+        
+    @Field({nullable: true, description: "The canonical target record key (e.g. ID|<uuid>) for opening the in-reach source."}) 
     @MaxLength(450)
     TargetRecordID?: string;
-
-    @Field({ nullable: true, description: "Display title of the validated in-reach source captured at turn execution time." })
+        
+    @Field({nullable: true, description: "Display title of the validated in-reach source captured at turn execution time."}) 
     @MaxLength(500)
     SourceTitle?: string;
-
-    @Field({ nullable: true, description: "Visibility band of the source (Shared or Team), strictly bounded by the chat audience." })
+        
+    @Field({nullable: true, description: "Visibility band of the source (Shared or Team), strictly bounded by the chat audience."}) 
     @MaxLength(20)
     Band?: string;
-
-    @Field(() => Boolean, { nullable: true, description: "True when this source was supplied into the agent turn prompt or tools context." })
+        
+    @Field(() => Boolean, {nullable: true, description: "True when this source was supplied into the agent turn prompt or tools context."}) 
     WasSupplied?: boolean;
-
-    @Field(() => Boolean, { nullable: true, description: "True when this in-reach source was specifically cited in the generated agent answer." })
+        
+    @Field(() => Boolean, {nullable: true, description: "True when this in-reach source was specifically cited in the generated agent answer."}) 
     WasCited?: boolean;
-
-    @Field(() => Int, { nullable: true, description: "1-based retrieval rank assigned during bounded top-k retrieval." })
+        
+    @Field(() => Int, {nullable: true, description: "1-based retrieval rank assigned during bounded top-k retrieval."}) 
     RetrievalRank?: number;
-
-    @Field(() => Number, { nullable: true, description: "Relevance score computed by vector search or lexical BM25 fallback." })
+        
+    @Field(() => Float, {nullable: true, description: "Relevance score computed by vector search or lexical BM25 fallback."}) 
     RelevanceScore?: number;
-
-    @Field({ nullable: true, description: "How the source was selected for the turn: vector, lexical, grant, or none." })
+        
+    @Field({nullable: true, description: "How the source was selected for the turn: vector, lexical, grant, or none."}) 
     @MaxLength(20)
     RankingMode?: string;
-
-    @Field(() => Int, { nullable: true, description: "1-based citation order within the generated answer when WasCited is true." })
+        
+    @Field(() => Int, {nullable: true, description: "1-based citation order within the generated answer when WasCited is true."}) 
     CitationOrdinal?: number;
-
-    @Field(() => Int, { nullable: true, description: "Estimated prompt tokens consumed by this source under the bounded context budget." })
+        
+    @Field(() => Int, {nullable: true, description: "Estimated prompt tokens consumed by this source under the bounded context budget."}) 
     EstimatedTokens?: number;
-
-    @Field(() => Boolean, { nullable: true, description: "True when source content was truncated to fit the per-source token ceiling." })
+        
+    @Field(() => Boolean, {nullable: true, description: "True when source content was truncated to fit the per-source token ceiling."}) 
     WasTruncated?: boolean;
-
-    @Field(() => Int, { nullable: true, description: "Deterministic display sequence of the receipt on the assistant message." })
+        
+    @Field(() => Int, {nullable: true, description: "Deterministic display sequence of the receipt on the assistant message."}) 
     Sequence?: number;
-
-    @Field({ nullable: true, description: "Search Scope ID that originated this supplied or cited source hit." })
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Search Scope ID that originated this supplied or cited source hit."}) 
     @MaxLength(36)
     OriginatingScopeID?: string;
-
-    @Field({ nullable: true, description: "Human-readable Search Scope name that originated this supplied or cited source hit." })
+        
+    @Field({nullable: true, description: "Human-readable Search Scope name that originated this supplied or cited source hit."}) 
     @MaxLength(200)
     OriginatingScopeName?: string;
-
-    @Field()
-    _mj__CreatedAt: Date;
-
-    @Field()
-    _mj__UpdatedAt: Date;
-
-    @Field({ nullable: true })
+        
+    @Field({nullable: true}) 
     @MaxLength(200)
     Space?: string;
-
-    @Field({ nullable: true })
+        
+    @Field({nullable: true}) 
     @MaxLength(255)
     SpaceChat?: string;
-
-    @Field({ nullable: true })
+        
+    @Field({nullable: true}) 
     @MaxLength(255)
     Conversation?: string;
-
-    @Field({ nullable: true })
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    ConversationDetail?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    AgentRun?: string;
+        
+    @Field({nullable: true}) 
     @MaxLength(255)
     ContentSource?: string;
-
-    @Field({ nullable: true })
+        
+    @Field({nullable: true}) 
     @MaxLength(255)
     TargetEntity?: string;
-
+        
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
+        
 }
 
 //****************************************************************************
@@ -528,22 +536,22 @@ export class CreatemjBizAppsCollaborationSpaceAgentSourceReceiptInput {
     ConversationDetailID?: string;
 
     @Field({ nullable: true })
-    AgentRunID?: string | null;
+    AgentRunID: string | null;
 
     @Field({ nullable: true })
     SourceKind?: string;
 
     @Field({ nullable: true })
-    SpaceItemID?: string | null;
+    SpaceItemID: string | null;
 
     @Field({ nullable: true })
-    ContentSourceID?: string | null;
+    ContentSourceID: string | null;
 
     @Field({ nullable: true })
-    TargetEntityID?: string | null;
+    TargetEntityID: string | null;
 
     @Field({ nullable: true })
-    TargetRecordID?: string | null;
+    TargetRecordID: string | null;
 
     @Field({ nullable: true })
     SourceTitle?: string;
@@ -558,16 +566,16 @@ export class CreatemjBizAppsCollaborationSpaceAgentSourceReceiptInput {
     WasCited?: boolean;
 
     @Field(() => Int, { nullable: true })
-    RetrievalRank?: number | null;
+    RetrievalRank: number | null;
 
-    @Field(() => Number, { nullable: true })
-    RelevanceScore?: number | null;
+    @Field(() => Float, { nullable: true })
+    RelevanceScore: number | null;
 
     @Field({ nullable: true })
     RankingMode?: string;
 
     @Field(() => Int, { nullable: true })
-    CitationOrdinal?: number | null;
+    CitationOrdinal: number | null;
 
     @Field(() => Int, { nullable: true })
     EstimatedTokens?: number;
@@ -579,14 +587,15 @@ export class CreatemjBizAppsCollaborationSpaceAgentSourceReceiptInput {
     Sequence?: number;
 
     @Field({ nullable: true })
-    OriginatingScopeID?: string | null;
+    OriginatingScopeID: string | null;
 
     @Field({ nullable: true })
-    OriginatingScopeName?: string | null;
+    OriginatingScopeName: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
+    
 
 //****************************************************************************
 // INPUT TYPE for MJ_BizApps_Collaboration: Space Agent Source Receipts
@@ -641,7 +650,7 @@ export class UpdatemjBizAppsCollaborationSpaceAgentSourceReceiptInput {
     @Field(() => Int, { nullable: true })
     RetrievalRank?: number | null;
 
-    @Field(() => Number, { nullable: true })
+    @Field(() => Float, { nullable: true })
     RelevanceScore?: number | null;
 
     @Field({ nullable: true })
@@ -671,7 +680,7 @@ export class UpdatemjBizAppsCollaborationSpaceAgentSourceReceiptInput {
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
-
+    
 //****************************************************************************
 // RESOLVER for MJ_BizApps_Collaboration: Space Agent Source Receipts
 //****************************************************************************
@@ -680,70 +689,55 @@ export class RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewResult {
     @Field(() => [mjBizAppsCollaborationSpaceAgentSourceReceipt_])
     Results: mjBizAppsCollaborationSpaceAgentSourceReceipt_[];
 
-    @Field(() => String, { nullable: true })
+    @Field(() => String, {nullable: true})
     UserViewRunID?: string;
 
-    @Field(() => Int, { nullable: true })
+    @Field(() => Int, {nullable: true})
     RowCount: number;
 
-    @Field(() => Int, { nullable: true })
+    @Field(() => Int, {nullable: true})
     TotalRowCount: number;
 
-    @Field(() => Int, { nullable: true })
+    @Field(() => Int, {nullable: true})
     ExecutionTime: number;
 
-    @Field({ nullable: true })
+    @Field({nullable: true})
     ErrorMessage?: string;
 
-    @Field(() => Boolean, { nullable: false })
+    @Field(() => Boolean, {nullable: false})
     Success: boolean;
 }
 
 @Resolver(mjBizAppsCollaborationSpaceAgentSourceReceipt_)
-export class mjBizAppsCollaborationSpaceAgentSourceReceiptResolver extends ResolverBase {
+export class mjBizAppsCollaborationSpaceAgentSourceReceiptResolverBase extends ResolverBase {
     @Query(() => RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewResult)
     async RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        ensurePostgresReceiptContextHook(provider);
         return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
     }
 
     @Query(() => RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewResult)
     async RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        ensurePostgresReceiptContextHook(provider);
         return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
     }
 
     @Query(() => RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewResult)
     async RunmjBizAppsCollaborationSpaceAgentSourceReceiptDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        ensurePostgresReceiptContextHook(provider);
         input.EntityName = 'MJ_BizApps_Collaboration: Space Agent Source Receipts';
         return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
     }
-
     @Query(() => mjBizAppsCollaborationSpaceAgentSourceReceipt_, { nullable: true })
     async mjBizAppsCollaborationSpaceAgentSourceReceipt(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceAgentSourceReceipt_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Agent Source Receipts', userPayload);
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        ensurePostgresReceiptContextHook(provider);
-        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Agent Source Receipts', userPayload, provider);
-        const contextUser = this.GetUserFromPayload(userPayload);
-        if (!contextUser) {
-            return null;
-        }
-        const loaded = await loadSpaceAgentSourceReceiptById({
-            provider,
-            user: contextUser,
-            receiptId: ID,
-        });
-        if (!loaded.ok || !loaded.receipt) {
-            return null;
-        }
-        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Agent Source Receipts', loaded.receipt.GetAll(), contextUser, provider);
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceAgentSourceReceipts')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Agent Source Receipts', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Agent Source Receipts', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
         return result;
     }
-
+    
     @Mutation(() => mjBizAppsCollaborationSpaceAgentSourceReceipt_)
     async CreatemjBizAppsCollaborationSpaceAgentSourceReceipt(
         @Arg('input', () => CreatemjBizAppsCollaborationSpaceAgentSourceReceiptInput) input: CreatemjBizAppsCollaborationSpaceAgentSourceReceiptInput,
@@ -751,10 +745,9 @@ export class mjBizAppsCollaborationSpaceAgentSourceReceiptResolver extends Resol
         @PubSub() pubSub: PubSubEngine
     ) {
         const provider = GetReadWriteProvider(providers);
-        ensurePostgresReceiptContextHook(provider);
-        return this.CreateRecord('MJ_BizApps_Collaboration: Space Agent Source Receipts', input, provider, userPayload, pubSub);
+        return this.CreateRecord('MJ_BizApps_Collaboration: Space Agent Source Receipts', input, provider, userPayload, pubSub)
     }
-
+        
     @Mutation(() => mjBizAppsCollaborationSpaceAgentSourceReceipt_)
     async UpdatemjBizAppsCollaborationSpaceAgentSourceReceipt(
         @Arg('input', () => UpdatemjBizAppsCollaborationSpaceAgentSourceReceiptInput) input: UpdatemjBizAppsCollaborationSpaceAgentSourceReceiptInput,
@@ -762,377 +755,16 @@ export class mjBizAppsCollaborationSpaceAgentSourceReceiptResolver extends Resol
         @PubSub() pubSub: PubSubEngine
     ) {
         const provider = GetReadWriteProvider(providers);
-        ensurePostgresReceiptContextHook(provider);
         return this.UpdateRecord('MJ_BizApps_Collaboration: Space Agent Source Receipts', input, provider, userPayload, pubSub);
     }
-
+    
     @Mutation(() => mjBizAppsCollaborationSpaceAgentSourceReceipt_)
     async DeletemjBizAppsCollaborationSpaceAgentSourceReceipt(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadWriteProvider(providers);
-        ensurePostgresReceiptContextHook(provider);
-        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
         return this.DeleteRecord('MJ_BizApps_Collaboration: Space Agent Source Receipts', key, options, provider, userPayload, pubSub);
     }
-}
-
-//****************************************************************************
-// ENTITY CLASS & RESOLVER for MJ_BizApps_Collaboration: Space Notice Events
-//****************************************************************************
-@ObjectType({ description: "Fan-out-on-read space notice event stream. Publishing an event writes a single row per space event rather than per-member inbox copies." })
-export class mjBizAppsCollaborationSpaceNoticeEvent_ {
-    @Field()
-    @MaxLength(36)
-    ID: string;
-
-    @Field({ nullable: true, description: "The space in which the notice event occurred." })
-    @MaxLength(36)
-    SpaceID?: string;
-
-    @Field({ nullable: true, description: "The acting user who triggered the event, or NULL for system-generated events." })
-    @MaxLength(36)
-    ActorUserID?: string | null;
-
-    @Field({ nullable: true, description: "Event category: Share, StatusChanged, Mention, Reply, Task, Approval, Announcement, or System." })
-    @MaxLength(50)
-    EventKind?: string;
-
-    @Field({ nullable: true, description: "Visibility band (Shared or Team) governing which space members may read this notice event." })
-    @MaxLength(20)
-    Band?: string;
-
-    @Field({ nullable: true, description: "Short domain-neutral notice headline." })
-    @MaxLength(500)
-    Title?: string;
-
-    @Field({ nullable: true, description: "Optional detailed notice summary text." })
-    Body?: string | null;
-
-    @Field({ nullable: true, description: "Optional target MJ Entity ID for deep-linking to the underlying record (polymorphic pair with TargetRecordID)." })
-    @MaxLength(36)
-    TargetEntityID?: string | null;
-
-    @Field({ nullable: true, description: "Optional canonical target record key (e.g. ID|<uuid>) paired with TargetEntityID." })
-    @MaxLength(450)
-    TargetRecordID?: string | null;
-
-    @Field({ nullable: true, description: "Optional structured JSON payload carrying additional event context." })
-    MetadataJSON?: string | null;
-
-    @Field({ nullable: true, description: "UTC timestamp at which the notice event occurred, used with ID as the deterministic composite keyset cursor." })
-    EventTimestamp?: Date;
-
-    @Field()
-    _mj__CreatedAt: Date;
-
-    @Field()
-    _mj__UpdatedAt: Date;
-
-    @Field({ nullable: true })
-    @MaxLength(200)
-    Space?: string;
-
-    @Field({ nullable: true })
-    @MaxLength(100)
-    ActorUser?: string | null;
-
-    @Field({ nullable: true })
-    @MaxLength(255)
-    TargetEntity?: string | null;
-
-    @Field(() => [String], { nullable: true })
-    ReadableFields___?: string[];
-}
-
-@InputType()
-export class CreatemjBizAppsCollaborationSpaceNoticeEventInput {
-    @Field({ nullable: true }) ID?: string;
-    @Field({ nullable: true }) SpaceID?: string;
-    @Field({ nullable: true }) ActorUserID?: string | null;
-    @Field({ nullable: true }) EventKind?: string;
-    @Field({ nullable: true }) Band?: string;
-    @Field({ nullable: true }) Title?: string;
-    @Field({ nullable: true }) Body?: string | null;
-    @Field({ nullable: true }) TargetEntityID?: string | null;
-    @Field({ nullable: true }) TargetRecordID?: string | null;
-    @Field({ nullable: true }) MetadataJSON?: string | null;
-    @Field({ nullable: true }) EventTimestamp?: Date;
-    @Field(() => RestoreContextInput, { nullable: true }) RestoreContext___?: RestoreContextInput;
-}
-
-@InputType()
-export class UpdatemjBizAppsCollaborationSpaceNoticeEventInput {
-    @Field() ID: string;
-    @Field({ nullable: true }) SpaceID?: string;
-    @Field({ nullable: true }) ActorUserID?: string | null;
-    @Field({ nullable: true }) EventKind?: string;
-    @Field({ nullable: true }) Band?: string;
-    @Field({ nullable: true }) Title?: string;
-    @Field({ nullable: true }) Body?: string | null;
-    @Field({ nullable: true }) TargetEntityID?: string | null;
-    @Field({ nullable: true }) TargetRecordID?: string | null;
-    @Field({ nullable: true }) MetadataJSON?: string | null;
-    @Field({ nullable: true }) EventTimestamp?: Date;
-    @Field(() => [KeyValuePairInput], { nullable: true }) OldValues___?: KeyValuePairInput[];
-    @Field(() => RestoreContextInput, { nullable: true }) RestoreContext___?: RestoreContextInput;
-}
-
-@ObjectType()
-export class RunmjBizAppsCollaborationSpaceNoticeEventViewResult {
-    @Field(() => [mjBizAppsCollaborationSpaceNoticeEvent_]) Results: mjBizAppsCollaborationSpaceNoticeEvent_[];
-    @Field(() => String, { nullable: true }) UserViewRunID?: string;
-    @Field(() => Int, { nullable: true }) RowCount: number;
-    @Field(() => Int, { nullable: true }) TotalRowCount: number;
-    @Field(() => Int, { nullable: true }) ExecutionTime: number;
-    @Field({ nullable: true }) ErrorMessage?: string;
-    @Field(() => Boolean, { nullable: false }) Success: boolean;
-}
-
-@Resolver(mjBizAppsCollaborationSpaceNoticeEvent_)
-export class mjBizAppsCollaborationSpaceNoticeEventResolver extends ResolverBase {
-    @Query(() => RunmjBizAppsCollaborationSpaceNoticeEventViewResult)
-    async RunmjBizAppsCollaborationSpaceNoticeEventViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return super.RunViewByIDGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => RunmjBizAppsCollaborationSpaceNoticeEventViewResult)
-    async RunmjBizAppsCollaborationSpaceNoticeEventViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return super.RunViewByNameGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => RunmjBizAppsCollaborationSpaceNoticeEventViewResult)
-    async RunmjBizAppsCollaborationSpaceNoticeEventDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        input.EntityName = 'MJ_BizApps_Collaboration: Space Notice Events';
-        return super.RunDynamicViewGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => mjBizAppsCollaborationSpaceNoticeEvent_, { nullable: true })
-    async mjBizAppsCollaborationSpaceNoticeEvent(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceNoticeEvent_ | null> {
-        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Notice Events', userPayload);
-        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceNoticeEvents')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Notice Events', userPayload, EntityPermissionType.Read, 'AND');
-        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
-        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Notice Events', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
-        return result;
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceNoticeEvent_)
-    async CreatemjBizAppsCollaborationSpaceNoticeEvent(@Arg('input', () => CreatemjBizAppsCollaborationSpaceNoticeEventInput) input: CreatemjBizAppsCollaborationSpaceNoticeEventInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return this.CreateRecord('MJ_BizApps_Collaboration: Space Notice Events', input, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceNoticeEvent_)
-    async UpdatemjBizAppsCollaborationSpaceNoticeEvent(@Arg('input', () => UpdatemjBizAppsCollaborationSpaceNoticeEventInput) input: UpdatemjBizAppsCollaborationSpaceNoticeEventInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return this.UpdateRecord('MJ_BizApps_Collaboration: Space Notice Events', input, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceNoticeEvent_)
-    async DeletemjBizAppsCollaborationSpaceNoticeEvent(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
-        return this.DeleteRecord('MJ_BizApps_Collaboration: Space Notice Events', key, options, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-}
-
-//****************************************************************************
-// ENTITY CLASS & RESOLVER for MJ_BizApps_Collaboration: Space Notice Watermarks
-//****************************************************************************
-@ObjectType({ description: "Per-member read watermark per space enabling O(1) fan-out-on-read unread resolution." })
-export class mjBizAppsCollaborationSpaceNoticeWatermark_ {
-    @Field() @MaxLength(36) ID: string;
-    @Field({ nullable: true }) @MaxLength(36) SpaceID?: string;
-    @Field({ nullable: true }) @MaxLength(36) UserID?: string;
-    @Field({ nullable: true }) LastReadEventTimestamp?: Date;
-    @Field({ nullable: true }) @MaxLength(36) LastReadEventID?: string | null;
-    @Field({ nullable: true }) LastReadAt?: Date;
-    @Field() _mj__CreatedAt: Date;
-    @Field() _mj__UpdatedAt: Date;
-    @Field({ nullable: true }) @MaxLength(200) Space?: string;
-    @Field({ nullable: true }) @MaxLength(100) User?: string;
-    @Field(() => [String], { nullable: true }) ReadableFields___?: string[];
-}
-
-@InputType()
-export class CreatemjBizAppsCollaborationSpaceNoticeWatermarkInput {
-    @Field({ nullable: true }) ID?: string;
-    @Field({ nullable: true }) SpaceID?: string;
-    @Field({ nullable: true }) UserID?: string;
-    @Field({ nullable: true }) LastReadEventTimestamp?: Date;
-    @Field({ nullable: true }) LastReadEventID?: string | null;
-    @Field({ nullable: true }) LastReadAt?: Date;
-    @Field(() => RestoreContextInput, { nullable: true }) RestoreContext___?: RestoreContextInput;
-}
-
-@InputType()
-export class UpdatemjBizAppsCollaborationSpaceNoticeWatermarkInput {
-    @Field() ID: string;
-    @Field({ nullable: true }) SpaceID?: string;
-    @Field({ nullable: true }) UserID?: string;
-    @Field({ nullable: true }) LastReadEventTimestamp?: Date;
-    @Field({ nullable: true }) LastReadEventID?: string | null;
-    @Field({ nullable: true }) LastReadAt?: Date;
-    @Field(() => [KeyValuePairInput], { nullable: true }) OldValues___?: KeyValuePairInput[];
-    @Field(() => RestoreContextInput, { nullable: true }) RestoreContext___?: RestoreContextInput;
-}
-
-@ObjectType()
-export class RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult {
-    @Field(() => [mjBizAppsCollaborationSpaceNoticeWatermark_]) Results: mjBizAppsCollaborationSpaceNoticeWatermark_[];
-    @Field(() => String, { nullable: true }) UserViewRunID?: string;
-    @Field(() => Int, { nullable: true }) RowCount: number;
-    @Field(() => Int, { nullable: true }) TotalRowCount: number;
-    @Field(() => Int, { nullable: true }) ExecutionTime: number;
-    @Field({ nullable: true }) ErrorMessage?: string;
-    @Field(() => Boolean, { nullable: false }) Success: boolean;
-}
-
-@Resolver(mjBizAppsCollaborationSpaceNoticeWatermark_)
-export class mjBizAppsCollaborationSpaceNoticeWatermarkResolver extends ResolverBase {
-    @Query(() => RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult)
-    async RunmjBizAppsCollaborationSpaceNoticeWatermarkViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return super.RunViewByIDGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult)
-    async RunmjBizAppsCollaborationSpaceNoticeWatermarkViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return super.RunViewByNameGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult)
-    async RunmjBizAppsCollaborationSpaceNoticeWatermarkDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        input.EntityName = 'MJ_BizApps_Collaboration: Space Notice Watermarks';
-        return super.RunDynamicViewGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => mjBizAppsCollaborationSpaceNoticeWatermark_, { nullable: true })
-    async mjBizAppsCollaborationSpaceNoticeWatermark(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceNoticeWatermark_ | null> {
-        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Notice Watermarks', userPayload);
-        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceNoticeWatermarks')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Notice Watermarks', userPayload, EntityPermissionType.Read, 'AND');
-        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
-        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Notice Watermarks', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
-        return result;
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceNoticeWatermark_)
-    async CreatemjBizAppsCollaborationSpaceNoticeWatermark(@Arg('input', () => CreatemjBizAppsCollaborationSpaceNoticeWatermarkInput) input: CreatemjBizAppsCollaborationSpaceNoticeWatermarkInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return this.CreateRecord('MJ_BizApps_Collaboration: Space Notice Watermarks', input, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceNoticeWatermark_)
-    async UpdatemjBizAppsCollaborationSpaceNoticeWatermark(@Arg('input', () => UpdatemjBizAppsCollaborationSpaceNoticeWatermarkInput) input: UpdatemjBizAppsCollaborationSpaceNoticeWatermarkInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return this.UpdateRecord('MJ_BizApps_Collaboration: Space Notice Watermarks', input, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceNoticeWatermark_)
-    async DeletemjBizAppsCollaborationSpaceNoticeWatermark(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
-        return this.DeleteRecord('MJ_BizApps_Collaboration: Space Notice Watermarks', key, options, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-}
-
-//****************************************************************************
-// ENTITY CLASS & RESOLVER for MJ_BizApps_Collaboration: Space Digest Checkpoints
-//****************************************************************************
-@ObjectType({ description: "Keyset cursor checkpoint per recipient and cadence for scheduled scoped digest delivery." })
-export class mjBizAppsCollaborationSpaceDigestCheckpoint_ {
-    @Field() @MaxLength(36) ID: string;
-    @Field({ nullable: true }) @MaxLength(36) UserID?: string;
-    @Field({ nullable: true }) @MaxLength(36) SpaceID?: string | null;
-    @Field({ nullable: true }) @MaxLength(20) Cadence?: string;
-    @Field({ nullable: true }) LastDeliveredTimestamp?: Date;
-    @Field({ nullable: true }) @MaxLength(36) LastDeliveredRecordID?: string | null;
-    @Field({ nullable: true }) LastDeliveredAt?: Date;
-    @Field(() => Int, { nullable: true }) ItemsIncludedCount?: number;
-    @Field({ nullable: true }) @MaxLength(20) Status?: string;
-    @Field() _mj__CreatedAt: Date;
-    @Field() _mj__UpdatedAt: Date;
-    @Field({ nullable: true }) @MaxLength(100) User?: string;
-    @Field({ nullable: true }) @MaxLength(200) Space?: string | null;
-    @Field(() => [String], { nullable: true }) ReadableFields___?: string[];
-}
-
-@InputType()
-export class CreatemjBizAppsCollaborationSpaceDigestCheckpointInput {
-    @Field({ nullable: true }) ID?: string;
-    @Field({ nullable: true }) UserID?: string;
-    @Field({ nullable: true }) SpaceID?: string | null;
-    @Field({ nullable: true }) Cadence?: string;
-    @Field({ nullable: true }) LastDeliveredTimestamp?: Date;
-    @Field({ nullable: true }) LastDeliveredRecordID?: string | null;
-    @Field({ nullable: true }) LastDeliveredAt?: Date;
-    @Field(() => Int, { nullable: true }) ItemsIncludedCount?: number;
-    @Field({ nullable: true }) Status?: string;
-    @Field(() => RestoreContextInput, { nullable: true }) RestoreContext___?: RestoreContextInput;
-}
-
-@InputType()
-export class UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput {
-    @Field() ID: string;
-    @Field({ nullable: true }) UserID?: string;
-    @Field({ nullable: true }) SpaceID?: string | null;
-    @Field({ nullable: true }) Cadence?: string;
-    @Field({ nullable: true }) LastDeliveredTimestamp?: Date;
-    @Field({ nullable: true }) LastDeliveredRecordID?: string | null;
-    @Field({ nullable: true }) LastDeliveredAt?: Date;
-    @Field(() => Int, { nullable: true }) ItemsIncludedCount?: number;
-    @Field({ nullable: true }) Status?: string;
-    @Field(() => [KeyValuePairInput], { nullable: true }) OldValues___?: KeyValuePairInput[];
-    @Field(() => RestoreContextInput, { nullable: true }) RestoreContext___?: RestoreContextInput;
-}
-
-@ObjectType()
-export class RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult {
-    @Field(() => [mjBizAppsCollaborationSpaceDigestCheckpoint_]) Results: mjBizAppsCollaborationSpaceDigestCheckpoint_[];
-    @Field(() => String, { nullable: true }) UserViewRunID?: string;
-    @Field(() => Int, { nullable: true }) RowCount: number;
-    @Field(() => Int, { nullable: true }) TotalRowCount: number;
-    @Field(() => Int, { nullable: true }) ExecutionTime: number;
-    @Field({ nullable: true }) ErrorMessage?: string;
-    @Field(() => Boolean, { nullable: false }) Success: boolean;
-}
-
-@Resolver(mjBizAppsCollaborationSpaceDigestCheckpoint_)
-export class mjBizAppsCollaborationSpaceDigestCheckpointResolver extends ResolverBase {
-    @Query(() => RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult)
-    async RunmjBizAppsCollaborationSpaceDigestCheckpointViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return super.RunViewByIDGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult)
-    async RunmjBizAppsCollaborationSpaceDigestCheckpointViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return super.RunViewByNameGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult)
-    async RunmjBizAppsCollaborationSpaceDigestCheckpointDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        input.EntityName = 'MJ_BizApps_Collaboration: Space Digest Checkpoints';
-        return super.RunDynamicViewGeneric(input, GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true }), userPayload, pubSub);
-    }
-
-    @Query(() => mjBizAppsCollaborationSpaceDigestCheckpoint_, { nullable: true })
-    async mjBizAppsCollaborationSpaceDigestCheckpoint(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceDigestCheckpoint_ | null> {
-        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Digest Checkpoints', userPayload);
-        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceDigestCheckpoints')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Digest Checkpoints', userPayload, EntityPermissionType.Read, 'AND');
-        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
-        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Digest Checkpoints', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
-        return result;
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceDigestCheckpoint_)
-    async CreatemjBizAppsCollaborationSpaceDigestCheckpoint(@Arg('input', () => CreatemjBizAppsCollaborationSpaceDigestCheckpointInput) input: CreatemjBizAppsCollaborationSpaceDigestCheckpointInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return this.CreateRecord('MJ_BizApps_Collaboration: Space Digest Checkpoints', input, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceDigestCheckpoint_)
-    async UpdatemjBizAppsCollaborationSpaceDigestCheckpoint(@Arg('input', () => UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput) input: UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        return this.UpdateRecord('MJ_BizApps_Collaboration: Space Digest Checkpoints', input, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
-
-    @Mutation(() => mjBizAppsCollaborationSpaceDigestCheckpoint_)
-    async DeletemjBizAppsCollaborationSpaceDigestCheckpoint(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
-        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
-        return this.DeleteRecord('MJ_BizApps_Collaboration: Space Digest Checkpoints', key, options, GetReadWriteProvider(providers), userPayload, pubSub);
-    }
+    
 }
 
 //****************************************************************************
@@ -1570,6 +1202,225 @@ export class mjBizAppsCollaborationSpaceChatResolver extends ResolverBase {
         const provider = GetReadWriteProvider(providers);
         const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
         return this.DeleteRecord('MJ_BizApps_Collaboration: Space Chats', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Collaboration: Space Digest Checkpoints
+//****************************************************************************
+@ObjectType({ description: "Keyset cursor checkpoint per recipient and cadence for scheduled scoped digest delivery." })
+export class mjBizAppsCollaborationSpaceDigestCheckpoint_ {
+    @Field() 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The digest recipient user."}) 
+    @MaxLength(36)
+    UserID?: string;
+        
+    @Field({nullable: true, description: "Optional specific space scope for the digest checkpoint, or NULL for a cross-space digest."}) 
+    @MaxLength(36)
+    SpaceID?: string;
+        
+    @Field({nullable: true, description: "Digest cadence: Daily, Weekly, Immediate, or Custom."}) 
+    @MaxLength(20)
+    Cadence?: string;
+        
+    @Field({nullable: true, description: "Timestamp component of the last delivered digest composite keyset cursor."}) 
+    LastDeliveredTimestamp?: Date;
+        
+    @Field({nullable: true, description: "Tie-breaker record ID component of the last delivered digest composite keyset cursor."}) 
+    @MaxLength(36)
+    LastDeliveredRecordID?: string;
+        
+    @Field({nullable: true, description: "UTC timestamp when the last digest delivery completed."}) 
+    LastDeliveredAt?: Date;
+        
+    @Field(() => Int, {nullable: true, description: "Number of reach-verified items included in the last delivered digest."}) 
+    ItemsIncludedCount?: number;
+        
+    @Field({nullable: true, description: "Checkpoint status: Active or Paused."}) 
+    @MaxLength(20)
+    Status?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    User?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(200)
+    Space?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Collaboration: Space Digest Checkpoints
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsCollaborationSpaceDigestCheckpointInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    UserID?: string;
+
+    @Field({ nullable: true })
+    SpaceID: string | null;
+
+    @Field({ nullable: true })
+    Cadence?: string;
+
+    @Field({ nullable: true })
+    LastDeliveredTimestamp?: Date;
+
+    @Field({ nullable: true })
+    LastDeliveredRecordID: string | null;
+
+    @Field({ nullable: true })
+    LastDeliveredAt?: Date;
+
+    @Field(() => Int, { nullable: true })
+    ItemsIncludedCount?: number;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Collaboration: Space Digest Checkpoints
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    UserID?: string;
+
+    @Field({ nullable: true })
+    SpaceID?: string | null;
+
+    @Field({ nullable: true })
+    Cadence?: string;
+
+    @Field({ nullable: true })
+    LastDeliveredTimestamp?: Date;
+
+    @Field({ nullable: true })
+    LastDeliveredRecordID?: string | null;
+
+    @Field({ nullable: true })
+    LastDeliveredAt?: Date;
+
+    @Field(() => Int, { nullable: true })
+    ItemsIncludedCount?: number;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Collaboration: Space Digest Checkpoints
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult {
+    @Field(() => [mjBizAppsCollaborationSpaceDigestCheckpoint_])
+    Results: mjBizAppsCollaborationSpaceDigestCheckpoint_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsCollaborationSpaceDigestCheckpoint_)
+export class mjBizAppsCollaborationSpaceDigestCheckpointResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult)
+    async RunmjBizAppsCollaborationSpaceDigestCheckpointViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult)
+    async RunmjBizAppsCollaborationSpaceDigestCheckpointViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsCollaborationSpaceDigestCheckpointViewResult)
+    async RunmjBizAppsCollaborationSpaceDigestCheckpointDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Collaboration: Space Digest Checkpoints';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsCollaborationSpaceDigestCheckpoint_, { nullable: true })
+    async mjBizAppsCollaborationSpaceDigestCheckpoint(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceDigestCheckpoint_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Digest Checkpoints', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceDigestCheckpoints')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Digest Checkpoints', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Digest Checkpoints', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsCollaborationSpaceDigestCheckpoint_)
+    async CreatemjBizAppsCollaborationSpaceDigestCheckpoint(
+        @Arg('input', () => CreatemjBizAppsCollaborationSpaceDigestCheckpointInput) input: CreatemjBizAppsCollaborationSpaceDigestCheckpointInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Collaboration: Space Digest Checkpoints', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsCollaborationSpaceDigestCheckpoint_)
+    async UpdatemjBizAppsCollaborationSpaceDigestCheckpoint(
+        @Arg('input', () => UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput) input: UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Collaboration: Space Digest Checkpoints', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsCollaborationSpaceDigestCheckpoint_)
+    async DeletemjBizAppsCollaborationSpaceDigestCheckpoint(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Collaboration: Space Digest Checkpoints', key, options, provider, userPayload, pubSub);
     }
     
 }
@@ -2702,6 +2553,439 @@ export class mjBizAppsCollaborationSpaceNoteResolver extends ResolverBase {
 }
 
 //****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Collaboration: Space Notice Events
+//****************************************************************************
+@ObjectType({ description: "Fan-out-on-read space notice event stream. Publishing an event writes a single row per space event rather than per-member inbox copies." })
+export class mjBizAppsCollaborationSpaceNoticeEvent_ {
+    @Field() 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The space in which the notice event occurred."}) 
+    @MaxLength(36)
+    SpaceID?: string;
+        
+    @Field({nullable: true, description: "The acting user who triggered the event, or NULL for system-generated events."}) 
+    @MaxLength(36)
+    ActorUserID?: string;
+        
+    @Field({nullable: true, description: "Event category: Share, StatusChanged, Mention, Reply, Task, Approval, Announcement, or System."}) 
+    @MaxLength(50)
+    EventKind?: string;
+        
+    @Field({nullable: true, description: "Visibility band (Shared or Team) governing which space members may read this notice event."}) 
+    @MaxLength(20)
+    Band?: string;
+        
+    @Field({nullable: true, description: "Short domain-neutral notice headline."}) 
+    @MaxLength(500)
+    Title?: string;
+        
+    @Field({nullable: true, description: "Optional detailed notice summary text."}) 
+    Body?: string;
+        
+    @Field({nullable: true, description: "Optional target MJ Entity ID for deep-linking to the underlying record (polymorphic pair with TargetRecordID)."}) 
+    @MaxLength(36)
+    TargetEntityID?: string;
+        
+    @Field({nullable: true, description: "Optional canonical target record key (e.g. ID|<uuid>) paired with TargetEntityID."}) 
+    @MaxLength(450)
+    TargetRecordID?: string;
+        
+    @Field({nullable: true, description: "Optional structured JSON payload carrying additional event context."}) 
+    MetadataJSON?: string;
+        
+    @Field({nullable: true, description: "UTC timestamp at which the notice event occurred, used with ID as the deterministic composite keyset cursor."}) 
+    EventTimestamp?: Date;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(200)
+    Space?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    ActorUser?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    TargetEntity?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Collaboration: Space Notice Events
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsCollaborationSpaceNoticeEventInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    SpaceID?: string;
+
+    @Field({ nullable: true })
+    ActorUserID: string | null;
+
+    @Field({ nullable: true })
+    EventKind?: string;
+
+    @Field({ nullable: true })
+    Band?: string;
+
+    @Field({ nullable: true })
+    Title?: string;
+
+    @Field({ nullable: true })
+    Body: string | null;
+
+    @Field({ nullable: true })
+    TargetEntityID: string | null;
+
+    @Field({ nullable: true })
+    TargetRecordID: string | null;
+
+    @Field({ nullable: true })
+    MetadataJSON: string | null;
+
+    @Field({ nullable: true })
+    EventTimestamp?: Date;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Collaboration: Space Notice Events
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsCollaborationSpaceNoticeEventInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    SpaceID?: string;
+
+    @Field({ nullable: true })
+    ActorUserID?: string | null;
+
+    @Field({ nullable: true })
+    EventKind?: string;
+
+    @Field({ nullable: true })
+    Band?: string;
+
+    @Field({ nullable: true })
+    Title?: string;
+
+    @Field({ nullable: true })
+    Body?: string | null;
+
+    @Field({ nullable: true })
+    TargetEntityID?: string | null;
+
+    @Field({ nullable: true })
+    TargetRecordID?: string | null;
+
+    @Field({ nullable: true })
+    MetadataJSON?: string | null;
+
+    @Field({ nullable: true })
+    EventTimestamp?: Date;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Collaboration: Space Notice Events
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsCollaborationSpaceNoticeEventViewResult {
+    @Field(() => [mjBizAppsCollaborationSpaceNoticeEvent_])
+    Results: mjBizAppsCollaborationSpaceNoticeEvent_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsCollaborationSpaceNoticeEvent_)
+export class mjBizAppsCollaborationSpaceNoticeEventResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsCollaborationSpaceNoticeEventViewResult)
+    async RunmjBizAppsCollaborationSpaceNoticeEventViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsCollaborationSpaceNoticeEventViewResult)
+    async RunmjBizAppsCollaborationSpaceNoticeEventViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsCollaborationSpaceNoticeEventViewResult)
+    async RunmjBizAppsCollaborationSpaceNoticeEventDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Collaboration: Space Notice Events';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsCollaborationSpaceNoticeEvent_, { nullable: true })
+    async mjBizAppsCollaborationSpaceNoticeEvent(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceNoticeEvent_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Notice Events', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceNoticeEvents')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Notice Events', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Notice Events', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsCollaborationSpaceNoticeEvent_)
+    async CreatemjBizAppsCollaborationSpaceNoticeEvent(
+        @Arg('input', () => CreatemjBizAppsCollaborationSpaceNoticeEventInput) input: CreatemjBizAppsCollaborationSpaceNoticeEventInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Collaboration: Space Notice Events', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsCollaborationSpaceNoticeEvent_)
+    async UpdatemjBizAppsCollaborationSpaceNoticeEvent(
+        @Arg('input', () => UpdatemjBizAppsCollaborationSpaceNoticeEventInput) input: UpdatemjBizAppsCollaborationSpaceNoticeEventInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Collaboration: Space Notice Events', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsCollaborationSpaceNoticeEvent_)
+    async DeletemjBizAppsCollaborationSpaceNoticeEvent(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Collaboration: Space Notice Events', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Collaboration: Space Notice Watermarks
+//****************************************************************************
+@ObjectType({ description: "Per-member read watermark per space enabling O(1) fan-out-on-read unread resolution." })
+export class mjBizAppsCollaborationSpaceNoticeWatermark_ {
+    @Field() 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The space this read watermark applies to."}) 
+    @MaxLength(36)
+    SpaceID?: string;
+        
+    @Field({nullable: true, description: "The member whose read watermark is tracked."}) 
+    @MaxLength(36)
+    UserID?: string;
+        
+    @Field({nullable: true, description: "Timestamp component of the member's monotonic composite read watermark (LastReadEventTimestamp, LastReadEventID)."}) 
+    LastReadEventTimestamp?: Date;
+        
+    @Field({nullable: true, description: "Tie-breaker SpaceNoticeEvent ID component of the member's monotonic composite read watermark."}) 
+    @MaxLength(36)
+    LastReadEventID?: string;
+        
+    @Field({nullable: true, description: "UTC timestamp when the member last advanced this watermark."}) 
+    LastReadAt?: Date;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(200)
+    Space?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    User?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Collaboration: Space Notice Watermarks
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsCollaborationSpaceNoticeWatermarkInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    SpaceID?: string;
+
+    @Field({ nullable: true })
+    UserID?: string;
+
+    @Field({ nullable: true })
+    LastReadEventTimestamp?: Date;
+
+    @Field({ nullable: true })
+    LastReadEventID: string | null;
+
+    @Field({ nullable: true })
+    LastReadAt?: Date;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Collaboration: Space Notice Watermarks
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsCollaborationSpaceNoticeWatermarkInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    SpaceID?: string;
+
+    @Field({ nullable: true })
+    UserID?: string;
+
+    @Field({ nullable: true })
+    LastReadEventTimestamp?: Date;
+
+    @Field({ nullable: true })
+    LastReadEventID?: string | null;
+
+    @Field({ nullable: true })
+    LastReadAt?: Date;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Collaboration: Space Notice Watermarks
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult {
+    @Field(() => [mjBizAppsCollaborationSpaceNoticeWatermark_])
+    Results: mjBizAppsCollaborationSpaceNoticeWatermark_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsCollaborationSpaceNoticeWatermark_)
+export class mjBizAppsCollaborationSpaceNoticeWatermarkResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult)
+    async RunmjBizAppsCollaborationSpaceNoticeWatermarkViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult)
+    async RunmjBizAppsCollaborationSpaceNoticeWatermarkViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsCollaborationSpaceNoticeWatermarkViewResult)
+    async RunmjBizAppsCollaborationSpaceNoticeWatermarkDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Collaboration: Space Notice Watermarks';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsCollaborationSpaceNoticeWatermark_, { nullable: true })
+    async mjBizAppsCollaborationSpaceNoticeWatermark(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsCollaborationSpaceNoticeWatermark_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Collaboration: Space Notice Watermarks', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsCollaboration', 'vwSpaceNoticeWatermarks')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Collaboration: Space Notice Watermarks', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Collaboration: Space Notice Watermarks', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsCollaborationSpaceNoticeWatermark_)
+    async CreatemjBizAppsCollaborationSpaceNoticeWatermark(
+        @Arg('input', () => CreatemjBizAppsCollaborationSpaceNoticeWatermarkInput) input: CreatemjBizAppsCollaborationSpaceNoticeWatermarkInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Collaboration: Space Notice Watermarks', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsCollaborationSpaceNoticeWatermark_)
+    async UpdatemjBizAppsCollaborationSpaceNoticeWatermark(
+        @Arg('input', () => UpdatemjBizAppsCollaborationSpaceNoticeWatermarkInput) input: UpdatemjBizAppsCollaborationSpaceNoticeWatermarkInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Collaboration: Space Notice Watermarks', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsCollaborationSpaceNoticeWatermark_)
+    async DeletemjBizAppsCollaborationSpaceNoticeWatermark(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Collaboration: Space Notice Watermarks', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Collaboration: Space Role Types
 //****************************************************************************
 @ObjectType({ description: "What a space member is allowed to do. The engine reads Level and the BIT flags. It never compares Code or Name." })
@@ -3609,15 +3893,19 @@ export class mjBizAppsCollaborationSpace_ {
     @MaxLength(1000)
     BackgroundImageURL?: string;
         
-    @Field({nullable: true, description: "Optional square avatar/logo URL or 128x128 WebP data URI for the Space."}) 
-    ImageURL?: string;
-        
     @Field({nullable: true}) 
     Configuration?: string;
         
     @Field({nullable: true, description: "The status the space is in, one of its type's (SpaceTypeStatus). NULL until the server stamps it: then the type's default while ClosedAt is null, and the type's first terminal status once ClosedAt is set, as fnCollaborationSpaceStatuses derives it."}) 
     @MaxLength(36)
     StatusID?: string;
+        
+    @Field({nullable: true, description: "The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, the value does not change once the space is saved, and a seat never reaches across a change of organization."}) 
+    @MaxLength(36)
+    OrganizationID?: string;
+        
+    @Field({nullable: true, description: "Optional square avatar/logo URL or 128x128 WebP data URI for the Space."}) 
+    ImageURL?: string;
         
     @Field({nullable: true}) 
     @MaxLength(200)
@@ -3634,6 +3922,26 @@ export class mjBizAppsCollaborationSpace_ {
     @Field({nullable: true}) 
     @MaxLength(100)
     Status?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Organization?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(36)
+    RootParentID?: string;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDDepth?: number;
+        
+    @Field({nullable: true}) 
+    ParentIDPath?: string;
+        
+    @Field(() => Boolean, {nullable: true}) 
+    ParentIDIsLeaf?: boolean;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDChildCount?: number;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -3691,13 +3999,16 @@ export class CreatemjBizAppsCollaborationSpaceInput {
     BackgroundImageURL: string | null;
 
     @Field({ nullable: true })
-    ImageURL?: string | null;
-
-    @Field({ nullable: true })
     Configuration: string | null;
 
     @Field({ nullable: true })
     StatusID: string | null;
+
+    @Field({ nullable: true })
+    OrganizationID: string | null;
+
+    @Field({ nullable: true })
+    ImageURL: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -3755,13 +4066,16 @@ export class UpdatemjBizAppsCollaborationSpaceInput {
     BackgroundImageURL?: string | null;
 
     @Field({ nullable: true })
-    ImageURL?: string | null;
-
-    @Field({ nullable: true })
     Configuration?: string | null;
 
     @Field({ nullable: true })
     StatusID?: string | null;
+
+    @Field({ nullable: true })
+    OrganizationID?: string | null;
+
+    @Field({ nullable: true })
+    ImageURL?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

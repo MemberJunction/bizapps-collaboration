@@ -27,7 +27,10 @@ export class mjBizAppsCollaborationSpaceFormComponent extends BaseFormComponent 
             { sectionKey: 'mJBizAppsCollaborationSpaceMemberPins', sectionName: 'Space Member Pins', isExpanded: false },
             { sectionKey: 'mJBizAppsCollaborationSpaceNotes', sectionName: 'Space Notes', isExpanded: false },
             { sectionKey: 'mJBizAppsCollaborationSpaceGrants', sectionName: 'Space Grants', isExpanded: false },
-            { sectionKey: 'mJBizAppsCollaborationSpaceAgentSourceReceipts', sectionName: 'Space Agent Source Receipts', isExpanded: false }
+            { sectionKey: 'mJBizAppsCollaborationSpaceAgentSourceReceipts', sectionName: 'Space Agent Source Receipts', isExpanded: false },
+            { sectionKey: 'mJBizAppsCollaborationSpaceNoticeEvents', sectionName: 'Space Notice Events', isExpanded: false },
+            { sectionKey: 'mJBizAppsCollaborationSpaceNoticeWatermarks', sectionName: 'Space Notice Watermarks', isExpanded: false },
+            { sectionKey: 'mJBizAppsCollaborationSpaceDigestCheckpoints', sectionName: 'Space Digest Checkpoints', isExpanded: false }
         ]);
     }
 }

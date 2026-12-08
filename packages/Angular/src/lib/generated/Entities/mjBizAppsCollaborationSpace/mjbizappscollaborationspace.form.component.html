@@ -14,7 +14,7 @@
     <mj-collapsible-panel
         SectionKey="details"
         SectionName="Details"
-        Icon="fa fa-align-left"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -177,6 +177,14 @@
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
+            FieldName="ImageURL"
+            Type="textarea"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
             FieldName="RootParentID"
             Type="textbox"
             [EditMode]="EditMode"
@@ -227,7 +235,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceItems"
         SectionName="Space Items"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -252,7 +260,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaces"
         SectionName="Spaces"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -277,7 +285,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceMembers"
         SectionName="Space Members"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -302,7 +310,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationItemUses"
         SectionName="Item Uses"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -327,7 +335,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationShareNotices"
         SectionName="Share Notices"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -352,7 +360,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceAnchors"
         SectionName="Space Anchors"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -377,7 +385,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceChats"
         SectionName="Space Chats"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -402,7 +410,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceMemberPins"
         SectionName="Space Member Pins"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -427,7 +435,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceNotes"
         SectionName="Space Notes"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -452,7 +460,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceGrants"
         SectionName="Space Grants"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -477,7 +485,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceAgentSourceReceipts"
         SectionName="Space Agent Source Receipts"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -492,6 +500,81 @@
                 [ShowToolbar]="true"
                 (Navigate)="OnFormNavigate($event)"
                 (AfterDataLoad)="SetSectionRowCount('mJBizAppsCollaborationSpaceAgentSourceReceipts', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Space Notice Events Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsCollaborationSpaceNoticeEvents"
+        SectionName="Space Notice Events"
+        Icon="fa-solid fa-table"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsCollaborationSpaceNoticeEvents')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Collaboration: Space Notice Events','SpaceID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Collaboration: Space Notice Events','SpaceID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsCollaborationSpaceNoticeEvents')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsCollaborationSpaceNoticeEvents', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Space Notice Watermarks Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsCollaborationSpaceNoticeWatermarks"
+        SectionName="Space Notice Watermarks"
+        Icon="fa-solid fa-eye"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsCollaborationSpaceNoticeWatermarks')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Collaboration: Space Notice Watermarks','SpaceID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Collaboration: Space Notice Watermarks','SpaceID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsCollaborationSpaceNoticeWatermarks')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsCollaborationSpaceNoticeWatermarks', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Space Digest Checkpoints Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsCollaborationSpaceDigestCheckpoints"
+        SectionName="Space Digest Checkpoints"
+        Icon="fa-solid fa-table"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsCollaborationSpaceDigestCheckpoints')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Collaboration: Space Digest Checkpoints','SpaceID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Collaboration: Space Digest Checkpoints','SpaceID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsCollaborationSpaceDigestCheckpoints')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsCollaborationSpaceDigestCheckpoints', $event.totalRowCount)"
                 >
             </mj-explorer-entity-data-grid>
         </div>

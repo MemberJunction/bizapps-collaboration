@@ -5,7 +5,7 @@
             "Name": "\bMJ_BizApps_Common\b: \bActivities\b",
             "Description": "\bOne\b \binteraction\b \bthat\b \bhappened\b \bbetween\b \bpeople\b, \babout\b \brecords\b. \bTimeline\b \bcard\b — \bnot\b \ba\b \bblob\b \bstore\b, \bnot\b \ba\b \btask\b, \bnot\b \bfield\b-\blevel\b \baudit\b. \bDuration\b \bis\b \bderived\b \bfrom\b \bStartedAt\b/\bEndedAt\b.",
             "BaseView": "\bvwActivities\b", 
-            "Fields": ["\bID\b","\bActivityTypeID\b","\bStartedAt\b","\bEndedAt\b","\bTitle\b","\bDescription\b","\bDirection\b","\bStatus\b","\bOutcome\b","\bVisibility\b","\bSource\b","\bSourceSystem\b","\bExternalID\b","\bExternalThreadID\b","\bParentActivityID\b","\bLoggedByUserID\b","\bLocation\b","\bAddressID\b","\bActivitySyncConnectionID\b","\bDetails\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSentimentScore\b","\bActivityType\b","\bParentActivity\b","\bLoggedByUser\b","\bAddress\b","\bActivitySyncConnection\b","\b__mj_Latitude\b","\b__mj_Longitude\b","\bRootParentActivityID\b","\bParentActivityIDDepth\b","\bParentActivityIDPath\b","\bParentActivityIDIsLeaf\b","\bParentActivityIDChildCount\b"]
+            "Fields": ["\bID\b","\bActivityTypeID\b","\bStartedAt\b","\bEndedAt\b","\bTitle\b","\bDescription\b","\bDirection\b","\bStatus\b","\bOutcome\b","\bVisibility\b","\bSource\b","\bSourceSystem\b","\bExternalID\b","\bExternalThreadID\b","\bParentActivityID\b","\bLoggedByUserID\b","\bLocation\b","\bAddressID\b","\bActivitySyncConnectionID\b","\bDetails\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSentimentScore\b","\bArtifactID\b","\bActivityType\b","\bParentActivity\b","\bLoggedByUser\b","\bAddress\b","\bActivitySyncConnection\b","\bArtifact\b","\bRootParentActivityID\b","\bParentActivityIDDepth\b","\bParentActivityIDPath\b","\bParentActivityIDIsLeaf\b","\bParentActivityIDChildCount\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Common\b: \bActivity\b \bFiles\b",
@@ -95,7 +95,31 @@
             "Name": "\bMJ_BizApps_Common\b: \bAddresses\b",
             "Description": "\bStandalone\b \bphysical\b \baddress\b \brecords\b \blinked\b \bto\b \bentities\b \bvia\b \bAddressLink\b \bfor\b \bsharing\b \bacross\b \bpeople\b \band\b \borganizations\b",
             "BaseView": "\bvwAddresses\b", 
-            "Fields": ["\bID\b","\bLine1\b","\bLine2\b","\bLine3\b","\bCity\b","\bStateProvince\b","\bPostalCode\b","\bCountry\b","\bLatitude\b","\bLongitude\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\b__mj_Latitude\b","\b__mj_Longitude\b"]
+            "Fields": ["\bID\b","\bLine1\b","\bLine2\b","\bLine3\b","\bCity\b","\bStateProvince\b","\bPostalCode\b","\bCountry\b","\bLatitude\b","\bLongitude\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bDisplayName\b","\b__mj_Latitude\b","\b__mj_Longitude\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bCompany\b \bSender\b \bIdentities\b",
+            "Description": "\bAn\b \baddress\b \bor\b \bdomain\b \ba\b \bcompany\b \bmay\b \bsend\b \bemail\b \bas\b. \bOne\b \brow\b \bper\b \bsender\b \bidentity\b; \ba\b \bcompany\b \bcan\b \bhave\b \bseveral\b.",
+            "BaseView": "\bvwCompanySenderIdentities\b", 
+            "Fields": ["\bID\b","\bCompanyID\b","\bKind\b","\bAddress\b","\bDisplayName\b","\bIsDefault\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bCompany\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bConsent\b \bPurposes\b",
+            "Description": "\bWhat\b \ba\b \bconsent\b \bis\b \bfor\b. \bCommon\b \bseeds\b \bthe\b \bgeneric\b \bpurposes\b, \bMarketing\b \band\b \bTransactional\b; \bapps\b \bbuilt\b \bon\b \bCommon\b \badd\b \btheir\b \bown\b. \bConsent\b \bis\b \brecorded\b \bper\b \bcontact\b \bmethod\b \band\b \bpurpose\b, \bso\b \bone\b \bemail\b \bcan\b \bbe\b \bopted\b \bin\b \bfor\b \btransactional\b \bmessages\b \band\b \bopted\b \bout\b \bof\b \bmarketing\b. \bSeeded\b \bby\b \bmetadata\b; \badd\b \brows\b \brather\b \bthan\b \bcolumns\b.",
+            "BaseView": "\bvwConsentPurposes\b", 
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bSequence\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bContact\b \bMethod\b \bConsent\b \bHistories\b",
+            "Description": "\bOne\b \brow\b \bper\b \bchange\b \bon\b \ba\b \bContactMethodConsent\b: \bthe\b \bstatus\b \bit\b \bset\b, \bwhen\b \bit\b \btook\b \beffect\b \bin\b \bthe\b \breal\b \bworld\b, \band\b \bwhere\b \bit\b \bcame\b \bfrom\b. \bContactMethodConsent\b.\bConsentStatus\b \bmirrors\b \bthe\b \brow\b \bwith\b \bthe\b \blatest\b \bConsentStatusAt\b. \bA\b \blate\b-\barriving\b \bchange\b \bwith\b \ban\b \bolder\b \bdate\b \bis\b \bkept\b \bhere\b \bbut\b \bdoes\b \bnot\b \bchange\b \bthe\b \bcurrent\b \bstatus\b. \bDeleting\b \bthe\b \bconsent\b \bdeletes\b \bits\b \bhistory\b.",
+            "BaseView": "\bvwContactMethodConsentHistories\b", 
+            "Fields": ["\bID\b","\bContactMethodConsentID\b","\bNewConsentStatus\b","\bConsentStatusAt\b","\bConsentSource\b","\bRecordedByUserID\b","\bConsentDetails\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bRecordedByUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bContact\b \bMethod\b \bConsents\b",
+            "Description": "\bThe\b \bcurrent\b \bconsent\b \bfor\b \bone\b \bcontact\b \bmethod\b (\ban\b \bemail\b \bor\b \bphone\b): \bfor\b \bone\b \bpurpose\b \bor\b, \bwhen\b \bConsentPurposeID\b \bis\b \bnull\b, \bfor\b \banything\b; \bas\b \basked\b \bby\b \bone\b \borganization\b \bor\b, \bwhen\b \bRequestingOrganizationID\b \bis\b \bnull\b, \bby\b \banyone\b \bon\b \bthe\b \binstallation\b. \bA\b \bcontact\b \bmethod\b \bhas\b \bmany\b \bof\b \bthese\b, \bthe\b \bway\b \ba\b \bperson\b \bhas\b \bmany\b \bcontact\b \bmethods\b, \band\b \bthe\b \bmost\b \bspecific\b \brow\b \banswers\b: \bpurpose\b \band\b \borganization\b, \bthen\b \bpurpose\b, \bthen\b \borganization\b, \bthen\b \bthe\b \bgeneral\b \brow\b. \bConsentStatus\b \balways\b \bequals\b \bNewConsentStatus\b \bon\b \bthe\b \bContactMethodConsentHistory\b \brow\b \bwith\b \bthe\b \blatest\b \bConsentStatusAt\b. \bSet\b \bit\b \bthrough\b \bContactPreferenceEngine\b, \bwhich\b \bwrites\b \bthe\b \bhistory\b \brow\b \bwith\b \bit\b. \bDeleting\b \bthe\b \bcontact\b \bmethod\b \bdeletes\b \bits\b \bconsents\b.",
+            "BaseView": "\bvwContactMethodConsents\b", 
+            "Fields": ["\bID\b","\bContactMethodID\b","\bConsentPurposeID\b","\bRequestingOrganizationID\b","\bConsentStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bContactMethod\b","\bConsentPurpose\b","\bRequestingOrganization\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Common\b: \bContact\b \bMethods\b",
@@ -107,7 +131,7 @@
             "Name": "\bMJ_BizApps_Common\b: \bContact\b \bTypes\b",
             "Description": "\bCategories\b \bof\b \bcontact\b \bmethods\b \bsuch\b \bas\b \bPhone\b, \bMobile\b, \bEmail\b, \bLinkedIn\b, \bWebsite\b",
             "BaseView": "\bvwContactTypes\b", 
-            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bIconClass\b","\bDisplayRank\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b"]
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bIconClass\b","\bDisplayRank\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bCommunicationBaseMessageTypeID\b","\bCommunicationBaseMessageType\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Common\b: \bJob\b \bFunctions\b",
@@ -125,13 +149,13 @@
             "Name": "\bMJ_BizApps_Common\b: \bOrganizations\b",
             "Description": "\bCompanies\b, \bassociations\b, \bgovernment\b \bbodies\b, \band\b \bother\b \borganizations\b \bwith\b \bhierarchy\b \bsupport\b",
             "BaseView": "\bvwOrganizations\b", 
-            "Fields": ["\bID\b","\bName\b","\bLegalName\b","\bOrganizationTypeID\b","\bParentID\b","\bWebsite\b","\bLogoURL\b","\bDescription\b","\bEmail\b","\bPhone\b","\bFoundedDate\b","\bTaxID\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bOrganizationType\b","\bParent\b","\b__mj_Latitude\b","\b__mj_Longitude\b","\bRootParentID\b","\bParentIDDepth\b","\bParentIDPath\b","\bParentIDIsLeaf\b","\bParentIDChildCount\b","\bPrimaryAddressLine1\b","\bPrimaryAddressLine2\b","\bPrimaryAddressCity\b","\bPrimaryAddressState\b","\bPrimaryAddressPostalCode\b","\bPrimaryAddressCountry\b","\bPrimaryAddressLatitude\b","\bPrimaryAddressLongitude\b","\bPrimaryAddressType\b","\bPrimaryEmail\b","\bPrimaryPhone\b","\bActivePersonCount\b","\bChildOrgCount\b"]
+            "Fields": ["\bID\b","\bName\b","\bLegalName\b","\bOrganizationTypeID\b","\bParentID\b","\bWebsite\b","\bLogoURL\b","\bDescription\b","\bEmail\b","\bPhone\b","\bFoundedDate\b","\bTaxID\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bWebsiteDomain\b","\bAcronym\b","\bLinkedCompanyID\b","\bOrganizationType\b","\bParent\b","\bLinkedCompany\b","\bRootParentID\b","\bParentIDDepth\b","\bParentIDPath\b","\bParentIDIsLeaf\b","\bParentIDChildCount\b","\bPrimaryAddressLine1\b","\bPrimaryAddressLine2\b","\bPrimaryAddressCity\b","\bPrimaryAddressState\b","\bPrimaryAddressPostalCode\b","\bPrimaryAddressCountry\b","\bPrimaryAddressLatitude\b","\bPrimaryAddressLongitude\b","\bPrimaryAddressType\b","\bPrimaryEmail\b","\bPrimaryPhone\b","\bActivePersonCount\b","\bChildOrgCount\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Common\b: \bPeople\b",
             "Description": "\bIndividual\b \bpeople\b, \boptionally\b \blinked\b \bto\b \bMJ\b \bsystem\b \buser\b \baccounts\b",
             "BaseView": "\bvwPeople\b", 
-            "Fields": ["\bID\b","\bFirstName\b","\bLastName\b","\bMiddleName\b","\bPrefix\b","\bSuffix\b","\bPreferredName\b","\bTitle\b","\bEmail\b","\bPhone\b","\bDateOfBirth\b","\bGender\b","\bPhotoURL\b","\bBio\b","\bLinkedUserID\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bDisplayName\b","\bSeniorityLevelID\b","\bLinkedUser\b","\b__mj_Latitude\b","\b__mj_Longitude\b","\bSeniorityLevel\b","\bPrimaryAddressLine1\b","\bPrimaryAddressLine2\b","\bPrimaryAddressCity\b","\bPrimaryAddressState\b","\bPrimaryAddressPostalCode\b","\bPrimaryAddressCountry\b","\bPrimaryAddressLatitude\b","\bPrimaryAddressLongitude\b","\bPrimaryAddressType\b","\bPrimaryEmail\b","\bPrimaryPhone\b","\bCurrentOrganizationID\b","\bCurrentOrganizationName\b","\bCurrentJobTitle\b","\bPrimaryJobFunctionID\b","\bPrimaryJobFunction\b"]
+            "Fields": ["\bID\b","\bFirstName\b","\bLastName\b","\bMiddleName\b","\bPrefix\b","\bSuffix\b","\bPreferredName\b","\bTitle\b","\bEmail\b","\bPhone\b","\bDateOfBirth\b","\bGender\b","\bPhotoURL\b","\bBio\b","\bLinkedUserID\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSeniorityLevelID\b","\bDisplayName\b","\bEmailDomain\b","\bSupervisorPersonID\b","\bLinkedUser\b","\bSeniorityLevel\b","\bSupervisorPerson\b","\bPrimaryAddressLine1\b","\bPrimaryAddressLine2\b","\bPrimaryAddressCity\b","\bPrimaryAddressState\b","\bPrimaryAddressPostalCode\b","\bPrimaryAddressCountry\b","\bPrimaryAddressLatitude\b","\bPrimaryAddressLongitude\b","\bPrimaryAddressType\b","\bPrimaryEmail\b","\bPrimaryPhone\b","\bCurrentOrganizationID\b","\bCurrentOrganizationName\b","\bCurrentJobTitle\b","\bPrimaryJobFunctionID\b","\bPrimaryJobFunction\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Common\b: \bPerson\b \bJob\b \bFunctions\b",
@@ -149,7 +173,7 @@
             "Name": "\bMJ_BizApps_Common\b: \bRelationships\b",
             "Description": "\bTyped\b, \bdirectional\b \blinks\b \bbetween\b \bpeople\b \band\b \borganizations\b \bsupporting\b \bPerson\b-\bto\b-\bPerson\b, \bPerson\b-\bto\b-\bOrganization\b, \band\b \bOrganization\b-\bto\b-\bOrganization\b \brelationships\b",
             "BaseView": "\bvwRelationships\b", 
-            "Fields": ["\bID\b","\bRelationshipTypeID\b","\bFromPersonID\b","\bFromOrganizationID\b","\bToPersonID\b","\bToOrganizationID\b","\bTitle\b","\bStartDate\b","\bEndDate\b","\bStatus\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bJobFunctionID\b","\bSeniorityLevelID\b","\bRelationshipType\b","\bFromPerson\b","\bFromOrganization\b","\bToPerson\b","\bToOrganization\b","\bJobFunction\b","\bSeniorityLevel\b"]
+            "Fields": ["\bID\b","\bRelationshipTypeID\b","\bFromPersonID\b","\bFromOrganizationID\b","\bToPersonID\b","\bToOrganizationID\b","\bTitle\b","\bStartDate\b","\bEndDate\b","\bStatus\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bJobFunctionID\b","\bSeniorityLevelID\b","\bRelationshipType\b","\bFromPerson\b","\bFromOrganization\b","\bToPerson\b","\bToOrganization\b","\bJobFunction\b","\bSeniorityLevel\b","\bDisplayName\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Common\b: \bSeniority\b \bLevels\b",

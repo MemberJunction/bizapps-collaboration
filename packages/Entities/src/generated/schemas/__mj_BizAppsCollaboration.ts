@@ -266,6 +266,16 @@ export const mjBizAppsCollaborationSpaceAgentSourceReceiptSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    OriginatingScopeID: z.string().nullable().describe(`
+        * * Field Name: OriginatingScopeID
+        * * Display Name: Originating Scope ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Search Scope ID that originated this supplied or cited source hit.`),
+    OriginatingScopeName: z.string().nullable().describe(`
+        * * Field Name: OriginatingScopeName
+        * * Display Name: Originating Scope Name
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Human-readable Search Scope name that originated this supplied or cited source hit.`),
     Space: z.string().nullable().describe(`
         * * Field Name: Space
         * * Display Name: Space
@@ -457,6 +467,93 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
 });
 
 export type mjBizAppsCollaborationSpaceChatEntityType = z.infer<typeof mjBizAppsCollaborationSpaceChatSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Digest Checkpoints
+ */
+export const mjBizAppsCollaborationSpaceDigestCheckpointSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    UserID: z.string().describe(`
+        * * Field Name: UserID
+        * * Display Name: User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The digest recipient user.`),
+    SpaceID: z.string().nullable().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: Optional specific space scope for the digest checkpoint, or NULL for a cross-space digest.`),
+    Cadence: z.union([z.literal('Custom'), z.literal('Daily'), z.literal('Immediate'), z.literal('Weekly')]).describe(`
+        * * Field Name: Cadence
+        * * Display Name: Cadence
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Daily
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Custom
+    *   * Daily
+    *   * Immediate
+    *   * Weekly
+        * * Description: Digest cadence: Daily, Weekly, Immediate, or Custom.`),
+    LastDeliveredTimestamp: z.date().describe(`
+        * * Field Name: LastDeliveredTimestamp
+        * * Display Name: Last Delivered Timestamp
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp component of the last delivered digest composite keyset cursor.`),
+    LastDeliveredRecordID: z.string().nullable().describe(`
+        * * Field Name: LastDeliveredRecordID
+        * * Display Name: Last Delivered Record ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Tie-breaker record ID component of the last delivered digest composite keyset cursor.`),
+    LastDeliveredAt: z.date().describe(`
+        * * Field Name: LastDeliveredAt
+        * * Display Name: Last Delivered At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: UTC timestamp when the last digest delivery completed.`),
+    ItemsIncludedCount: z.number().describe(`
+        * * Field Name: ItemsIncludedCount
+        * * Display Name: Items Included Count
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Number of reach-verified items included in the last delivered digest.`),
+    Status: z.union([z.literal('Active'), z.literal('Paused')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Active
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Paused
+        * * Description: Checkpoint status: Active or Paused.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    User: z.string().nullable().describe(`
+        * * Field Name: User
+        * * Display Name: User
+        * * SQL Data Type: nvarchar(100)`),
+    Space: z.string().nullable().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+});
+
+export type mjBizAppsCollaborationSpaceDigestCheckpointEntityType = z.infer<typeof mjBizAppsCollaborationSpaceDigestCheckpointSchema>;
 
 /**
  * zod schema definition for the entity MJ_BizApps_Collaboration: Space Grants
@@ -899,6 +996,169 @@ export const mjBizAppsCollaborationSpaceNoteSchema = z.object({
 });
 
 export type mjBizAppsCollaborationSpaceNoteEntityType = z.infer<typeof mjBizAppsCollaborationSpaceNoteSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Notice Events
+ */
+export const mjBizAppsCollaborationSpaceNoticeEventSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    SpaceID: z.string().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: The space in which the notice event occurred.`),
+    ActorUserID: z.string().nullable().describe(`
+        * * Field Name: ActorUserID
+        * * Display Name: Actor User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The acting user who triggered the event, or NULL for system-generated events.`),
+    EventKind: z.union([z.literal('Announcement'), z.literal('Approval'), z.literal('Mention'), z.literal('Reply'), z.literal('Share'), z.literal('StatusChanged'), z.literal('System'), z.literal('Task')]).describe(`
+        * * Field Name: EventKind
+        * * Display Name: Event Kind
+        * * SQL Data Type: nvarchar(50)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Announcement
+    *   * Approval
+    *   * Mention
+    *   * Reply
+    *   * Share
+    *   * StatusChanged
+    *   * System
+    *   * Task
+        * * Description: Event category: Share, StatusChanged, Mention, Reply, Task, Approval, Announcement, or System.`),
+    Band: z.union([z.literal('Shared'), z.literal('Team')]).describe(`
+        * * Field Name: Band
+        * * Display Name: Band
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Shared
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Shared
+    *   * Team
+        * * Description: Visibility band (Shared or Team) governing which space members may read this notice event.`),
+    Title: z.string().describe(`
+        * * Field Name: Title
+        * * Display Name: Title
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Short domain-neutral notice headline.`),
+    Body: z.string().nullable().describe(`
+        * * Field Name: Body
+        * * Display Name: Body
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Optional detailed notice summary text.`),
+    TargetEntityID: z.string().nullable().describe(`
+        * * Field Name: TargetEntityID
+        * * Display Name: Target Entity ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Entities (vwEntities.ID)
+        * * Description: Optional target MJ Entity ID for deep-linking to the underlying record (polymorphic pair with TargetRecordID).`),
+    TargetRecordID: z.string().nullable().describe(`
+        * * Field Name: TargetRecordID
+        * * Display Name: Target Record ID
+        * * SQL Data Type: nvarchar(450)
+        * * Description: Optional canonical target record key (e.g. ID|<uuid>) paired with TargetEntityID.`),
+    MetadataJSON: z.string().nullable().describe(`
+        * * Field Name: MetadataJSON
+        * * Display Name: Metadata JSON
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Optional structured JSON payload carrying additional event context.`),
+    EventTimestamp: z.date().describe(`
+        * * Field Name: EventTimestamp
+        * * Display Name: Event Timestamp
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: UTC timestamp at which the notice event occurred, used with ID as the deterministic composite keyset cursor.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Space: z.string().nullable().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+    ActorUser: z.string().nullable().describe(`
+        * * Field Name: ActorUser
+        * * Display Name: Actor User
+        * * SQL Data Type: nvarchar(100)`),
+    TargetEntity: z.string().nullable().describe(`
+        * * Field Name: TargetEntity
+        * * Display Name: Target Entity
+        * * SQL Data Type: nvarchar(255)`),
+});
+
+export type mjBizAppsCollaborationSpaceNoticeEventEntityType = z.infer<typeof mjBizAppsCollaborationSpaceNoticeEventSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Collaboration: Space Notice Watermarks
+ */
+export const mjBizAppsCollaborationSpaceNoticeWatermarkSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    SpaceID: z.string().describe(`
+        * * Field Name: SpaceID
+        * * Display Name: Space ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Spaces (vwSpaces.ID)
+        * * Description: The space this read watermark applies to.`),
+    UserID: z.string().describe(`
+        * * Field Name: UserID
+        * * Display Name: User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The member whose read watermark is tracked.`),
+    LastReadEventTimestamp: z.date().describe(`
+        * * Field Name: LastReadEventTimestamp
+        * * Display Name: Last Read Event Timestamp
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp component of the member's monotonic composite read watermark (LastReadEventTimestamp, LastReadEventID).`),
+    LastReadEventID: z.string().nullable().describe(`
+        * * Field Name: LastReadEventID
+        * * Display Name: Last Read Event ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Tie-breaker SpaceNoticeEvent ID component of the member's monotonic composite read watermark.`),
+    LastReadAt: z.date().describe(`
+        * * Field Name: LastReadAt
+        * * Display Name: Last Read At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: UTC timestamp when the member last advanced this watermark.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Space: z.string().nullable().describe(`
+        * * Field Name: Space
+        * * Display Name: Space
+        * * SQL Data Type: nvarchar(200)`),
+    User: z.string().nullable().describe(`
+        * * Field Name: User
+        * * Display Name: User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsCollaborationSpaceNoticeWatermarkEntityType = z.infer<typeof mjBizAppsCollaborationSpaceNoticeWatermarkSchema>;
 
 /**
  * zod schema definition for the entity MJ_BizApps_Collaboration: Space Role Types
@@ -1361,6 +1621,11 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
         * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, the value does not change once the space is saved, and a seat never reaches across a change of organization.`),
+    ImageURL: z.string().nullable().describe(`
+        * * Field Name: ImageURL
+        * * Display Name: Image URL
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Optional square avatar/logo URL or 128x128 WebP data URI for the Space.`),
     SpaceType: z.string().nullable().describe(`
         * * Field Name: SpaceType
         * * Display Name: Space Type

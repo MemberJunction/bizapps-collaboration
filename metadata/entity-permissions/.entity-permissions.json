@@ -960,21 +960,6 @@
   },
   {
     "primaryKey": {
-      "ID": "B2310010-2222-4222-8222-000000000010"
-    },
-    "fields": {
-      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Video Providers",
-      "RoleID": "@lookup:MJ: Roles.Name=Space Participant",
-      "Type": "Allow",
-      "CanCreate": 0,
-      "CanRead": 1,
-      "CanUpdate": 0,
-      "CanDelete": 0,
-      "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Task Catalog"
-    }
-  },
-  {
-    "primaryKey": {
       "ID": "E7333FCB-1002-459A-AF25-2B0C499A681A"
     },
     "fields": {

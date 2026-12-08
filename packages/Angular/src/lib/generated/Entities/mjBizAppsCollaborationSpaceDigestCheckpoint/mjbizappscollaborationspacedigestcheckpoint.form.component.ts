@@ -1,12 +1,11 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { mjBizAppsCollaborationSpaceDigestCheckpointEntity } from '@mj-biz-apps/collaboration-entities';
 import { RegisterClass } from '@memberjunction/global';
 import { BaseFormComponent } from '@memberjunction/ng-base-forms';
 
-@RegisterClass(BaseFormComponent, 'MJ_BizApps_Collaboration: Space Digest Checkpoints')
+@RegisterClass(BaseFormComponent, 'MJ_BizApps_Collaboration: Space Digest Checkpoints') // Tell MemberJunction about this class
 @Component({
     standalone: false,
-    changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'gen-mjbizappscollaborationspacedigestcheckpoint-form',
     templateUrl: './mjbizappscollaborationspacedigestcheckpoint.form.component.html'
 })
@@ -20,3 +19,4 @@ export class mjBizAppsCollaborationSpaceDigestCheckpointFormComponent extends Ba
         ]);
     }
 }
+
