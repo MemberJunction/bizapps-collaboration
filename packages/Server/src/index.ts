@@ -30,6 +30,7 @@ import {
     LoadCollaborationSpaceNoticeOperations,
     LoadCollaborationChatWritePermissionProvider,
     LoadCollaborationPromptComponentResolver,
+    LoadCollaborationRecordAccessProjector,
     LoadCollaborationSpaceItemArtifactPermissionDelegate,
     LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
@@ -121,6 +122,7 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadSpaceDigestCheckpointEntityServer();
     LoadCollaborationChatWritePermissionProvider();
     LoadCollaborationPromptComponentResolver();
+    LoadCollaborationRecordAccessProjector();
     LoadCollaborationSpaceItemArtifactPermissionDelegate();
     LoadSpaceAudienceActions();
     installPostgresProviderPrototypeHookFromServer();

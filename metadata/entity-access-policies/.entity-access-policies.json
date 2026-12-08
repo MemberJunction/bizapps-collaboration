@@ -1,0 +1,157 @@
+[
+  {
+    "_comments": [
+      "Tier-1 Owner access policy on Spaces so the Space owner always retains direct access regardless of visibility status."
+    ],
+    "primaryKey": {
+      "ID": "C5A10001-3648-4ED6-A1A6-5D87271A54DB"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces",
+      "Name": "Collaboration: Space Owner Access",
+      "Description": "Grants the Space owner direct access to their Space record via __mj.RecordAccessGrant.",
+      "PolicyKind": "Owner",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "User",
+      "PrincipalIDField": "OwnerID",
+      "VisibilityField": null,
+      "VisibilityTierMapJSON": null,
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": true,
+      "ParentEntityField": null,
+      "ConditionRulesJSON": null,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "_comments": [
+      "Tier-2 stateful projector declaration for Space visibility & read-only status (SpaceTypeStatus.Visible / ReadOnly)."
+    ],
+    "primaryKey": {
+      "ID": "C5A10002-3648-4ED6-A1A6-5D87271A54DB"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces",
+      "Name": "Collaboration: Space Status Projector",
+      "Description": "Tier-2 CollaborationRecordAccessProjector maintains Space visibility grants gated by effective SpaceTypeStatus.Visible and ReadOnly.",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Space",
+      "PrincipalIDField": null,
+      "VisibilityField": null,
+      "VisibilityTierMapJSON": null,
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ParentEntityField": null,
+      "ConditionRulesJSON": null,
+      "IsActive": true,
+      "Sequence": 20
+    }
+  },
+  {
+    "_comments": [
+      "Tier-2 stateful projector declaration for SpaceItem (Band='Team' -> Tier 1, Band='Shared' -> Tier 2) projecting downward onto Core/sibling target records."
+    ],
+    "primaryKey": {
+      "ID": "C5A10003-4116-469A-A880-3B108C39A65E"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Items",
+      "Name": "Collaboration: Space Item Projector",
+      "Description": "Tier-2 CollaborationRecordAccessProjector projects SpaceItem Band ('Team'=1, 'Shared'=2) grants onto SpaceItem and its polymorphic target record in __mj.RecordAccessGrant.",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Items",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Space",
+      "PrincipalIDField": null,
+      "VisibilityField": "Band",
+      "VisibilityTierMapJSON": "{\"Team\":1,\"Shared\":2}",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ParentEntityField": null,
+      "ConditionRulesJSON": null,
+      "IsActive": true,
+      "Sequence": 30
+    }
+  },
+  {
+    "_comments": [
+      "Tier-2 stateful projector declaration for SpaceChat (General/Topic -> Space Tier 2, Private -> Space Tier 1, Assistant -> OwnerUserID Tier 0)."
+    ],
+    "primaryKey": {
+      "ID": "C5A10004-75E3-45C1-96F7-91578D88DBE2"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Chats",
+      "Name": "Collaboration: Space Chat Projector",
+      "Description": "Tier-2 CollaborationRecordAccessProjector projects SpaceChat Kind rules onto SpaceChat and its linked MJ: Conversations record in __mj.RecordAccessGrant.",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Chats",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Space",
+      "PrincipalIDField": null,
+      "VisibilityField": null,
+      "VisibilityTierMapJSON": null,
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ParentEntityField": null,
+      "ConditionRulesJSON": null,
+      "IsActive": true,
+      "Sequence": 40
+    }
+  },
+  {
+    "_comments": [
+      "Tier-2 stateful projector declaration for SpaceNote (Private -> AuthorUserID Tier 0; Space -> Band Tier 1|2)."
+    ],
+    "primaryKey": {
+      "ID": "C5A10005-CB59-4A33-B836-ADF2B268D2E9"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notes",
+      "Name": "Collaboration: Space Note Projector",
+      "Description": "Tier-2 CollaborationRecordAccessProjector projects SpaceNote Visibility/Band grants into __mj.RecordAccessGrant.",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notes",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Space",
+      "PrincipalIDField": null,
+      "VisibilityField": "Band",
+      "VisibilityTierMapJSON": "{\"Team\":1,\"Shared\":2}",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "ParentEntityField": null,
+      "ConditionRulesJSON": null,
+      "IsActive": true,
+      "Sequence": 50
+    }
+  }
+]

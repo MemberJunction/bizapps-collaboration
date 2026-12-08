@@ -30,12 +30,18 @@
     "@memberjunction/conversations-runtime": "^6.3.0-edge.1",
     "@memberjunction/core": "^6.3.0-edge.1",
     "@memberjunction/core-entities": "^6.3.0-edge.1",
+    "@memberjunction/core-entities-server": "^6.3.0-edge.1",
     "@memberjunction/global": "^6.3.0-edge.1",
     "@memberjunction/notifications": "^6.3.0-edge.1",
     "@memberjunction/storage": "^6.3.0-edge.1",
     "@mj-biz-apps/common-entities": ">=5.65.0 <7.0.0",
     "@mj-biz-apps/tasks-entities": ">=1.14.0 <7.0.0",
     "@mj-biz-apps/tasks-entities-server": ">=1.14.0 <7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@memberjunction/core-entities-server": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@memberjunction/actions": "6.3.0-edge.1",
