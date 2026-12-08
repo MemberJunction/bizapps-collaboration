@@ -40,6 +40,7 @@ BEGIN
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceChat] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceNote] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceGrant] TO [mj_rls_trigger_exec];
+    GRANT SELECT ON [${mjSchema}].[ArtifactVersion] TO [mj_rls_trigger_exec];
 END;
 GO
 

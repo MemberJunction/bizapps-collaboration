@@ -17,6 +17,8 @@
  */
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
     DatabaseProviderBase,
     EntityInfo,
@@ -1550,7 +1552,7 @@ interface RecordAccessEngineRegistryLike {
     RegisterProjector(projector: IRecordAccessProjector): void;
 }
 
-interface RecordAccessEngineModuleLike {
+export interface RecordAccessEngineModuleLike {
     RecordAccessEngine?: {
         Instance?: RecordAccessEngineRegistryLike;
     };
@@ -1560,27 +1562,53 @@ interface RecordAccessGlobalStoreLike {
     ___SINGLETON__RecordAccessEngine?: RecordAccessEngineRegistryLike;
 }
 
-function tryRegisterWithRecordAccessEngine(projector: IRecordAccessProjector): boolean {
+function tryRegisterFromModule(
+    mod: RecordAccessEngineModuleLike | null | undefined,
+    projector: IRecordAccessProjector,
+): boolean {
+    const instance = mod?.RecordAccessEngine?.Instance;
+    if (instance && typeof instance.RegisterProjector === 'function') {
+        instance.RegisterProjector(projector);
+        return true;
+    }
+    return false;
+}
+
+function tryRegisterWithRecordAccessEngine(
+    projector: IRecordAccessProjector,
+    resolveEngineModule?: () => RecordAccessEngineModuleLike | null,
+): boolean {
     const store = MJGlobal.Instance.GetGlobalObjectStore() as RecordAccessGlobalStoreLike | null;
     const fromStore = store?.___SINGLETON__RecordAccessEngine;
     if (fromStore && typeof fromStore.RegisterProjector === 'function') {
         fromStore.RegisterProjector(projector);
         return true;
     }
-    try {
-        const req = createRequire(import.meta.url);
-        const mod = req('@memberjunction/core-entities-server') as RecordAccessEngineModuleLike;
-        const instance = mod.RecordAccessEngine?.Instance;
-        if (instance && typeof instance.RegisterProjector === 'function') {
-            instance.RegisterProjector(projector);
-            return true;
+    if (resolveEngineModule) {
+        try {
+            if (tryRegisterFromModule(resolveEngineModule(), projector)) {
+                return true;
+            }
+        } catch {
+            // Host-provided resolver failed; continue to standard resolution paths.
         }
-    } catch {
-        // Pre-Slice-2 Core runtime: RecordAccessEngine is not yet exported by @memberjunction/core-entities-server.
+    }
+    for (const anchor of [import.meta.url, pathToFileURL(resolve(process.cwd(), 'package.json')).href]) {
+        try {
+            const req = createRequire(anchor);
+            const mod = req('@memberjunction/core-entities-server') as RecordAccessEngineModuleLike;
+            if (tryRegisterFromModule(mod, projector)) {
+                return true;
+            }
+        } catch {
+            // Pre-Slice-2 Core runtime or strict pnpm package without direct peer: try next anchor.
+        }
     }
     return false;
 }
 
-export function LoadCollaborationRecordAccessProjector(): boolean {
-    return tryRegisterWithRecordAccessEngine(CollaborationRecordAccessProjector.Instance);
+export function LoadCollaborationRecordAccessProjector(
+    resolveEngineModule?: () => RecordAccessEngineModuleLike | null,
+): boolean {
+    return tryRegisterWithRecordAccessEngine(CollaborationRecordAccessProjector.Instance, resolveEngineModule);
 }

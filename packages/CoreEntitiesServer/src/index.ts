@@ -581,6 +581,7 @@ export {
     type EffectiveSpaceStatusSnapshot,
     type IRecordAccessProjector,
     type ProjectedGrantTarget,
+    type RecordAccessEngineModuleLike,
     type RecordAccessGrantSpec,
     type RecordAccessPrincipalType,
     type RecordAccessReconcileResult,
