@@ -5,8 +5,9 @@
     },
     "fields": {
       "Name": "Collaboration: Visible Spaces",
-      "Description": "A space the caller owns, a space their active membership reaches, or the one space a magic-link scope names. Parenthesised so it ANDs onto any other filter the caller holds. TRY_CAST so a missing user id matches nothing instead of raising a conversion error.",
-      "FilterText": "(OwnerID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR ID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))) OR CAST(ID AS NVARCHAR(450)) = '{{ScopeResourceID}}')"
+      "Description": "Native/Native RLS: spaces the caller owns or reaches via __mj.RecordAccessGrant and __mj.vwUserEffectivePrincipals (plus magic-link ScopeResourceID).",
+      "FilterText": "(([OwnerID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1') OR [ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n) OR CAST([ID] AS NVARCHAR(450)) = '{{ScopeResourceID}}')",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"((\\\"OwnerID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1') OR \\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n) OR CAST(\\\"ID\\\" AS TEXT) = '{{ScopeResourceID}}')\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -15,8 +16,9 @@
     },
     "fields": {
       "Name": "Collaboration: Visible Members",
-      "Description": "The caller's own roster rows, active seats on spaces they reach, and invited or removed seats where their reaching role can invite.",
-      "FilterText": "((Status = N'Active' AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))) OR UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR (Status IN (N'Invited', N'Removed') AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanInvite = 1)) OR ID IN (SELECT MemberID FROM [__mj_BizAppsCollaboration].[fnCollaborationAncestorMembers](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: caller own seats, active seats on spaces the caller reaches via RecordAccessGrant, invited/removed seats where caller reaches the space at Team tier, and active ancestor space members via RecordHierarchyClosure.",
+      "FilterText": "(([UserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1') OR ([Status] = N'Active' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE()))) OR ([Status] IN (N'Invited', N'Removed') AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= 1\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE()))) OR ([Status] = N'Active' AND [SpaceID] IN (SELECT [rhc].[AncestorUUID] FROM [__mj].[RecordHierarchyClosure] AS [rhc] INNER JOIN [__mj_BizAppsCollaboration].[Space] AS [s] ON [s].[ID] = [rhc].[DescendantUUID] WHERE [rhc].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND [rhc].[InheritanceScope] = N'Membership' AND [rhc].[Depth] > 0 AND [s].[AllowParentAssignees] = 1 AND [s].[InheritsMembership] = 1 AND [rhc].[DescendantUUID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"((\\\"UserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1') OR (\\\"Status\\\" = 'Active' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW()))) OR (\\\"Status\\\" IN ('Invited', 'Removed') AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= 1\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW()))) OR (\\\"Status\\\" = 'Active' AND \\\"SpaceID\\\" IN (SELECT rhc.\\\"AncestorUUID\\\" FROM \\\"__mj\\\".\\\"RecordHierarchyClosure\\\" AS rhc INNER JOIN \\\"__mj_bizappscollaboration\\\".\\\"Space\\\" AS s ON s.\\\"ID\\\" = rhc.\\\"DescendantUUID\\\" WHERE rhc.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND rhc.\\\"InheritanceScope\\\" = 'Membership' AND rhc.\\\"Depth\\\" > 0 AND s.\\\"AllowParentAssignees\\\" = TRUE AND s.\\\"InheritsMembership\\\" = TRUE AND rhc.\\\"DescendantUUID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -25,8 +27,9 @@
     },
     "fields": {
       "Name": "Collaboration: Visible Items",
-      "Description": "Shared items in a visible space, team items only when the reaching role has CanSeeTeamBand, and shared items in the one space a magic link names.",
-      "FilterText": "((SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (Band = N'Shared' AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR (Band = N'Shared' AND CAST(SpaceID AS NVARCHAR(450)) = '{{ScopeResourceID}}'))"
+      "Description": "Native/Native RLS: SpaceItems projected into __mj.RecordAccessGrant (Team=Tier 1, Shared=Tier 2), plus Shared items for magic-link ScopeResourceID.",
+      "FilterText": "([ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = '41165FEC-A52B-469A-A880-3B108C39A65E'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n) OR ([Band] = N'Shared' AND CAST([SpaceID] AS NVARCHAR(450)) = '{{ScopeResourceID}}'))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = '41165FEC-A52B-469A-A880-3B108C39A65E'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n) OR (\\\"Band\\\" = 'Shared' AND CAST(\\\"SpaceID\\\" AS TEXT) = '{{ScopeResourceID}}'))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -35,8 +38,9 @@
     },
     "fields": {
       "Name": "Collaboration: Active Space Types",
-      "Description": "Space types are vocabulary, not content. Active types are readable. The filter is present so the role is not exempt from row-level security.",
-      "FilterText": "(IsActive = 1)"
+      "Description": "Space types are vocabulary, not content. Active types are readable.",
+      "FilterText": "([IsActive] = 1)",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"IsActive\\\" = TRUE)\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -45,8 +49,9 @@
     },
     "fields": {
       "Name": "Collaboration: Active Space Roles",
-      "Description": "Role types are the flags the engine reads. Active roles are readable. The filter is present so the role is not exempt from row-level security.",
-      "FilterText": "(IsActive = 1)"
+      "Description": "Role types are the flags the engine reads. Active roles are readable.",
+      "FilterText": "([IsActive] = 1)",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"IsActive\\\" = TRUE)\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -56,57 +61,8 @@
     "fields": {
       "Name": "Collaboration: Shell Empty",
       "Description": "Present and empty. A participant can boot the shell without reading core rows.",
-      "FilterText": "(1 = 0)"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "63EBE663-2420-4433-801F-EABFF5167F80"
-    },
-    "fields": {
-      "Name": "Collaboration: Own User",
-      "Description": "The caller's own user row.",
-      "FilterText": "(ID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "EA4D9B49-1CC8-4990-A26B-5BAE8D7C007A"
-    },
-    "fields": {
-      "Name": "Collaboration: Own User Child",
-      "Description": "Rows owned by the caller, keyed UserID.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E3F72710-966C-4365-BAF6-2723EE6CD86A"
-    },
-    "fields": {
-      "Name": "Collaboration: All Application Roles",
-      "Description": "Application role rows name which role may open which app. The filter is present so the participant is not exempt from row-level security.",
-      "FilterText": "(1 = 1)"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "3225E3AB-F9A3-49E2-AE33-4B49499DDDEC"
-    },
-    "fields": {
-      "Name": "Collaboration: Conversations In Reach",
-      "Description": "Conversations bound to a space the caller reaches.",
-      "FilterText": "(ID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "3CECF865-7204-48A1-A13C-B2A73FE3EB6D"
-    },
-    "fields": {
-      "Name": "Collaboration: Conversation Details In Reach",
-      "Description": "Details whose conversation is a space conversation the caller reaches.",
-      "FilterText": "(ConversationID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
+      "FilterText": "(1 = 0)",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(1 = 0)\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -115,18 +71,9 @@
     },
     "fields": {
       "Name": "Collaboration: Space Chats In Reach",
-      "Description": "Space chats in a space the caller reaches, filtering Private by CanSeeTeam and Assistant by OwnerUserID.",
-      "FilterText": "((Kind IN (N'General', N'Topic') AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))) OR (Kind = N'Private' AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1)) OR (Kind = N'Assistant' AND OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "3539B489-C197-48EF-BDBA-96AD95B5F2A4"
-    },
-    "fields": {
-      "Name": "Collaboration: Files In Reach",
-      "Description": "Files whose canonical RecordID is a Shared or visible Team item in a space the caller reaches.",
-      "FilterText": "((N'ID|' + CONVERT(nvarchar(36), ID)) IN (SELECT i.RecordID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS i WHERE i.EntityID = '29248F34-2837-EF11-86D4-6045BDEE16E6' AND ((i.Band = N'Shared' AND i.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))) OR i.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1))))"
+      "Description": "Native/Native RLS: SpaceChats projected into __mj.RecordAccessGrant (General/Topic Tier 2, Private Tier 1, Assistant Owner Tier 0).",
+      "FilterText": "([ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -135,8 +82,9 @@
     },
     "fields": {
       "Name": "Collaboration: Notices For The Caller",
-      "Description": "Share notices addressed to the caller, in spaces they reach.",
-      "FilterText": "(RecipientUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: Share notices addressed to the caller in spaces they reach via RecordAccessGrant.",
+      "FilterText": "([RecipientUserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"RecipientUserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -145,8 +93,9 @@
     },
     "fields": {
       "Name": "Collaboration: Own Item Uses",
-      "Description": "The caller's own item uses, in spaces they reach.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: caller own item uses in spaces they reach via RecordAccessGrant.",
+      "FilterText": "([UserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"UserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -155,128 +104,9 @@
     },
     "fields": {
       "Name": "Collaboration: Notices The Caller May Send",
-      "Description": "A new notice is in a space the caller reaches, and it is not addressed to the caller.",
-      "FilterText": "(RecipientUserID <> TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E6282EA3-879A-4B7F-8333-09DE41F438B8"
-    },
-    "fields": {
-      "Name": "Collaboration: Own Workspace Items",
-      "Description": "Items in a workspace the caller owns.",
-      "FilterText": "(WorkspaceID IN (SELECT ID FROM [__mj].[Workspace] WHERE UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "13869C21-5AEB-44EA-B558-9028DDFCEA97"
-    },
-    "fields": {
-      "Name": "Collaboration: Tasks In Reach",
-      "Description": "Tasks filed in a space the caller reaches, and the tasks under them.",
-      "FilterText": "(ID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "012F2B79-FC3E-4EC6-B73D-8B668AF45E42"
-    },
-    "fields": {
-      "Name": "Collaboration: Task Rows In Reach",
-      "Description": "Rows whose task is one the caller can see.",
-      "FilterText": "(TaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "C925B9C9-C33C-4D97-9526-5C5A578F875C"
-    },
-    "fields": {
-      "Name": "Collaboration: Subtasks Under A Writable Parent",
-      "Description": "A subtask whose parent the caller can write. Roots are filed by the server.",
-      "FilterText": "(ParentID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "3D1008D1-E327-459B-A836-C319E69888F9"
-    },
-    "fields": {
-      "Name": "Collaboration: Task Catalog",
-      "Description": "Task types, roles, and templates. No row of the caller's work.",
-      "FilterText": "(1 = 1)"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "99FA70BA-D7C1-4B82-9CC0-0056AFBC9C36"
-    },
-    "fields": {
-      "Name": "Collaboration: Tasks The Caller May Change",
-      "Description": "A filed root stays parentless. Any other task needs a writable parent.",
-      "FilterText": "(ID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1) AND ((ID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE IsRoot = 1) AND ParentID IS NULL) OR (ID NOT IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE IsRoot = 1) AND ParentID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "D782305C-C026-4F16-AA75-6BD8389237C0"
-    },
-    "fields": {
-      "Name": "Collaboration: Task Rows A Contributor May Change",
-      "Description": "A row of a task the caller can write.",
-      "FilterText": "(TaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "D3DBD148-8DE3-4CF8-ADA8-F0099FAFFDDA"
-    },
-    "fields": {
-      "Name": "Collaboration: Task Dependencies In Reach",
-      "Description": "Both ends of the dependency are tasks the caller can see.",
-      "FilterText": "(TaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))) AND DependsOnTaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "9786E4C7-F3A5-46E4-8289-ABC11BC0E2F6"
-    },
-    "fields": {
-      "Name": "Collaboration: Task Dependencies A Contributor May Change",
-      "Description": "Both ends are tasks the caller can write.",
-      "FilterText": "(TaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1) AND DependsOnTaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "F3950945-D6A9-426B-BA67-811E5DF57A45"
-    },
-    "fields": {
-      "Name": "Collaboration: Task Comments The Author May Change",
-      "Description": "The caller wrote the comment, on a task they can write.",
-      "FilterText": "((TaskID IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanWrite = 1)) AND (PersonID IN (SELECT ID FROM [__mj_BizAppsCommon].[Person] WHERE LinkedUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "76439682-05D4-4769-8F8A-AA10083F2C70"
-    },
-    "fields": {
-      "Name": "Collaboration: People In Reach",
-      "Description": "The caller's own person, and people linked to a user with an active seat on a space the caller reaches.",
-      "FilterText": "(LinkedUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR LinkedUserID IN (SELECT m.UserID FROM [__mj_BizAppsCollaboration].[SpaceMember] AS m WHERE m.Status = N'Active' AND m.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))) OR LinkedUserID IN (SELECT UserID FROM [__mj_BizAppsCollaboration].[fnCollaborationAncestorMembers](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "A3E2641B-FF77-44F1-917E-00CFF82C5A96"
-    },
-    "fields": {
-      "Name": "Collaboration: Conversation Details Create In Reach",
-      "Description": "Allows contributing participants to create user messages in space conversations.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND Role = N'User' AND ConversationID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE sc.Status = N'Active' AND a.CanContribute = 1 AND (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
+      "Description": "Native/Native RLS: a new notice in a space the caller reaches, not addressed to the caller.",
+      "FilterText": "([RecipientUserID] <> '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"RecipientUserID\\\" <> '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -286,7 +116,8 @@
     "fields": {
       "Name": "Collaboration: Resource Permissions For The Caller",
       "Description": "Resource permissions granted directly to the caller.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))"
+      "FilterText": "([UserID] = '{{UserID}}')",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"UserID\\\" = '{{UserID}}')\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -296,7 +127,8 @@
     "fields": {
       "Name": "Collaboration: Own Agent Runs",
       "Description": "Isolates Space Participant to reading their own AI Agent Runs.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))"
+      "FilterText": "([UserID] = '{{UserID}}')",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"UserID\\\" = '{{UserID}}')\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -306,7 +138,8 @@
     "fields": {
       "Name": "Collaboration: Own Agent Run Steps",
       "Description": "Isolates Space Participant to reading AI Agent Run Steps of their own AI Agent Runs.",
-      "FilterText": "(AgentRunID IN (SELECT ID FROM [__mj].[vwAIAgentRuns] WHERE UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))"
+      "FilterText": "([AgentRunID] IN (SELECT [ID] FROM [__mj].[AIAgentRun] WHERE [UserID] = '{{UserID}}'))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"AgentRunID\\\" IN (SELECT \\\"ID\\\" FROM \\\"__mj\\\".\\\"AIAgentRun\\\" WHERE \\\"UserID\\\" = '{{UserID}}'))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -316,37 +149,8 @@
     "fields": {
       "Name": "Collaboration: Own Prompt Runs",
       "Description": "Isolates Space Participant to reading AI Prompt Runs for their own prompt steps.",
-      "FilterText": "(ID IN (SELECT TargetLogID FROM [__mj].[vwAIAgentRunSteps] WHERE StepType = 'Prompt' AND TargetLogID IS NOT NULL AND AgentRunID IN (SELECT ID FROM [__mj].[vwAIAgentRuns] WHERE UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "5B54EEF2-21DD-4E0D-B0BD-F09AA10B093D"
-    },
-    "fields": {
-      "Name": "Collaboration: Agents In Reach",
-      "Description": "Agents the caller may run in a space they reach: the shipped space agent, the app-wide and type rows, and the rows on a reached space or any ancestor of one. MemberJunction loads the agent as the caller before it judges a search scope.",
-      "FilterText": "(ID = '9E6D761A-197A-40AF-995B-3D3DD9BD7B9E' OR ID IN (SELECT TRY_CAST(g.TargetRecordID AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceGrant] AS g WHERE g.Kind = N'Agent' AND ((g.SpaceID IS NULL AND g.SpaceTypeID IS NULL) OR g.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationSpaceAndAncestors](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))) OR g.SpaceTypeID IN (SELECT s.SpaceTypeID FROM [__mj_BizAppsCollaboration].[Space] AS s WHERE s.ID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "FA9FA7ED-A8DD-4B90-99C0-070A1840968D"
-    },
-    "fields": {
-      "Name": "Collaboration: Agent Scope Assignments",
-      "Description": "Which search scopes the space agent is assigned. Only this app's scope.",
-      "FilterText": "(SearchScopeID = '6E5187CF-7E5B-447F-893D-D291994083C0')"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "3513BDE0-D346-425B-8497-69D7B28DE59E"
-    },
-    "fields": {
-      "Name": "Collaboration: Scope Permissions For The Caller",
-      "Description": "Search scope permission rows that name the caller or a role the caller holds. No other user's row.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR RoleID IN (SELECT ur.RoleID FROM [__mj].[UserRole] AS ur WHERE ur.UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))"
+      "FilterText": "([ID] IN (SELECT [TargetLogID] FROM [__mj].[AIAgentRunStep] WHERE [StepType] = N'Prompt' AND [TargetLogID] IS NOT NULL AND [AgentRunID] IN (SELECT [ID] FROM [__mj].[AIAgentRun] WHERE [UserID] = '{{UserID}}')))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"ID\\\" IN (SELECT \\\"TargetLogID\\\" FROM \\\"__mj\\\".\\\"AIAgentRunStep\\\" WHERE \\\"StepType\\\" = 'Prompt' AND \\\"TargetLogID\\\" IS NOT NULL AND \\\"AgentRunID\\\" IN (SELECT \\\"ID\\\" FROM \\\"__mj\\\".\\\"AIAgentRun\\\" WHERE \\\"UserID\\\" = '{{UserID}}')))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -355,8 +159,9 @@
     },
     "fields": {
       "Name": "Collaboration: Visible Anchors",
-      "Description": "The anchors of spaces the caller reaches (stage 1, B14). Read only for a participant.",
-      "FilterText": "(SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: anchors of spaces the caller reaches via RecordAccessGrant.",
+      "FilterText": "([SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -365,8 +170,9 @@
     },
     "fields": {
       "Name": "Collaboration: Visible Notes",
-      "Description": "A space's notes by band, as items are (Team for a seat that sees Team, Shared for any seat that reaches the space), plus the caller's own private notes (stage 1, B21, D33).",
-      "FilterText": "((Visibility = N'Space' AND (SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (Band = N'Shared' AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (Visibility = N'Private' AND AuthorUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))"
+      "Description": "Native/Native RLS: SpaceNotes projected into __mj.RecordAccessGrant (Private=Author Tier 0, Space=Band Tier 1|2).",
+      "FilterText": "([ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = 'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = 'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -375,8 +181,9 @@
     },
     "fields": {
       "Name": "Collaboration: Own Notes",
-      "Description": "Only the author edits or deletes a note, and a note is created as its author (stage 1, item 146).",
-      "FilterText": "(AuthorUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))"
+      "Description": "Only the author edits or deletes a note, and a note is created as its author.",
+      "FilterText": "([AuthorUserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1')",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"AuthorUserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1')\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -385,8 +192,9 @@
     },
     "fields": {
       "Name": "Collaboration: Own Pins",
-      "Description": "A member's own pins, in spaces they still reach, so Home lists pins only from spaces the member is in (stage 1, B22, D32, item 149).",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: caller own pins in spaces they reach via RecordAccessGrant.",
+      "FilterText": "([UserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"UserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -395,8 +203,9 @@
     },
     "fields": {
       "Name": "Collaboration: Grants In Reach",
-      "Description": "For MJ's UI role, one reach for every level (stage 1, items 149 and 158): the app's grants; a type's grants where the caller reaches a space of that type; a space's grants where the caller reaches the space. Space Participant reads no grant at all.",
-      "FilterText": "((SpaceID IS NULL AND SpaceTypeID IS NULL) OR (SpaceID IS NULL AND SpaceTypeID IN (SELECT s.SpaceTypeID FROM [__mj_BizAppsCollaboration].[Space] AS s WHERE s.ID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: app grants, space-type grants for reached spaces, and space grants for spaces the caller reaches via RecordAccessGrant.",
+      "FilterText": "(([SpaceID] IS NULL AND [SpaceTypeID] IS NULL) OR ([SpaceID] IS NULL AND [SpaceTypeID] IN (SELECT [s].[SpaceTypeID] FROM [__mj_BizAppsCollaboration].[Space] AS [s] WHERE [s].[ID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))) OR [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"((\\\"SpaceID\\\" IS NULL AND \\\"SpaceTypeID\\\" IS NULL) OR (\\\"SpaceID\\\" IS NULL AND \\\"SpaceTypeID\\\" IN (SELECT s.\\\"SpaceTypeID\\\" FROM \\\"__mj_bizappscollaboration\\\".\\\"Space\\\" AS s WHERE s.\\\"ID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))) OR \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -405,8 +214,9 @@
     },
     "fields": {
       "Name": "Collaboration: Active Space Type Statuses",
-      "Description": "The statuses of active space types: what a participant needs to read a space's status and the moves its type allows (stage 1).",
-      "FilterText": "(SpaceTypeID IN (SELECT ID FROM [__mj_BizAppsCollaboration].[SpaceType] WHERE IsActive = 1))"
+      "Description": "The statuses of active space types.",
+      "FilterText": "([SpaceTypeID] IN (SELECT [ID] FROM [__mj_BizAppsCollaboration].[SpaceType] WHERE [IsActive] = 1))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"SpaceTypeID\\\" IN (SELECT \\\"ID\\\" FROM \\\"__mj_bizappscollaboration\\\".\\\"SpaceType\\\" WHERE \\\"IsActive\\\" = TRUE))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -415,108 +225,9 @@
     },
     "fields": {
       "Name": "Collaboration: Notes The Caller May Change",
-      "Description": "The caller's own notes, and every note of a space where the caller's seat sees the Team band: the coarse gate for an update. The entity server keeps the fine rule: only the author edits, and a Team note moves to Shared only by the space's owner, a promoting seat or an administrator (the plan's call 15).",
-      "FilterText": "(AuthorUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "7F2E4D18-9A3B-4C5E-8D61-1A2B3C4D5E61"
-    },
-    "fields": {
-      "Name": "Collaboration: Entity Record Documents In Reach",
-      "Description": "Entity record documents whose origin record is a visible item, file, or task in a space the caller reaches.",
-      "FilterText": "((EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(REPLACE(RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(EntityID AS NVARCHAR(36)) + N'|' + REPLACE(RecordID, N'ID|', N'')) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(si.RecordID, N'ID|', N'') FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(REPLACE(RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "8A3F5E29-0B4C-4D6F-9E72-2B3C4D5E6F72"
-    },
-    "fields": {
-      "Name": "Collaboration: Content Items In Reach",
-      "Description": "Content items whose own or root Entity Record Document documents a visible record in a space the caller reaches.",
-      "FilterText": "(EntityRecordDocumentID IN (SELECT erd.ID FROM [__mj].[EntityRecordDocument] AS erd WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(erd.RecordID, N'ID|', N'')) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(si.RecordID, N'ID|', N'') FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR RootParentID IN (SELECT r.ID FROM [__mj].[ContentItem] AS r INNER JOIN [__mj].[EntityRecordDocument] AS erd ON erd.ID = r.EntityRecordDocumentID WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(erd.RecordID, N'ID|', N'')) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(si.RecordID, N'ID|', N'') FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "9B4A6F30-1C5D-4E7A-AF83-3C4D5E6F7A83"
-    },
-    "fields": {
-      "Name": "Collaboration: Content Item Chunks In Reach",
-      "Description": "Content item chunks whose owning content item is in a space the caller reaches.",
-      "FilterText": "(ContentItemID IN (SELECT ci.ID FROM [__mj].[vwContentItems] AS ci WHERE ci.EntityRecordDocumentID IN (SELECT erd.ID FROM [__mj].[EntityRecordDocument] AS erd WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(erd.RecordID, N'ID|', N'')) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(si.RecordID, N'ID|', N'') FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR ci.RootParentID IN (SELECT r.ID FROM [__mj].[ContentItem] AS r INNER JOIN [__mj].[EntityRecordDocument] AS erd ON erd.ID = r.EntityRecordDocumentID WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(erd.RecordID, N'ID|', N'')) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + REPLACE(si.RecordID, N'ID|', N'') FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(REPLACE(erd.RecordID, N'ID|', N'') AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].[fnCollaborationTasks](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))))"
-    }
-  },
-  {
-    "fields": {
-      "Name": "Collaboration: Files In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Files row a space does not hold, plus the space files the user reaches (Files In Reach). A file a space item points at, or a file a Collaboration content source keeps, is shown only in reach.",
-      "FilterText": "(((N'ID|' + CONVERT(nvarchar(36), ID)) IN (SELECT i.RecordID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS i WHERE i.EntityID = '29248F34-2837-EF11-86D4-6045BDEE16E6' AND ((i.Band = N'Shared' AND i.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))) OR i.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1)))) OR (CONVERT(nvarchar(36), ID) NOT IN (SELECT SUBSTRING(i.RecordID, CASE WHEN i.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS i WHERE i.EntityID = '29248F34-2837-EF11-86D4-6045BDEE16E6' AND i.RecordID IS NOT NULL) AND ID NOT IN (SELECT ci.FileID FROM [__mj].[ContentItem] AS ci WHERE ci.FileID IS NOT NULL AND ci.ContentSourceID IN (SELECT cs.ID FROM [__mj].[ContentSource] AS cs INNER JOIN [__mj].[EntityDocument] AS ed ON ed.ID = cs.EntityDocumentID WHERE ed.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E'))))"
-    },
-    "primaryKey": {
-      "ID": "7F9B15C2-0405-4B42-9735-98AB9B8C0C7D"
-    }
-  },
-  {
-    "fields": {
-      "Name": "Collaboration: Content Items In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Content Items row outside Collaboration's content sources (sources whose Entity Document is on Space Items), plus the space documents the user reaches (Content Items In Reach).",
-      "FilterText": "((EntityRecordDocumentID IN (SELECT erd.ID FROM [__mj].[EntityRecordDocument] AS erd WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450)) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].fnCollaborationTasks(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR RootParentID IN (SELECT r.ID FROM [__mj].[ContentItem] AS r INNER JOIN [__mj].[EntityRecordDocument] AS erd ON erd.ID = r.EntityRecordDocumentID WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450)) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].fnCollaborationTasks(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ContentSourceID NOT IN (SELECT cs.ID FROM [__mj].[ContentSource] AS cs INNER JOIN [__mj].[EntityDocument] AS ed ON ed.ID = cs.EntityDocumentID WHERE ed.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E'))"
-    },
-    "primaryKey": {
-      "ID": "8CBE6668-C2EF-4CFE-8053-6DC99D5A0084"
-    }
-  },
-  {
-    "fields": {
-      "Name": "Collaboration: Entity Record Documents In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Entity Record Documents row on a record no space holds, plus the rows the user reaches (Entity Record Documents In Reach). Rows on space items, on records filed in a space, and on tasks under a filed task are shown only in reach.",
-      "FilterText": "(((EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(SUBSTRING(RecordID, CASE WHEN RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(RecordID, CASE WHEN RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450)) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(SUBSTRING(RecordID, CASE WHEN RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].fnCollaborationTasks(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR (EntityID <> '41165FEC-A52B-469A-A880-3B108C39A65E' AND (CAST(EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(RecordID, CASE WHEN RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450)) NOT IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si) AND NOT (EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(SUBSTRING(RecordID, CASE WHEN RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT t.ID FROM [__mj_BizAppsTasks].[vwTasks] AS t WHERE COALESCE(t.RootParentID, t.ID) IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466')))))"
-    },
-    "primaryKey": {
-      "ID": "1A7C751F-F984-4D3D-9414-4AC2ADBBFF92"
-    }
-  },
-  {
-    "fields": {
-      "Name": "Collaboration: Content Item Chunks In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Content Item Chunks row of a document outside Collaboration's content sources, plus the chunks of space documents the user reaches (Content Item Chunks In Reach).",
-      "FilterText": "((ContentItemID IN (SELECT ci.ID FROM [__mj].[vwContentItems] AS ci WHERE ci.EntityRecordDocumentID IN (SELECT erd.ID FROM [__mj].[EntityRecordDocument] AS erd WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450)) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].fnCollaborationTasks(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR ci.RootParentID IN (SELECT r.ID FROM [__mj].[ContentItem] AS r INNER JOIN [__mj].[EntityRecordDocument] AS erd ON erd.ID = r.EntityRecordDocumentID WHERE (erd.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT si.ID FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR ((CAST(erd.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450)) IN (SELECT CAST(si.EntityID AS NVARCHAR(36)) + N'|' + SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (si.Band = N'Shared' AND si.SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))) OR (erd.EntityID = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND TRY_CAST(SUBSTRING(erd.RecordID, CASE WHEN erd.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IN (SELECT TaskID FROM [__mj_BizAppsCollaboration].fnCollaborationTasks(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))))) OR ContentItemID IN (SELECT ci.ID FROM [__mj].[ContentItem] AS ci WHERE ci.ContentSourceID NOT IN (SELECT cs.ID FROM [__mj].[ContentSource] AS cs INNER JOIN [__mj].[EntityDocument] AS ed ON ed.ID = cs.EntityDocumentID WHERE ed.EntityID = '41165FEC-A52B-469A-A880-3B108C39A65E')))"
-    },
-    "primaryKey": {
-      "ID": "A15F26E0-D096-436B-A4A4-694AE4EE3540"
-    }
-  },
-  {
-    "fields": {
-      "Name": "Collaboration: Conversations In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Conversations row that is not a space chat, plus the space chats the user reaches (Conversations In Reach).",
-      "FilterText": "((ID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR ID NOT IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc WHERE sc.ConversationID IS NOT NULL))"
-    },
-    "primaryKey": {
-      "ID": "EEB9402C-BBEB-4DD8-BCD1-54EF9B43DD94"
-    }
-  },
-  {
-    "fields": {
-      "Name": "Collaboration: Conversation Details In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Conversation Details row outside a space chat, plus the messages of space chats the user reaches (Conversation Details In Reach).",
-      "FilterText": "((ConversationID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) OR ConversationID NOT IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc WHERE sc.ConversationID IS NOT NULL))"
-    },
-    "primaryKey": {
-      "ID": "45BE6600-7F68-4E45-8C25-41BD49B2E0E1"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "09A26A42-C582-4DB4-9576-2C7780F29774"
-    },
-    "fields": {
-      "Name": "Collaboration: Conversation Branches In Reach",
-      "Description": "Forks whose conversation is a space conversation the caller reaches: the same reach as Conversation Details In Reach, so MJ's chat area can load a conversation's branches for a participant.",
-      "FilterText": "(ConversationID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].fnCollaborationAccess(TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
+      "Description": "Native/Native RLS: caller own notes, or notes in spaces where the caller holds Team tier access.",
+      "FilterText": "(([AuthorUserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1') OR [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= 1\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"((\\\"AuthorUserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1') OR \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= 1\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -525,58 +236,9 @@
     },
     "fields": {
       "Name": "Collaboration: Resource Type Catalog",
-      "Description": "The resource-type catalog: MJ's Explorer shell reads it at startup (it needs the Custom type's ID to open an app's landing page). It names types, not records. The filter is present so the participant is not exempt from row-level security, as All Application Roles is.",
-      "FilterText": "(1 = 1)"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "B2300001-1111-4111-8111-000000000001"
-    },
-    "fields": {
-      "Name": "Collaboration: Meetings In Reach",
-      "Description": "Meetings linked to a space the caller reaches through fnCollaborationMeetingAccess.",
-      "FilterText": "(ID IN (SELECT MeetingID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE MeetingID IS NOT NULL))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "B2300002-1111-4111-8111-000000000002"
-    },
-    "fields": {
-      "Name": "Collaboration: Meeting Series In Reach",
-      "Description": "Meeting series linked to a space the caller reaches through fnCollaborationMeetingAccess.",
-      "FilterText": "(ID IN (SELECT SeriesID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE SeriesID IS NOT NULL AND MeetingID IS NULL))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "B2300003-1111-4111-8111-000000000003"
-    },
-    "fields": {
-      "Name": "Collaboration: Meeting Rows In Reach",
-      "Description": "Attendees, agenda items, and notes of meetings the caller reaches through fnCollaborationMeetingAccess.",
-      "FilterText": "(MeetingID IN (SELECT MeetingID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE MeetingID IS NOT NULL))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "B2300004-1111-4111-8111-000000000004"
-    },
-    "fields": {
-      "Name": "Collaboration: Meeting Series Rows In Reach",
-      "Description": "Series attendees of meeting series the caller reaches through fnCollaborationMeetingAccess.",
-      "FilterText": "(SeriesID IN (SELECT SeriesID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE SeriesID IS NOT NULL AND MeetingID IS NULL))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "B2300005-1111-4111-8111-000000000005"
-    },
-    "fields": {
-      "Name": "Collaboration: Meeting Links In Reach",
-      "Description": "MeetingLink rows for meetings or series the caller reaches through fnCollaborationMeetingAccess.",
-      "FilterText": "((MeetingID IS NOT NULL AND MeetingID IN (SELECT MeetingID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE MeetingID IS NOT NULL)) OR (SeriesID IS NOT NULL AND SeriesID IN (SELECT SeriesID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE SeriesID IS NOT NULL AND MeetingID IS NULL)))"
+      "Description": "The resource-type catalog.",
+      "FilterText": "(1 = 1)",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(1 = 1)\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -585,8 +247,9 @@
     },
     "fields": {
       "Name": "Collaboration: Source Receipts In Reach",
-      "Description": "Source receipts on space agent turns where the caller reaches the conversation, the receipt's (SpaceID, Band) visibility, and the underlying SpaceItem or effective KnowledgeSource grant (across App, SpaceType, and unbroken same-type ancestor chain with ListMode=Replace cutoffs) currently authorizes that space and band.",
-      "FilterText": "((SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (Band = N'Shared' AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) AND (ConversationID IN (SELECT sc.ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] AS sc INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE ((sc.Kind IN (N'General', N'Topic') AND Band = N'Shared') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))) AND ((SourceKind = N'SpaceItem' AND SpaceItemID IS NOT NULL AND ((Band = N'Shared' AND (CONVERT(nvarchar(36), SpaceID) + N'|' + CONVERT(nvarchar(36), SpaceItemID)) IN (SELECT (CONVERT(nvarchar(36), si.SpaceID) + N'|' + CONVERT(nvarchar(36), si.ID)) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.Band = N'Shared')) OR (Band = N'Team' AND (CONVERT(nvarchar(36), SpaceID) + N'|' + CONVERT(nvarchar(36), SpaceItemID)) IN (SELECT (CONVERT(nvarchar(36), si.SpaceID) + N'|' + CONVERT(nvarchar(36), si.ID)) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si)))) OR (SourceKind = N'KnowledgeSource' AND ContentSourceID IS NOT NULL AND ((Band = N'Shared' AND (CONVERT(nvarchar(36), SpaceID) + N'|' + CONVERT(nvarchar(36), ContentSourceID)) IN (SELECT (CONVERT(nvarchar(36), eks.SpaceID) + N'|' + CONVERT(nvarchar(36), eks.ContentSourceID)) FROM [__mj_BizAppsCollaboration].[fnEffectiveKnowledgeSourceGrants]() AS eks WHERE eks.Band = N'Shared')) OR (Band = N'Team' AND (CONVERT(nvarchar(36), SpaceID) + N'|' + CONVERT(nvarchar(36), ContentSourceID)) IN (SELECT (CONVERT(nvarchar(36), eks.SpaceID) + N'|' + CONVERT(nvarchar(36), eks.ContentSourceID)) FROM [__mj_BizAppsCollaboration].[fnEffectiveKnowledgeSourceGrants]() AS eks WHERE eks.Band IN (N'Shared', N'Team')))))))"
+      "Description": "Native/Native RLS: Source receipts where the caller reaches the Space at the receipt band tier, reaches the SpaceChat conversation via RecordAccessGrant, and the underlying SpaceItem or KnowledgeSource SpaceGrant still authorizes that band.",
+      "FilterText": "(([SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= 1\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())) OR ([Band] = N'Shared' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= 2\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))) AND ([ConversationID] IN (SELECT [sc].[ConversationID] FROM [__mj_BizAppsCollaboration].[SpaceChat] AS [sc] WHERE (([sc].[Kind] IN (N'General', N'Topic') AND [Band] = N'Shared' AND [sc].[ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n)) OR ([sc].[Kind] = N'Private' AND [sc].[ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= 1\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n)) OR ([sc].[Kind] = N'Assistant' AND [sc].[OwnerUserID] = '{{UserID}}' AND [sc].[ID] IN (\n    SELECT [rag].[RecordUUID]\n    FROM [__mj].[RecordAccessGrant] AS [rag]\n    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n        ON [uep].[PrincipalType] = [rag].[PrincipalType]\n       AND [uep].[PrincipalID] = [rag].[PrincipalID]\n    WHERE [rag].[EntityID] = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\n      AND [rag].[RecordUUID] IS NOT NULL\n      AND [uep].[UserID] = '{{UserID}}'\n      AND [rag].[CanRead] = 1\n      AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n      AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n      AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())\n))))) AND (([SourceKind] = N'SpaceItem' AND [SpaceItemID] IS NOT NULL AND [SpaceItemID] IN (SELECT [si].[ID] FROM [__mj_BizAppsCollaboration].[SpaceItem] AS [si] WHERE [si].[SpaceID] = [SpaceAgentSourceReceipt].[SpaceID] AND ([SpaceAgentSourceReceipt].[Band] = N'Team' OR [si].[Band] = N'Shared'))) OR ([SourceKind] = N'KnowledgeSource' AND [ContentSourceID] IS NOT NULL AND EXISTS (SELECT 1 FROM [__mj_BizAppsCollaboration].[SpaceGrant] AS [sg] INNER JOIN [__mj_BizAppsCollaboration].[Space] AS [sp] ON [sp].[ID] = [SpaceAgentSourceReceipt].[SpaceID] WHERE [sg].[Kind] = N'KnowledgeSource' AND [sg].[Mode] = N'Extend' AND ([sg].[TargetRecordID] = CONVERT(NVARCHAR(36), [SpaceAgentSourceReceipt].[ContentSourceID]) OR [sg].[TargetRecordID] = N'ID|' + CONVERT(NVARCHAR(36), [SpaceAgentSourceReceipt].[ContentSourceID])) AND ([sg].[SpaceID] = [sp].[ID] OR ([sg].[SpaceID] IN (SELECT [rhc].[AncestorUUID] FROM [__mj].[RecordHierarchyClosure] AS [rhc] INNER JOIN [__mj_BizAppsCollaboration].[Space] AS [anc] ON [anc].[ID] = [rhc].[AncestorUUID] WHERE [rhc].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND [rhc].[InheritanceScope] = N'Membership' AND [rhc].[DescendantUUID] = [sp].[ID] AND [anc].[SpaceTypeID] = [sp].[SpaceTypeID])) OR ([sg].[SpaceID] IS NULL AND [sg].[SpaceTypeID] = [sp].[SpaceTypeID]) OR ([sg].[SpaceID] IS NULL AND [sg].[SpaceTypeID] IS NULL)) AND ([SpaceAgentSourceReceipt].[Band] = N'Team' OR [sg].[Band] = N'Shared') AND NOT EXISTS (SELECT 1 FROM [__mj_BizAppsCollaboration].[SpaceGrant] AS [rm] WHERE [rm].[Kind] = N'KnowledgeSource' AND [rm].[Mode] = N'Remove' AND ([rm].[SpaceID] = [sp].[ID] OR [rm].[SpaceID] IN (SELECT [rhc_rm].[AncestorUUID] FROM [__mj].[RecordHierarchyClosure] AS [rhc_rm] INNER JOIN [__mj_BizAppsCollaboration].[Space] AS [anc_rm] ON [anc_rm].[ID] = [rhc_rm].[AncestorUUID] WHERE [rhc_rm].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND [rhc_rm].[InheritanceScope] = N'Membership' AND [rhc_rm].[DescendantUUID] = [sp].[ID] AND [anc_rm].[SpaceTypeID] = [sp].[SpaceTypeID] AND ([sg].[SpaceID] IS NULL OR EXISTS (SELECT 1 FROM [__mj].[RecordHierarchyClosure] AS [rhc_sg] WHERE [rhc_sg].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND [rhc_sg].[InheritanceScope] = N'Membership' AND [rhc_sg].[DescendantUUID] = [sp].[ID] AND [rhc_sg].[AncestorUUID] = [sg].[SpaceID] AND [rhc_rm].[Depth] <= [rhc_sg].[Depth])))) AND ([rm].[TargetRecordID] = CONVERT(NVARCHAR(36), [SpaceAgentSourceReceipt].[ContentSourceID]) OR [rm].[TargetRecordID] = N'ID|' + CONVERT(NVARCHAR(36), [SpaceAgentSourceReceipt].[ContentSourceID])))))))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"((\\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= 1\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())) OR (\\\"Band\\\" = 'Shared' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= 2\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))) AND (\\\"ConversationID\\\" IN (SELECT sc.\\\"ConversationID\\\" FROM \\\"__mj_bizappscollaboration\\\".\\\"SpaceChat\\\" AS sc WHERE ((sc.\\\"Kind\\\" IN ('General', 'Topic') AND \\\"Band\\\" = 'Shared' AND sc.\\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n)) OR (sc.\\\"Kind\\\" = 'Private' AND sc.\\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= 1\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n)) OR (sc.\\\"Kind\\\" = 'Assistant' AND sc.\\\"OwnerUserID\\\" = '{{UserID}}' AND sc.\\\"ID\\\" IN (\\n    SELECT rag.\\\"RecordUUID\\\"\\n    FROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\n    INNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n        ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n       AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\n    WHERE rag.\\\"EntityID\\\" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'\\n      AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n      AND uep.\\\"UserID\\\" = '{{UserID}}'\\n      AND rag.\\\"CanRead\\\" = TRUE\\n      AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n      AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n      AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())\\n))))) AND ((\\\"SourceKind\\\" = 'SpaceItem' AND \\\"SpaceItemID\\\" IS NOT NULL AND \\\"SpaceItemID\\\" IN (SELECT si.\\\"ID\\\" FROM \\\"__mj_bizappscollaboration\\\".\\\"SpaceItem\\\" AS si WHERE si.\\\"SpaceID\\\" = \\\"SpaceAgentSourceReceipt\\\".\\\"SpaceID\\\" AND (\\\"SpaceAgentSourceReceipt\\\".\\\"Band\\\" = 'Team' OR si.\\\"Band\\\" = 'Shared'))) OR (\\\"SourceKind\\\" = 'KnowledgeSource' AND \\\"ContentSourceID\\\" IS NOT NULL AND EXISTS (SELECT 1 FROM \\\"__mj_bizappscollaboration\\\".\\\"SpaceGrant\\\" AS sg INNER JOIN \\\"__mj_bizappscollaboration\\\".\\\"Space\\\" AS sp ON sp.\\\"ID\\\" = \\\"SpaceAgentSourceReceipt\\\".\\\"SpaceID\\\" WHERE sg.\\\"Kind\\\" = 'KnowledgeSource' AND sg.\\\"Mode\\\" = 'Extend' AND (LOWER(sg.\\\"TargetRecordID\\\") = LOWER(CAST(\\\"SpaceAgentSourceReceipt\\\".\\\"ContentSourceID\\\" AS TEXT)) OR LOWER(sg.\\\"TargetRecordID\\\") = 'id|' || LOWER(CAST(\\\"SpaceAgentSourceReceipt\\\".\\\"ContentSourceID\\\" AS TEXT))) AND (sg.\\\"SpaceID\\\" = sp.\\\"ID\\\" OR (sg.\\\"SpaceID\\\" IN (SELECT rhc.\\\"AncestorUUID\\\" FROM \\\"__mj\\\".\\\"RecordHierarchyClosure\\\" AS rhc INNER JOIN \\\"__mj_bizappscollaboration\\\".\\\"Space\\\" AS anc ON anc.\\\"ID\\\" = rhc.\\\"AncestorUUID\\\" WHERE rhc.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND rhc.\\\"InheritanceScope\\\" = 'Membership' AND rhc.\\\"DescendantUUID\\\" = sp.\\\"ID\\\" AND anc.\\\"SpaceTypeID\\\" = sp.\\\"SpaceTypeID\\\")) OR (sg.\\\"SpaceID\\\" IS NULL AND sg.\\\"SpaceTypeID\\\" = sp.\\\"SpaceTypeID\\\") OR (sg.\\\"SpaceID\\\" IS NULL AND sg.\\\"SpaceTypeID\\\" IS NULL)) AND (\\\"SpaceAgentSourceReceipt\\\".\\\"Band\\\" = 'Team' OR sg.\\\"Band\\\" = 'Shared') AND NOT EXISTS (SELECT 1 FROM \\\"__mj_bizappscollaboration\\\".\\\"SpaceGrant\\\" AS rm WHERE rm.\\\"Kind\\\" = 'KnowledgeSource' AND rm.\\\"Mode\\\" = 'Remove' AND (rm.\\\"SpaceID\\\" = sp.\\\"ID\\\" OR rm.\\\"SpaceID\\\" IN (SELECT rhc_rm.\\\"AncestorUUID\\\" FROM \\\"__mj\\\".\\\"RecordHierarchyClosure\\\" AS rhc_rm INNER JOIN \\\"__mj_bizappscollaboration\\\".\\\"Space\\\" AS anc_rm ON anc_rm.\\\"ID\\\" = rhc_rm.\\\"AncestorUUID\\\" WHERE rhc_rm.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND rhc_rm.\\\"InheritanceScope\\\" = 'Membership' AND rhc_rm.\\\"DescendantUUID\\\" = sp.\\\"ID\\\" AND anc_rm.\\\"SpaceTypeID\\\" = sp.\\\"SpaceTypeID\\\" AND (sg.\\\"SpaceID\\\" IS NULL OR EXISTS (SELECT 1 FROM \\\"__mj\\\".\\\"RecordHierarchyClosure\\\" AS rhc_sg WHERE rhc_sg.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND rhc_sg.\\\"InheritanceScope\\\" = 'Membership' AND rhc_sg.\\\"DescendantUUID\\\" = sp.\\\"ID\\\" AND rhc_sg.\\\"AncestorUUID\\\" = sg.\\\"SpaceID\\\" AND rhc_rm.\\\"Depth\\\" <= rhc_sg.\\\"Depth\\\")))) AND (LOWER(rm.\\\"TargetRecordID\\\") = LOWER(CAST(\\\"SpaceAgentSourceReceipt\\\".\\\"ContentSourceID\\\" AS TEXT)) OR LOWER(rm.\\\"TargetRecordID\\\") = 'id|' || LOWER(CAST(\\\"SpaceAgentSourceReceipt\\\".\\\"ContentSourceID\\\" AS TEXT))))))))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -595,8 +258,9 @@
     },
     "fields": {
       "Name": "Collaboration: Space Notice Events In Reach",
-      "Description": "Space notice events in spaces the caller reaches, filtered by Team/Shared band.",
-      "FilterText": "(SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE CanSeeTeam = 1) OR (Band = N'Shared' AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
+      "Description": "Native/Native RLS: Space notice events in spaces the caller reaches via RecordAccessGrant, gated by Team/Shared band.",
+      "FilterText": "([SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= 1\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())) OR ([Band] = N'Shared' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= 2\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE()))))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= 1\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())) OR (\\\"Band\\\" = 'Shared' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= 2\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW()))))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -605,8 +269,9 @@
     },
     "fields": {
       "Name": "Collaboration: Own Space Notice Watermarks",
-      "Description": "Per-member space notice watermarks owned by the caller in spaces they reach.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))))"
+      "Description": "Native/Native RLS: Per-member space notice watermarks owned by the caller in spaces they reach via RecordAccessGrant.",
+      "FilterText": "([UserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE())))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"UserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW())))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -615,8 +280,9 @@
     },
     "fields": {
       "Name": "Collaboration: Own Space Digest Checkpoints",
-      "Description": "Digest cursor checkpoints owned by the caller.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND (SpaceID IS NULL OR SpaceID IN (SELECT SpaceID FROM [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
+      "Description": "Native/Native RLS: Digest cursor checkpoints owned by the caller.",
+      "FilterText": "([UserID] = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND ([SpaceID] IS NULL OR [SpaceID] IN (SELECT [rag].[RecordUUID]\nFROM [__mj].[RecordAccessGrant] AS [rag]\nINNER JOIN [__mj].[vwUserEffectivePrincipals] AS [uep]\n    ON [uep].[PrincipalType] = [rag].[PrincipalType]\n   AND [uep].[PrincipalID] = [rag].[PrincipalID]\nWHERE [rag].[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\n  AND [rag].[RecordUUID] IS NOT NULL\n  AND [uep].[UserID] = '{{UserID}}'\n  AND [rag].[CanRead] = 1\n  AND [uep].[MaxVisibilityTier] <= [rag].[MaxVisibilityTier]\n  AND ([rag].[InheritUpHierarchy] = 1 OR [uep].[ViaHierarchy] = 0)\n  AND ([rag].[ExpiresAt] IS NULL OR [rag].[ExpiresAt] > GETUTCDATE()))))",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"UserID\\\" = '{{UserID}}' AND '{{IsAnonymous}}' <> '1' AND (\\\"SpaceID\\\" IS NULL OR \\\"SpaceID\\\" IN (SELECT rag.\\\"RecordUUID\\\"\\nFROM \\\"__mj\\\".\\\"RecordAccessGrant\\\" AS rag\\nINNER JOIN \\\"__mj\\\".\\\"vwUserEffectivePrincipals\\\" AS uep\\n    ON uep.\\\"PrincipalType\\\" = rag.\\\"PrincipalType\\\"\\n   AND uep.\\\"PrincipalID\\\" = rag.\\\"PrincipalID\\\"\\nWHERE rag.\\\"EntityID\\\" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'\\n  AND rag.\\\"RecordUUID\\\" IS NOT NULL\\n  AND uep.\\\"UserID\\\" = '{{UserID}}'\\n  AND rag.\\\"CanRead\\\" = TRUE\\n  AND uep.\\\"MaxVisibilityTier\\\" <= rag.\\\"MaxVisibilityTier\\\"\\n  AND (rag.\\\"InheritUpHierarchy\\\" = TRUE OR uep.\\\"ViaHierarchy\\\" = FALSE)\\n  AND (rag.\\\"ExpiresAt\\\" IS NULL OR rag.\\\"ExpiresAt\\\" > NOW()))))\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   },
   {
@@ -625,98 +291,9 @@
     },
     "fields": {
       "Name": "Collaboration: Artifact Type Catalog",
-      "Description": "Enabled artifact types catalog so Space Participant can resolve artifact viewer plugins (Markdown, Presentation, PDF, etc.).",
-      "FilterText": "(IsEnabled = 1)"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10002-4F50-4A6B-8C9D-0E1F2A3B4C62"
-    },
-    "fields": {
-      "Name": "Collaboration: Artifacts In Reach",
-      "Description": "Artifacts owned by the caller or filed as a Shared (or visible Team) item in a space the caller reaches via direct MJ: Artifacts SpaceItem or SpaceItem.ArtifactVersionID.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR ID IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND (a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR ID IN (SELECT av.ArtifactID FROM [__mj].[ArtifactVersion] AS av INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av.ID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE a.CanSeeTeam = 1 OR si.Band = N'Shared'))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10003-4F50-4A6B-8C9D-0E1F2A3B4C63"
-    },
-    "fields": {
-      "Name": "Collaboration: Artifact Versions In Reach",
-      "Description": "Artifact versions belonging to an artifact the caller owns or reaches via a visible SpaceItem.",
-      "FilterText": "(ArtifactID IN (SELECT art.ID FROM [__mj].[Artifact] AS art WHERE art.UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) OR ArtifactID IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND (a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR ArtifactID IN (SELECT av.ArtifactID FROM [__mj].[ArtifactVersion] AS av INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av.ID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE a.CanSeeTeam = 1 OR si.Band = N'Shared'))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10004-4F50-4A6B-8C9D-0E1F2A3B4C64"
-    },
-    "fields": {
-      "Name": "Collaboration: Artifact Version Attributes In Reach",
-      "Description": "Artifact version attributes whose version belongs to an artifact the caller owns or reaches via a visible SpaceItem.",
-      "FilterText": "(ArtifactVersionID IN (SELECT av.ID FROM [__mj].[ArtifactVersion] AS av WHERE av.ArtifactID IN (SELECT art.ID FROM [__mj].[Artifact] AS art WHERE art.UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) OR av.ArtifactID IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND (a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR av.ArtifactID IN (SELECT av2.ArtifactID FROM [__mj].[ArtifactVersion] AS av2 INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av2.ID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE a.CanSeeTeam = 1 OR si.Band = N'Shared')))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10005-4F50-4A6B-8C9D-0E1F2A3B4C65"
-    },
-    "fields": {
-      "Name": "Collaboration: Own Artifact Permissions",
-      "Description": "Artifact permission rows granted directly to the caller.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10006-4F50-4A6B-8C9D-0E1F2A3B4C66"
-    },
-    "fields": {
-      "Name": "Collaboration: Own Artifact Uses",
-      "Description": "Artifact usage rows belonging to the caller on artifact versions in reach.",
-      "FilterText": "(UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) AND ArtifactVersionID IN (SELECT av.ID FROM [__mj].[ArtifactVersion] AS av WHERE av.ArtifactID IN (SELECT art.ID FROM [__mj].[Artifact] AS art WHERE art.UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) OR av.ArtifactID IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND (a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR av.ArtifactID IN (SELECT av2.ArtifactID FROM [__mj].[ArtifactVersion] AS av2 INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av2.ID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE a.CanSeeTeam = 1 OR si.Band = N'Shared')))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10007-4F50-4A6B-8C9D-0E1F2A3B4C67"
-    },
-    "fields": {
-      "Name": "Collaboration: Conversation Detail Artifacts In Reach",
-      "Description": "Conversation detail artifact links whose conversation is a space chat the caller reaches.",
-      "FilterText": "(ConversationDetailID IN (SELECT cd.ID FROM [__mj].[ConversationDetail] AS cd INNER JOIN [__mj_BizAppsCollaboration].[SpaceChat] AS sc ON sc.ConversationID = cd.ConversationID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = sc.SpaceID WHERE (sc.Kind IN (N'General', N'Topic') OR (sc.Kind = N'Private' AND a.CanSeeTeam = 1) OR (sc.Kind = N'Assistant' AND sc.OwnerUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)))))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10008-4F50-4A6B-8C9D-0E1F2A3B4C68"
-    },
-    "fields": {
-      "Name": "Collaboration: Artifacts In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Artifacts row no space holds, plus the space artifacts the caller owns or reaches.",
-      "FilterText": "((UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR ID IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND (a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR ID IN (SELECT av.ArtifactID FROM [__mj].[ArtifactVersion] AS av INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av.ID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR (ID NOT IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IS NOT NULL) AND ID NOT IN (SELECT av.ArtifactID FROM [__mj].[ArtifactVersion] AS av INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av.ID WHERE av.ArtifactID IS NOT NULL)))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69"
-    },
-    "fields": {
-      "Name": "Collaboration: Artifact Versions In Reach Or Outside Collaboration",
-      "Description": "UI role: every MJ: Artifact Versions row of an artifact no space holds, plus the space artifact versions the caller owns or reaches.",
-      "FilterText": "((ArtifactID IN (SELECT art.ID FROM [__mj].[Artifact] AS art WHERE art.UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) OR ArtifactID IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND (a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR ArtifactID IN (SELECT av.ArtifactID FROM [__mj].[ArtifactVersion] AS av INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av.ID INNER JOIN [__mj_BizAppsCollaboration].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS a ON a.SpaceID = si.SpaceID WHERE a.CanSeeTeam = 1 OR si.Band = N'Shared')) OR (ArtifactID NOT IN (SELECT TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) FROM [__mj_BizAppsCollaboration].[SpaceItem] AS si WHERE si.EntityID = (SELECT e.ID FROM [__mj].[Entity] AS e WHERE e.Name = N'MJ: Artifacts') AND TRY_CAST(SUBSTRING(si.RecordID, CASE WHEN si.RecordID LIKE N'ID|%' THEN 4 ELSE 1 END, 450) AS UNIQUEIDENTIFIER) IS NOT NULL) AND ArtifactID NOT IN (SELECT av.ArtifactID FROM [__mj].[ArtifactVersion] AS av INNER JOIN [__mj_BizAppsCollaboration].[SpaceItem] AS si ON si.ArtifactVersionID = av.ID WHERE av.ArtifactID IS NOT NULL)))"
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "E9A10010-4F50-4A6B-8C9D-0E1F2A3B4C70"
-    },
-    "fields": {
-      "Name": "Collaboration: Own Meeting Attendee Row",
-      "Description": "Allows an invited Space Participant to update their own RSVP response on a meeting they reach through fnCollaborationMeetingAccess.",
-      "FilterText": "((UserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER) OR PersonID IN (SELECT p.ID FROM [__mj_BizAppsCommon].[Person] AS p WHERE p.LinkedUserID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))) AND MeetingID IN (SELECT MeetingID FROM [__mj_BizAppsCollaboration].[fnCollaborationMeetingAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) WHERE MeetingID IS NOT NULL))"
+      "Description": "Enabled artifact types catalog so Space Participant can resolve artifact viewer plugins.",
+      "FilterText": "([IsEnabled] = 1)",
+      "PlatformVariants": "{\"FilterText\":{\"postgresql\":\"(\\\"IsEnabled\\\" = TRUE)\"},\"_meta\":{\"translatedBy\":\"manual\",\"sourceDialect\":\"sqlserver\",\"verified\":true}}"
     }
   }
 ]

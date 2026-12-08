@@ -1,0 +1,34 @@
+[
+  {
+    "_comments": [
+      "Seeds Hierarchy.IsHierarchy=true and MaintainClosure=true (Membership, gated by InheritsMembership) in EntityField.Configuration for Space.ParentID.",
+      "Replaces recursive fnCollaborationAccess / fnCollaborationSpaceAndAncestors TVFs with __mj.RecordHierarchyClosure."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Collaboration: Spaces"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": true,
+                "MaintainClosure": true,
+                "ClosureInheritanceColumn": "InheritsMembership",
+                "ClosureInheritanceScope": "Membership",
+                "MaxClosureDepth": 32
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces&Name=ParentID"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces"
+    }
+  }
+]
