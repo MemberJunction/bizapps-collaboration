@@ -57,8 +57,12 @@ BEGIN
         ADD [RecordUUID] AS TRY_CONVERT(
             UNIQUEIDENTIFIER,
             CASE
-                WHEN [RecordID] LIKE N'ID|%' THEN SUBSTRING([RecordID], 4, 36)
-                ELSE [RecordID]
+                WHEN LEN(LTRIM(RTRIM([RecordID]))) = 39
+                 AND UPPER(LEFT(LTRIM(RTRIM([RecordID])), 3)) = N'ID|'
+                    THEN SUBSTRING(LTRIM(RTRIM([RecordID])), 4, 36)
+                WHEN LEN(LTRIM(RTRIM([RecordID]))) = 36
+                    THEN LTRIM(RTRIM([RecordID]))
+                ELSE NULL
             END
         ) PERSISTED;
 END;
@@ -458,7 +462,7 @@ END;
 GO
 
 -- -----------------------------------------------------------------------------
--- 4c. Tier-1 Owner grant trigger: Space.OwnerID -> __mj.RecordAccessGrant
+-- 4c. Live grant projection trigger: Space (Owner + Space visibility + cascade on StatusID/ClosedAt)
 -- -----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 GO
@@ -477,9 +481,282 @@ BEGIN
 
     IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
     BEGIN
-        IF NOT (UPDATE([ID]) OR UPDATE([OwnerID]))
+        IF NOT (UPDATE([ID]) OR UPDATE([OwnerID]) OR UPDATE([StatusID]) OR UPDATE([ClosedAt]) OR UPDATE([SpaceTypeID]))
             RETURN;
     END;
+
+    DECLARE @AffectedSpaces TABLE (
+        SpaceID   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+        SourceKey NVARCHAR(250) NOT NULL
+    );
+
+    INSERT INTO @AffectedSpaces (SpaceID, SourceKey)
+    SELECT DISTINCT src.[ID], LOWER(CONVERT(NVARCHAR(36), src.[ID]))
+    FROM (
+        SELECT [ID] FROM deleted
+        UNION ALL
+        SELECT [ID] FROM inserted
+    ) AS src;
+
+    DELETE rag
+    FROM [${mjSchema}].[RecordAccessGrant] AS rag
+    INNER JOIN @AffectedSpaces AS a ON rag.[SourceRecordKey] = a.SourceKey
+    WHERE rag.[SourceEntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
+      AND rag.[SourceKind] IN (N'Owner', N'Projector');
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        DECLARE @EffStatus TABLE (
+            SpaceID  UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+            Visible  BIT NOT NULL,
+            ReadOnly BIT NOT NULL
+        );
+
+        INSERT INTO @EffStatus (SpaceID, Visible, ReadOnly)
+        SELECT
+            i.[ID],
+            CAST(COALESCE(named.[Visible], derived.[Visible], 1) AS BIT),
+            CAST(COALESCE(named.[ReadOnly], derived.[ReadOnly], CASE WHEN i.[ClosedAt] IS NULL THEN 0 ELSE 1 END) AS BIT)
+        FROM inserted AS i
+        LEFT JOIN [${flyway:defaultSchema}].[SpaceTypeStatus] AS named ON named.[ID] = i.[StatusID]
+        OUTER APPLY (
+            SELECT TOP 1 d.[Visible], d.[ReadOnly]
+            FROM [${flyway:defaultSchema}].[SpaceTypeStatus] AS d
+            WHERE d.[SpaceTypeID] = i.[SpaceTypeID]
+              AND ((i.[ClosedAt] IS NULL AND d.[IsDefault] = 1) OR (i.[ClosedAt] IS NOT NULL AND d.[IsTerminal] = 1))
+            ORDER BY d.[Sequence]
+        ) AS derived;
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            i.[ID],
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            N'User',
+            i.[OwnerID],
+            1, 1, 0, 1, 0, 0, 1,
+            N'Owner',
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            NULL
+        FROM inserted AS i
+        WHERE i.[OwnerID] IS NOT NULL
+          AND i.[OwnerID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            i.[ID],
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            N'Space',
+            i.[ID],
+            1,
+            CASE WHEN st.ReadOnly = 1 THEN 0 ELSE 1 END,
+            0, 0, 2, 1, 1,
+            N'Projector',
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            NULL
+        FROM inserted AS i
+        INNER JOIN @EffStatus AS st ON st.SpaceID = i.[ID]
+        WHERE st.Visible = 1;
+
+        -- Cascade visibility/read-only updates to child SpaceItem, SpaceChat, SpaceNote grants on status change
+        IF EXISTS (SELECT 1 FROM deleted) AND (UPDATE([StatusID]) OR UPDATE([ClosedAt]) OR UPDATE([SpaceTypeID]))
+        BEGIN
+            UPDATE si SET si.[Band] = si.[Band]
+            FROM [${flyway:defaultSchema}].[SpaceItem] AS si
+            INNER JOIN @AffectedSpaces AS a ON a.SpaceID = si.[SpaceID];
+
+            UPDATE sc SET sc.[Status] = sc.[Status]
+            FROM [${flyway:defaultSchema}].[SpaceChat] AS sc
+            INNER JOIN @AffectedSpaces AS a ON a.SpaceID = sc.[SpaceID];
+
+            UPDATE sn SET sn.[Visibility] = sn.[Visibility]
+            FROM [${flyway:defaultSchema}].[SpaceNote] AS sn
+            INNER JOIN @AffectedSpaces AS a ON a.SpaceID = sn.[SpaceID];
+        END;
+    END;
+END;
+GO
+
+-- -----------------------------------------------------------------------------
+-- 4d. Live grant projection trigger: SpaceItem (+ polymorphic target + Artifact)
+-- -----------------------------------------------------------------------------
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpaceItem_ProjectRecordAccessGrants]
+ON [${flyway:defaultSchema}].[SpaceItem]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
+
+    DECLARE @AffectedItems TABLE (
+        ItemID      UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+        SourceKey   NVARCHAR(250) NOT NULL,
+        ArtifactKey NVARCHAR(250) NOT NULL
+    );
+
+    INSERT INTO @AffectedItems (ItemID, SourceKey, ArtifactKey)
+    SELECT DISTINCT
+        src.[ID],
+        LOWER(CONVERT(NVARCHAR(36), src.[ID])),
+        LOWER(CONVERT(NVARCHAR(36), src.[ID])) + N'|artifact'
+    FROM (
+        SELECT [ID] FROM deleted
+        UNION ALL
+        SELECT [ID] FROM inserted
+    ) AS src;
+
+    DELETE rag
+    FROM [${mjSchema}].[RecordAccessGrant] AS rag
+    WHERE rag.[SourceEntityID] = '41165FEC-A52B-469A-A880-3B108C39A65E'
+      AND rag.[SourceKind] = N'SpaceItem'
+      AND (
+          rag.[SourceRecordKey] IN (SELECT SourceKey FROM @AffectedItems)
+          OR rag.[SourceRecordKey] IN (SELECT ArtifactKey FROM @AffectedItems)
+      );
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        DECLARE @SpaceStatus TABLE (
+            SpaceID  UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+            Visible  BIT NOT NULL,
+            ReadOnly BIT NOT NULL
+        );
+
+        INSERT INTO @SpaceStatus (SpaceID, Visible, ReadOnly)
+        SELECT DISTINCT
+            s.[ID],
+            CAST(COALESCE(named.[Visible], derived.[Visible], 1) AS BIT),
+            CAST(COALESCE(named.[ReadOnly], derived.[ReadOnly], CASE WHEN s.[ClosedAt] IS NULL THEN 0 ELSE 1 END) AS BIT)
+        FROM [${flyway:defaultSchema}].[Space] AS s
+        INNER JOIN (SELECT DISTINCT [SpaceID] FROM inserted) AS si ON si.[SpaceID] = s.[ID]
+        LEFT JOIN [${flyway:defaultSchema}].[SpaceTypeStatus] AS named ON named.[ID] = s.[StatusID]
+        OUTER APPLY (
+            SELECT TOP 1 d.[Visible], d.[ReadOnly]
+            FROM [${flyway:defaultSchema}].[SpaceTypeStatus] AS d
+            WHERE d.[SpaceTypeID] = s.[SpaceTypeID]
+              AND ((s.[ClosedAt] IS NULL AND d.[IsDefault] = 1) OR (s.[ClosedAt] IS NOT NULL AND d.[IsTerminal] = 1))
+            ORDER BY d.[Sequence]
+        ) AS derived;
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            '41165FEC-A52B-469A-A880-3B108C39A65E',
+            i.[ID],
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            N'Space',
+            i.[SpaceID],
+            1,
+            CASE WHEN st.ReadOnly = 1 THEN 0 ELSE 1 END,
+            0, 0,
+            CASE WHEN i.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
+            1, 1,
+            N'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            NULL
+        FROM inserted AS i
+        INNER JOIN @SpaceStatus AS st ON st.SpaceID = i.[SpaceID]
+        WHERE st.Visible = 1;
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            i.[EntityID],
+            i.[RecordUUID],
+            CASE
+                WHEN i.[RecordUUID] IS NOT NULL THEN LOWER(CONVERT(NVARCHAR(36), i.[RecordUUID]))
+                WHEN [${mjSchema}].[fn_mj_rls_utf8_byte_length](LOWER(TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[RecordID])))) <= 350
+                    THEN CONVERT(NVARCHAR(350), LOWER(TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[RecordID]))))
+                ELSE CONVERT(NVARCHAR(350), N'sha256:' + [${mjSchema}].[fn_mj_rls_utf8_sha256](LOWER(TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[RecordID])))))
+            END,
+            N'Space',
+            i.[SpaceID],
+            1,
+            CASE WHEN st.ReadOnly = 1 THEN 0 ELSE 1 END,
+            0, 0,
+            CASE WHEN i.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
+            1, 1,
+            N'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            NULL
+        FROM inserted AS i
+        INNER JOIN @SpaceStatus AS st ON st.SpaceID = i.[SpaceID]
+        WHERE st.Visible = 1
+          AND i.[EntityID] <> '41165FEC-A52B-469A-A880-3B108C39A65E'
+          AND i.[RecordID] IS NOT NULL
+          AND LEN(LTRIM(RTRIM(i.[RecordID]))) > 0;
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            'F48D2341-8667-40BB-BCA8-87D7F80E16CD',
+            av.[ArtifactID],
+            LOWER(CONVERT(NVARCHAR(36), av.[ArtifactID])),
+            N'Space',
+            i.[SpaceID],
+            1, 0, 0, 0,
+            CASE WHEN i.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
+            1, 1,
+            N'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])) + N'|artifact',
+            NULL
+        FROM inserted AS i
+        INNER JOIN @SpaceStatus AS st ON st.SpaceID = i.[SpaceID]
+        INNER JOIN [${mjSchema}].[ArtifactVersion] AS av ON av.[ID] = i.[ArtifactVersionID]
+        WHERE st.Visible = 1
+          AND i.[ArtifactVersionID] IS NOT NULL
+          AND av.[ArtifactID] IS NOT NULL;
+    END;
+END;
+GO
+
+-- -----------------------------------------------------------------------------
+-- 4e. Live grant projection trigger: SpaceChat (+ linked MJ: Conversations)
+-- -----------------------------------------------------------------------------
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpaceChat_ProjectRecordAccessGrants]
+ON [${flyway:defaultSchema}].[SpaceChat]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
 
     DECLARE @AffectedKeys TABLE (SourceKey NVARCHAR(250) NOT NULL PRIMARY KEY);
 
@@ -494,37 +771,231 @@ BEGIN
     DELETE rag
     FROM [${mjSchema}].[RecordAccessGrant] AS rag
     INNER JOIN @AffectedKeys AS ak ON rag.[SourceRecordKey] = ak.SourceKey
-    WHERE rag.[SourceEntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-      AND rag.[SourceKind] = N'Owner';
+    WHERE rag.[SourceEntityID] = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'
+      AND rag.[SourceKind] = N'Projector';
 
     IF EXISTS (SELECT 1 FROM inserted)
     BEGIN
+        DECLARE @SpaceStatus TABLE (
+            SpaceID  UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+            Visible  BIT NOT NULL,
+            ReadOnly BIT NOT NULL
+        );
+
+        INSERT INTO @SpaceStatus (SpaceID, Visible, ReadOnly)
+        SELECT DISTINCT
+            s.[ID],
+            CAST(COALESCE(named.[Visible], derived.[Visible], 1) AS BIT),
+            CAST(COALESCE(named.[ReadOnly], derived.[ReadOnly], CASE WHEN s.[ClosedAt] IS NULL THEN 0 ELSE 1 END) AS BIT)
+        FROM [${flyway:defaultSchema}].[Space] AS s
+        INNER JOIN (SELECT DISTINCT [SpaceID] FROM inserted) AS sc ON sc.[SpaceID] = s.[ID]
+        LEFT JOIN [${flyway:defaultSchema}].[SpaceTypeStatus] AS named ON named.[ID] = s.[StatusID]
+        OUTER APPLY (
+            SELECT TOP 1 d.[Visible], d.[ReadOnly]
+            FROM [${flyway:defaultSchema}].[SpaceTypeStatus] AS d
+            WHERE d.[SpaceTypeID] = s.[SpaceTypeID]
+              AND ((s.[ClosedAt] IS NULL AND d.[IsDefault] = 1) OR (s.[ClosedAt] IS NOT NULL AND d.[IsTerminal] = 1))
+            ORDER BY d.[Sequence]
+        ) AS derived;
+
         INSERT INTO [${mjSchema}].[RecordAccessGrant]
             ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
              [CanRead], [CanUpdate], [CanDelete], [CanShare],
              [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
              [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
         SELECT
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            i.[ID],
-            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
-            N'User',
-            i.[OwnerID],
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2',
+            sc.[ID],
+            LOWER(CONVERT(NVARCHAR(36), sc.[ID])),
+            CASE WHEN sc.[Kind] = N'Assistant' THEN N'User' ELSE N'Space' END,
+            CASE WHEN sc.[Kind] = N'Assistant' THEN sc.[OwnerUserID] ELSE sc.[SpaceID] END,
             1,
+            CASE WHEN st.ReadOnly = 0 AND sc.[Status] = N'Active' THEN 1 ELSE 0 END,
+            0, 0,
+            CASE WHEN sc.[Kind] = N'Assistant' THEN CAST(0 AS TINYINT) WHEN sc.[Kind] = N'Private' THEN CAST(1 AS TINYINT) ELSE CAST(2 AS TINYINT) END,
+            CASE WHEN sc.[Kind] = N'Assistant' THEN 0 ELSE 1 END,
             1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            N'Owner',
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            N'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2',
+            LOWER(CONVERT(NVARCHAR(36), sc.[ID])),
             NULL
-        FROM inserted AS i
-        WHERE i.[OwnerID] IS NOT NULL
-          AND i.[OwnerID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
+        FROM inserted AS sc
+        INNER JOIN @SpaceStatus AS st ON st.SpaceID = sc.[SpaceID]
+        WHERE st.Visible = 1
+          AND (sc.[Kind] <> N'Assistant' OR (sc.[OwnerUserID] IS NOT NULL AND sc.[OwnerUserID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'));
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            '13248F34-2837-EF11-86D4-6045BDEE16E6',
+            sc.[ConversationID],
+            LOWER(CONVERT(NVARCHAR(36), sc.[ConversationID])),
+            CASE WHEN sc.[Kind] = N'Assistant' THEN N'User' ELSE N'Space' END,
+            CASE WHEN sc.[Kind] = N'Assistant' THEN sc.[OwnerUserID] ELSE sc.[SpaceID] END,
+            1,
+            CASE WHEN st.ReadOnly = 0 AND sc.[Status] = N'Active' THEN 1 ELSE 0 END,
+            0, 0,
+            CASE WHEN sc.[Kind] = N'Assistant' THEN CAST(0 AS TINYINT) WHEN sc.[Kind] = N'Private' THEN CAST(1 AS TINYINT) ELSE CAST(2 AS TINYINT) END,
+            CASE WHEN sc.[Kind] = N'Assistant' THEN 0 ELSE 1 END,
+            1,
+            N'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2',
+            LOWER(CONVERT(NVARCHAR(36), sc.[ID])),
+            NULL
+        FROM inserted AS sc
+        INNER JOIN @SpaceStatus AS st ON st.SpaceID = sc.[SpaceID]
+        WHERE st.Visible = 1
+          AND sc.[ConversationID] IS NOT NULL
+          AND (sc.[Kind] <> N'Assistant' OR (sc.[OwnerUserID] IS NOT NULL AND sc.[OwnerUserID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'));
     END;
+END;
+GO
+
+-- -----------------------------------------------------------------------------
+-- 4f. Live grant projection trigger: SpaceNote (Author Owner + Space visibility)
+-- -----------------------------------------------------------------------------
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpaceNote_ProjectRecordAccessGrants]
+ON [${flyway:defaultSchema}].[SpaceNote]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
+
+    DECLARE @AffectedKeys TABLE (SourceKey NVARCHAR(250) NOT NULL PRIMARY KEY);
+
+    INSERT INTO @AffectedKeys (SourceKey)
+    SELECT DISTINCT LOWER(CONVERT(NVARCHAR(36), src.[ID]))
+    FROM (
+        SELECT [ID] FROM deleted
+        UNION ALL
+        SELECT [ID] FROM inserted
+    ) AS src;
+
+    DELETE rag
+    FROM [${mjSchema}].[RecordAccessGrant] AS rag
+    INNER JOIN @AffectedKeys AS ak ON rag.[SourceRecordKey] = ak.SourceKey
+    WHERE rag.[SourceEntityID] = 'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'
+      AND rag.[SourceKind] IN (N'Owner', N'Projector');
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        DECLARE @SpaceStatus TABLE (
+            SpaceID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+            Visible BIT NOT NULL
+        );
+
+        INSERT INTO @SpaceStatus (SpaceID, Visible)
+        SELECT DISTINCT
+            s.[ID],
+            CAST(COALESCE(named.[Visible], derived.[Visible], 1) AS BIT)
+        FROM [${flyway:defaultSchema}].[Space] AS s
+        INNER JOIN (SELECT DISTINCT [SpaceID] FROM inserted) AS sn ON sn.[SpaceID] = s.[ID]
+        LEFT JOIN [${flyway:defaultSchema}].[SpaceTypeStatus] AS named ON named.[ID] = s.[StatusID]
+        OUTER APPLY (
+            SELECT TOP 1 d.[Visible]
+            FROM [${flyway:defaultSchema}].[SpaceTypeStatus] AS d
+            WHERE d.[SpaceTypeID] = s.[SpaceTypeID]
+              AND ((s.[ClosedAt] IS NULL AND d.[IsDefault] = 1) OR (s.[ClosedAt] IS NOT NULL AND d.[IsTerminal] = 1))
+            ORDER BY d.[Sequence]
+        ) AS derived;
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9',
+            sn.[ID],
+            LOWER(CONVERT(NVARCHAR(36), sn.[ID])),
+            N'User',
+            sn.[AuthorUserID],
+            1, 1, 1, 0, 0, 0, 0,
+            N'Owner',
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9',
+            LOWER(CONVERT(NVARCHAR(36), sn.[ID])),
+            NULL
+        FROM inserted AS sn
+        WHERE sn.[AuthorUserID] IS NOT NULL
+          AND sn.[AuthorUserID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
+
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9',
+            sn.[ID],
+            LOWER(CONVERT(NVARCHAR(36), sn.[ID])),
+            N'Space',
+            sn.[SpaceID],
+            1, 0, 0, 0,
+            CASE WHEN sn.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
+            1, 0,
+            N'Projector',
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9',
+            LOWER(CONVERT(NVARCHAR(36), sn.[ID])),
+            NULL
+        FROM inserted AS sn
+        INNER JOIN @SpaceStatus AS st ON st.SpaceID = sn.[SpaceID]
+        WHERE st.Visible = 1
+          AND sn.[Visibility] = N'Space';
+    END;
+END;
+GO
+
+-- -----------------------------------------------------------------------------
+-- 4g. Live cascade trigger: SpaceTypeStatus (Visible / ReadOnly / Default / Terminal)
+-- -----------------------------------------------------------------------------
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpaceTypeStatus_CascadeRecordAccessGrants]
+ON [${flyway:defaultSchema}].[SpaceTypeStatus]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
+
+    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
+    BEGIN
+        IF NOT (UPDATE([Visible]) OR UPDATE([ReadOnly]) OR UPDATE([IsDefault]) OR UPDATE([IsTerminal]) OR UPDATE([Sequence]))
+            RETURN;
+    END;
+
+    DECLARE @AffectedTypes TABLE (SpaceTypeID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
+
+    INSERT INTO @AffectedTypes (SpaceTypeID)
+    SELECT DISTINCT src.[SpaceTypeID]
+    FROM (
+        SELECT [SpaceTypeID] FROM deleted WHERE [SpaceTypeID] IS NOT NULL
+        UNION
+        SELECT [SpaceTypeID] FROM inserted WHERE [SpaceTypeID] IS NOT NULL
+    ) AS src;
+
+    IF NOT EXISTS (SELECT 1 FROM @AffectedTypes)
+        RETURN;
+
+    UPDATE s SET s.[StatusID] = s.[StatusID]
+    FROM [${flyway:defaultSchema}].[Space] AS s
+    INNER JOIN @AffectedTypes AS at ON at.SpaceTypeID = s.[SpaceTypeID];
 END;
 GO
 
@@ -847,7 +1318,7 @@ SELECT
     0,
     0,
     2,
-    0,
+    1,
     1,
     N'Projector',
     '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
@@ -874,7 +1345,7 @@ SELECT
     0,
     0,
     CASE WHEN si.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
-    0,
+    1,
     1,
     N'SpaceItem',
     '41165FEC-A52B-469A-A880-3B108C39A65E',
@@ -894,7 +1365,9 @@ SELECT
     si.[RecordUUID],
     CASE
         WHEN si.[RecordUUID] IS NOT NULL THEN LOWER(CONVERT(NVARCHAR(36), si.[RecordUUID]))
-        ELSE LEFT(LOWER(LTRIM(RTRIM(si.[RecordID]))), 350)
+        WHEN [${mjSchema}].[fn_mj_rls_utf8_byte_length](LOWER(TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), si.[RecordID])))) <= 350
+            THEN CONVERT(NVARCHAR(350), LOWER(TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), si.[RecordID]))))
+        ELSE CONVERT(NVARCHAR(350), N'sha256:' + [${mjSchema}].[fn_mj_rls_utf8_sha256](LOWER(TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), si.[RecordID])))))
     END,
     N'Space',
     si.[SpaceID],
@@ -903,7 +1376,7 @@ SELECT
     0,
     0,
     CASE WHEN si.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
-    0,
+    1,
     1,
     N'SpaceItem',
     '41165FEC-A52B-469A-A880-3B108C39A65E',
@@ -932,7 +1405,7 @@ SELECT
     0,
     0,
     CASE WHEN si.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
-    0,
+    1,
     1,
     N'SpaceItem',
     '41165FEC-A52B-469A-A880-3B108C39A65E',
@@ -966,7 +1439,7 @@ SELECT
         WHEN sc.[Kind] = N'Private' THEN CAST(1 AS TINYINT)
         ELSE CAST(2 AS TINYINT)
     END,
-    0,
+    CASE WHEN sc.[Kind] = N'Assistant' THEN 0 ELSE 1 END,
     1,
     N'Projector',
     '75E3ED25-C46B-45C1-96F7-91578D88DBE2',
@@ -997,7 +1470,7 @@ SELECT
         WHEN sc.[Kind] = N'Private' THEN CAST(1 AS TINYINT)
         ELSE CAST(2 AS TINYINT)
     END,
-    0,
+    CASE WHEN sc.[Kind] = N'Assistant' THEN 0 ELSE 1 END,
     1,
     N'Projector',
     '75E3ED25-C46B-45C1-96F7-91578D88DBE2',
@@ -1052,7 +1525,7 @@ SELECT
     0,
     0,
     CASE WHEN sn.[Band] = N'Shared' THEN CAST(2 AS TINYINT) ELSE CAST(1 AS TINYINT) END,
-    0,
+    1,
     0,
     N'Projector',
     'CB59DEA7-2155-4A33-B836-ADF2B268D2E9',

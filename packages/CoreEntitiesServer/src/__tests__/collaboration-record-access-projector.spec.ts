@@ -4,11 +4,15 @@ import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { EntityInfo, UserInfo } from '@memberjunction/core';
-import { NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
+import { MJGlobal, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
 import {
+    COLLABORATION_CORE_ARTIFACTS_ENTITY,
     COLLABORATION_CORE_ARTIFACTS_ENTITY_ID,
+    COLLABORATION_CORE_CONVERSATIONS_ENTITY,
     COLLABORATION_CORE_CONVERSATIONS_ENTITY_ID,
+    COLLABORATION_CORE_FILES_ENTITY,
     COLLABORATION_SPACE_CHATS_ENTITY_ID,
+    COLLABORATION_SPACE_GRANTS_ENTITY,
     COLLABORATION_SPACE_ITEMS_ENTITY,
     COLLABORATION_SPACE_ITEMS_ENTITY_ID,
     COLLABORATION_SPACE_MEMBERS_ENTITY_ID,
@@ -23,7 +27,9 @@ import {
     ComputeSpaceItemProjectedGrants,
     ComputeSpaceNoteProjectedGrants,
     ComputeSpaceProjectedGrants,
+    LoadCollaborationRecordAccessProjector,
     ResolveEffectiveSpaceStatus,
+    type IRecordAccessProjector,
     type CollaborationRecordAccessSqlExecutor,
     type CollaborationSqlParam,
     type EffectiveSpaceStatusSnapshot,
@@ -509,8 +515,10 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         assert.equal(teamTargets.length, 2);
         assert.equal(teamTargets[0].Grants[0].MaxVisibilityTier, 1);
         assert.equal(teamTargets[0].Grants[0].CanUpdate, true);
+        assert.equal(teamTargets[0].Grants[0].InheritUpHierarchy, true);
         assert.ok(UUIDsEqual(teamTargets[1].TargetEntityID, CORE_FILES_ENTITY_ID));
         assert.equal(teamTargets[1].Grants[0].MaxVisibilityTier, 1);
+        assert.equal(teamTargets[1].Grants[0].InheritUpHierarchy, true);
 
         const sharedTargets = ComputeSpaceItemProjectedGrants(
             {
@@ -558,14 +566,22 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         assert.equal(gen.length, 2);
         assert.equal(gen[0].Grants[0].PrincipalType, 'Space');
         assert.equal(gen[0].Grants[0].MaxVisibilityTier, 2);
+        assert.equal(gen[0].Grants[0].InheritUpHierarchy, true);
         assert.ok(UUIDsEqual(gen[1].TargetEntityID, COLLABORATION_CORE_CONVERSATIONS_ENTITY_ID));
 
         const priv = ComputeSpaceChatProjectedGrants(
-            { ID: CHAT_PRIVATE_ID, SpaceID: SPACE_A_ID, ConversationID: CONV_PRIVATE_ID, Kind: 'Private', Status: 'Closed', OwnerUserID: null },
+            { ID: CHAT_PRIVATE_ID, SpaceID: SPACE_A_ID, ConversationID: CONV_PRIVATE_ID, Kind: 'Private', Status: 'Active', OwnerUserID: null },
             active,
         );
         assert.equal(priv[0].Grants[0].MaxVisibilityTier, 1);
-        assert.equal(priv[0].Grants[0].CanUpdate, false);
+        assert.equal(priv[0].Grants[0].CanUpdate, true);
+        assert.equal(priv[0].Grants[0].InheritUpHierarchy, true);
+
+        const privClosed = ComputeSpaceChatProjectedGrants(
+            { ID: CHAT_PRIVATE_ID, SpaceID: SPACE_A_ID, ConversationID: CONV_PRIVATE_ID, Kind: 'Private', Status: 'Closed', OwnerUserID: null },
+            active,
+        );
+        assert.equal(privClosed[0].Grants[0].CanUpdate, false);
 
         const asst = ComputeSpaceChatProjectedGrants(
             { ID: CHAT_ASSISTANT_ID, SpaceID: SPACE_A_ID, ConversationID: CONV_ASSISTANT_ID, Kind: 'Assistant', Status: 'Active', OwnerUserID: ASSISTANT_USER_ID },
@@ -574,6 +590,7 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         assert.equal(asst[0].Grants[0].PrincipalType, 'User');
         assert.equal(asst[0].Grants[0].PrincipalID, NormalizeUUID(ASSISTANT_USER_ID));
         assert.equal(asst[0].Grants[0].MaxVisibilityTier, 0);
+        assert.equal(asst[0].Grants[0].InheritUpHierarchy, false);
 
         const anonAsst = ComputeSpaceChatProjectedGrants(
             { ID: CHAT_ASSISTANT_ID, SpaceID: SPACE_A_ID, ConversationID: CONV_ASSISTANT_ID, Kind: 'Assistant', Status: 'Active', OwnerUserID: SHARED_ANONYMOUS_USER_ID_LITERAL },
@@ -653,12 +670,20 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
             assert.ok(driftBefore[0].MissingCount > 0);
             assert.equal(driftBefore[0].OrphanedCount, 1);
 
-            // First reconcile populates all expected grants and deletes the orphan
+            // First reconcile populates all expected grants and deletes the orphan (without nesting BeginTransaction)
+            const commitBefore = exec.CommitCount;
             const first = await projector.ReconcileAll(user, undefined, exec);
             assert.equal(first.RecordsScanned, 9); // 2 spaces + 2 items + 3 chats + 2 notes
             assert.ok(first.GrantsUpserted > 0);
             assert.equal(first.GrantsDeleted, 1);
             assert.equal(exec.TxDepth, 0);
+            assert.equal(exec.CommitCount, commitBefore, 'ReconcileAll must not start a nested transaction');
+
+            // Verify SupportedEntities includes Core targets and omits no-op Space Grants
+            assert.ok(projector.SupportedEntities.includes(COLLABORATION_CORE_FILES_ENTITY));
+            assert.ok(projector.SupportedEntities.includes(COLLABORATION_CORE_ARTIFACTS_ENTITY));
+            assert.ok(projector.SupportedEntities.includes(COLLABORATION_CORE_CONVERSATIONS_ENTITY));
+            assert.ok(!projector.SupportedEntities.includes(COLLABORATION_SPACE_GRANTS_ENTITY));
 
             // Verify Team item got tier 1 on Core MJ: Files and Shared item got tier 2 + Artifact grant
             const fileTeamGrant = exec.Grants.find(
@@ -692,7 +717,7 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
             assert.equal(driftClean[0].OrphanedCount, 0);
             assert.equal(driftClean[0].StaleCount, 0);
 
-            // Direct SyncRecordGrants updates a single SpaceItem grant from Team (tier 1) -> Shared (tier 2)
+            // Direct SyncRecordGrants updates a single SpaceItem grant with ExpiresAt -> CheckDrift detects ExpiresAt drift
             await projector.SyncRecordGrants(
                 'MJ: Files',
                 `ID|${FILE_TEAM_ID}`,
@@ -704,8 +729,10 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
                         PrincipalType: 'Space',
                         PrincipalID: SPACE_A_ID,
                         CanRead: true,
-                        CanUpdate: false,
-                        MaxVisibilityTier: 2,
+                        CanUpdate: true,
+                        MaxVisibilityTier: 1,
+                        InheritUpHierarchy: true,
+                        ExpiresAt: new Date('2030-01-01T00:00:00.000Z'),
                     },
                 ],
                 user,
@@ -795,6 +822,31 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         assert.equal(exec.Closures[0].ID, 'c-core-1');
     });
 
+    it('registers CollaborationRecordAccessProjector with RecordAccessEngine singleton at boot via LoadCollaborationRecordAccessProjector', () => {
+        const registered: IRecordAccessProjector[] = [];
+        const store = MJGlobal.Instance.GetGlobalObjectStore() as {
+            ___SINGLETON__RecordAccessEngine?: { RegisterProjector(p: IRecordAccessProjector): void };
+        };
+        const prev = store.___SINGLETON__RecordAccessEngine;
+        store.___SINGLETON__RecordAccessEngine = {
+            RegisterProjector(p: IRecordAccessProjector): void {
+                registered.push(p);
+            },
+        };
+        try {
+            const didRegister = LoadCollaborationRecordAccessProjector();
+            assert.equal(didRegister, true);
+            assert.equal(registered.length, 1);
+            assert.equal(registered[0], CollaborationRecordAccessProjector.Instance);
+        } finally {
+            if (prev === undefined) {
+                delete store.___SINGLETON__RecordAccessEngine;
+            } else {
+                store.___SINGLETON__RecordAccessEngine = prev;
+            }
+        }
+    });
+
     it('enforces Slice 5 metadata & dual-DB migration invariants (zero Core overrides, zero fn* references, atomic backfill-before-flip)', () => {
         // 1. MaintainClosure on Space.ParentID
         const hierarchyRaw = JSON.parse(
@@ -860,6 +912,8 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         for (const fnName of retiredFns) {
             assert.ok(!rlsFiltersText.includes(fnName), `Retired function ${fnName} still referenced in RLS filters`);
         }
+        assert.ok(!rlsFiltersText.includes("Mode] = N'Add'"), 'SpaceGrant Mode must use Extend/Remove, never invalid Add');
+        assert.ok(!rlsFiltersText.includes('Mode" = \'Add\''), 'PG SpaceGrant Mode must use Extend/Remove, never invalid Add');
 
         const queryFiles = [
             '.collaboration-home-counts.json',
@@ -873,7 +927,11 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
             for (const fnName of retiredFns) {
                 assert.ok(!txt.includes(fnName), `Retired function ${fnName} still referenced in metadata/queries/${qf}`);
             }
+            assert.ok(txt.includes('InheritUpHierarchy'), `metadata/queries/${qf} must enforce InheritUpHierarchy`);
         }
+        const subtreeSql = readFileSync(resolve(REPO_ROOT, 'metadata/queries/.collaboration-space-subtree.json'), 'utf8');
+        assert.ok(subtreeSql.includes('ExcludedEntirely'), 'Subtree query must enforce AgentRetrieval exclusions');
+        assert.ok(subtreeSql.includes('ExcludedFromParentScope'), 'Subtree query must enforce ExcludedFromParentScope');
 
         // 5. Dual-DB migration parity: RecordUUID, closure/PGM triggers, all 9 fn* drops, atomic backfill-before-flip
         const sqlServerMigration = readFileSync(
@@ -896,6 +954,10 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
                 sql.includes('trgSpaceMember_ProjectPrincipalGroupMember'),
                 `${label} migration must install SpaceMember PrincipalGroupMember trigger`,
             );
+            assert.ok(sql.includes('trgSpaceItem_ProjectRecordAccessGrants'), `${label} migration must install live SpaceItem trigger`);
+            assert.ok(sql.includes('trgSpaceChat_ProjectRecordAccessGrants'), `${label} migration must install live SpaceChat trigger`);
+            assert.ok(sql.includes('trgSpaceNote_ProjectRecordAccessGrants'), `${label} migration must install live SpaceNote trigger`);
+            assert.ok(sql.includes('trgSpaceTypeStatus_CascadeRecordAccessGrants'), `${label} migration must install live SpaceTypeStatus cascade trigger`);
             for (const fnName of retiredFns) {
                 assert.ok(sql.includes(`DROP FUNCTION IF EXISTS`) && sql.includes(fnName), `${label} migration must drop ${fnName}`);
             }
@@ -909,7 +971,14 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
             );
         }
 
-        // PostgreSQL must rewrite helper functions referencing fnCollaborationAccess BEFORE dropping fnCollaborationAccess
+        // T-SQL RecordUUID LEN=39 guard & sha256 backfill parity
+        assert.ok(sqlServerMigration.includes('LEN(LTRIM(RTRIM([RecordID]))) = 39'));
+        assert.ok(sqlServerMigration.includes('fn_mj_rls_utf8_sha256'));
+
+        // PostgreSQL must rewrite helper functions with pg_catalog first, InheritUpHierarchy, Mode='Extend', and OWNER TO mj_rls_bypass
+        assert.ok(!pgMigration.includes("sg.\"Mode\" = 'Add'"));
+        assert.ok(pgMigration.includes('SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp'));
+        assert.ok(pgMigration.includes('ALTER FUNCTION __mj_bizappscollaboration."fnCanReadSpaceAgentSourceReceiptRow"'));
         const pgHelperRewriteIdx = pgMigration.indexOf('fnCanReadSpaceAgentSourceReceiptRow');
         const pgDropAccessIdx = pgMigration.indexOf('DROP FUNCTION IF EXISTS __mj_bizappscollaboration."fnCollaborationAccess"');
         assert.ok(pgHelperRewriteIdx > 0 && pgDropAccessIdx > pgHelperRewriteIdx, 'PG helper functions must be rewritten before dropping fnCollaborationAccess');

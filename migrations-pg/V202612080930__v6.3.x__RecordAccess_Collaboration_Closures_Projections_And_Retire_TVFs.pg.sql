@@ -369,7 +369,7 @@ FOR EACH STATEMENT
 EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceRoleType_ProjectPrincipalGroupMember_func"();
 
 -- -----------------------------------------------------------------------------
--- 4c. Tier-1 Owner grant trigger: Space.OwnerID -> __mj."RecordAccessGrant"
+-- 4c. Live grant projection trigger: Space (Owner + Space visibility + cascade on StatusID/ClosedAt)
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"()
 RETURNS TRIGGER
@@ -377,37 +377,40 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
 AS $fn$
+DECLARE
+    v_affected_spaces UUID[];
 BEGIN
     IF TG_OP = 'DELETE' THEN
         DELETE FROM __mj."RecordAccessGrant" AS rag
         WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-          AND rag."SourceKind" = 'Owner'
+          AND rag."SourceKind" IN ('Owner', 'Projector')
           AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(o."ID"::text) FROM old_tbl AS o);
         RETURN NULL;
     END IF;
 
     IF TG_OP = 'UPDATE' THEN
         IF NOT EXISTS (
-            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+            SELECT 1
+            FROM new_tbl AS n
+            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
             WHERE n."OwnerID" IS DISTINCT FROM o."OwnerID"
+               OR n."StatusID" IS DISTINCT FROM o."StatusID"
+               OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
+               OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
         ) THEN
             RETURN NULL;
         END IF;
 
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-          AND rag."SourceKind" = 'Owner'
-          AND rag."SourceRecordKey" IN (
-              SELECT lower(o."ID"::text) FROM old_tbl AS o
-              UNION
-              SELECT lower(n."ID"::text) FROM new_tbl AS n
-          );
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
     ELSE
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-          AND rag."SourceKind" = 'Owner'
-          AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(n."ID"::text) FROM new_tbl AS n);
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces FROM new_tbl AS n;
     END IF;
+
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+      AND rag."SourceKind" IN ('Owner', 'Projector')
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_spaces) AS id);
 
     INSERT INTO __mj."RecordAccessGrant"
         ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
@@ -420,13 +423,7 @@ BEGIN
         lower(i."ID"::text),
         'User',
         i."OwnerID",
-        TRUE,
-        TRUE,
-        FALSE,
-        TRUE,
-        0,
-        FALSE,
-        TRUE,
+        TRUE, TRUE, FALSE, TRUE, 0, FALSE, TRUE,
         'Owner',
         '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
         lower(i."ID"::text),
@@ -434,6 +431,49 @@ BEGIN
     FROM new_tbl AS i
     WHERE i."OwnerID" IS NOT NULL
       AND i."OwnerID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid;
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
+        i."ID",
+        lower(i."ID"::text),
+        'Space',
+        i."ID",
+        TRUE,
+        NOT COALESCE(named."ReadOnly", derived."ReadOnly", i."ClosedAt" IS NOT NULL),
+        FALSE, FALSE, 2, TRUE, TRUE,
+        'Projector',
+        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
+        lower(i."ID"::text),
+        NULL::timestamptz
+    FROM new_tbl AS i
+    LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = i."StatusID"
+    LEFT JOIN LATERAL (
+        SELECT d."Visible", d."ReadOnly"
+        FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+        WHERE d."SpaceTypeID" = i."SpaceTypeID"
+          AND ((i."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (i."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+        ORDER BY d."Sequence" ASC
+        LIMIT 1
+    ) AS derived ON TRUE
+    WHERE COALESCE(named."Visible", derived."Visible", TRUE) = TRUE;
+
+    IF TG_OP = 'UPDATE' AND EXISTS (
+        SELECT 1
+        FROM new_tbl AS n
+        INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+        WHERE n."StatusID" IS DISTINCT FROM o."StatusID"
+           OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
+           OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
+    ) THEN
+        UPDATE __mj_bizappscollaboration."SpaceItem" SET "Band" = "Band" WHERE "SpaceID" = ANY(v_affected_spaces);
+        UPDATE __mj_bizappscollaboration."SpaceChat" SET "Status" = "Status" WHERE "SpaceID" = ANY(v_affected_spaces);
+        UPDATE __mj_bizappscollaboration."SpaceNote" SET "Visibility" = "Visibility" WHERE "SpaceID" = ANY(v_affected_spaces);
+    END IF;
 
     RETURN NULL;
 END;
@@ -463,16 +503,524 @@ REFERENCING OLD TABLE AS old_tbl
 FOR EACH STATEMENT
 EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
 
-DO $$
+-- -----------------------------------------------------------------------------
+-- 4d. Live grant projection trigger: SpaceItem (+ polymorphic target + Artifact)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_ids UUID[];
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass')
-       AND pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
-        ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ParentID_HierarchyClosure_func"() OWNER TO mj_rls_bypass;
-        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
-        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceRoleType_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
-        ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() OWNER TO mj_rls_bypass;
+    IF TG_OP = 'DELETE' THEN
+        SELECT COALESCE(array_agg(DISTINCT o."ID"), ARRAY[]::uuid[]) INTO v_affected_ids FROM old_tbl AS o;
+    ELSIF TG_OP = 'INSERT' THEN
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_ids FROM new_tbl AS n;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_ids
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
     END IF;
-END $$;
+
+    IF COALESCE(array_length(v_affected_ids, 1), 0) = 0 THEN
+        RETURN NULL;
+    END IF;
+
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid
+      AND rag."SourceKind" = 'SpaceItem'
+      AND (
+          rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_ids) AS id)
+          OR rag."SourceRecordKey" IN (SELECT lower(id::text) || '|artifact' FROM unnest(v_affected_ids) AS id)
+      );
+
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM __mj_bizappscollaboration."Space" AS s
+            LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM new_tbl)
+        )
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            i."ID",
+            lower(i."ID"::text),
+            'Space',
+            i."SpaceID",
+            TRUE, NOT st.read_only, FALSE, FALSE,
+            CASE WHEN i."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, TRUE,
+            'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            lower(i."ID"::text),
+            NULL::timestamptz
+        FROM new_tbl AS i
+        INNER JOIN space_st AS st ON st.space_id = i."SpaceID"
+        WHERE st.visible = TRUE;
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM __mj_bizappscollaboration."Space" AS s
+            LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM new_tbl)
+        )
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            i."EntityID",
+            parsed.record_uuid,
+            parsed.record_key,
+            'Space',
+            i."SpaceID",
+            TRUE, NOT st.read_only, FALSE, FALSE,
+            CASE WHEN i."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, TRUE,
+            'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            lower(i."ID"::text),
+            NULL::timestamptz
+        FROM new_tbl AS i
+        INNER JOIN space_st AS st ON st.space_id = i."SpaceID"
+        CROSS JOIN LATERAL __mj."fn_mj_rls_canonicalize_record_key"(i."RecordID") AS parsed
+        WHERE st.visible = TRUE
+          AND i."EntityID" <> '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid
+          AND parsed.record_key IS NOT NULL;
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible
+            FROM __mj_bizappscollaboration."Space" AS s
+            LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible"
+                FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM new_tbl)
+        )
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            'F48D2341-8667-40BB-BCA8-87D7F80E16CD'::uuid,
+            av."ArtifactID",
+            lower(av."ArtifactID"::text),
+            'Space',
+            i."SpaceID",
+            TRUE, FALSE, FALSE, FALSE,
+            CASE WHEN i."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, TRUE,
+            'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            lower(i."ID"::text) || '|artifact',
+            NULL::timestamptz
+        FROM new_tbl AS i
+        INNER JOIN space_st AS st ON st.space_id = i."SpaceID"
+        INNER JOIN __mj."ArtifactVersion" AS av ON av."ID" = i."ArtifactVersionID"
+        WHERE st.visible = TRUE
+          AND i."ArtifactVersionID" IS NOT NULL
+          AND av."ArtifactID" IS NOT NULL;
+    END IF;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpaceItem_ProjectRecordAccessGrants_ins" ON __mj_bizappscollaboration."SpaceItem";
+DROP TRIGGER IF EXISTS "trgSpaceItem_ProjectRecordAccessGrants_upd" ON __mj_bizappscollaboration."SpaceItem";
+DROP TRIGGER IF EXISTS "trgSpaceItem_ProjectRecordAccessGrants_del" ON __mj_bizappscollaboration."SpaceItem";
+
+CREATE TRIGGER "trgSpaceItem_ProjectRecordAccessGrants_ins"
+AFTER INSERT ON __mj_bizappscollaboration."SpaceItem"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceItem_ProjectRecordAccessGrants_upd"
+AFTER UPDATE ON __mj_bizappscollaboration."SpaceItem"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceItem_ProjectRecordAccessGrants_del"
+AFTER DELETE ON __mj_bizappscollaboration."SpaceItem"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"();
+
+-- -----------------------------------------------------------------------------
+-- 4e. Live grant projection trigger: SpaceChat (+ linked MJ: Conversations)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_ids UUID[];
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        SELECT COALESCE(array_agg(DISTINCT o."ID"), ARRAY[]::uuid[]) INTO v_affected_ids FROM old_tbl AS o;
+    ELSIF TG_OP = 'INSERT' THEN
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_ids FROM new_tbl AS n;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_ids
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
+    END IF;
+
+    IF COALESCE(array_length(v_affected_ids, 1), 0) = 0 THEN
+        RETURN NULL;
+    END IF;
+
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_ids) AS id);
+
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM __mj_bizappscollaboration."Space" AS s
+            LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM new_tbl)
+        )
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            sc."ID",
+            lower(sc."ID"::text),
+            CASE WHEN sc."Kind" = 'Assistant' THEN 'User' ELSE 'Space' END,
+            CASE WHEN sc."Kind" = 'Assistant' THEN sc."OwnerUserID" ELSE sc."SpaceID" END,
+            TRUE, (NOT st.read_only AND sc."Status" = 'Active'), FALSE, FALSE,
+            CASE WHEN sc."Kind" = 'Assistant' THEN 0 WHEN sc."Kind" = 'Private' THEN 1 ELSE 2 END,
+            (sc."Kind" <> 'Assistant'),
+            TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(sc."ID"::text),
+            NULL::timestamptz
+        FROM new_tbl AS sc
+        INNER JOIN space_st AS st ON st.space_id = sc."SpaceID"
+        WHERE st.visible = TRUE
+          AND (sc."Kind" <> 'Assistant' OR (sc."OwnerUserID" IS NOT NULL AND sc."OwnerUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid));
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM __mj_bizappscollaboration."Space" AS s
+            LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM new_tbl)
+        )
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '13248F34-2837-EF11-86D4-6045BDEE16E6'::uuid,
+            sc."ConversationID",
+            lower(sc."ConversationID"::text),
+            CASE WHEN sc."Kind" = 'Assistant' THEN 'User' ELSE 'Space' END,
+            CASE WHEN sc."Kind" = 'Assistant' THEN sc."OwnerUserID" ELSE sc."SpaceID" END,
+            TRUE, (NOT st.read_only AND sc."Status" = 'Active'), FALSE, FALSE,
+            CASE WHEN sc."Kind" = 'Assistant' THEN 0 WHEN sc."Kind" = 'Private' THEN 1 ELSE 2 END,
+            (sc."Kind" <> 'Assistant'),
+            TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(sc."ID"::text),
+            NULL::timestamptz
+        FROM new_tbl AS sc
+        INNER JOIN space_st AS st ON st.space_id = sc."SpaceID"
+        WHERE st.visible = TRUE
+          AND sc."ConversationID" IS NOT NULL
+          AND (sc."Kind" <> 'Assistant' OR (sc."OwnerUserID" IS NOT NULL AND sc."OwnerUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid));
+    END IF;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpaceChat_ProjectRecordAccessGrants_ins" ON __mj_bizappscollaboration."SpaceChat";
+DROP TRIGGER IF EXISTS "trgSpaceChat_ProjectRecordAccessGrants_upd" ON __mj_bizappscollaboration."SpaceChat";
+DROP TRIGGER IF EXISTS "trgSpaceChat_ProjectRecordAccessGrants_del" ON __mj_bizappscollaboration."SpaceChat";
+
+CREATE TRIGGER "trgSpaceChat_ProjectRecordAccessGrants_ins"
+AFTER INSERT ON __mj_bizappscollaboration."SpaceChat"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceChat_ProjectRecordAccessGrants_upd"
+AFTER UPDATE ON __mj_bizappscollaboration."SpaceChat"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceChat_ProjectRecordAccessGrants_del"
+AFTER DELETE ON __mj_bizappscollaboration."SpaceChat"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"();
+
+-- -----------------------------------------------------------------------------
+-- 4f. Live grant projection trigger: SpaceNote (Author Owner + Space visibility)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpaceNote_ProjectRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_ids UUID[];
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        SELECT COALESCE(array_agg(DISTINCT o."ID"), ARRAY[]::uuid[]) INTO v_affected_ids FROM old_tbl AS o;
+    ELSIF TG_OP = 'INSERT' THEN
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_ids FROM new_tbl AS n;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_ids
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
+    END IF;
+
+    IF COALESCE(array_length(v_affected_ids, 1), 0) = 0 THEN
+        RETURN NULL;
+    END IF;
+
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid
+      AND rag."SourceKind" IN ('Owner', 'Projector')
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_ids) AS id);
+
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,
+            sn."ID",
+            lower(sn."ID"::text),
+            'User',
+            sn."AuthorUserID",
+            TRUE, TRUE, TRUE, FALSE, 0, FALSE, FALSE,
+            'Owner',
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,
+            lower(sn."ID"::text),
+            NULL::timestamptz
+        FROM new_tbl AS sn
+        WHERE sn."AuthorUserID" IS NOT NULL
+          AND sn."AuthorUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid;
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible
+            FROM __mj_bizappscollaboration."Space" AS s
+            LEFT JOIN __mj_bizappscollaboration."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible"
+                FROM __mj_bizappscollaboration."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM new_tbl)
+        )
+        INSERT INTO __mj."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,
+            sn."ID",
+            lower(sn."ID"::text),
+            'Space',
+            sn."SpaceID",
+            TRUE, FALSE, FALSE, FALSE,
+            CASE WHEN sn."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, FALSE,
+            'Projector',
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,
+            lower(sn."ID"::text),
+            NULL::timestamptz
+        FROM new_tbl AS sn
+        INNER JOIN space_st AS st ON st.space_id = sn."SpaceID"
+        WHERE st.visible = TRUE
+          AND sn."Visibility" = 'Space';
+    END IF;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpaceNote_ProjectRecordAccessGrants_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpaceNote_ProjectRecordAccessGrants_ins" ON __mj_bizappscollaboration."SpaceNote";
+DROP TRIGGER IF EXISTS "trgSpaceNote_ProjectRecordAccessGrants_upd" ON __mj_bizappscollaboration."SpaceNote";
+DROP TRIGGER IF EXISTS "trgSpaceNote_ProjectRecordAccessGrants_del" ON __mj_bizappscollaboration."SpaceNote";
+
+CREATE TRIGGER "trgSpaceNote_ProjectRecordAccessGrants_ins"
+AFTER INSERT ON __mj_bizappscollaboration."SpaceNote"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceNote_ProjectRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceNote_ProjectRecordAccessGrants_upd"
+AFTER UPDATE ON __mj_bizappscollaboration."SpaceNote"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceNote_ProjectRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceNote_ProjectRecordAccessGrants_del"
+AFTER DELETE ON __mj_bizappscollaboration."SpaceNote"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceNote_ProjectRecordAccessGrants_func"();
+
+-- -----------------------------------------------------------------------------
+-- 4g. Live cascade trigger: SpaceTypeStatus (Visible / ReadOnly / Default / Terminal)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpaceTypeStatus_CascadeRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_types UUID[];
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM new_tbl AS n
+            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+            WHERE n."Visible" IS DISTINCT FROM o."Visible"
+               OR n."ReadOnly" IS DISTINCT FROM o."ReadOnly"
+               OR n."IsDefault" IS DISTINCT FROM o."IsDefault"
+               OR n."IsTerminal" IS DISTINCT FROM o."IsTerminal"
+               OR n."Sequence" IS DISTINCT FROM o."Sequence"
+        ) THEN
+            RETURN NULL;
+        END IF;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        SELECT COALESCE(array_agg(DISTINCT o."SpaceTypeID"), ARRAY[]::uuid[]) INTO v_affected_types FROM old_tbl AS o WHERE o."SpaceTypeID" IS NOT NULL;
+    ELSIF TG_OP = 'INSERT' THEN
+        SELECT COALESCE(array_agg(DISTINCT n."SpaceTypeID"), ARRAY[]::uuid[]) INTO v_affected_types FROM new_tbl AS n WHERE n."SpaceTypeID" IS NOT NULL;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT src."SpaceTypeID"), ARRAY[]::uuid[]) INTO v_affected_types
+        FROM (
+            SELECT "SpaceTypeID" FROM old_tbl WHERE "SpaceTypeID" IS NOT NULL
+            UNION
+            SELECT "SpaceTypeID" FROM new_tbl WHERE "SpaceTypeID" IS NOT NULL
+        ) AS src;
+    END IF;
+
+    IF COALESCE(array_length(v_affected_types, 1), 0) > 0 THEN
+        UPDATE __mj_bizappscollaboration."Space" SET "StatusID" = "StatusID" WHERE "SpaceTypeID" = ANY(v_affected_types);
+    END IF;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpaceTypeStatus_CascadeRecordAccessGrants_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpaceTypeStatus_CascadeRecordAccessGrants_ins" ON __mj_bizappscollaboration."SpaceTypeStatus";
+DROP TRIGGER IF EXISTS "trgSpaceTypeStatus_CascadeRecordAccessGrants_upd" ON __mj_bizappscollaboration."SpaceTypeStatus";
+DROP TRIGGER IF EXISTS "trgSpaceTypeStatus_CascadeRecordAccessGrants_del" ON __mj_bizappscollaboration."SpaceTypeStatus";
+
+CREATE TRIGGER "trgSpaceTypeStatus_CascadeRecordAccessGrants_ins"
+AFTER INSERT ON __mj_bizappscollaboration."SpaceTypeStatus"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceTypeStatus_CascadeRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceTypeStatus_CascadeRecordAccessGrants_upd"
+AFTER UPDATE ON __mj_bizappscollaboration."SpaceTypeStatus"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceTypeStatus_CascadeRecordAccessGrants_func"();
+
+CREATE TRIGGER "trgSpaceTypeStatus_CascadeRecordAccessGrants_del"
+AFTER DELETE ON __mj_bizappscollaboration."SpaceTypeStatus"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpaceTypeStatus_CascadeRecordAccessGrants_func"();
 
 -- -----------------------------------------------------------------------------
 -- 5. Rewrite dependent PG helper functions & retire Core UI / cross-app overrides
@@ -509,15 +1057,17 @@ $$
                AND uep_c."PrincipalID" = rag_c."PrincipalID"
                AND uep_c."UserID" = p_user_id
                AND uep_c."MaxVisibilityTier" <= rag_c."MaxVisibilityTier"
+               AND (rag_c."InheritUpHierarchy" = TRUE OR uep_c."ViaHierarchy" = FALSE)
             WHERE rag_s."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
               AND rag_s."RecordUUID" = p_space_id
               AND rag_s."CanRead" = TRUE
               AND (rag_s."ExpiresAt" IS NULL OR rag_s."ExpiresAt" > NOW())
               AND uep_s."UserID" = p_user_id
               AND uep_s."MaxVisibilityTier" <= CASE WHEN p_band = 'Shared' THEN 2 ELSE 1 END
+              AND (rag_s."InheritUpHierarchy" = TRUE OR uep_s."ViaHierarchy" = FALSE)
               AND (
                   (sc."Kind" IN ('General', 'Topic') AND p_band = 'Shared')
-                  OR (sc."Kind" = 'Private' AND uep_c."MaxVisibilityTier" <= 1)
+                  OR (sc."Kind" = 'Private' AND uep_c."MaxVisibilityTier" <= 1 AND uep_s."MaxVisibilityTier" <= 1)
                   OR (sc."Kind" = 'Assistant' AND sc."OwnerUserID" = p_user_id)
               )
               AND (
@@ -538,16 +1088,45 @@ $$
                       AND EXISTS (
                           SELECT 1
                           FROM __mj_bizappscollaboration."SpaceGrant" AS sg
+                          INNER JOIN __mj_bizappscollaboration."Space" AS sp ON sp."ID" = p_space_id
                           WHERE sg."Kind" = 'KnowledgeSource'
-                            AND sg."Mode" = 'Add'
-                            AND (sg."SpaceID" = p_space_id OR sg."SpaceID" IS NULL)
+                            AND sg."Mode" = 'Extend'
+                            AND (
+                                lower(sg."TargetRecordID") = lower(p_content_source_id::text)
+                                OR lower(sg."TargetRecordID") = 'id|' || lower(p_content_source_id::text)
+                            )
+                            AND (
+                                sg."SpaceID" = sp."ID"
+                                OR sg."SpaceID" IN (
+                                    SELECT rhc."AncestorUUID"
+                                    FROM __mj."RecordHierarchyClosure" AS rhc
+                                    INNER JOIN __mj_bizappscollaboration."Space" AS anc ON anc."ID" = rhc."AncestorUUID"
+                                    WHERE rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+                                      AND rhc."InheritanceScope" = 'Membership'
+                                      AND rhc."DescendantUUID" = sp."ID"
+                                      AND anc."SpaceTypeID" = sp."SpaceTypeID"
+                                )
+                                OR (sg."SpaceID" IS NULL AND sg."SpaceTypeID" = sp."SpaceTypeID")
+                                OR (sg."SpaceID" IS NULL AND sg."SpaceTypeID" IS NULL)
+                            )
                             AND ((p_band = 'Shared' AND sg."Band" = 'Shared') OR p_band = 'Team')
+                            AND NOT EXISTS (
+                                SELECT 1
+                                FROM __mj_bizappscollaboration."SpaceGrant" AS rm
+                                WHERE rm."Kind" = 'KnowledgeSource'
+                                  AND rm."Mode" = 'Remove'
+                                  AND rm."SpaceID" = sp."ID"
+                                  AND (
+                                      lower(rm."TargetRecordID") = lower(p_content_source_id::text)
+                                      OR lower(rm."TargetRecordID") = 'id|' || lower(p_content_source_id::text)
+                                  )
+                            )
                       )
                   )
               )
         )
     END;
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = __mj, __mj_bizappscollaboration, pg_temp;
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp;
 
 CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."fnCanReadSpaceNoticeEventRow"(
     p_user_id UUID,
@@ -570,9 +1149,10 @@ $$
               AND (rag."ExpiresAt" IS NULL OR rag."ExpiresAt" > NOW())
               AND uep."UserID" = p_user_id
               AND uep."MaxVisibilityTier" <= CASE WHEN p_band = 'Shared' THEN 2 ELSE 1 END
+              AND (rag."InheritUpHierarchy" = TRUE OR uep."ViaHierarchy" = FALSE)
         )
     END;
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = __mj, __mj_bizappscollaboration, pg_temp;
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp;
 
 CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."fnCanReadSpaceNoticeWatermarkRow"(
     p_user_id UUID,
@@ -595,9 +1175,10 @@ $$
               AND (rag."ExpiresAt" IS NULL OR rag."ExpiresAt" > NOW())
               AND uep."UserID" = p_user_id
               AND uep."MaxVisibilityTier" <= rag."MaxVisibilityTier"
+              AND (rag."InheritUpHierarchy" = TRUE OR uep."ViaHierarchy" = FALSE)
         )
     END;
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = __mj, __mj_bizappscollaboration, pg_temp;
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp;
 
 CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."fnCanReadSpaceDigestCheckpointRow"(
     p_user_id UUID,
@@ -621,9 +1202,29 @@ $$
               AND (rag."ExpiresAt" IS NULL OR rag."ExpiresAt" > NOW())
               AND uep."UserID" = p_user_id
               AND uep."MaxVisibilityTier" <= rag."MaxVisibilityTier"
+              AND (rag."InheritUpHierarchy" = TRUE OR uep."ViaHierarchy" = FALSE)
         )
     END;
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = __mj, __mj_bizappscollaboration, pg_temp;
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass')
+       AND pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ParentID_HierarchyClosure_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceRoleType_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceNote_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpaceTypeStatus_CascadeRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."fnCanReadSpaceAgentSourceReceiptRow"(UUID, UUID, UUID, VARCHAR, UUID, UUID, VARCHAR) OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."fnCanReadSpaceNoticeEventRow"(UUID, UUID, VARCHAR) OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."fnCanReadSpaceNoticeWatermarkRow"(UUID, UUID, UUID) OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."fnCanReadSpaceDigestCheckpointRow"(UUID, UUID, UUID) OWNER TO mj_rls_bypass;
+    END IF;
+END $$;
 
 -- Clear Collaboration's 8 Core UI ReadRLSFilterID overrides & cross-app Space Participant overrides
 UPDATE __mj."EntityPermission" AS ep
@@ -901,7 +1502,7 @@ BEGIN
         FALSE,
         FALSE,
         2,
-        FALSE,
+        TRUE,
         TRUE,
         'Projector',
         '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
@@ -928,7 +1529,7 @@ BEGIN
         FALSE,
         FALSE,
         CASE WHEN si."Band" = 'Shared' THEN 2 ELSE 1 END,
-        FALSE,
+        TRUE,
         TRUE,
         'SpaceItem',
         '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
@@ -954,7 +1555,7 @@ BEGIN
         FALSE,
         FALSE,
         CASE WHEN si."Band" = 'Shared' THEN 2 ELSE 1 END,
-        FALSE,
+        TRUE,
         TRUE,
         'SpaceItem',
         '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
@@ -983,7 +1584,7 @@ BEGIN
         FALSE,
         FALSE,
         CASE WHEN si."Band" = 'Shared' THEN 2 ELSE 1 END,
-        FALSE,
+        TRUE,
         TRUE,
         'SpaceItem',
         '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
@@ -1017,7 +1618,7 @@ BEGIN
             WHEN sc."Kind" = 'Private' THEN 1
             ELSE 2
         END,
-        FALSE,
+        (sc."Kind" <> 'Assistant'),
         TRUE,
         'Projector',
         '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
@@ -1048,7 +1649,7 @@ BEGIN
             WHEN sc."Kind" = 'Private' THEN 1
             ELSE 2
         END,
-        FALSE,
+        (sc."Kind" <> 'Assistant'),
         TRUE,
         'Projector',
         '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
@@ -1103,7 +1704,7 @@ BEGIN
         FALSE,
         FALSE,
         CASE WHEN sn."Band" = 'Shared' THEN 2 ELSE 1 END,
-        FALSE,
+        TRUE,
         FALSE,
         'Projector',
         'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,

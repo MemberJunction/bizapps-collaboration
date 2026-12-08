@@ -141,7 +141,9 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
         assert.equal(subtreeQuery[0]?.primaryKey.ID, 'FA742FD3-00D4-461F-A356-0265D72C39F4');
         assert.equal(audienceQuery[0]?.primaryKey.ID, '0970BED4-D315-4863-8D41-C4D344FB9894');
         assert.ok(subtreeQuery[0]?.fields.SQL.includes('[__mj].[RecordAccessGrant]'));
-        assert.ok(subtreeQuery[0]?.fields.SQL.includes('[__mj].[RecordHierarchyClosure]'));
+        assert.ok(subtreeQuery[0]?.fields.SQL.includes('InheritUpHierarchy'));
+        assert.ok(subtreeQuery[0]?.fields.SQL.includes('ExcludedEntirely'));
+        assert.ok(subtreeQuery[0]?.fields.SQL.includes('ExcludedFromParentScope'));
         assert.ok(subtreeQuery[0]?.fields.SQL.includes('AS [SpaceID]'));
         assert.equal(subtreeQuery[0]?.fields.SQL.includes('fnCollaborationAccess'), false);
         assert.equal(subtreeQuery[0]?.fields.SQL.includes('fnCollaborationChatScope'), false);
@@ -161,14 +163,18 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
         assert.ok(mssqlSpec);
         assert.ok(mssqlSpec.sql.includes('[__mj].[RecordAccessGrant]'));
         assert.ok(mssqlSpec.sql.includes('[__mj].[vwUserEffectivePrincipals]'));
-        assert.ok(mssqlSpec.sql.includes('[__mj].[RecordHierarchyClosure]'));
+        assert.ok(mssqlSpec.sql.includes('InheritUpHierarchy'));
+        assert.ok(mssqlSpec.sql.includes('ExcludedEntirely'));
+        assert.ok(mssqlSpec.sql.includes('ExcludedFromParentScope'));
         assert.deepEqual(mssqlSpec.parameters, [CHAT_ID.toLowerCase(), USER_ID.toLowerCase()]);
 
         const pgSpec = buildStructuralChatScopeQuery('postgresql', CHAT_ID, USER_ID);
         assert.ok(pgSpec);
         assert.ok(pgSpec.sql.includes('__mj."RecordAccessGrant"'));
         assert.ok(pgSpec.sql.includes('__mj."vwUserEffectivePrincipals"'));
-        assert.ok(pgSpec.sql.includes('__mj."RecordHierarchyClosure"'));
+        assert.ok(pgSpec.sql.includes('InheritUpHierarchy'));
+        assert.ok(pgSpec.sql.includes('ExcludedEntirely'));
+        assert.ok(pgSpec.sql.includes('ExcludedFromParentScope'));
         assert.deepEqual(pgSpec.parameters, [CHAT_ID.toLowerCase(), USER_ID.toLowerCase()]);
 
         assert.equal(buildStructuralChatScopeQuery('mssql', "' OR '1'='1", USER_ID), null);
@@ -240,7 +246,8 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
         });
         assert.equal(pgCalls.length, 1);
         assert.ok(pgCalls[0]?.sql.includes('__mj."RecordAccessGrant"'));
-        assert.ok(pgCalls[0]?.sql.includes('__mj."RecordHierarchyClosure"'));
+        assert.ok(pgCalls[0]?.sql.includes('InheritUpHierarchy'));
+        assert.ok(pgCalls[0]?.sql.includes('ExcludedEntirely'));
         assert.deepEqual(pgResolution.pairs, [
             { SpaceID: SPACE_A, Band: 'Shared' },
             { SpaceID: SPACE_A, Band: 'Team' },

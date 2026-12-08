@@ -16,6 +16,7 @@
  *   Collaboration, leaving zero orphaned grants on surviving Core tables.
  */
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import {
     DatabaseProviderBase,
     EntityInfo,
@@ -23,7 +24,7 @@ import {
     Metadata,
     UserInfo,
 } from '@memberjunction/core';
-import { BaseSingleton, IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
+import { BaseSingleton, IsValidUUID, MJGlobal, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
 
 export const COLLABORATION_SPACES_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
 export const COLLABORATION_SPACE_MEMBERS_ENTITY = 'MJ_BizApps_Collaboration: Space Members';
@@ -32,6 +33,9 @@ export const COLLABORATION_SPACE_CHATS_ENTITY = 'MJ_BizApps_Collaboration: Space
 export const COLLABORATION_SPACE_NOTES_ENTITY = 'MJ_BizApps_Collaboration: Space Notes';
 export const COLLABORATION_SPACE_TYPE_STATUS_ENTITY = 'MJ_BizApps_Collaboration: Space Type Status';
 export const COLLABORATION_SPACE_GRANTS_ENTITY = 'MJ_BizApps_Collaboration: Space Grants';
+export const COLLABORATION_CORE_FILES_ENTITY = 'MJ: Files';
+export const COLLABORATION_CORE_ARTIFACTS_ENTITY = 'MJ: Artifacts';
+export const COLLABORATION_CORE_CONVERSATIONS_ENTITY = 'MJ: Conversations';
 
 export const COLLABORATION_SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
 export const COLLABORATION_SPACE_MEMBERS_ENTITY_ID = 'BFEB0850-AB22-4DCC-B13C-B82DC998E23C';
@@ -399,7 +403,7 @@ export function ComputeSpaceProjectedGrants(
                   CanDelete: false,
                   CanShare: false,
                   MaxVisibilityTier: 2,
-                  InheritUpHierarchy: false,
+                  InheritUpHierarchy: true,
                   PropagatesToLinked: true,
               },
           ]
@@ -443,7 +447,7 @@ export function ComputeSpaceItemProjectedGrants(
                   CanDelete: false,
                   CanShare: false,
                   MaxVisibilityTier: tier,
-                  InheritUpHierarchy: false,
+                  InheritUpHierarchy: true,
                   PropagatesToLinked: true,
               },
           ]
@@ -488,7 +492,7 @@ export function ComputeSpaceItemProjectedGrants(
                       CanDelete: false,
                       CanShare: false,
                       MaxVisibilityTier: tier,
-                      InheritUpHierarchy: false,
+                      InheritUpHierarchy: true,
                       PropagatesToLinked: true,
                   },
               ]
@@ -552,7 +556,7 @@ export function ComputeSpaceChatProjectedGrants(
                 CanDelete: false,
                 CanShare: false,
                 MaxVisibilityTier: tier,
-                InheritUpHierarchy: false,
+                InheritUpHierarchy: true,
                 PropagatesToLinked: true,
             });
         }
@@ -626,7 +630,7 @@ export function ComputeSpaceNoteProjectedGrants(
                       CanDelete: false,
                       CanShare: false,
                       MaxVisibilityTier: note.Band === 'Shared' ? 2 : 1,
-                      InheritUpHierarchy: false,
+                      InheritUpHierarchy: true,
                       PropagatesToLinked: false,
                   },
               ]
@@ -774,6 +778,7 @@ function computeGrantSignature(row: {
     SourceKind: string;
     SourceEntityID: string;
     SourceRecordKey: string;
+    ExpiresAt: Date | null;
 }): string {
     return [
         NormalizeUUID(row.EntityID),
@@ -790,6 +795,7 @@ function computeGrantSignature(row: {
         row.SourceKind,
         NormalizeUUID(row.SourceEntityID),
         row.SourceRecordKey.toLowerCase(),
+        row.ExpiresAt ? row.ExpiresAt.toISOString() : 'NULL',
     ].join('|');
 }
 
@@ -811,7 +817,9 @@ export class CollaborationRecordAccessProjector
         COLLABORATION_SPACE_CHATS_ENTITY,
         COLLABORATION_SPACE_NOTES_ENTITY,
         COLLABORATION_SPACE_TYPE_STATUS_ENTITY,
-        COLLABORATION_SPACE_GRANTS_ENTITY,
+        COLLABORATION_CORE_FILES_ENTITY,
+        COLLABORATION_CORE_ARTIFACTS_ENTITY,
+        COLLABORATION_CORE_CONVERSATIONS_ENTITY,
     ];
 
     private _overrideExecutor: CollaborationRecordAccessSqlExecutor | null = null;
@@ -878,171 +886,167 @@ export class CollaborationRecordAccessProjector
         const coreSchema = isPg ? '__mj' : '[__mj]';
         const q = (ident: string): string => (isPg ? `"${ident}"` : `[${ident}]`);
 
-        await sqlExec.BeginTransaction();
-        try {
-            const statuses = await sqlExec.ExecuteSQL<SpaceTypeStatusProjectionInput>(
-                `SELECT ${q('ID')}, ${q('SpaceTypeID')}, ${q('Sequence')}, ${q('IsDefault')}, ${q('IsTerminal')}, ${q('Visible')}, ${q('ReadOnly')} FROM ${schema}.${q('SpaceTypeStatus')}`,
-                [],
-                { description: 'CollaborationReconcileAll load SpaceTypeStatus', ignoreLogging: true },
-                contextUser,
-            );
-            const spaces = await sqlExec.ExecuteSQL<SpaceProjectionInput>(
-                `SELECT ${q('ID')}, ${q('SpaceTypeID')}, ${q('OwnerID')}, ${q('StatusID')}, ${q('ClosedAt')} FROM ${schema}.${q('Space')}`,
-                [],
-                { description: 'CollaborationReconcileAll load Space', ignoreLogging: true },
-                contextUser,
-            );
+        // Note: ReconcileAll intentionally does NOT start a nested transaction because MJ Core's
+        // RecordAccessEngine.ReconcileAll already wraps all registered Tier-2 projectors in an
+        // outer transaction. Each statement executes inside the caller's active transaction (if any).
+        const statuses = await sqlExec.ExecuteSQL<SpaceTypeStatusProjectionInput>(
+            `SELECT ${q('ID')}, ${q('SpaceTypeID')}, ${q('Sequence')}, ${q('IsDefault')}, ${q('IsTerminal')}, ${q('Visible')}, ${q('ReadOnly')} FROM ${schema}.${q('SpaceTypeStatus')}`,
+            [],
+            { description: 'CollaborationReconcileAll load SpaceTypeStatus', ignoreLogging: true },
+            contextUser,
+        );
+        const spaces = await sqlExec.ExecuteSQL<SpaceProjectionInput>(
+            `SELECT ${q('ID')}, ${q('SpaceTypeID')}, ${q('OwnerID')}, ${q('StatusID')}, ${q('ClosedAt')} FROM ${schema}.${q('Space')}`,
+            [],
+            { description: 'CollaborationReconcileAll load Space', ignoreLogging: true },
+            contextUser,
+        );
 
-            const statusBySpace = new Map<string, EffectiveSpaceStatusSnapshot>();
-            for (const s of spaces) {
-                statusBySpace.set(NormalizeUUID(s.ID), ResolveEffectiveSpaceStatus(s, statuses));
-            }
-
-            const desiredTargets: ProjectedGrantTarget[] = [];
-            const activeSourceEntityIds: string[] = [];
-            let recordsScanned = 0;
-
-            if (targetScope.includeSpaces) {
-                activeSourceEntityIds.push(COLLABORATION_SPACES_ENTITY_ID);
-                for (const s of spaces) {
-                    recordsScanned++;
-                    const st = statusBySpace.get(NormalizeUUID(s.ID))!;
-                    desiredTargets.push(...ComputeSpaceProjectedGrants(s, st));
-                }
-            }
-
-            if (targetScope.includeItems) {
-                activeSourceEntityIds.push(COLLABORATION_SPACE_ITEMS_ENTITY_ID);
-                const items = await sqlExec.ExecuteSQL<SpaceItemProjectionInput>(
-                    `SELECT si.${q('ID')}, si.${q('SpaceID')}, si.${q('EntityID')}, si.${q('RecordID')}, si.${q('Band')}, si.${q('ArtifactVersionID')}, av.${q('ArtifactID')} ` +
-                        `FROM ${schema}.${q('SpaceItem')} AS si ` +
-                        `LEFT JOIN ${coreSchema}.${q('ArtifactVersion')} AS av ON av.${q('ID')} = si.${q('ArtifactVersionID')}`,
-                    [],
-                    { description: 'CollaborationReconcileAll load SpaceItem', ignoreLogging: true },
-                    contextUser,
-                );
-                for (const item of items) {
-                    recordsScanned++;
-                    const st = statusBySpace.get(NormalizeUUID(item.SpaceID)) ?? {
-                        SpaceID: NormalizeUUID(item.SpaceID),
-                        Visible: false,
-                        ReadOnly: true,
-                    };
-                    desiredTargets.push(...ComputeSpaceItemProjectedGrants(item, st));
-                }
-            }
-
-            if (targetScope.includeChats) {
-                activeSourceEntityIds.push(COLLABORATION_SPACE_CHATS_ENTITY_ID);
-                const chats = await sqlExec.ExecuteSQL<SpaceChatProjectionInput>(
-                    `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('ConversationID')}, ${q('Kind')}, ${q('Status')}, ${q('OwnerUserID')} FROM ${schema}.${q('SpaceChat')}`,
-                    [],
-                    { description: 'CollaborationReconcileAll load SpaceChat', ignoreLogging: true },
-                    contextUser,
-                );
-                for (const chat of chats) {
-                    recordsScanned++;
-                    const st = statusBySpace.get(NormalizeUUID(chat.SpaceID)) ?? {
-                        SpaceID: NormalizeUUID(chat.SpaceID),
-                        Visible: false,
-                        ReadOnly: true,
-                    };
-                    desiredTargets.push(...ComputeSpaceChatProjectedGrants(chat, st));
-                }
-            }
-
-            if (targetScope.includeNotes) {
-                activeSourceEntityIds.push(COLLABORATION_SPACE_NOTES_ENTITY_ID);
-                const notes = await sqlExec.ExecuteSQL<SpaceNoteProjectionInput>(
-                    `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('Band')}, ${q('Visibility')}, ${q('AuthorUserID')} FROM ${schema}.${q('SpaceNote')}`,
-                    [],
-                    { description: 'CollaborationReconcileAll load SpaceNote', ignoreLogging: true },
-                    contextUser,
-                );
-                for (const note of notes) {
-                    recordsScanned++;
-                    const st = statusBySpace.get(NormalizeUUID(note.SpaceID)) ?? {
-                        SpaceID: NormalizeUUID(note.SpaceID),
-                        Visible: false,
-                        ReadOnly: true,
-                    };
-                    desiredTargets.push(...ComputeSpaceNoteProjectedGrants(note, st));
-                }
-            }
-
-            let grantsUpserted = 0;
-            let grantsDeleted = 0;
-
-            const activePartitionKeys = new Set<string>();
-            for (const target of desiredTargets) {
-                const canonicalRec = CanonicalizeCollaborationRecordKey(target.RecordKey);
-                const canonicalSrc = CanonicalizeCollaborationSourceKey(target.SourceRecordKey);
-                activePartitionKeys.add(
-                    `${NormalizeUUID(target.TargetEntityID)}|${canonicalRec.RecordKey}|${target.SourceKind}|${NormalizeUUID(target.SourceEntityID)}|${canonicalSrc}`,
-                );
-                const stats = await this.syncGrantsByIds(
-                    sqlExec,
-                    target.TargetEntityID,
-                    target.RecordKey,
-                    target.SourceKind,
-                    target.SourceEntityID,
-                    target.SourceRecordKey,
-                    target.Grants,
-                    contextUser,
-                    false,
-                );
-                grantsUpserted += stats.GrantsUpserted;
-                grantsDeleted += stats.GrantsDeleted;
-            }
-
-            // Purge any orphaned Collaboration-sourced grants whose source rows were deleted via raw SQL
-            if (activeSourceEntityIds.length > 0) {
-                const ragTbl = `${coreSchema}.${q('RecordAccessGrant')}`;
-                const pb = new DialectParamBuilder(isPg);
-                const inList = activeSourceEntityIds.map((id) => pb.Bind(id)).join(', ');
-                const existingAll = await sqlExec.ExecuteSQL<ExistingGrantRow>(
-                    `SELECT ${q('ID')}, ${q('EntityID')}, ${q('RecordUUID')}, ${q('RecordKey')}, ${q('PrincipalType')}, ${q('PrincipalID')}, ` +
-                        `${q('CanRead')}, ${q('CanUpdate')}, ${q('CanDelete')}, ${q('CanShare')}, ${q('MaxVisibilityTier')}, ` +
-                        `${q('InheritUpHierarchy')}, ${q('PropagatesToLinked')}, ${q('SourceKind')}, ${q('SourceEntityID')}, ${q('SourceRecordKey')}, ${q('ExpiresAt')} ` +
-                        `FROM ${ragTbl} WHERE ${q('SourceEntityID')} IN (${inList})`,
-                    pb.Params,
-                    { description: 'CollaborationReconcileAll orphan scan', ignoreLogging: true },
-                    contextUser,
-                );
-
-                const orphanIds: string[] = [];
-                for (const row of existingAll) {
-                    const partKey = `${NormalizeUUID(row.EntityID)}|${String(row.RecordKey).toLowerCase()}|${row.SourceKind}|${row.SourceEntityID ? NormalizeUUID(row.SourceEntityID) : ''}|${String(row.SourceRecordKey ?? '').toLowerCase()}`;
-                    if (!activePartitionKeys.has(partKey)) {
-                        orphanIds.push(row.ID);
-                    }
-                }
-
-                for (let i = 0; i < orphanIds.length; i += DELETE_IN_CHUNK_SIZE) {
-                    const chunk = orphanIds.slice(i, i + DELETE_IN_CHUNK_SIZE);
-                    const delPb = new DialectParamBuilder(isPg);
-                    const delIn = chunk.map((id) => delPb.Bind(id)).join(', ');
-                    await sqlExec.ExecuteSQL(
-                        `DELETE FROM ${ragTbl} WHERE ${q('ID')} IN (${delIn})`,
-                        delPb.Params,
-                        { description: 'CollaborationReconcileAll delete orphan grants', isMutation: true },
-                        contextUser,
-                    );
-                    grantsDeleted += chunk.length;
-                }
-            }
-
-            await sqlExec.CommitTransaction();
-            return {
-                EntityName: entityName ?? 'MJ_BizApps_Collaboration:*',
-                RecordsScanned: recordsScanned,
-                GrantsUpserted: grantsUpserted,
-                GrantsDeleted: grantsDeleted,
-            };
-        } catch (err) {
-            await sqlExec.RollbackTransaction();
-            throw err;
+        const statusBySpace = new Map<string, EffectiveSpaceStatusSnapshot>();
+        for (const s of spaces) {
+            statusBySpace.set(NormalizeUUID(s.ID), ResolveEffectiveSpaceStatus(s, statuses));
         }
+
+        const desiredTargets: ProjectedGrantTarget[] = [];
+        const activeSourceEntityIds: string[] = [];
+        let recordsScanned = 0;
+
+        if (targetScope.includeSpaces) {
+            activeSourceEntityIds.push(COLLABORATION_SPACES_ENTITY_ID);
+            for (const s of spaces) {
+                recordsScanned++;
+                const st = statusBySpace.get(NormalizeUUID(s.ID))!;
+                desiredTargets.push(...ComputeSpaceProjectedGrants(s, st));
+            }
+        }
+
+        if (targetScope.includeItems) {
+            activeSourceEntityIds.push(COLLABORATION_SPACE_ITEMS_ENTITY_ID);
+            const items = await sqlExec.ExecuteSQL<SpaceItemProjectionInput>(
+                `SELECT si.${q('ID')}, si.${q('SpaceID')}, si.${q('EntityID')}, si.${q('RecordID')}, si.${q('Band')}, si.${q('ArtifactVersionID')}, av.${q('ArtifactID')} ` +
+                    `FROM ${schema}.${q('SpaceItem')} AS si ` +
+                    `LEFT JOIN ${coreSchema}.${q('ArtifactVersion')} AS av ON av.${q('ID')} = si.${q('ArtifactVersionID')}`,
+                [],
+                { description: 'CollaborationReconcileAll load SpaceItem', ignoreLogging: true },
+                contextUser,
+            );
+            for (const item of items) {
+                recordsScanned++;
+                const st = statusBySpace.get(NormalizeUUID(item.SpaceID)) ?? {
+                    SpaceID: NormalizeUUID(item.SpaceID),
+                    Visible: false,
+                    ReadOnly: true,
+                };
+                desiredTargets.push(...ComputeSpaceItemProjectedGrants(item, st));
+            }
+        }
+
+        if (targetScope.includeChats) {
+            activeSourceEntityIds.push(COLLABORATION_SPACE_CHATS_ENTITY_ID);
+            const chats = await sqlExec.ExecuteSQL<SpaceChatProjectionInput>(
+                `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('ConversationID')}, ${q('Kind')}, ${q('Status')}, ${q('OwnerUserID')} FROM ${schema}.${q('SpaceChat')}`,
+                [],
+                { description: 'CollaborationReconcileAll load SpaceChat', ignoreLogging: true },
+                contextUser,
+            );
+            for (const chat of chats) {
+                recordsScanned++;
+                const st = statusBySpace.get(NormalizeUUID(chat.SpaceID)) ?? {
+                    SpaceID: NormalizeUUID(chat.SpaceID),
+                    Visible: false,
+                    ReadOnly: true,
+                };
+                desiredTargets.push(...ComputeSpaceChatProjectedGrants(chat, st));
+            }
+        }
+
+        if (targetScope.includeNotes) {
+            activeSourceEntityIds.push(COLLABORATION_SPACE_NOTES_ENTITY_ID);
+            const notes = await sqlExec.ExecuteSQL<SpaceNoteProjectionInput>(
+                `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('Band')}, ${q('Visibility')}, ${q('AuthorUserID')} FROM ${schema}.${q('SpaceNote')}`,
+                [],
+                { description: 'CollaborationReconcileAll load SpaceNote', ignoreLogging: true },
+                contextUser,
+            );
+            for (const note of notes) {
+                recordsScanned++;
+                const st = statusBySpace.get(NormalizeUUID(note.SpaceID)) ?? {
+                    SpaceID: NormalizeUUID(note.SpaceID),
+                    Visible: false,
+                    ReadOnly: true,
+                };
+                desiredTargets.push(...ComputeSpaceNoteProjectedGrants(note, st));
+            }
+        }
+
+        let grantsUpserted = 0;
+        let grantsDeleted = 0;
+
+        const activePartitionKeys = new Set<string>();
+        for (const target of desiredTargets) {
+            const canonicalRec = CanonicalizeCollaborationRecordKey(target.RecordKey);
+            const canonicalSrc = CanonicalizeCollaborationSourceKey(target.SourceRecordKey);
+            activePartitionKeys.add(
+                `${NormalizeUUID(target.TargetEntityID)}|${canonicalRec.RecordKey}|${target.SourceKind}|${NormalizeUUID(target.SourceEntityID)}|${canonicalSrc}`,
+            );
+            const stats = await this.syncGrantsByIds(
+                sqlExec,
+                target.TargetEntityID,
+                target.RecordKey,
+                target.SourceKind,
+                target.SourceEntityID,
+                target.SourceRecordKey,
+                target.Grants,
+                contextUser,
+                false,
+            );
+            grantsUpserted += stats.GrantsUpserted;
+            grantsDeleted += stats.GrantsDeleted;
+        }
+
+        // Purge any orphaned Collaboration-sourced grants whose source rows were deleted via raw SQL
+        if (activeSourceEntityIds.length > 0) {
+            const ragTbl = `${coreSchema}.${q('RecordAccessGrant')}`;
+            const pb = new DialectParamBuilder(isPg);
+            const inList = activeSourceEntityIds.map((id) => pb.Bind(id)).join(', ');
+            const existingAll = await sqlExec.ExecuteSQL<ExistingGrantRow>(
+                `SELECT ${q('ID')}, ${q('EntityID')}, ${q('RecordUUID')}, ${q('RecordKey')}, ${q('PrincipalType')}, ${q('PrincipalID')}, ` +
+                    `${q('CanRead')}, ${q('CanUpdate')}, ${q('CanDelete')}, ${q('CanShare')}, ${q('MaxVisibilityTier')}, ` +
+                    `${q('InheritUpHierarchy')}, ${q('PropagatesToLinked')}, ${q('SourceKind')}, ${q('SourceEntityID')}, ${q('SourceRecordKey')}, ${q('ExpiresAt')} ` +
+                    `FROM ${ragTbl} WHERE ${q('SourceEntityID')} IN (${inList})`,
+                pb.Params,
+                { description: 'CollaborationReconcileAll orphan scan', ignoreLogging: true },
+                contextUser,
+            );
+
+            const orphanIds: string[] = [];
+            for (const row of existingAll) {
+                const partKey = `${NormalizeUUID(row.EntityID)}|${String(row.RecordKey).toLowerCase()}|${row.SourceKind}|${row.SourceEntityID ? NormalizeUUID(row.SourceEntityID) : ''}|${String(row.SourceRecordKey ?? '').toLowerCase()}`;
+                if (!activePartitionKeys.has(partKey)) {
+                    orphanIds.push(row.ID);
+                }
+            }
+
+            for (let i = 0; i < orphanIds.length; i += DELETE_IN_CHUNK_SIZE) {
+                const chunk = orphanIds.slice(i, i + DELETE_IN_CHUNK_SIZE);
+                const delPb = new DialectParamBuilder(isPg);
+                const delIn = chunk.map((id) => delPb.Bind(id)).join(', ');
+                await sqlExec.ExecuteSQL(
+                    `DELETE FROM ${ragTbl} WHERE ${q('ID')} IN (${delIn})`,
+                    delPb.Params,
+                    { description: 'CollaborationReconcileAll delete orphan grants', isMutation: true },
+                    contextUser,
+                );
+                grantsDeleted += chunk.length;
+            }
+        }
+
+        return {
+            EntityName: entityName ?? 'MJ_BizApps_Collaboration:*',
+            RecordsScanned: recordsScanned,
+            GrantsUpserted: grantsUpserted,
+            GrantsDeleted: grantsDeleted,
+        };
     }
 
     /**
@@ -1164,6 +1168,7 @@ export class CollaborationRecordAccessProjector
                         SourceKind: t.SourceKind,
                         SourceEntityID: t.SourceEntityID,
                         SourceRecordKey: srcKey,
+                        ExpiresAt: g.ExpiresAt,
                     }),
                 );
             }
@@ -1205,6 +1210,7 @@ export class CollaborationRecordAccessProjector
                     SourceKind: r.SourceKind,
                     SourceEntityID: r.SourceEntityID ?? '',
                     SourceRecordKey: String(r.SourceRecordKey ?? ''),
+                    ExpiresAt: normalizeDate(r.ExpiresAt),
                 }),
             );
         }
@@ -1501,8 +1507,13 @@ export class CollaborationRecordAccessProjector
         }
         return {
             includeSpaces: norm === COLLABORATION_SPACES_ENTITY.toLowerCase(),
-            includeItems: norm === COLLABORATION_SPACE_ITEMS_ENTITY.toLowerCase(),
-            includeChats: norm === COLLABORATION_SPACE_CHATS_ENTITY.toLowerCase(),
+            includeItems:
+                norm === COLLABORATION_SPACE_ITEMS_ENTITY.toLowerCase() ||
+                norm === COLLABORATION_CORE_FILES_ENTITY.toLowerCase() ||
+                norm === COLLABORATION_CORE_ARTIFACTS_ENTITY.toLowerCase(),
+            includeChats:
+                norm === COLLABORATION_SPACE_CHATS_ENTITY.toLowerCase() ||
+                norm === COLLABORATION_CORE_CONVERSATIONS_ENTITY.toLowerCase(),
             includeNotes: norm === COLLABORATION_SPACE_NOTES_ENTITY.toLowerCase(),
         };
     }
@@ -1535,6 +1546,41 @@ export class CollaborationRecordAccessProjector
     }
 }
 
-export function LoadCollaborationRecordAccessProjector(): void {
-    void CollaborationRecordAccessProjector.Instance;
+interface RecordAccessEngineRegistryLike {
+    RegisterProjector(projector: IRecordAccessProjector): void;
+}
+
+interface RecordAccessEngineModuleLike {
+    RecordAccessEngine?: {
+        Instance?: RecordAccessEngineRegistryLike;
+    };
+}
+
+interface RecordAccessGlobalStoreLike {
+    ___SINGLETON__RecordAccessEngine?: RecordAccessEngineRegistryLike;
+}
+
+function tryRegisterWithRecordAccessEngine(projector: IRecordAccessProjector): boolean {
+    const store = MJGlobal.Instance.GetGlobalObjectStore() as RecordAccessGlobalStoreLike | null;
+    const fromStore = store?.___SINGLETON__RecordAccessEngine;
+    if (fromStore && typeof fromStore.RegisterProjector === 'function') {
+        fromStore.RegisterProjector(projector);
+        return true;
+    }
+    try {
+        const req = createRequire(import.meta.url);
+        const mod = req('@memberjunction/core-entities-server') as RecordAccessEngineModuleLike;
+        const instance = mod.RecordAccessEngine?.Instance;
+        if (instance && typeof instance.RegisterProjector === 'function') {
+            instance.RegisterProjector(projector);
+            return true;
+        }
+    } catch {
+        // Pre-Slice-2 Core runtime: RecordAccessEngine is not yet exported by @memberjunction/core-entities-server.
+    }
+    return false;
+}
+
+export function LoadCollaborationRecordAccessProjector(): boolean {
+    return tryRegisterWithRecordAccessEngine(CollaborationRecordAccessProjector.Instance);
 }
