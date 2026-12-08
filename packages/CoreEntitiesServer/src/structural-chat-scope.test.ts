@@ -10,7 +10,6 @@ import {
 } from '@mj-biz-apps/collaboration-core';
 import {
     buildStructuralChatScopeQuery,
-    COLLABORATION_CHAT_SCOPE_FUNCTION_NAME,
     detectStructuralChatScopeDialect,
     resolveStructuralChatScope,
     type StructuralChatScopeExecutableProvider,
@@ -130,7 +129,7 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
         assert.ok(tsql.includes('m.[UserID] = @UserID'), 'T-SQL SpaceMember lookup must be keyed on @UserID');
         assert.ok(pgsql.includes('m."UserID" = p_user_id'), 'PG SpaceMember lookup must be keyed on p_user_id');
 
-        // Verify live Search Scope expansion queries wire fnCollaborationChatScope
+        // Verify live Search Scope expansion queries wire native RecordAccessGrant + RecordHierarchyClosure (fnCollaborationChatScope retired in Slice 5)
         const subtreeQuery = JSON.parse(readFileSync(resolve(repoRoot, 'metadata/queries/.collaboration-space-subtree.json'), 'utf8')) as Array<{
             primaryKey: { ID: string };
             fields: { SQL: string };
@@ -141,12 +140,15 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
         }>;
         assert.equal(subtreeQuery[0]?.primaryKey.ID, 'FA742FD3-00D4-461F-A356-0265D72C39F4');
         assert.equal(audienceQuery[0]?.primaryKey.ID, '0970BED4-D315-4863-8D41-C4D344FB9894');
-        assert.ok(subtreeQuery[0]?.fields.SQL.includes('[__mj_BizAppsCollaboration].[fnCollaborationChatScope]'));
+        assert.ok(subtreeQuery[0]?.fields.SQL.includes('[__mj].[RecordAccessGrant]'));
+        assert.ok(subtreeQuery[0]?.fields.SQL.includes('[__mj].[RecordHierarchyClosure]'));
         assert.ok(subtreeQuery[0]?.fields.SQL.includes('AS [SpaceID]'));
         assert.equal(subtreeQuery[0]?.fields.SQL.includes('fnCollaborationAccess'), false);
-        assert.ok(audienceQuery[0]?.fields.SQL.includes('[__mj_BizAppsCollaboration].[fnCollaborationChatScope]'));
+        assert.equal(subtreeQuery[0]?.fields.SQL.includes('fnCollaborationChatScope'), false);
+        assert.ok(audienceQuery[0]?.fields.SQL.includes('[__mj].[RecordAccessGrant]'));
         assert.ok(audienceQuery[0]?.fields.SQL.includes('AS [Band]'));
         assert.equal(audienceQuery[0]?.fields.SQL.includes('fnCollaborationAccess'), false);
+        assert.equal(audienceQuery[0]?.fields.SQL.includes('fnCollaborationChatScope'), false);
     });
 
     it('detects dialects and builds parameterized dual-dialect queries fail-closed', () => {
@@ -157,12 +159,16 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
 
         const mssqlSpec = buildStructuralChatScopeQuery('mssql', CHAT_ID, USER_ID);
         assert.ok(mssqlSpec);
-        assert.ok(mssqlSpec.sql.includes(`[__mj_BizAppsCollaboration].[${COLLABORATION_CHAT_SCOPE_FUNCTION_NAME}](@p0, @p1)`));
+        assert.ok(mssqlSpec.sql.includes('[__mj].[RecordAccessGrant]'));
+        assert.ok(mssqlSpec.sql.includes('[__mj].[vwUserEffectivePrincipals]'));
+        assert.ok(mssqlSpec.sql.includes('[__mj].[RecordHierarchyClosure]'));
         assert.deepEqual(mssqlSpec.parameters, [CHAT_ID.toLowerCase(), USER_ID.toLowerCase()]);
 
         const pgSpec = buildStructuralChatScopeQuery('postgresql', CHAT_ID, USER_ID);
         assert.ok(pgSpec);
-        assert.ok(pgSpec.sql.includes(`__mj_bizappscollaboration."${COLLABORATION_CHAT_SCOPE_FUNCTION_NAME}"($1::uuid, $2::uuid)`));
+        assert.ok(pgSpec.sql.includes('__mj."RecordAccessGrant"'));
+        assert.ok(pgSpec.sql.includes('__mj."vwUserEffectivePrincipals"'));
+        assert.ok(pgSpec.sql.includes('__mj."RecordHierarchyClosure"'));
         assert.deepEqual(pgSpec.parameters, [CHAT_ID.toLowerCase(), USER_ID.toLowerCase()]);
 
         assert.equal(buildStructuralChatScopeQuery('mssql', "' OR '1'='1", USER_ID), null);
@@ -233,7 +239,8 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
             userId: USER_ID,
         });
         assert.equal(pgCalls.length, 1);
-        assert.ok(pgCalls[0]?.sql.includes('__mj_bizappscollaboration."fnCollaborationChatScope"($1::uuid, $2::uuid)'));
+        assert.ok(pgCalls[0]?.sql.includes('__mj."RecordAccessGrant"'));
+        assert.ok(pgCalls[0]?.sql.includes('__mj."RecordHierarchyClosure"'));
         assert.deepEqual(pgResolution.pairs, [
             { SpaceID: SPACE_A, Band: 'Shared' },
             { SpaceID: SPACE_A, Band: 'Team' },

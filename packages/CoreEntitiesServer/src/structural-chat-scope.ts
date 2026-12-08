@@ -1,6 +1,8 @@
 /**
- * Server consumption helpers for the CS-1 dual-dialect structural chat scope function
- * (`fnCollaborationChatScope`) across SQL Server and PostgreSQL.
+ * Server consumption helpers for the CS-1 dual-dialect structural chat scope query
+ * backed natively by `__mj.RecordAccessGrant`, `__mj.vwUserEffectivePrincipals`, and
+ * `__mj.RecordHierarchyClosure` across SQL Server and PostgreSQL (replacing the retired
+ * `fnCollaborationChatScope` TVF in Record Access Slice 5).
  */
 
 import { DatabaseProviderBase, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
@@ -9,9 +11,9 @@ import {
     type RawStructuralChatScopeRow,
     type StructuralChatScopeResolution,
 } from '@mj-biz-apps/collaboration-core';
+import { COLLABORATION_SPACES_ENTITY_ID } from './collaboration-record-access-projector.js';
 import { parseUuid } from './uuid.js';
 
-export const COLLABORATION_CHAT_SCOPE_FUNCTION_NAME = 'fnCollaborationChatScope';
 export const COLLABORATION_SCHEMA_TSQL = '__mj_BizAppsCollaboration';
 export const COLLABORATION_SCHEMA_PG = '__mj_bizappscollaboration';
 
@@ -62,7 +64,8 @@ export function detectStructuralChatScopeDialect(
 }
 
 /**
- * Builds a parameterized read-only SQL query invoking `fnCollaborationChatScope` for the given dialect.
+ * Builds a parameterized read-only SQL query resolving `(SpaceID, Band)` reach via
+ * `__mj.RecordAccessGrant`, `__mj.vwUserEffectivePrincipals`, and `__mj.RecordHierarchyClosure`.
  * Returns `null` if either UUID argument is invalid (fail closed).
  */
 export function buildStructuralChatScopeQuery(
@@ -77,22 +80,110 @@ export function buildStructuralChatScopeQuery(
     }
 
     if (dialect === 'postgresql') {
+        const sql = [
+            'WITH user_reach AS (',
+            '    SELECT rag."RecordUUID" AS space_id, MIN(uep."MaxVisibilityTier") AS min_tier',
+            '    FROM __mj."RecordAccessGrant" AS rag',
+            '    INNER JOIN __mj."vwUserEffectivePrincipals" AS uep',
+            '        ON uep."PrincipalType" = rag."PrincipalType"',
+            '       AND uep."PrincipalID" = rag."PrincipalID"',
+            `    WHERE rag."EntityID" = '${COLLABORATION_SPACES_ENTITY_ID}'::uuid`,
+            '      AND rag."RecordUUID" IS NOT NULL',
+            '      AND uep."UserID" = $2::uuid',
+            '      AND rag."CanRead" = TRUE',
+            '      AND uep."MaxVisibilityTier" <= rag."MaxVisibilityTier"',
+            '      AND (rag."ExpiresAt" IS NULL OR rag."ExpiresAt" > NOW())',
+            '    GROUP BY rag."RecordUUID"',
+            '),',
+            'anchor_scope AS (',
+            '    SELECT sc."SpaceID" AS anchor_space_id,',
+            '           ((sc."Kind" = \'Private\' AND ur.min_tier <= 1) OR (sc."Kind" = \'Assistant\' AND sc."OwnerUserID" = $2::uuid AND ur.min_tier <= 1)) AS allows_team',
+            `    FROM ${COLLABORATION_SCHEMA_PG}."SpaceChat" AS sc`,
+            '    INNER JOIN user_reach AS ur ON ur.space_id = sc."SpaceID"',
+            '    WHERE (sc."ID" = $1::uuid OR sc."ConversationID" = $1::uuid)',
+            '      AND (sc."Kind" <> \'Assistant\' OR sc."OwnerUserID" = $2::uuid)',
+            '      AND (sc."Kind" <> \'Private\' OR ur.min_tier <= 1)',
+            '    UNION ALL',
+            '    SELECT s."ID" AS anchor_space_id, FALSE AS allows_team',
+            `    FROM ${COLLABORATION_SCHEMA_PG}."Space" AS s`,
+            '    INNER JOIN user_reach AS ur ON ur.space_id = s."ID"',
+            '    WHERE s."ID" = $1::uuid',
+            `      AND NOT EXISTS (SELECT 1 FROM ${COLLABORATION_SCHEMA_PG}."SpaceChat" AS sc WHERE sc."ID" = $1::uuid OR sc."ConversationID" = $1::uuid)`,
+            ')',
+            'SELECT DISTINCT rhc."DescendantUUID"::text AS "SpaceID", b.band AS "Band"',
+            'FROM anchor_scope AS a',
+            'INNER JOIN __mj."RecordHierarchyClosure" AS rhc',
+            `    ON rhc."EntityID" = '${COLLABORATION_SPACES_ENTITY_ID}'::uuid`,
+            '   AND rhc."InheritanceScope" = \'Membership\'',
+            '   AND rhc."AncestorUUID" = a.anchor_space_id',
+            'INNER JOIN user_reach AS ur ON ur.space_id = rhc."DescendantUUID"',
+            'CROSS JOIN LATERAL (',
+            '    SELECT \'Shared\'::varchar(20) AS band',
+            '    UNION ALL',
+            '    SELECT \'Team\'::varchar(20) AS band WHERE a.allows_team AND ur.min_tier <= 1',
+            ') AS b',
+            'ORDER BY "SpaceID" ASC, "Band" ASC',
+        ].join('\n');
         return {
             dialect,
-            sql: `SELECT "SpaceID"::text AS "SpaceID", "Band" FROM ${COLLABORATION_SCHEMA_PG}."${COLLABORATION_CHAT_SCOPE_FUNCTION_NAME}"($1::uuid, $2::uuid) ORDER BY "SpaceID" ASC, "Band" ASC`,
+            sql,
             parameters: [cleanPrimaryId, cleanUserId],
         };
     }
 
+    const sql = [
+        'WITH UserReach AS (',
+        '    SELECT rag.[RecordUUID] AS SpaceID, MIN(uep.[MaxVisibilityTier]) AS MinTier',
+        '    FROM [__mj].[RecordAccessGrant] AS rag',
+        '    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS uep',
+        '        ON uep.[PrincipalType] = rag.[PrincipalType]',
+        '       AND uep.[PrincipalID] = rag.[PrincipalID]',
+        `    WHERE rag.[EntityID] = '${COLLABORATION_SPACES_ENTITY_ID}'`,
+        '      AND rag.[RecordUUID] IS NOT NULL',
+        '      AND uep.[UserID] = @p1',
+        '      AND rag.[CanRead] = 1',
+        '      AND uep.[MaxVisibilityTier] <= rag.[MaxVisibilityTier]',
+        '      AND (rag.[ExpiresAt] IS NULL OR rag.[ExpiresAt] > GETUTCDATE())',
+        '    GROUP BY rag.[RecordUUID]',
+        '),',
+        'AnchorScope AS (',
+        '    SELECT sc.[SpaceID] AS AnchorSpaceID,',
+        '           CASE WHEN (sc.[Kind] = N\'Private\' AND ur.MinTier <= 1) OR (sc.[Kind] = N\'Assistant\' AND sc.[OwnerUserID] = @p1 AND ur.MinTier <= 1) THEN 1 ELSE 0 END AS AllowsTeam',
+        `    FROM [${COLLABORATION_SCHEMA_TSQL}].[SpaceChat] AS sc`,
+        '    INNER JOIN UserReach AS ur ON ur.SpaceID = sc.[SpaceID]',
+        '    WHERE (sc.[ID] = @p0 OR sc.[ConversationID] = @p0)',
+        '      AND (sc.[Kind] <> N\'Assistant\' OR sc.[OwnerUserID] = @p1)',
+        '      AND (sc.[Kind] <> N\'Private\' OR ur.MinTier <= 1)',
+        '    UNION ALL',
+        '    SELECT s.[ID] AS AnchorSpaceID, 0 AS AllowsTeam',
+        `    FROM [${COLLABORATION_SCHEMA_TSQL}].[Space] AS s`,
+        '    INNER JOIN UserReach AS ur ON ur.SpaceID = s.[ID]',
+        '    WHERE s.[ID] = @p0',
+        `      AND NOT EXISTS (SELECT 1 FROM [${COLLABORATION_SCHEMA_TSQL}].[SpaceChat] AS sc WHERE sc.[ID] = @p0 OR sc.[ConversationID] = @p0)`,
+        ')',
+        'SELECT DISTINCT CONVERT(NVARCHAR(36), rhc.[DescendantUUID]) AS [SpaceID], b.[Band]',
+        'FROM AnchorScope AS a',
+        'INNER JOIN [__mj].[RecordHierarchyClosure] AS rhc',
+        `    ON rhc.[EntityID] = '${COLLABORATION_SPACES_ENTITY_ID}'`,
+        '   AND rhc.[InheritanceScope] = N\'Membership\'',
+        '   AND rhc.[AncestorUUID] = a.AnchorSpaceID',
+        'INNER JOIN UserReach AS ur ON ur.SpaceID = rhc.[DescendantUUID]',
+        'CROSS APPLY (',
+        '    SELECT N\'Shared\' AS [Band]',
+        '    UNION ALL',
+        '    SELECT N\'Team\' AS [Band] WHERE a.AllowsTeam = 1 AND ur.MinTier <= 1',
+        ') AS b',
+        'ORDER BY [SpaceID] ASC, [Band] ASC',
+    ].join('\n');
     return {
         dialect,
-        sql: `SELECT CONVERT(NVARCHAR(36), [SpaceID]) AS [SpaceID], [Band] FROM [${COLLABORATION_SCHEMA_TSQL}].[${COLLABORATION_CHAT_SCOPE_FUNCTION_NAME}](@p0, @p1) ORDER BY [SpaceID] ASC, [Band] ASC`,
+        sql,
         parameters: [cleanPrimaryId, cleanUserId],
     };
 }
 
 /**
- * Invokes `fnCollaborationChatScope` via the active database provider and returns strictly typed,
+ * Resolves structural chat scope via the active database provider and returns strictly typed,
  * deduplicated `(SpaceID, Band)` reach pairs. Fails closed to an empty reach when either UUID is invalid.
  */
 export async function resolveStructuralChatScope(

@@ -623,15 +623,18 @@ describe('SpaceAgentSourceReceipt audit tests (CT-2)', () => {
             'PG migration views/SPs/triggers/data must appear AFTER the CodeGen banner',
         );
 
-        // Verify RLS filter checks Band/SpaceID, SpaceChat reach, AND current source visibility
+        // Verify RLS filter checks Band/SpaceID, SpaceChat reach, AND current source visibility natively via RecordAccessGrant
         const rlsEntry = rlsJson.find((e) => e.fields?.Name === 'Collaboration: Source Receipts In Reach');
         assert.ok(rlsEntry, 'RLS filter Collaboration: Source Receipts In Reach must exist');
         const filterText = rlsEntry.fields?.FilterText ?? '';
-        assert.ok(filterText.includes('CanSeeTeam = 1'), 'RLS must gate Team receipts on CanSeeTeam = 1');
-        assert.ok(filterText.includes("Band = N'Shared'"), 'RLS must allow Shared receipts when Band = Shared');
+        assert.ok(filterText.includes('[__mj].[RecordAccessGrant]'), 'RLS must read __mj.RecordAccessGrant natively');
+        assert.ok(filterText.includes('[__mj].[vwUserEffectivePrincipals]'), 'RLS must read __mj.vwUserEffectivePrincipals natively');
+        assert.ok(filterText.includes("Band = N'Shared'") || filterText.includes("[Band] = N'Shared'"), 'RLS must allow Shared receipts when Band = Shared');
         assert.ok(filterText.includes('SpaceChat'), 'RLS must also enforce SpaceChat conversation reach');
         assert.ok(filterText.includes('SpaceItem'), 'RLS must verify current SpaceItem existence, space, and band');
-        assert.ok(filterText.includes('fnEffectiveKnowledgeSourceGrants'), 'RLS must verify active KnowledgeSource grants via fnEffectiveKnowledgeSourceGrants');
+        assert.ok(filterText.includes('SpaceGrant'), 'RLS must verify active KnowledgeSource grants natively without fnEffectiveKnowledgeSourceGrants');
+        assert.equal(filterText.includes('fnEffectiveKnowledgeSourceGrants'), false, 'RLS must not call retired fnEffectiveKnowledgeSourceGrants');
+        assert.equal(filterText.includes('fnCollaborationAccess'), false, 'RLS must not call retired fnCollaborationAccess');
 
         const parsedSql = parseAndValidateSqlWherePredicate(filterText);
         assert.equal(parsedSql.parenDepth, 0, 'RLS FilterText parentheses must be balanced to 0');
