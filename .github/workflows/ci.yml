@@ -211,7 +211,7 @@ jobs:
       - name: bizapps-common, with People field-level security
         run: |
           (cd "$COMMON_DIR" && node "$MJ_CLI" migrate --schema __mj_BizAppsCommon --dir ./migrations)
-          (cd "$COMMON_DIR" && node "$MJ_CLI" sync push --dir=metadata --include=entities --ci)
+          (cd "$COMMON_DIR" && INCLUDE="entities" && if [ -d metadata/row-level-security-filters ]; then INCLUDE="row-level-security-filters,entities"; fi && node "$MJ_CLI" sync push --dir=metadata --include="$INCLUDE" --ci)
       - name: bizapps-tasks
         run: (cd "$TASKS_DIR" && node "$MJ_CLI" migrate --schema __mj_BizAppsTasks --dir ./migrations)
       - name: This app's baseline and metadata
@@ -346,7 +346,9 @@ jobs:
         working-directory: ../bizapps-common
         run: |
           node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCommon --dir ./migrations
-          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --include=entities --ci
+          INCLUDE="entities"
+          if [ -d metadata/row-level-security-filters ]; then INCLUDE="row-level-security-filters,entities"; fi
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --include="$INCLUDE" --ci
       - name: bizapps-tasks
         working-directory: ../bizapps-tasks
         run: node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsTasks --dir ./migrations
