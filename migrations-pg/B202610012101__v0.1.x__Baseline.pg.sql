@@ -420,7 +420,7 @@ AS $$
     LIMIT 1;
 $$;
 
-CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."fnCollaborationAccess"(p_UserID UUID)
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."fnCollaborationAccess"(p_user_id UUID)
 RETURNS TABLE (
     "SpaceID" UUID,
     "CanSeeTeam" BOOLEAN,
@@ -442,7 +442,7 @@ AS $$
         INNER JOIN __mj_bizappscollaboration."Space" AS s ON s."ID" = m."SpaceID"
         INNER JOIN __mj_bizappscollaboration."fnCollaborationSpaceStatuses"() AS st ON st."SpaceID" = s."ID"
         INNER JOIN __mj_bizappscollaboration."SpaceRoleType" AS r ON r."ID" = m."SpaceRoleTypeID"
-        WHERE m."UserID" = p_UserID
+        WHERE m."UserID" = p_user_id
           AND m."Status" = 'Active'
           AND st."Visible" = TRUE
     ),
@@ -1631,359 +1631,2133 @@ $do$;
 
 -- ===================== Stored Procedures (sp*) =====================
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateItemUse]
---     @ID UUID = NULL,
---     @ItemID UUID,
---     @UserID UUID,
---     @UsedAt datetimeoffset,
---     @Kind nvarch...
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Item Uses (ItemUse)
+-- ============================================================
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateShareNotice]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @ItemID UUID,
---     @RecipientUserID UUID
--- A...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateItemUse'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateItemUse"(
+    p_id uuid DEFAULT NULL,
+    p_itemid uuid DEFAULT NULL,
+    p_userid uuid DEFAULT NULL,
+    p_usedat timestamp with time zone DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwItemUses" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."ItemUse"
+        (
+            "ID",
+            "ItemID",
+            "UserID",
+            "UsedAt",
+            "Kind",
+            "SpaceID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_itemid,
+            p_userid,
+            p_usedat,
+            p_kind,
+            p_spaceid
+        );
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpace]
---     @ID UUID = NULL,
---     @SpaceTypeID UUID,
---     @ParentID_Clear bit = 0,
---     @ParentID UUID = NULL,
---    ...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwItemUses"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateItemUse" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateItemUse" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteItemUse]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[ItemUse]
---     WHERE
---         [I...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateItemUse'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateItemUse"(
+    p_id uuid,
+    p_itemid uuid DEFAULT NULL,
+    p_userid uuid DEFAULT NULL,
+    p_usedat timestamp with time zone DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwItemUses" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."ItemUse"
+    SET
+        "ItemID" = COALESCE(p_itemid, "ItemID"),
+        "UserID" = COALESCE(p_userid, "UserID"),
+        "UsedAt" = COALESCE(p_usedat, "UsedAt"),
+        "Kind" = COALESCE(p_kind, "Kind"),
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID")
+    WHERE
+        "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteShareNotice]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[ShareNotice]
---     WHERE
---   ...
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpace]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[Space]
---     WHERE
---         [ID] =...
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateItemUse]
---     @ID UUID,
---     @ItemID UUID = NULL,
---     @UserID UUID = NULL,
---     @UsedAt datetimeoffset = NULL,
---   ...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwItemUses"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateItemUse" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateItemUse" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateShareNotice]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @ItemID UUID = NULL,
---     @RecipientUserID uniqueident...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteItemUse'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteItemUse"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."ItemUse"
+    WHERE "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpace]
---     @ID UUID,
---     @SpaceTypeID UUID = NULL,
---     @ParentID_Clear bit = 0,
---     @ParentID UUID = NULL,
---    ...
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceAnchor]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @SpaceTypeID UUID,
---     @EntityID UUID,
---   ...
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteItemUse" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteItemUse" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceChat]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @ConversationID UUID,
---     @Name VARCHAR(255),
---     @Sub...
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Share Notices (ShareNotice)
+-- ============================================================
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceGrant]
---     @ID UUID = NULL,
---     @SpaceTypeID_Clear bit = 0,
---     @SpaceTypeID UUID = NULL,
---     @SpaceID_Clear bit = 0,...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateShareNotice'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateShareNotice"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_itemid uuid DEFAULT NULL,
+    p_recipientuserid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwShareNotices" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."ShareNotice"
+        (
+            "ID",
+            "SpaceID",
+            "ItemID",
+            "RecipientUserID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_itemid,
+            p_recipientuserid
+        );
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceItem]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @EntityID UUID,
---     @RecordID VARCHAR(450),
---     @Band ...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwShareNotices"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateShareNotice" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateShareNotice" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceMember]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @UserID UUID,
---     @SpaceRoleTypeID UUID,
--- ...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateShareNotice'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateShareNotice"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_itemid uuid DEFAULT NULL,
+    p_recipientuserid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwShareNotices" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."ShareNotice"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "ItemID" = COALESCE(p_itemid, "ItemID"),
+        "RecipientUserID" = COALESCE(p_recipientuserid, "RecipientUserID")
+    WHERE
+        "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceNote]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @Title VARCHAR(200),
---     @Body_Clear bit = 0,
---     @Body TEXT(M...
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceRoleType]
---     @ID UUID = NULL,
---     @Code VARCHAR(40),
---     @Name VARCHAR(200),
---     @Description_Clear bit = 0,
---     @Description ...
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceType]
---     @ID UUID = NULL,
---     @Code VARCHAR(40),
---     @Name VARCHAR(200),
---     @Description_Clear bit = 0,
---     @Description nvar...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwShareNotices"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateShareNotice" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateShareNotice" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceAnchor]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceAnchor]
---     WHERE
---   ...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteShareNotice'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteShareNotice"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."ShareNotice"
+    WHERE "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceChat]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceChat]
---     WHERE
---       ...
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceGrant]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceGrant]
---     WHERE
---     ...
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteShareNotice" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteShareNotice" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceItem]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceItem]
---     WHERE
---       ...
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Spaces (Space)
+-- ============================================================
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceMember]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceMember]
---     WHERE
---   ...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpace'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpace"(
+    p_id uuid DEFAULT NULL,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_parentid_clear boolean DEFAULT false,
+    p_parentid uuid DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_ownerid uuid DEFAULT NULL,
+    p_inheritsmembership boolean DEFAULT NULL,
+    p_agentretrieval text DEFAULT NULL,
+    p_startedat_clear boolean DEFAULT false,
+    p_startedat timestamp with time zone DEFAULT NULL,
+    p_closedat_clear boolean DEFAULT false,
+    p_closedat timestamp with time zone DEFAULT NULL,
+    p_allowparentassignees boolean DEFAULT NULL,
+    p_plannedcloseat_clear boolean DEFAULT false,
+    p_plannedcloseat timestamp with time zone DEFAULT NULL,
+    p_iconclass_clear boolean DEFAULT false,
+    p_iconclass text DEFAULT NULL,
+    p_color_clear boolean DEFAULT false,
+    p_color text DEFAULT NULL,
+    p_backgroundimageurl_clear boolean DEFAULT false,
+    p_backgroundimageurl text DEFAULT NULL,
+    p_configuration_clear boolean DEFAULT false,
+    p_configuration text DEFAULT NULL,
+    p_statusid_clear boolean DEFAULT false,
+    p_statusid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaces" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."Space"
+        (
+            "ID",
+            "SpaceTypeID",
+            "ParentID",
+            "Name",
+            "Description",
+            "OwnerID",
+            "InheritsMembership",
+            "AgentRetrieval",
+            "StartedAt",
+            "ClosedAt",
+            "AllowParentAssignees",
+            "PlannedCloseAt",
+            "IconClass",
+            "Color",
+            "BackgroundImageURL",
+            "Configuration",
+            "StatusID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spacetypeid,
+            CASE WHEN p_parentid_clear = true THEN NULL ELSE p_parentid END,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            p_ownerid,
+            COALESCE(p_inheritsmembership, false),
+            COALESCE(p_agentretrieval, 'Included'::character varying),
+            CASE WHEN p_startedat_clear = true THEN NULL ELSE p_startedat END,
+            CASE WHEN p_closedat_clear = true THEN NULL ELSE p_closedat END,
+            COALESCE(p_allowparentassignees, true),
+            CASE WHEN p_plannedcloseat_clear = true THEN NULL ELSE p_plannedcloseat END,
+            CASE WHEN p_iconclass_clear = true THEN NULL ELSE p_iconclass END,
+            CASE WHEN p_color_clear = true THEN NULL ELSE p_color END,
+            CASE WHEN p_backgroundimageurl_clear = true THEN NULL ELSE p_backgroundimageurl END,
+            CASE WHEN p_configuration_clear = true THEN NULL ELSE p_configuration END,
+            CASE WHEN p_statusid_clear = true THEN NULL ELSE p_statusid END
+        );
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceNote]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceNote]
---     WHERE
---       ...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaces"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpace" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpace" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceRoleType]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceRoleType]
---     WHER...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpace'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpace"(
+    p_id uuid,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_parentid_clear boolean DEFAULT false,
+    p_parentid uuid DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_ownerid uuid DEFAULT NULL,
+    p_inheritsmembership boolean DEFAULT NULL,
+    p_agentretrieval text DEFAULT NULL,
+    p_startedat_clear boolean DEFAULT false,
+    p_startedat timestamp with time zone DEFAULT NULL,
+    p_closedat_clear boolean DEFAULT false,
+    p_closedat timestamp with time zone DEFAULT NULL,
+    p_allowparentassignees boolean DEFAULT NULL,
+    p_plannedcloseat_clear boolean DEFAULT false,
+    p_plannedcloseat timestamp with time zone DEFAULT NULL,
+    p_iconclass_clear boolean DEFAULT false,
+    p_iconclass text DEFAULT NULL,
+    p_color_clear boolean DEFAULT false,
+    p_color text DEFAULT NULL,
+    p_backgroundimageurl_clear boolean DEFAULT false,
+    p_backgroundimageurl text DEFAULT NULL,
+    p_configuration_clear boolean DEFAULT false,
+    p_configuration text DEFAULT NULL,
+    p_statusid_clear boolean DEFAULT false,
+    p_statusid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaces" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."Space"
+    SET
+        "SpaceTypeID" = COALESCE(p_spacetypeid, "SpaceTypeID"),
+        "ParentID" = CASE WHEN p_parentid_clear = true THEN NULL ELSE COALESCE(p_parentid, "ParentID") END,
+        "Name" = COALESCE(p_name, "Name"),
+        "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
+        "OwnerID" = COALESCE(p_ownerid, "OwnerID"),
+        "InheritsMembership" = COALESCE(p_inheritsmembership, "InheritsMembership"),
+        "AgentRetrieval" = COALESCE(p_agentretrieval, "AgentRetrieval"),
+        "StartedAt" = CASE WHEN p_startedat_clear = true THEN NULL ELSE COALESCE(p_startedat, "StartedAt") END,
+        "ClosedAt" = CASE WHEN p_closedat_clear = true THEN NULL ELSE COALESCE(p_closedat, "ClosedAt") END,
+        "AllowParentAssignees" = COALESCE(p_allowparentassignees, "AllowParentAssignees"),
+        "PlannedCloseAt" = CASE WHEN p_plannedcloseat_clear = true THEN NULL ELSE COALESCE(p_plannedcloseat, "PlannedCloseAt") END,
+        "IconClass" = CASE WHEN p_iconclass_clear = true THEN NULL ELSE COALESCE(p_iconclass, "IconClass") END,
+        "Color" = CASE WHEN p_color_clear = true THEN NULL ELSE COALESCE(p_color, "Color") END,
+        "BackgroundImageURL" = CASE WHEN p_backgroundimageurl_clear = true THEN NULL ELSE COALESCE(p_backgroundimageurl, "BackgroundImageURL") END,
+        "Configuration" = CASE WHEN p_configuration_clear = true THEN NULL ELSE COALESCE(p_configuration, "Configuration") END,
+        "StatusID" = CASE WHEN p_statusid_clear = true THEN NULL ELSE COALESCE(p_statusid, "StatusID") END
+    WHERE
+        "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceType]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceType]
---     WHERE
---       ...
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceAnchor]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @SpaceTypeID UUID = NULL,
---     @EntityID uniqueidentif...
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceChat]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @ConversationID UUID = NULL,
---     @Name VARCHAR(255) = ...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaces"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpace" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpace" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceGrant]
---     @ID UUID,
---     @SpaceTypeID_Clear bit = 0,
---     @SpaceTypeID UUID = NULL,
---     @SpaceID_Clear bit = 0,
---     @S...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpace'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpace"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."Space"
+    WHERE "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceItem]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @EntityID UUID = NULL,
---     @RecordID VARCHAR(450) = NU...
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceMember]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @UserID UUID = NULL,
---     @SpaceRoleTypeID uniqueident...
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpace" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpace" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceNote]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @Title VARCHAR(200) = NULL,
---     @Body_Clear bit = 0,
---     @Body nva...
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Anchors (SpaceAnchor)
+-- ============================================================
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceRoleType]
---     @ID UUID,
---     @Code VARCHAR(40) = NULL,
---     @Name VARCHAR(200) = NULL,
---     @Description_Clear bit = 0,
---     @Descr...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceAnchor'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceAnchor"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_entityid uuid DEFAULT NULL,
+    p_recordid text DEFAULT NULL,
+    p_role text DEFAULT NULL,
+    p_isprimary boolean DEFAULT NULL,
+    p_sequence integer DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceAnchors" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceAnchor"
+        (
+            "ID",
+            "SpaceID",
+            "SpaceTypeID",
+            "EntityID",
+            "RecordID",
+            "Role",
+            "IsPrimary",
+            "Sequence"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_spacetypeid,
+            p_entityid,
+            p_recordid,
+            p_role,
+            COALESCE(p_isprimary, false),
+            COALESCE(p_sequence, 0)
+        );
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceType]
---     @ID UUID,
---     @Code VARCHAR(40) = NULL,
---     @Name VARCHAR(200) = NULL,
---     @Description_Clear bit = 0,
---     @Descripti...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceAnchors"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceAnchor" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceAnchor" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceMemberPin]
---     @ID UUID = NULL,
---     @SpaceID UUID,
---     @UserID UUID,
---     @Kind VARCHAR(20),
---     @TargetE...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceAnchor'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceAnchor"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_entityid uuid DEFAULT NULL,
+    p_recordid text DEFAULT NULL,
+    p_role text DEFAULT NULL,
+    p_isprimary boolean DEFAULT NULL,
+    p_sequence integer DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceAnchors" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceAnchor"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "SpaceTypeID" = COALESCE(p_spacetypeid, "SpaceTypeID"),
+        "EntityID" = COALESCE(p_entityid, "EntityID"),
+        "RecordID" = COALESCE(p_recordid, "RecordID"),
+        "Role" = COALESCE(p_role, "Role"),
+        "IsPrimary" = COALESCE(p_isprimary, "IsPrimary"),
+        "Sequence" = COALESCE(p_sequence, "Sequence")
+    WHERE
+        "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spCreateSpaceTypeStatus]
---     @ID UUID = NULL,
---     @SpaceTypeID UUID,
---     @Code VARCHAR(40),
---     @Name VARCHAR(100),
---     @Sequenc...
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceMemberPin]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceMemberPin]
---     WH...
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spDeleteSpaceTypeStatus]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappscollaboration].[SpaceTypeStatus]
---     ...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceAnchors"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceAnchor" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceAnchor" TO "cdp_Integration";
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceMemberPin]
---     @ID UUID,
---     @SpaceID UUID = NULL,
---     @UserID UUID = NULL,
---     @Kind VARCHAR(20) = NULL...
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceAnchor'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceAnchor"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceAnchor"
+    WHERE "ID" = p_id;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappscollaboration].[spUpdateSpaceTypeStatus]
---     @ID UUID,
---     @SpaceTypeID UUID = NULL,
---     @Code VARCHAR(40) = NULL,
---     @Name VARCHAR(100) = NULL...
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
 
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceAnchor" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceAnchor" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Chats (SpaceChat)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceChat'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceChat"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_conversationid uuid DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_subject_clear boolean DEFAULT false,
+    p_subject text DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_archivedonspaceclose boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceChats" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceChat"
+        (
+            "ID",
+            "SpaceID",
+            "ConversationID",
+            "Name",
+            "Subject",
+            "Kind",
+            "Status",
+            "ArchivedOnSpaceClose"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_conversationid,
+            p_name,
+            CASE WHEN p_subject_clear = true THEN NULL ELSE p_subject END,
+            COALESCE(p_kind, 'General'::character varying),
+            COALESCE(p_status, 'Active'::character varying),
+            COALESCE(p_archivedonspaceclose, false)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceChats"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceChat" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceChat" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceChat'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceChat"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_conversationid uuid DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_subject_clear boolean DEFAULT false,
+    p_subject text DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_archivedonspaceclose boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceChats" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceChat"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "ConversationID" = COALESCE(p_conversationid, "ConversationID"),
+        "Name" = COALESCE(p_name, "Name"),
+        "Subject" = CASE WHEN p_subject_clear = true THEN NULL ELSE COALESCE(p_subject, "Subject") END,
+        "Kind" = COALESCE(p_kind, "Kind"),
+        "Status" = COALESCE(p_status, "Status"),
+        "ArchivedOnSpaceClose" = COALESCE(p_archivedonspaceclose, "ArchivedOnSpaceClose")
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceChats"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceChat" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceChat" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceChat'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceChat"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceChat"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceChat" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceChat" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Grants (SpaceGrant)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceGrant'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceGrant"(
+    p_id uuid DEFAULT NULL,
+    p_spacetypeid_clear boolean DEFAULT false,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_spaceid_clear boolean DEFAULT false,
+    p_spaceid uuid DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_targetentityid uuid DEFAULT NULL,
+    p_targetrecordid text DEFAULT NULL,
+    p_label_clear boolean DEFAULT false,
+    p_label text DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_isdefault boolean DEFAULT NULL,
+    p_bindings_clear boolean DEFAULT false,
+    p_bindings text DEFAULT NULL,
+    p_settings_clear boolean DEFAULT false,
+    p_settings text DEFAULT NULL,
+    p_mode text DEFAULT NULL,
+    p_sequence integer DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceGrants" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceGrant"
+        (
+            "ID",
+            "SpaceTypeID",
+            "SpaceID",
+            "Kind",
+            "TargetEntityID",
+            "TargetRecordID",
+            "Label",
+            "Band",
+            "IsDefault",
+            "Bindings",
+            "Settings",
+            "Mode",
+            "Sequence"
+        )
+    VALUES
+        (
+            v_new_id,
+            CASE WHEN p_spacetypeid_clear = true THEN NULL ELSE p_spacetypeid END,
+            CASE WHEN p_spaceid_clear = true THEN NULL ELSE p_spaceid END,
+            p_kind,
+            p_targetentityid,
+            p_targetrecordid,
+            CASE WHEN p_label_clear = true THEN NULL ELSE p_label END,
+            COALESCE(p_band, 'Shared'::character varying),
+            COALESCE(p_isdefault, false),
+            CASE WHEN p_bindings_clear = true THEN NULL ELSE p_bindings END,
+            CASE WHEN p_settings_clear = true THEN NULL ELSE p_settings END,
+            COALESCE(p_mode, 'Extend'::character varying),
+            COALESCE(p_sequence, 0)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceGrants"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceGrant" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceGrant" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceGrant'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceGrant"(
+    p_id uuid,
+    p_spacetypeid_clear boolean DEFAULT false,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_spaceid_clear boolean DEFAULT false,
+    p_spaceid uuid DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_targetentityid uuid DEFAULT NULL,
+    p_targetrecordid text DEFAULT NULL,
+    p_label_clear boolean DEFAULT false,
+    p_label text DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_isdefault boolean DEFAULT NULL,
+    p_bindings_clear boolean DEFAULT false,
+    p_bindings text DEFAULT NULL,
+    p_settings_clear boolean DEFAULT false,
+    p_settings text DEFAULT NULL,
+    p_mode text DEFAULT NULL,
+    p_sequence integer DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceGrants" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceGrant"
+    SET
+        "SpaceTypeID" = CASE WHEN p_spacetypeid_clear = true THEN NULL ELSE COALESCE(p_spacetypeid, "SpaceTypeID") END,
+        "SpaceID" = CASE WHEN p_spaceid_clear = true THEN NULL ELSE COALESCE(p_spaceid, "SpaceID") END,
+        "Kind" = COALESCE(p_kind, "Kind"),
+        "TargetEntityID" = COALESCE(p_targetentityid, "TargetEntityID"),
+        "TargetRecordID" = COALESCE(p_targetrecordid, "TargetRecordID"),
+        "Label" = CASE WHEN p_label_clear = true THEN NULL ELSE COALESCE(p_label, "Label") END,
+        "Band" = COALESCE(p_band, "Band"),
+        "IsDefault" = COALESCE(p_isdefault, "IsDefault"),
+        "Bindings" = CASE WHEN p_bindings_clear = true THEN NULL ELSE COALESCE(p_bindings, "Bindings") END,
+        "Settings" = CASE WHEN p_settings_clear = true THEN NULL ELSE COALESCE(p_settings, "Settings") END,
+        "Mode" = COALESCE(p_mode, "Mode"),
+        "Sequence" = COALESCE(p_sequence, "Sequence")
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceGrants"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceGrant" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceGrant" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceGrant'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceGrant"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceGrant"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceGrant" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceGrant" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Items (SpaceItem)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceItem'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceItem"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_entityid uuid DEFAULT NULL,
+    p_recordid text DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_promotedat_clear boolean DEFAULT false,
+    p_promotedat timestamp with time zone DEFAULT NULL,
+    p_promotedbyuserid_clear boolean DEFAULT false,
+    p_promotedbyuserid uuid DEFAULT NULL,
+    p_folder_clear boolean DEFAULT false,
+    p_folder text DEFAULT NULL,
+    p_artifactversionid_clear boolean DEFAULT false,
+    p_artifactversionid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceItems" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceItem"
+        (
+            "ID",
+            "SpaceID",
+            "EntityID",
+            "RecordID",
+            "Band",
+            "PromotedAt",
+            "PromotedByUserID",
+            "Folder",
+            "ArtifactVersionID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_entityid,
+            p_recordid,
+            p_band,
+            CASE WHEN p_promotedat_clear = true THEN NULL ELSE p_promotedat END,
+            CASE WHEN p_promotedbyuserid_clear = true THEN NULL ELSE p_promotedbyuserid END,
+            CASE WHEN p_folder_clear = true THEN NULL ELSE p_folder END,
+            CASE WHEN p_artifactversionid_clear = true THEN NULL ELSE p_artifactversionid END
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceItems"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceItem" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceItem" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceItem'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceItem"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_entityid uuid DEFAULT NULL,
+    p_recordid text DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_promotedat_clear boolean DEFAULT false,
+    p_promotedat timestamp with time zone DEFAULT NULL,
+    p_promotedbyuserid_clear boolean DEFAULT false,
+    p_promotedbyuserid uuid DEFAULT NULL,
+    p_folder_clear boolean DEFAULT false,
+    p_folder text DEFAULT NULL,
+    p_artifactversionid_clear boolean DEFAULT false,
+    p_artifactversionid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceItems" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceItem"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "EntityID" = COALESCE(p_entityid, "EntityID"),
+        "RecordID" = COALESCE(p_recordid, "RecordID"),
+        "Band" = COALESCE(p_band, "Band"),
+        "PromotedAt" = CASE WHEN p_promotedat_clear = true THEN NULL ELSE COALESCE(p_promotedat, "PromotedAt") END,
+        "PromotedByUserID" = CASE WHEN p_promotedbyuserid_clear = true THEN NULL ELSE COALESCE(p_promotedbyuserid, "PromotedByUserID") END,
+        "Folder" = CASE WHEN p_folder_clear = true THEN NULL ELSE COALESCE(p_folder, "Folder") END,
+        "ArtifactVersionID" = CASE WHEN p_artifactversionid_clear = true THEN NULL ELSE COALESCE(p_artifactversionid, "ArtifactVersionID") END
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceItems"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceItem" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceItem" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceItem'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceItem"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceItem"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceItem" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceItem" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Members (SpaceMember)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceMember'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceMember"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_userid uuid DEFAULT NULL,
+    p_spaceroletypeid uuid DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_syncsource_clear boolean DEFAULT false,
+    p_syncsource text DEFAULT NULL,
+    p_personid_clear boolean DEFAULT false,
+    p_personid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceMembers" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceMember"
+        (
+            "ID",
+            "SpaceID",
+            "UserID",
+            "SpaceRoleTypeID",
+            "Band",
+            "Status",
+            "SyncSource",
+            "PersonID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_userid,
+            p_spaceroletypeid,
+            p_band,
+            COALESCE(p_status, 'Invited'::character varying),
+            CASE WHEN p_syncsource_clear = true THEN NULL ELSE p_syncsource END,
+            CASE WHEN p_personid_clear = true THEN NULL ELSE p_personid END
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceMembers"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceMember" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceMember" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceMember'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceMember"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_userid uuid DEFAULT NULL,
+    p_spaceroletypeid uuid DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_syncsource_clear boolean DEFAULT false,
+    p_syncsource text DEFAULT NULL,
+    p_personid_clear boolean DEFAULT false,
+    p_personid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceMembers" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceMember"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "UserID" = COALESCE(p_userid, "UserID"),
+        "SpaceRoleTypeID" = COALESCE(p_spaceroletypeid, "SpaceRoleTypeID"),
+        "Band" = COALESCE(p_band, "Band"),
+        "Status" = COALESCE(p_status, "Status"),
+        "SyncSource" = CASE WHEN p_syncsource_clear = true THEN NULL ELSE COALESCE(p_syncsource, "SyncSource") END,
+        "PersonID" = CASE WHEN p_personid_clear = true THEN NULL ELSE COALESCE(p_personid, "PersonID") END
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceMembers"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceMember" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceMember" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceMember'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceMember"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceMember"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceMember" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceMember" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Member Pins (SpaceMemberPin)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceMemberPin'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceMemberPin"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_userid uuid DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_targetentityid_clear boolean DEFAULT false,
+    p_targetentityid uuid DEFAULT NULL,
+    p_targetrecordid_clear boolean DEFAULT false,
+    p_targetrecordid text DEFAULT NULL,
+    p_grantid_clear boolean DEFAULT false,
+    p_grantid uuid DEFAULT NULL,
+    p_sequence integer DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceMemberPins" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceMemberPin"
+        (
+            "ID",
+            "SpaceID",
+            "UserID",
+            "Kind",
+            "TargetEntityID",
+            "TargetRecordID",
+            "GrantID",
+            "Sequence"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_userid,
+            p_kind,
+            CASE WHEN p_targetentityid_clear = true THEN NULL ELSE p_targetentityid END,
+            CASE WHEN p_targetrecordid_clear = true THEN NULL ELSE p_targetrecordid END,
+            CASE WHEN p_grantid_clear = true THEN NULL ELSE p_grantid END,
+            COALESCE(p_sequence, 0)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceMemberPins"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceMemberPin" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceMemberPin" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceMemberPin'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceMemberPin"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_userid uuid DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_targetentityid_clear boolean DEFAULT false,
+    p_targetentityid uuid DEFAULT NULL,
+    p_targetrecordid_clear boolean DEFAULT false,
+    p_targetrecordid text DEFAULT NULL,
+    p_grantid_clear boolean DEFAULT false,
+    p_grantid uuid DEFAULT NULL,
+    p_sequence integer DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceMemberPins" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceMemberPin"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "UserID" = COALESCE(p_userid, "UserID"),
+        "Kind" = COALESCE(p_kind, "Kind"),
+        "TargetEntityID" = CASE WHEN p_targetentityid_clear = true THEN NULL ELSE COALESCE(p_targetentityid, "TargetEntityID") END,
+        "TargetRecordID" = CASE WHEN p_targetrecordid_clear = true THEN NULL ELSE COALESCE(p_targetrecordid, "TargetRecordID") END,
+        "GrantID" = CASE WHEN p_grantid_clear = true THEN NULL ELSE COALESCE(p_grantid, "GrantID") END,
+        "Sequence" = COALESCE(p_sequence, "Sequence")
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceMemberPins"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceMemberPin" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceMemberPin" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceMemberPin'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceMemberPin"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceMemberPin"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceMemberPin" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceMemberPin" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Notes (SpaceNote)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceNote'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceNote"(
+    p_id uuid DEFAULT NULL,
+    p_spaceid uuid DEFAULT NULL,
+    p_title text DEFAULT NULL,
+    p_body_clear boolean DEFAULT false,
+    p_body text DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_visibility text DEFAULT NULL,
+    p_authoruserid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceNotes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceNote"
+        (
+            "ID",
+            "SpaceID",
+            "Title",
+            "Body",
+            "Band",
+            "Visibility",
+            "AuthorUserID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spaceid,
+            p_title,
+            CASE WHEN p_body_clear = true THEN NULL ELSE p_body END,
+            COALESCE(p_band, 'Team'::character varying),
+            COALESCE(p_visibility, 'Space'::character varying),
+            p_authoruserid
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceNotes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceNote" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceNote" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceNote'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceNote"(
+    p_id uuid,
+    p_spaceid uuid DEFAULT NULL,
+    p_title text DEFAULT NULL,
+    p_body_clear boolean DEFAULT false,
+    p_body text DEFAULT NULL,
+    p_band text DEFAULT NULL,
+    p_visibility text DEFAULT NULL,
+    p_authoruserid uuid DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceNotes" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceNote"
+    SET
+        "SpaceID" = COALESCE(p_spaceid, "SpaceID"),
+        "Title" = COALESCE(p_title, "Title"),
+        "Body" = CASE WHEN p_body_clear = true THEN NULL ELSE COALESCE(p_body, "Body") END,
+        "Band" = COALESCE(p_band, "Band"),
+        "Visibility" = COALESCE(p_visibility, "Visibility"),
+        "AuthorUserID" = COALESCE(p_authoruserid, "AuthorUserID")
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceNotes"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceNote" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceNote" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceNote'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceNote"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceNote"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceNote" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceNote" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Role Types (SpaceRoleType)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceRoleType'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceRoleType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_level integer DEFAULT NULL,
+    p_maxgrantablelevel integer DEFAULT NULL,
+    p_caninvite boolean DEFAULT NULL,
+    p_canpromoteband boolean DEFAULT NULL,
+    p_canseeteamband boolean DEFAULT NULL,
+    p_isownerrole boolean DEFAULT NULL,
+    p_displayrank integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_cancontribute boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceRoleTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceRoleType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "Level",
+            "MaxGrantableLevel",
+            "CanInvite",
+            "CanPromoteBand",
+            "CanSeeTeamBand",
+            "IsOwnerRole",
+            "DisplayRank",
+            "IsActive",
+            "CanContribute"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            p_level,
+            p_maxgrantablelevel,
+            COALESCE(p_caninvite, false),
+            COALESCE(p_canpromoteband, false),
+            COALESCE(p_canseeteamband, false),
+            COALESCE(p_isownerrole, false),
+            COALESCE(p_displayrank, 0),
+            COALESCE(p_isactive, true),
+            COALESCE(p_cancontribute, false)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceRoleTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceRoleType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceRoleType" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceRoleType'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceRoleType"(
+    p_id uuid,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_level integer DEFAULT NULL,
+    p_maxgrantablelevel integer DEFAULT NULL,
+    p_caninvite boolean DEFAULT NULL,
+    p_canpromoteband boolean DEFAULT NULL,
+    p_canseeteamband boolean DEFAULT NULL,
+    p_isownerrole boolean DEFAULT NULL,
+    p_displayrank integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_cancontribute boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceRoleTypes" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceRoleType"
+    SET
+        "Code" = COALESCE(p_code, "Code"),
+        "Name" = COALESCE(p_name, "Name"),
+        "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
+        "Level" = COALESCE(p_level, "Level"),
+        "MaxGrantableLevel" = COALESCE(p_maxgrantablelevel, "MaxGrantableLevel"),
+        "CanInvite" = COALESCE(p_caninvite, "CanInvite"),
+        "CanPromoteBand" = COALESCE(p_canpromoteband, "CanPromoteBand"),
+        "CanSeeTeamBand" = COALESCE(p_canseeteamband, "CanSeeTeamBand"),
+        "IsOwnerRole" = COALESCE(p_isownerrole, "IsOwnerRole"),
+        "DisplayRank" = COALESCE(p_displayrank, "DisplayRank"),
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "CanContribute" = COALESCE(p_cancontribute, "CanContribute")
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceRoleTypes"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceRoleType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceRoleType" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceRoleType'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceRoleType"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceRoleType"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceRoleType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceRoleType" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Types (SpaceType)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceType'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_vocabulary text DEFAULT NULL,
+    p_discoverability text DEFAULT NULL,
+    p_joinmode text DEFAULT NULL,
+    p_messagingpanel boolean DEFAULT NULL,
+    p_librarypanel boolean DEFAULT NULL,
+    p_workpanel boolean DEFAULT NULL,
+    p_defaultagentretrieval text DEFAULT NULL,
+    p_defaultband text DEFAULT NULL,
+    p_inviteapproval text DEFAULT NULL,
+    p_membercap_clear boolean DEFAULT false,
+    p_membercap integer DEFAULT NULL,
+    p_displayrank integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_defaultallowparentassignees boolean DEFAULT NULL,
+    p_iconclass_clear boolean DEFAULT false,
+    p_iconclass text DEFAULT NULL,
+    p_color_clear boolean DEFAULT false,
+    p_color text DEFAULT NULL,
+    p_serverdriverclass_clear boolean DEFAULT false,
+    p_serverdriverclass text DEFAULT NULL,
+    p_uidriverclass_clear boolean DEFAULT false,
+    p_uidriverclass text DEFAULT NULL,
+    p_spaceextensionentity_clear boolean DEFAULT false,
+    p_spaceextensionentity text DEFAULT NULL,
+    p_configuration_clear boolean DEFAULT false,
+    p_configuration text DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "Vocabulary",
+            "Discoverability",
+            "JoinMode",
+            "MessagingPanel",
+            "LibraryPanel",
+            "WorkPanel",
+            "DefaultAgentRetrieval",
+            "DefaultBand",
+            "InviteApproval",
+            "MemberCap",
+            "DisplayRank",
+            "IsActive",
+            "DefaultAllowParentAssignees",
+            "IconClass",
+            "Color",
+            "ServerDriverClass",
+            "UIDriverClass",
+            "SpaceExtensionEntity",
+            "Configuration"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            p_vocabulary,
+            COALESCE(p_discoverability, 'Hidden'::character varying),
+            COALESCE(p_joinmode, 'InviteOnly'::character varying),
+            COALESCE(p_messagingpanel, true),
+            COALESCE(p_librarypanel, false),
+            COALESCE(p_workpanel, false),
+            COALESCE(p_defaultagentretrieval, 'Included'::character varying),
+            COALESCE(p_defaultband, 'Team'::character varying),
+            COALESCE(p_inviteapproval, 'Approve'::character varying),
+            CASE WHEN p_membercap_clear = true THEN NULL ELSE p_membercap END,
+            COALESCE(p_displayrank, 0),
+            COALESCE(p_isactive, true),
+            COALESCE(p_defaultallowparentassignees, true),
+            CASE WHEN p_iconclass_clear = true THEN NULL ELSE p_iconclass END,
+            CASE WHEN p_color_clear = true THEN NULL ELSE p_color END,
+            CASE WHEN p_serverdriverclass_clear = true THEN NULL ELSE p_serverdriverclass END,
+            CASE WHEN p_uidriverclass_clear = true THEN NULL ELSE p_uidriverclass END,
+            CASE WHEN p_spaceextensionentity_clear = true THEN NULL ELSE p_spaceextensionentity END,
+            CASE WHEN p_configuration_clear = true THEN NULL ELSE p_configuration END
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceType" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceType'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceType"(
+    p_id uuid,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_vocabulary text DEFAULT NULL,
+    p_discoverability text DEFAULT NULL,
+    p_joinmode text DEFAULT NULL,
+    p_messagingpanel boolean DEFAULT NULL,
+    p_librarypanel boolean DEFAULT NULL,
+    p_workpanel boolean DEFAULT NULL,
+    p_defaultagentretrieval text DEFAULT NULL,
+    p_defaultband text DEFAULT NULL,
+    p_inviteapproval text DEFAULT NULL,
+    p_membercap_clear boolean DEFAULT false,
+    p_membercap integer DEFAULT NULL,
+    p_displayrank integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_defaultallowparentassignees boolean DEFAULT NULL,
+    p_iconclass_clear boolean DEFAULT false,
+    p_iconclass text DEFAULT NULL,
+    p_color_clear boolean DEFAULT false,
+    p_color text DEFAULT NULL,
+    p_serverdriverclass_clear boolean DEFAULT false,
+    p_serverdriverclass text DEFAULT NULL,
+    p_uidriverclass_clear boolean DEFAULT false,
+    p_uidriverclass text DEFAULT NULL,
+    p_spaceextensionentity_clear boolean DEFAULT false,
+    p_spaceextensionentity text DEFAULT NULL,
+    p_configuration_clear boolean DEFAULT false,
+    p_configuration text DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceTypes" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceType"
+    SET
+        "Code" = COALESCE(p_code, "Code"),
+        "Name" = COALESCE(p_name, "Name"),
+        "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
+        "Vocabulary" = COALESCE(p_vocabulary, "Vocabulary"),
+        "Discoverability" = COALESCE(p_discoverability, "Discoverability"),
+        "JoinMode" = COALESCE(p_joinmode, "JoinMode"),
+        "MessagingPanel" = COALESCE(p_messagingpanel, "MessagingPanel"),
+        "LibraryPanel" = COALESCE(p_librarypanel, "LibraryPanel"),
+        "WorkPanel" = COALESCE(p_workpanel, "WorkPanel"),
+        "DefaultAgentRetrieval" = COALESCE(p_defaultagentretrieval, "DefaultAgentRetrieval"),
+        "DefaultBand" = COALESCE(p_defaultband, "DefaultBand"),
+        "InviteApproval" = COALESCE(p_inviteapproval, "InviteApproval"),
+        "MemberCap" = CASE WHEN p_membercap_clear = true THEN NULL ELSE COALESCE(p_membercap, "MemberCap") END,
+        "DisplayRank" = COALESCE(p_displayrank, "DisplayRank"),
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "DefaultAllowParentAssignees" = COALESCE(p_defaultallowparentassignees, "DefaultAllowParentAssignees"),
+        "IconClass" = CASE WHEN p_iconclass_clear = true THEN NULL ELSE COALESCE(p_iconclass, "IconClass") END,
+        "Color" = CASE WHEN p_color_clear = true THEN NULL ELSE COALESCE(p_color, "Color") END,
+        "ServerDriverClass" = CASE WHEN p_serverdriverclass_clear = true THEN NULL ELSE COALESCE(p_serverdriverclass, "ServerDriverClass") END,
+        "UIDriverClass" = CASE WHEN p_uidriverclass_clear = true THEN NULL ELSE COALESCE(p_uidriverclass, "UIDriverClass") END,
+        "SpaceExtensionEntity" = CASE WHEN p_spaceextensionentity_clear = true THEN NULL ELSE COALESCE(p_spaceextensionentity, "SpaceExtensionEntity") END,
+        "Configuration" = CASE WHEN p_configuration_clear = true THEN NULL ELSE COALESCE(p_configuration, "Configuration") END
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceTypes"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceType" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceType'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceType"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceType"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceType" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL CRUD Functions for MJ_BizApps_Collaboration: Space Type Status (SpaceTypeStatus)
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSpaceTypeStatus'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spCreateSpaceTypeStatus"(
+    p_id uuid DEFAULT NULL,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isdefault boolean DEFAULT NULL,
+    p_readonly boolean DEFAULT NULL,
+    p_visible boolean DEFAULT NULL,
+    p_agentretrieval boolean DEFAULT NULL,
+    p_canchangeafter boolean DEFAULT NULL,
+    p_notifymembersonenter boolean DEFAULT NULL,
+    p_isterminal boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceTypeStatus" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappscollaboration."SpaceTypeStatus"
+        (
+            "ID",
+            "SpaceTypeID",
+            "Code",
+            "Name",
+            "Sequence",
+            "IsDefault",
+            "ReadOnly",
+            "Visible",
+            "AgentRetrieval",
+            "CanChangeAfter",
+            "NotifyMembersOnEnter",
+            "IsTerminal"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_spacetypeid,
+            p_code,
+            p_name,
+            p_sequence,
+            COALESCE(p_isdefault, false),
+            COALESCE(p_readonly, false),
+            COALESCE(p_visible, true),
+            COALESCE(p_agentretrieval, true),
+            COALESCE(p_canchangeafter, true),
+            COALESCE(p_notifymembersonenter, false),
+            COALESCE(p_isterminal, false)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceTypeStatus"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceTypeStatus" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spCreateSpaceTypeStatus" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateSpaceTypeStatus'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spUpdateSpaceTypeStatus"(
+    p_id uuid,
+    p_spacetypeid uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isdefault boolean DEFAULT NULL,
+    p_readonly boolean DEFAULT NULL,
+    p_visible boolean DEFAULT NULL,
+    p_agentretrieval boolean DEFAULT NULL,
+    p_canchangeafter boolean DEFAULT NULL,
+    p_notifymembersonenter boolean DEFAULT NULL,
+    p_isterminal boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappscollaboration."vwSpaceTypeStatus" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappscollaboration."SpaceTypeStatus"
+    SET
+        "SpaceTypeID" = COALESCE(p_spacetypeid, "SpaceTypeID"),
+        "Code" = COALESCE(p_code, "Code"),
+        "Name" = COALESCE(p_name, "Name"),
+        "Sequence" = COALESCE(p_sequence, "Sequence"),
+        "IsDefault" = COALESCE(p_isdefault, "IsDefault"),
+        "ReadOnly" = COALESCE(p_readonly, "ReadOnly"),
+        "Visible" = COALESCE(p_visible, "Visible"),
+        "AgentRetrieval" = COALESCE(p_agentretrieval, "AgentRetrieval"),
+        "CanChangeAfter" = COALESCE(p_canchangeafter, "CanChangeAfter"),
+        "NotifyMembersOnEnter" = COALESCE(p_notifymembersonenter, "NotifyMembersOnEnter"),
+        "IsTerminal" = COALESCE(p_isterminal, "IsTerminal")
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappscollaboration."vwSpaceTypeStatus"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceTypeStatus" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpaceTypeStatus" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpaceTypeStatus'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpaceTypeStatus"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."SpaceTypeStatus"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceTypeStatus" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpaceTypeStatus" TO "cdp_Integration";
 
 -- ===================== Triggers =====================
 
