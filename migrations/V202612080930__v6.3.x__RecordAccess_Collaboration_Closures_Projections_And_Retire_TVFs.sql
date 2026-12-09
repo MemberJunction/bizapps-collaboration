@@ -32,13 +32,17 @@ GO
 IF DATABASE_PRINCIPAL_ID(N'mj_rls_trigger_exec') IS NOT NULL
 BEGIN
     GRANT SELECT ON [${flyway:defaultSchema}].[Space] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([StatusID]) ON [${flyway:defaultSchema}].[Space] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceMember] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceRoleType] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceType] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceTypeStatus] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceItem] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([Band]) ON [${flyway:defaultSchema}].[SpaceItem] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceChat] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([Status]) ON [${flyway:defaultSchema}].[SpaceChat] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceNote] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([Visibility]) ON [${flyway:defaultSchema}].[SpaceNote] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceGrant] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${mjSchema}].[ArtifactVersion] TO [mj_rls_trigger_exec];
 END;
@@ -78,8 +82,7 @@ IF NOT EXISTS (
 BEGIN
     CREATE NONCLUSTERED INDEX [IDX_SpaceItem_EntityID_RecordUUID]
         ON [${flyway:defaultSchema}].[SpaceItem] ([EntityID], [RecordUUID])
-        INCLUDE ([SpaceID], [Band], [ArtifactVersionID])
-        WHERE [RecordUUID] IS NOT NULL;
+        INCLUDE ([SpaceID], [Band], [ArtifactVersionID]);
 END;
 GO
 
