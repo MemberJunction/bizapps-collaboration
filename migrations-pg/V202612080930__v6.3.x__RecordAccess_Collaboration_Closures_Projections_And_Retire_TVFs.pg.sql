@@ -72,6 +72,70 @@ CREATE INDEX IF NOT EXISTS "IDX_SpaceItem_EntityID_RecordUUID"
 COMMENT ON COLUMN __mj_bizappscollaboration."SpaceItem"."RecordUUID"
     IS 'Stored generated UUID extracted deterministically from RecordID (raw UUID or ''ID|<uuid>'' CompositeKey format) for indexed RecordAccessGrant projections and lookups.';
 
+INSERT INTO __mj."EntityField" (
+    "ID",
+    "EntityID",
+    "Sequence",
+    "Name",
+    "DisplayName",
+    "Description",
+    "Type",
+    "Length",
+    "Precision",
+    "Scale",
+    "AllowsNull",
+    "DefaultValue",
+    "AutoIncrement",
+    "AllowUpdateAPI",
+    "IsVirtual",
+    "IsComputed",
+    "RelatedEntityID",
+    "RelatedEntityFieldName",
+    "IsNameField",
+    "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView",
+    "DefaultInView",
+    "IsPrimaryKey",
+    "IsUnique",
+    "RelatedEntityDisplayType",
+    "__mj_CreatedAt",
+    "__mj_UpdatedAt"
+)
+SELECT
+    '27884d1b-f49d-4b8d-a714-1507fb2ea16a'::uuid,
+    '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid),
+    'RecordUUID',
+    'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (raw UUID or ''ID|<uuid>'' CompositeKey format) for indexed RecordAccessGrant projections and lookups.',
+    'uniqueidentifier',
+    16,
+    0,
+    0,
+    TRUE,
+    NULL,
+    FALSE,
+    FALSE,
+    TRUE,
+    TRUE,
+    NULL,
+    NULL,
+    FALSE,
+    FALSE,
+    FALSE,
+    FALSE,
+    FALSE,
+    FALSE,
+    'Search',
+    NOW(),
+    NOW()
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM __mj."EntityField"
+    WHERE "ID" = '27884d1b-f49d-4b8d-a714-1507fb2ea16a'::uuid
+       OR ("EntityID" = '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid AND "Name" = 'RecordUUID')
+);
+
 -- -----------------------------------------------------------------------------
 -- 3. Hierarchy closure trigger: Space.ParentID ('Membership', gated by InheritsMembership)
 --    EntityID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
@@ -724,7 +788,12 @@ $fn$;
 REVOKE ALL ON FUNCTION __mj_bizappscollaboration."fn_collab_reproject_spaces"(UUID[]) FROM PUBLIC;
 
 -- -----------------------------------------------------------------------------
--- 4c. Live grant projection trigger: Space (Owner + Space visibility + cascade on StatusID/ClosedAt)
+-- 4c. Live grant projection triggers on Space:
+--     1. trgSpace_ProjectEntityAccessPolicy: Tier-1 Owner grants only (matches
+--        declarative EntityAccessPolicy C5A10001 so `mj rls reconcile` can safely
+--        regenerate it without losing Space Projector grants or status cascades).
+--     2. trgSpace_ProjectRecordAccessGrants: Tier-2 Space visibility Projector
+--        grants + status-change cascades via fn_collab_reproject_spaces.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"()
 RETURNS TRIGGER
@@ -738,7 +807,7 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         DELETE FROM __mj."RecordAccessGrant" AS rag
         WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-          AND rag."SourceKind" IN ('Owner', 'Projector')
+          AND rag."SourceKind" = 'Owner'
           AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(o."ID"::text) FROM old_tbl AS o);
         RETURN NULL;
     END IF;
@@ -749,9 +818,6 @@ BEGIN
             FROM new_tbl AS n
             INNER JOIN old_tbl AS o ON o."ID" = n."ID"
             WHERE n."OwnerID" IS DISTINCT FROM o."OwnerID"
-               OR n."StatusID" IS DISTINCT FROM o."StatusID"
-               OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
-               OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
         ) THEN
             RETURN NULL;
         END IF;
@@ -764,7 +830,7 @@ BEGIN
 
     DELETE FROM __mj."RecordAccessGrant" AS rag
     WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-      AND rag."SourceKind" IN ('Owner', 'Projector')
+      AND rag."SourceKind" = 'Owner'
       AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_spaces) AS id);
 
     INSERT INTO __mj."RecordAccessGrant"
@@ -786,6 +852,74 @@ BEGIN
     FROM new_tbl AS i
     WHERE i."OwnerID" IS NOT NULL
       AND i."OwnerID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_ins" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_upd" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_del" ON __mj_bizappscollaboration."Space";
+
+CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_bizappscollaboration."Space"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_bizappscollaboration."Space"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_bizappscollaboration."Space"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_spaces UUID[];
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+          AND rag."SourceKind" = 'Projector'
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(o."ID"::text) FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM new_tbl AS n
+            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+            WHERE n."StatusID" IS DISTINCT FROM o."StatusID"
+               OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
+               OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
+        ) THEN
+            RETURN NULL;
+        END IF;
+
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces FROM new_tbl AS n;
+    END IF;
+
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_spaces) AS id);
 
     INSERT INTO __mj."RecordAccessGrant"
         ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
@@ -832,29 +966,29 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"() FROM PUBLIC;
 
-DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_ins" ON __mj_bizappscollaboration."Space";
-DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_upd" ON __mj_bizappscollaboration."Space";
-DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_del" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectRecordAccessGrants_ins" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectRecordAccessGrants_upd" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectRecordAccessGrants_del" ON __mj_bizappscollaboration."Space";
 
-CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_ins"
+CREATE TRIGGER "trgSpace_ProjectRecordAccessGrants_ins"
 AFTER INSERT ON __mj_bizappscollaboration."Space"
 REFERENCING NEW TABLE AS new_tbl
 FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"();
 
-CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_upd"
+CREATE TRIGGER "trgSpace_ProjectRecordAccessGrants_upd"
 AFTER UPDATE ON __mj_bizappscollaboration."Space"
 REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
 FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"();
 
-CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_del"
+CREATE TRIGGER "trgSpace_ProjectRecordAccessGrants_del"
 AFTER DELETE ON __mj_bizappscollaboration."Space"
 REFERENCING OLD TABLE AS old_tbl
 FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"();
 
 -- -----------------------------------------------------------------------------
 -- 4d. Live grant projection trigger: SpaceItem (+ polymorphic target + Artifact)
@@ -1602,6 +1736,7 @@ BEGIN
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceRoleType_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."fn_collab_reproject_spaces"(UUID[]) OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
@@ -1614,7 +1749,7 @@ BEGIN
     END IF;
 END $$;
 
--- Clear Collaboration's 8 Core UI ReadRLSFilterID overrides & cross-app Space Participant overrides
+-- Clear Collaboration's 8 Core UI ReadRLSFilterID overrides ('* Outside Collaboration')
 UPDATE __mj."EntityPermission" AS ep
    SET "ReadRLSFilterID" = NULL
  WHERE ep."ReadRLSFilterID" IN (
@@ -1628,45 +1763,6 @@ UPDATE __mj."EntityPermission" AS ep
      'E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69'::uuid
  );
 
-DELETE FROM __mj."EntityPermission" AS ep
- USING __mj."Role" AS r, __mj."Entity" AS e
- WHERE r."ID" = ep."RoleID"
-   AND e."ID" = ep."EntityID"
-   AND r."Name" = 'Space Participant'
-   AND lower(e."SchemaName") <> '__mj_bizappscollaboration'
-   AND ep."ReadRLSFilterID" IN (
-       '3225E3AB-F9A3-49E2-AE33-4B49499DDDEC'::uuid,
-       '3CECF865-7204-48A1-A13C-B2A73FE3EB6D'::uuid,
-       '3539B489-C197-48EF-BDBA-96AD95B5F2A4'::uuid,
-       '13869C21-5AEB-44EA-B558-9028DDFCEA97'::uuid,
-       '012F2B79-FC3E-4EC6-B73D-8B668AF45E42'::uuid,
-       '3D1008D1-E327-459B-A836-C319E69888F9'::uuid,
-       '76439682-05D4-4769-8F8A-AA10083F2C70'::uuid,
-       '5B54EEF2-21DD-4E0D-B0BD-F09AA10B093D'::uuid,
-       'FA9FA7ED-A8DD-4B90-99C0-070A1840968D'::uuid,
-       '3513BDE0-D346-425B-8497-69D7B28DE59E'::uuid,
-       '7F2E4D18-9A3B-4C5E-8D61-1A2B3C4D5E61'::uuid,
-       '8A3F5E29-0B4C-4D6F-9E72-2B3C4D5E6F72'::uuid,
-       '9B4A6F30-1C5D-4E7A-AF83-3C4D5E6F7A83'::uuid,
-       '09A26A42-C582-4DB4-9576-2C7780F29774'::uuid,
-       'B2300001-1111-4111-8111-000000000001'::uuid,
-       'B2300002-1111-4111-8111-000000000002'::uuid,
-       'B2300003-1111-4111-8111-000000000003'::uuid,
-       'B2300004-1111-4111-8111-000000000004'::uuid,
-       'B2300005-1111-4111-8111-000000000005'::uuid,
-       'E9A10002-4F50-4A6B-8C9D-0E1F2A3B4C62'::uuid,
-       'E9A10003-4F50-4A6B-8C9D-0E1F2A3B4C63'::uuid,
-       'E9A10004-4F50-4A6B-8C9D-0E1F2A3B4C64'::uuid,
-       'E9A10005-4F50-4A6B-8C9D-0E1F2A3B4C65'::uuid,
-       'E9A10006-4F50-4A6B-8C9D-0E1F2A3B4C66'::uuid,
-       'E9A10007-4F50-4A6B-8C9D-0E1F2A3B4C67'::uuid,
-       '63EBE663-2420-4433-801F-EABFF5167F80'::uuid,
-       'EA4D9B49-1CC8-4990-A26B-5BAE8D7C007A'::uuid,
-       'E3F72710-966C-4365-BAF6-2723EE6CD86A'::uuid,
-       'E6282EA3-879A-4B7F-8333-09DE41F438B8'::uuid,
-       'D3DBD148-8DE3-4CF8-ADA8-F0099FAFFDDA'::uuid
-   );
-
 DELETE FROM __mj."RowLevelSecurityFilter" AS f
  WHERE f."ID" IN (
      '7F9B15C2-0405-4B42-9735-98AB9B8C0C7D'::uuid,
@@ -1676,44 +1772,7 @@ DELETE FROM __mj."RowLevelSecurityFilter" AS f
      'EEB9402C-BBEB-4DD8-BCD1-54EF9B43DD94'::uuid,
      '45BE6600-7F68-4E45-8C25-41BD49B2E0E1'::uuid,
      'E9A10008-4F50-4A6B-8C9D-0E1F2A3B4C68'::uuid,
-     'E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69'::uuid,
-     '3225E3AB-F9A3-49E2-AE33-4B49499DDDEC'::uuid,
-     '3CECF865-7204-48A1-A13C-B2A73FE3EB6D'::uuid,
-     '3539B489-C197-48EF-BDBA-96AD95B5F2A4'::uuid,
-     '13869C21-5AEB-44EA-B558-9028DDFCEA97'::uuid,
-     '012F2B79-FC3E-4EC6-B73D-8B668AF45E42'::uuid,
-     'C925B9C9-C33C-4D97-9526-5C5A578F875C'::uuid,
-     '3D1008D1-E327-459B-A836-C319E69888F9'::uuid,
-     '99FA70BA-D7C1-4B82-9CC0-0056AFBC9C36'::uuid,
-     'D782305C-C026-4F16-AA75-6BD8389237C0'::uuid,
-     'D3DBD148-8DE3-4CF8-ADA8-F0099FAFFDDA'::uuid,
-     '9786E4C7-F3A5-46E4-8289-ABC11BC0E2F6'::uuid,
-     'F3950945-D6A9-426B-BA67-811E5DF57A45'::uuid,
-     '76439682-05D4-4769-8F8A-AA10083F2C70'::uuid,
-     'A3E2641B-FF77-44F1-917E-00CFF82C5A96'::uuid,
-     '5B54EEF2-21DD-4E0D-B0BD-F09AA10B093D'::uuid,
-     'FA9FA7ED-A8DD-4B90-99C0-070A1840968D'::uuid,
-     '3513BDE0-D346-425B-8497-69D7B28DE59E'::uuid,
-     '7F2E4D18-9A3B-4C5E-8D61-1A2B3C4D5E61'::uuid,
-     '8A3F5E29-0B4C-4D6F-9E72-2B3C4D5E6F72'::uuid,
-     '9B4A6F30-1C5D-4E7A-AF83-3C4D5E6F7A83'::uuid,
-     '09A26A42-C582-4DB4-9576-2C7780F29774'::uuid,
-     'B2300001-1111-4111-8111-000000000001'::uuid,
-     'B2300002-1111-4111-8111-000000000002'::uuid,
-     'B2300003-1111-4111-8111-000000000003'::uuid,
-     'B2300004-1111-4111-8111-000000000004'::uuid,
-     'B2300005-1111-4111-8111-000000000005'::uuid,
-     'E9A10002-4F50-4A6B-8C9D-0E1F2A3B4C62'::uuid,
-     'E9A10003-4F50-4A6B-8C9D-0E1F2A3B4C63'::uuid,
-     'E9A10004-4F50-4A6B-8C9D-0E1F2A3B4C64'::uuid,
-     'E9A10005-4F50-4A6B-8C9D-0E1F2A3B4C65'::uuid,
-     'E9A10006-4F50-4A6B-8C9D-0E1F2A3B4C66'::uuid,
-     'E9A10007-4F50-4A6B-8C9D-0E1F2A3B4C67'::uuid,
-     'E9A10010-4F50-4A6B-8C9D-0E1F2A3B4C70'::uuid,
-     '63EBE663-2420-4433-801F-EABFF5167F80'::uuid,
-     'EA4D9B49-1CC8-4990-A26B-5BAE8D7C007A'::uuid,
-     'E3F72710-966C-4365-BAF6-2723EE6CD86A'::uuid,
-     'E6282EA3-879A-4B7F-8333-09DE41F438B8'::uuid
+     'E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69'::uuid
  )
    AND NOT EXISTS (
        SELECT 1 FROM __mj."EntityPermission" AS ep

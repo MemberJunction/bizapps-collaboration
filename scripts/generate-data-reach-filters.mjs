@@ -112,9 +112,10 @@ async function describeEntity(pool, name) {
 const quote = (name) => `[${name.replace(/]/g, ']]')}]`;
 
 /** The anchor subquery: the record ids of anchors with the role, on reachable spaces of the type (Team: where the caller sees Team). */
+const COLLAB_SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
 function anchorIds(declaration) {
-    const team = declaration.Band === 'Team' ? ' AND f.CanSeeTeam = 1' : '';
-    return `SELECT a.RecordID FROM [${COLLAB_SCHEMA}].[SpaceAnchor] AS a INNER JOIN [${COLLAB_SCHEMA}].[fnCollaborationAccess](TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)) AS f ON f.SpaceID = a.SpaceID INNER JOIN [${COLLAB_SCHEMA}].[Space] AS s ON s.ID = a.SpaceID WHERE a.Role = N'${declaration.AnchorRole.replace(/'/g, "''")}' AND s.SpaceTypeID = '${declaration.typeId}'${team}`;
+    const team = declaration.Band === 'Team' ? ' AND uep.MaxVisibilityTier <= 1' : '';
+    return `SELECT a.RecordID FROM [${COLLAB_SCHEMA}].[SpaceAnchor] AS a INNER JOIN [${COLLAB_SCHEMA}].[Space] AS s ON s.ID = a.SpaceID INNER JOIN [__mj].[RecordAccessGrant] AS rag ON rag.RecordUUID = a.SpaceID INNER JOIN [__mj].[vwUserEffectivePrincipals] AS uep ON uep.PrincipalType = rag.PrincipalType AND uep.PrincipalID = rag.PrincipalID WHERE a.Role = N'${declaration.AnchorRole.replace(/'/g, "''")}' AND s.SpaceTypeID = '${declaration.typeId}' AND rag.EntityID = '${COLLAB_SPACES_ENTITY_ID}' AND rag.RecordUUID IS NOT NULL AND uep.UserID = '{{UserID}}' AND rag.CanRead = 1 AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier${team} AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0) AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())`;
 }
 
 /** An anchor's RecordID is spelled `<PK>|<value>`; the value is what the path's column holds. */

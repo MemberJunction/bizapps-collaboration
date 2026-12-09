@@ -58,7 +58,6 @@ describe('assigneeSeatMessage', () => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 const { EntityName, ExtraFilter = '' } = params;
                 if (EntityName === 'MJ_BizApps_Tasks: Tasks') {
-                    // Tasks reads the task as the caller before it allows a write (TaskAccessGuard), so the row carries its ID.
                     return { Success: true, Results: [{ ID: TASK_ID, RootParentID: TASK_ID }] };
                 }
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Items') {
@@ -273,7 +272,6 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 const { EntityName } = params;
                 if (EntityName === 'MJ_BizApps_Tasks: Tasks') {
-                    // Tasks reads the task as the caller before it allows a write (TaskAccessGuard), so the row carries its ID.
                     return { Success: true, Results: [{ ID: TASK_ID, RootParentID: TASK_ID }] };
                 }
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Items') {
