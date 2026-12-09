@@ -58,7 +58,8 @@ describe('assigneeSeatMessage', () => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 const { EntityName, ExtraFilter = '' } = params;
                 if (EntityName === 'MJ_BizApps_Tasks: Tasks') {
-                    return { Success: true, Results: [{ RootParentID: TASK_ID }] };
+                    // Tasks reads the task as the caller before it allows a write (TaskAccessGuard), so the row carries its ID.
+                    return { Success: true, Results: [{ ID: TASK_ID, RootParentID: TASK_ID }] };
                 }
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Items') {
                     return { Success: true, Results: [{ SpaceID: CHILD_SPACE_ID, Band: 'Shared' }] };
@@ -272,7 +273,8 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 const { EntityName } = params;
                 if (EntityName === 'MJ_BizApps_Tasks: Tasks') {
-                    return { Success: true, Results: [{ RootParentID: TASK_ID }] };
+                    // Tasks reads the task as the caller before it allows a write (TaskAccessGuard), so the row carries its ID.
+                    return { Success: true, Results: [{ ID: TASK_ID, RootParentID: TASK_ID }] };
                 }
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Items') {
                     return { Success: true, Results: [{ SpaceID: CHILD_SPACE_ID, Band: 'Shared' }] };
@@ -409,7 +411,7 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             } as Partial<UserInfo> as UserInfo;
             const task = makeTask(provider, user);
             const res = await CollaborationTaskEntityServer.prototype.ValidateAsync.call(task);
-            assert.equal(res.Success, true);
+            assert.equal(res.Success, true, JSON.stringify(res.Errors.map((e) => e.Message)));
             assert.equal(res.Errors.length, 0);
         } finally {
             source.GetSystemUser = orig;

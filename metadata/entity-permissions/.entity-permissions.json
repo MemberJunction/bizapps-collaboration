@@ -246,5 +246,25 @@
       "CanDelete": 0,
       "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Own Space Digest Checkpoints"
     }
+  },
+  {
+    "_comments": [
+      "Grants nothing. Space Participant has field rules on People (metadata/entity-field-permissions), and MJ",
+      "refuses a field rule for a role that has no entity permission on the entity: a field rule refines an entity",
+      "permission. This row is that relationship and nothing more; a participant still reads no People row through",
+      "it. Sorted before entity-field-permissions in directoryOrder."
+    ],
+    "primaryKey": {
+      "ID": "E4487DF7-CBD9-4DDE-82EE-F936A4B15CEA"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Common: People",
+      "RoleID": "@lookup:MJ: Roles.Name=Space Participant",
+      "Type": "Allow",
+      "CanCreate": 0,
+      "CanRead": 0,
+      "CanUpdate": 0,
+      "CanDelete": 0
+    }
   }
 ]

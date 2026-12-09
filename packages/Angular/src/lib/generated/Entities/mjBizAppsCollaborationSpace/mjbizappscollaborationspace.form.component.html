@@ -168,19 +168,19 @@
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
+            FieldName="ImageURL"
+            Type="textarea"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
             FieldName="OrganizationID"
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
             LinkType="Record"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="ImageURL"
-            Type="textarea"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
         ></mj-form-field>
         <mj-form-field 
             [Record]="record"
@@ -535,7 +535,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsCollaborationSpaceNoticeWatermarks"
         SectionName="Space Notice Watermarks"
-        Icon="fa-solid fa-eye"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

@@ -742,6 +742,11 @@ export const mjBizAppsCollaborationSpaceItemSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Artifact Versions (vwArtifactVersions.ID)
         * * Description: For a document in the Library: the MJ Artifact Version (ContentMode File) wrapping the MJ: Files row the item points at, so the document has a type, a viewer and versions. NULL for items that are not files. Artifact Permissions are not used by the Library; the roster is the one sharing model.`),
+    RecordUUID: z.string().nullable().describe(`
+        * * Field Name: RecordUUID
+        * * Display Name: Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted computed UUID extracted deterministically from RecordID (raw UUID or 'ID|<uuid>' CompositeKey format) for indexed RecordAccessGrant projections and lookups.`),
     Space: z.string().nullable().describe(`
         * * Field Name: Space
         * * Display Name: Space
@@ -1615,17 +1620,17 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Space Type Status (vwSpaceTypeStatus.ID)
         * * Description: The status the space is in, one of its type's (SpaceTypeStatus). NULL until the server stamps it: then the type's default while ClosedAt is null, and the type's first terminal status once ClosedAt is set, as fnCollaborationSpaceStatuses derives it.`),
-    OrganizationID: z.string().nullable().describe(`
-        * * Field Name: OrganizationID
-        * * Display Name: Organization ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
-        * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, the value does not change once the space is saved, and a seat never reaches across a change of organization.`),
     ImageURL: z.string().nullable().describe(`
         * * Field Name: ImageURL
         * * Display Name: Image URL
         * * SQL Data Type: nvarchar(MAX)
         * * Description: Optional square avatar/logo URL or 128x128 WebP data URI for the Space.`),
+    OrganizationID: z.string().nullable().describe(`
+        * * Field Name: OrganizationID
+        * * Display Name: Organization ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+        * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved.`),
     SpaceType: z.string().nullable().describe(`
         * * Field Name: SpaceType
         * * Display Name: Space Type

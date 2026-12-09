@@ -1,5 +1,5 @@
 import { BaseEntity, EntitySaveOptions, EntityDeleteOptions, CompositeKey, ValidationResult, ValidationErrorInfo, ValidationErrorType, Metadata, ProviderType, DatabaseProviderBase, RunView } from "@memberjunction/core";
-import { RegisterClass, UUIDsEqual } from "@memberjunction/global";
+import { RegisterClass } from "@memberjunction/global";
 export * from '../schemas/__mj_BizAppsCollaboration.js';
 import type {
   mjBizAppsCollaborationItemUseEntityType,
@@ -330,139 +330,6 @@ export class mjBizAppsCollaborationSpaceAgentSourceReceiptEntity extends BaseEnt
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Agent Source Receipts entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * EstimatedTokens: Estimated tokens must be 0 or greater.
-    * * RetrievalRank: Retrieval rank must be at least 1 when specified
-    * * Sequence: Sequence must be at least 1 to ensure a valid ordering position
-    * * Table-Level: Uncited sources cannot have a citation ordinal, while cited sources must have a citation ordinal of at least 1
-    * * Table-Level: When the source kind is SpaceItem, a SpaceItemID must be provided and ContentSourceID must be empty; when the source kind is KnowledgeSource, a ContentSourceID must be provided and SpaceItemID must be empty
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateEstimatedTokensNonNegative(result);
-        this.ValidateRetrievalRankMinimum(result);
-        this.ValidateSequenceMinimum(result);
-        this.ValidateCitationOrdinalComparedToWasCitedFlag(result);
-        this.ValidateSourceKindAndSourceIDs(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Estimated tokens must be 0 or greater.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateEstimatedTokensNonNegative(result: ValidationResult) {
-    	if (this.EstimatedTokens != null && this.EstimatedTokens < 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"EstimatedTokens",
-    			"Estimated tokens must be 0 or greater.",
-    			this.EstimatedTokens,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * Retrieval rank must be at least 1 when specified
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateRetrievalRankMinimum(result: ValidationResult) {
-    	if (this.RetrievalRank != null && this.RetrievalRank < 1) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"RetrievalRank",
-    			"Retrieval rank must be at least 1.",
-    			this.RetrievalRank,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * Sequence must be at least 1 to ensure a valid ordering position
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateSequenceMinimum(result: ValidationResult) {
-    	if (this.Sequence < 1) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Sequence",
-    			"Sequence must be at least 1.",
-    			this.Sequence,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * Uncited sources cannot have a citation ordinal, while cited sources must have a citation ordinal of at least 1
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateCitationOrdinalComparedToWasCitedFlag(result: ValidationResult) {
-    	if (!this.WasCited && this.CitationOrdinal != null) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"CitationOrdinal",
-    			"Citation ordinal must be empty when the source was not cited.",
-    			this.CitationOrdinal,
-    			ValidationErrorType.Failure
-    		));
-    	} else if (this.WasCited && (this.CitationOrdinal == null || this.CitationOrdinal < 1)) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"CitationOrdinal",
-    			"Citation ordinal must be at least 1 when the source was cited.",
-    			this.CitationOrdinal,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * When the source kind is SpaceItem, a SpaceItemID must be provided and ContentSourceID must be empty; when the source kind is KnowledgeSource, a ContentSourceID must be provided and SpaceItemID must be empty
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateSourceKindAndSourceIDs(result: ValidationResult) {
-    	if (this.SourceKind === 'SpaceItem') {
-    		if (this.SpaceItemID == null || this.ContentSourceID != null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"SpaceItemID",
-    				"When SourceKind is 'SpaceItem', SpaceItemID must be set and ContentSourceID must be empty.",
-    				this.SpaceItemID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    	} else if (this.SourceKind === 'KnowledgeSource') {
-    		if (this.ContentSourceID == null || this.SpaceItemID != null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"ContentSourceID",
-    				"When SourceKind is 'KnowledgeSource', ContentSourceID must be set and SpaceItemID must be empty.",
-    				this.ContentSourceID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    	} else {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"SourceKind",
-    			"SourceKind must be either 'SpaceItem' or 'KnowledgeSource'.",
-    			this.SourceKind,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -921,38 +788,6 @@ export class mjBizAppsCollaborationSpaceAnchorEntity extends BaseEntity<mjBizApp
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Anchors entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Role: Role cannot be empty or contain only whitespace.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateRoleNotEmpty(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Role cannot be empty or contain only whitespace.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateRoleNotEmpty(result: ValidationResult) {
-    	if (this.Role == null || this.Role.trim().length === 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Role",
-    			"Role cannot be empty or contain only whitespace.",
-    			this.Role,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -1137,45 +972,6 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Chats entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Assistant records must have an owner user assigned, while non-assistant records cannot have an owner user assigned
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateOwnerUserIDByKind(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Assistant records must have an owner user assigned, while non-assistant records cannot have an owner user assigned
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateOwnerUserIDByKind(result: ValidationResult) {
-    	if (this.Kind === 'Assistant' && this.OwnerUserID == null) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"OwnerUserID",
-    			"Owner User is required when Kind is Assistant.",
-    			this.OwnerUserID,
-    			ValidationErrorType.Failure
-    		));
-    	} else if (this.Kind !== 'Assistant' && this.OwnerUserID != null) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"OwnerUserID",
-    			"Owner User must not be set when Kind is not Assistant.",
-    			this.OwnerUserID,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -1382,38 +1178,6 @@ export class mjBizAppsCollaborationSpaceDigestCheckpointEntity extends BaseEntit
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Digest Checkpoints entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * ItemsIncludedCount: The number of items included must be zero or greater
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateItemsIncludedCountNonNegative(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * The number of items included must be zero or greater
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateItemsIncludedCountNonNegative(result: ValidationResult) {
-    	if (this.ItemsIncludedCount < 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"ItemsIncludedCount",
-    			"Items included count must be 0 or greater.",
-    			this.ItemsIncludedCount,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -1651,57 +1415,6 @@ export class mjBizAppsCollaborationSpaceGrantEntity extends BaseEntity<mjBizApps
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Grants entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Only records with Kind set to 'Agent' can be marked as default
-    * * Table-Level: A record cannot be associated with both a space type and a specific space at the same time
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateIsDefaultRequiresAgentKind(result);
-        this.ValidateSpaceTypeIDAndSpaceIDMutuallyExclusive(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Only records with Kind set to 'Agent' can be marked as default
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateIsDefaultRequiresAgentKind(result: ValidationResult) {
-    	if (this.IsDefault && this.Kind !== 'Agent') {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"IsDefault",
-    			"Only records with Kind set to 'Agent' can be marked as default.",
-    			this.IsDefault,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * A record cannot be associated with both a space type and a specific space at the same time
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateSpaceTypeIDAndSpaceIDMutuallyExclusive(result: ValidationResult) {
-    	if (this.SpaceTypeID != null && this.SpaceID != null) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"SpaceTypeID",
-    			"Cannot specify both a Space Type and a Space at the same time.",
-    			this.SpaceTypeID,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -2009,40 +1722,6 @@ export class mjBizAppsCollaborationSpaceItemEntity extends BaseEntity<mjBizAppsC
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Items entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Items in the 'Team' band must not have a promotion date or promoting user set, while items in the 'Shared' band must have both a promotion date and a promoting user.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateBandPromotionFields(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Items in the 'Team' band must not have a promotion date or promoting user set, while items in the 'Shared' band must have both a promotion date and a promoting user.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateBandPromotionFields(result: ValidationResult) {
-    	const isTeamValid = this.Band === 'Team' && this.PromotedAt == null && this.PromotedByUserID == null;
-    	const isSharedValid = this.Band === 'Shared' && this.PromotedAt != null && this.PromotedByUserID != null;
-    	if (!isTeamValid && !isSharedValid) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Band",
-    			"Team items cannot have promotion details, and Shared items must have both PromotedAt and PromotedByUserID set.",
-    			this.Band,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -2187,6 +1866,16 @@ export class mjBizAppsCollaborationSpaceItemEntity extends BaseEntity<mjBizAppsC
     }
 
     /**
+    * * Field Name: RecordUUID
+    * * Display Name: Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted computed UUID extracted deterministically from RecordID (raw UUID or 'ID|<uuid>' CompositeKey format) for indexed RecordAccessGrant projections and lookups.
+    */
+    get RecordUUID(): string | null {
+        return this.Get('RecordUUID');
+    }
+
+    /**
     * * Field Name: Space
     * * Display Name: Space
     * * SQL Data Type: nvarchar(200)
@@ -2252,88 +1941,6 @@ export class mjBizAppsCollaborationSpaceMemberPinEntity extends BaseEntity<mjBiz
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Member Pins entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: When Kind is 'Record', both TargetEntityID and TargetRecordID must be provided and GrantID must be empty; when Kind is 'Grant', GrantID must be provided and both TargetEntityID and TargetRecordID must be empty.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateKindTargetAndGrantFields(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * When Kind is 'Record', both TargetEntityID and TargetRecordID must be provided and GrantID must be empty; when Kind is 'Grant', GrantID must be provided and both TargetEntityID and TargetRecordID must be empty.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateKindTargetAndGrantFields(result: ValidationResult) {
-    	if (this.Kind === 'Record') {
-    		if (this.TargetEntityID == null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"TargetEntityID",
-    				"TargetEntityID is required when Kind is 'Record'.",
-    				this.TargetEntityID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    		if (this.TargetRecordID == null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"TargetRecordID",
-    				"TargetRecordID is required when Kind is 'Record'.",
-    				this.TargetRecordID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    		if (this.GrantID != null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"GrantID",
-    				"GrantID must be empty when Kind is 'Record'.",
-    				this.GrantID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    	} else if (this.Kind === 'Grant') {
-    		if (this.GrantID == null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"GrantID",
-    				"GrantID is required when Kind is 'Grant'.",
-    				this.GrantID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    		if (this.TargetEntityID != null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"TargetEntityID",
-    				"TargetEntityID must be empty when Kind is 'Grant'.",
-    				this.TargetEntityID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    		if (this.TargetRecordID != null) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"TargetRecordID",
-    				"TargetRecordID must be empty when Kind is 'Grant'.",
-    				this.TargetRecordID,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    	} else {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Kind",
-    			"Kind must be either 'Record' or 'Grant'.",
-    			this.Kind,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -2728,38 +2335,6 @@ export class mjBizAppsCollaborationSpaceNoteEntity extends BaseEntity<mjBizAppsC
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Notes entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Items must either have Visibility set to 'Space' or Band set to 'Team'
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateVisibilityOrBand(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Items must either have Visibility set to 'Space' or Band set to 'Team'
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateVisibilityOrBand(result: ValidationResult) {
-    	if (this.Visibility !== 'Space' && this.Band !== 'Team') {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Visibility",
-    			"Visibility must be 'Space' or Band must be 'Team'.",
-    			this.Visibility,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -3328,54 +2903,6 @@ export class mjBizAppsCollaborationSpaceRoleTypeEntity extends BaseEntity<mjBizA
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Role Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Level and Max Grantable Level must be non-negative numbers, and Max Grantable Level cannot exceed Level.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateLevelAndMaxGrantableLevel(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Level and Max Grantable Level must be non-negative numbers, and Max Grantable Level cannot exceed Level.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateLevelAndMaxGrantableLevel(result: ValidationResult) {
-    	if (this.Level < 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Level",
-    			"Level must be 0 or greater.",
-    			this.Level,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    	if (this.MaxGrantableLevel < 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"MaxGrantableLevel",
-    			"Max Grantable Level must be 0 or greater.",
-    			this.MaxGrantableLevel,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    	if (this.MaxGrantableLevel > this.Level) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"MaxGrantableLevel",
-    			"Max Grantable Level cannot be greater than Level.",
-    			this.MaxGrantableLevel,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -3596,57 +3123,6 @@ export class mjBizAppsCollaborationSpaceTypeStatusEntity extends BaseEntity<mjBi
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Type Status entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Code: Code cannot be empty or consist only of whitespace
-    * * Table-Level: A record must either be marked as terminal or allow changes afterward; both options cannot be disabled at the same time.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateCodeNotEmpty(result);
-        this.ValidateIsTerminalOrCanChangeAfter(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Code cannot be empty or consist only of whitespace
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateCodeNotEmpty(result: ValidationResult) {
-    	if (this.Code == null || this.Code.trim().length === 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"Code",
-    			"Code cannot be empty or consist only of whitespace.",
-    			this.Code,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * A record must either be marked as terminal or allow changes afterward; both options cannot be disabled at the same time.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateIsTerminalOrCanChangeAfter(result: ValidationResult) {
-    	if (!this.IsTerminal && !this.CanChangeAfter) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"IsTerminal",
-    			"Either IsTerminal or CanChangeAfter must be enabled.",
-    			this.IsTerminal,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -3963,38 +3439,6 @@ export class mjBizAppsCollaborationSpaceTypeEntity extends BaseEntity<mjBizAppsC
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Collaboration: Space Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * MemberCap: Member cap must be greater than zero when specified
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateMemberCapGreaterThanZero(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Member cap must be greater than zero when specified
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateMemberCapGreaterThanZero(result: ValidationResult) {
-    	if (this.MemberCap != null && this.MemberCap <= 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"MemberCap",
-    			"Member cap must be greater than zero.",
-    			this.MemberCap,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -4506,57 +3950,6 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Collaboration: Spaces entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: When both a start date and a closed date are provided, the closed date must be on or after the start date.
-    * * Table-Level: A record cannot be its own parent; if a parent is specified, it must be different from the record's own ID.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateClosedAtOnOrAfterStartedAt(result);
-        this.ValidateParentIDNotEqualToID(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * When both a start date and a closed date are provided, the closed date must be on or after the start date.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateClosedAtOnOrAfterStartedAt(result: ValidationResult) {
-    	if (this.StartedAt != null && this.ClosedAt != null && this.ClosedAt < this.StartedAt) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"ClosedAt",
-    			"Closed date must be on or after the start date.",
-    			this.ClosedAt,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
-    * A record cannot be its own parent; if a parent is specified, it must be different from the record's own ID.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateParentIDNotEqualToID(result: ValidationResult) {
-    	if (this.ParentID != null && UUIDsEqual(this.ParentID, this.ID)) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"ParentID",
-    			"A record cannot be its own parent.",
-    			this.ParentID,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -4823,20 +4216,6 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     }
 
     /**
-    * * Field Name: OrganizationID
-    * * Display Name: Organization ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
-    * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, the value does not change once the space is saved, and a seat never reaches across a change of organization.
-    */
-    get OrganizationID(): string | null {
-        return this.Get('OrganizationID');
-    }
-    set OrganizationID(value: string | null) {
-        this.Set('OrganizationID', value);
-    }
-
-    /**
     * * Field Name: ImageURL
     * * Display Name: Image URL
     * * SQL Data Type: nvarchar(MAX)
@@ -4847,6 +4226,20 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     }
     set ImageURL(value: string | null) {
         this.Set('ImageURL', value);
+    }
+
+    /**
+    * * Field Name: OrganizationID
+    * * Display Name: Organization ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+    * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved.
+    */
+    get OrganizationID(): string | null {
+        return this.Get('OrganizationID');
+    }
+    set OrganizationID(value: string | null) {
+        this.Set('OrganizationID', value);
     }
 
     /**

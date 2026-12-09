@@ -1733,6 +1733,10 @@ export class mjBizAppsCollaborationSpaceItem_ {
     @MaxLength(36)
     ArtifactVersionID?: string;
         
+    @Field({nullable: true, description: "Persisted computed UUID extracted deterministically from RecordID (raw UUID or 'ID|<uuid>' CompositeKey format) for indexed RecordAccessGrant projections and lookups."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(200)
     Space?: string;
@@ -3900,12 +3904,12 @@ export class mjBizAppsCollaborationSpace_ {
     @MaxLength(36)
     StatusID?: string;
         
-    @Field({nullable: true, description: "The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, the value does not change once the space is saved, and a seat never reaches across a change of organization."}) 
-    @MaxLength(36)
-    OrganizationID?: string;
-        
     @Field({nullable: true, description: "Optional square avatar/logo URL or 128x128 WebP data URI for the Space."}) 
     ImageURL?: string;
+        
+    @Field({nullable: true, description: "The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved."}) 
+    @MaxLength(36)
+    OrganizationID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(200)
@@ -4005,10 +4009,10 @@ export class CreatemjBizAppsCollaborationSpaceInput {
     StatusID: string | null;
 
     @Field({ nullable: true })
-    OrganizationID: string | null;
+    ImageURL: string | null;
 
     @Field({ nullable: true })
-    ImageURL: string | null;
+    OrganizationID: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -4072,10 +4076,10 @@ export class UpdatemjBizAppsCollaborationSpaceInput {
     StatusID?: string | null;
 
     @Field({ nullable: true })
-    OrganizationID?: string | null;
+    ImageURL?: string | null;
 
     @Field({ nullable: true })
-    ImageURL?: string | null;
+    OrganizationID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

@@ -15,9 +15,7 @@ export class mjBizAppsCollaborationSpaceNoticeWatermarkFormComponent extends Bas
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'spaceAndUser', sectionName: 'Space and User', isExpanded: true },
-            { sectionKey: 'watermarkDetails', sectionName: 'Watermark Details', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true }
         ]);
     }
 }
