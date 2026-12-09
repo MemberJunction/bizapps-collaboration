@@ -339,24 +339,5 @@
       "CanDelete": 0,
       "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Shell Empty"
     }
-  },
-  {
-    "_comments": [
-      "Grants nothing. Space Participant has field rules on MJ: AI Agents (metadata/entity-field-permissions), and",
-      "MJ refuses a field rule for a role that has no entity permission on the entity. This row is that",
-      "relationship and nothing more; a participant still reads no agent row through it."
-    ],
-    "primaryKey": {
-      "ID": "F6D48CFB-5E5F-420F-8983-A89E0F01E58E"
-    },
-    "fields": {
-      "EntityID": "@lookup:MJ: Entities.Name=MJ: AI Agents",
-      "RoleID": "@lookup:MJ: Roles.Name=Space Participant",
-      "Type": "Allow",
-      "CanCreate": 0,
-      "CanRead": 0,
-      "CanUpdate": 0,
-      "CanDelete": 0
-    }
   }
 ]
