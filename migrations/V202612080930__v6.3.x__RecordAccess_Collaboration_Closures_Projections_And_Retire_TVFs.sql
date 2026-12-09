@@ -105,6 +105,82 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'[${flyway:defaultSchema}].[vwSpaceItems]', N'V') IS NOT NULL
+BEGIN
+    EXEC sp_refreshview N'[${flyway:defaultSchema}].[vwSpaceItems]';
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM [${mjSchema}].[EntityField]
+    WHERE [ID] = '27884d1b-f49d-4b8d-a714-1507fb2ea16a'
+       OR ([EntityID] = '41165FEC-A52B-469A-A880-3B108C39A65E' AND [Name] = N'RecordUUID')
+)
+BEGIN
+    INSERT INTO [${mjSchema}].[EntityField]
+    (
+        [ID],
+        [EntityID],
+        [Sequence],
+        [Name],
+        [DisplayName],
+        [Description],
+        [Type],
+        [Length],
+        [Precision],
+        [Scale],
+        [AllowsNull],
+        [DefaultValue],
+        [AutoIncrement],
+        [AllowUpdateAPI],
+        [IsVirtual],
+        [IsComputed],
+        [RelatedEntityID],
+        [RelatedEntityFieldName],
+        [IsNameField],
+        [IncludeInUserSearchAPI],
+        [IncludeRelatedEntityNameFieldInBaseView],
+        [DefaultInView],
+        [IsPrimaryKey],
+        [IsUnique],
+        [RelatedEntityDisplayType],
+        [__mj_CreatedAt],
+        [__mj_UpdatedAt]
+    )
+    VALUES
+    (
+        '27884d1b-f49d-4b8d-a714-1507fb2ea16a',
+        '41165FEC-A52B-469A-A880-3B108C39A65E',
+        (SELECT COALESCE(MAX([Sequence]), 0) + 1 FROM [${mjSchema}].[EntityField] WHERE [EntityID] = '41165FEC-A52B-469A-A880-3B108C39A65E'),
+        N'RecordUUID',
+        N'Record UUID',
+        N'Persisted computed UUID extracted deterministically from RecordID (raw UUID or ''ID|<uuid>'' CompositeKey format) for indexed RecordAccessGrant projections and lookups.',
+        N'uniqueidentifier',
+        16,
+        0,
+        0,
+        1,
+        NULL,
+        0,
+        0,
+        1,
+        1,
+        NULL,
+        NULL,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        N'Search',
+        GETUTCDATE(),
+        GETUTCDATE()
+    );
+END;
+GO
+
 -- -----------------------------------------------------------------------------
 -- 3. Hierarchy closure trigger: Space.ParentID ('Membership', gated by InheritsMembership)
 --    EntityID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'

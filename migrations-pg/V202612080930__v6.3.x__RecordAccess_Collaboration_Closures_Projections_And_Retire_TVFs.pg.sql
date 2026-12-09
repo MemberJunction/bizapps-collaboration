@@ -72,6 +72,70 @@ CREATE INDEX IF NOT EXISTS "IDX_SpaceItem_EntityID_RecordUUID"
 COMMENT ON COLUMN __mj_bizappscollaboration."SpaceItem"."RecordUUID"
     IS 'Stored generated UUID extracted deterministically from RecordID (raw UUID or ''ID|<uuid>'' CompositeKey format) for indexed RecordAccessGrant projections and lookups.';
 
+INSERT INTO __mj."EntityField" (
+    "ID",
+    "EntityID",
+    "Sequence",
+    "Name",
+    "DisplayName",
+    "Description",
+    "Type",
+    "Length",
+    "Precision",
+    "Scale",
+    "AllowsNull",
+    "DefaultValue",
+    "AutoIncrement",
+    "AllowUpdateAPI",
+    "IsVirtual",
+    "IsComputed",
+    "RelatedEntityID",
+    "RelatedEntityFieldName",
+    "IsNameField",
+    "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView",
+    "DefaultInView",
+    "IsPrimaryKey",
+    "IsUnique",
+    "RelatedEntityDisplayType",
+    "__mj_CreatedAt",
+    "__mj_UpdatedAt"
+)
+SELECT
+    '27884d1b-f49d-4b8d-a714-1507fb2ea16a'::uuid,
+    '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid),
+    'RecordUUID',
+    'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (raw UUID or ''ID|<uuid>'' CompositeKey format) for indexed RecordAccessGrant projections and lookups.',
+    'uniqueidentifier',
+    16,
+    0,
+    0,
+    TRUE,
+    NULL,
+    FALSE,
+    FALSE,
+    TRUE,
+    TRUE,
+    NULL,
+    NULL,
+    FALSE,
+    FALSE,
+    FALSE,
+    FALSE,
+    FALSE,
+    FALSE,
+    'Search',
+    NOW(),
+    NOW()
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM __mj."EntityField"
+    WHERE "ID" = '27884d1b-f49d-4b8d-a714-1507fb2ea16a'::uuid
+       OR ("EntityID" = '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid AND "Name" = 'RecordUUID')
+);
+
 -- -----------------------------------------------------------------------------
 -- 3. Hierarchy closure trigger: Space.ParentID ('Membership', gated by InheritsMembership)
 --    EntityID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
