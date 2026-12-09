@@ -460,7 +460,7 @@ FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Filter;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     SET @sql = N'SELECT TOP 0 * FROM ' + QUOTENAME(@Schema) + N'.' + QUOTENAME(@View)
-        + N' WHERE ' + REPLACE(REPLACE(@Filter, '{{UserID}}', CONVERT(nvarchar(36), @User)), '{{ScopeResourceID}}', N'');
+        + N' WHERE ' + REPLACE(REPLACE(REPLACE(@Filter, '{{UserID}}', CONVERT(nvarchar(36), @User)), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0');
     BEGIN TRY
         EXEC sys.sp_executesql @sql;
     END TRY

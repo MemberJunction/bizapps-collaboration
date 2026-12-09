@@ -156,7 +156,7 @@ export const COLLABORATION_BOOT_ENTITY_REGISTRY: readonly BootEntityGrantPolicyS
     { EntityName: 'MJ_BizApps_Tasks: Meeting Links', BootSource: 'ParticipantGrant', PolicyKind: 'reach-scoped', RequireWriteRlsWhenWritable: true },
     { EntityName: 'MJ_BizApps_Tasks: Meeting Types', BootSource: 'ParticipantGrant', PolicyKind: 'active-catalog', RequireWriteRlsWhenWritable: true },
     { EntityName: 'MJ_BizApps_Tasks: Meeting Agenda Item Types', BootSource: 'ParticipantGrant', PolicyKind: 'active-catalog', RequireWriteRlsWhenWritable: true },
-    { EntityName: 'MJ_BizApps_Tasks: Video Providers', BootSource: 'ParticipantGrant', PolicyKind: 'active-catalog', RequireWriteRlsWhenWritable: true },
+    { EntityName: 'MJ: Meeting Providers', BootSource: 'ParticipantGrant', PolicyKind: 'active-catalog', RequireWriteRlsWhenWritable: true },
 
     // Explorer shell boot entities (`metadata/entity-permissions/.core-entity-permissions.json`)
     { EntityName: 'MJ: User Notification Types', BootSource: 'ExplorerShellBoot', PolicyKind: 'shell-deny-all', RequireWriteRlsWhenWritable: true },
