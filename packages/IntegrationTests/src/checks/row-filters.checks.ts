@@ -172,7 +172,7 @@ const checks: NamedCheck[] = [
                 Assert(await spaceFile.Save(), `Saving the space-scoped file failed: ${spaceFile.LatestResult?.CompleteMessage ?? 'unknown'}`);
                 spaceFileId = spaceFile.ID;
 
-                const spaceItem = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceItemEntity>(SPACE_ITEM_ENTITY, ctx.User);
+                const spaceItem = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceItemEntity>(SPACE_ITEM_ENTITY, ada);
                 spaceItem.NewRecord();
                 spaceItem.SpaceID = DISCOVERY_SPACE_ID;
                 spaceItem.EntityID = filesEntity!.ID;
