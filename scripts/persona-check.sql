@@ -448,18 +448,18 @@ SET @countSql = N'SELECT @out = COUNT(*) FROM __mj_BizAppsCollaboration.vwItemUs
 EXEC sys.sp_executesql @countSql, N'@ours uniqueidentifier, @other uniqueidentifier, @out int OUTPUT', @Ours, @Other, @n OUTPUT;
 IF @n <> 0 THROW 50000, 'Item uses filter returned someone else''s use.', 1;
 
-DECLARE @Filter nvarchar(max), @Name nvarchar(255), @Schema sysname, @View sysname, @sql nvarchar(max);
+DECLARE @Filter nvarchar(max), @Name nvarchar(255), @Schema sysname, @View sysname, @Table sysname, @sql nvarchar(max);
 DECLARE filters CURSOR LOCAL FAST_FORWARD FOR
-    SELECT f.Name, e.SchemaName, e.BaseView, f.FilterText
+    SELECT f.Name, e.SchemaName, e.BaseView, e.BaseTable, f.FilterText
     FROM __mj.RowLevelSecurityFilter f
     INNER JOIN __mj.EntityPermission p ON p.ReadRLSFilterID = f.ID
     INNER JOIN __mj.Entity e ON e.ID = p.EntityID
     WHERE p.RoleID = @Participant AND f.FilterText IS NOT NULL;
 OPEN filters;
-FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Filter;
+FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Table, @Filter;
 WHILE @@FETCH_STATUS = 0
 BEGIN
-    SET @sql = N'SELECT TOP 0 * FROM ' + QUOTENAME(@Schema) + N'.' + QUOTENAME(@View)
+    SET @sql = N'SELECT TOP 0 * FROM ' + QUOTENAME(@Schema) + N'.' + QUOTENAME(@View) + N' AS ' + QUOTENAME(@Table)
         + N' WHERE ' + REPLACE(REPLACE(REPLACE(@Filter, '{{UserID}}', CONVERT(nvarchar(36), @User)), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0');
     BEGIN TRY
         EXEC sys.sp_executesql @sql;
@@ -468,7 +468,7 @@ BEGIN
         DECLARE @msg nvarchar(400) = CONCAT('Filter failed: ', @Name, ' — ', ERROR_MESSAGE());
         THROW 50000, @msg, 1;
     END CATCH
-    FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Filter;
+    FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Table, @Filter;
 END
 CLOSE filters;
 DEALLOCATE filters;
