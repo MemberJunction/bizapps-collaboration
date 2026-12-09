@@ -78,7 +78,8 @@ IF NOT EXISTS (
 BEGIN
     CREATE NONCLUSTERED INDEX [IDX_SpaceItem_EntityID_RecordUUID]
         ON [${flyway:defaultSchema}].[SpaceItem] ([EntityID], [RecordUUID])
-        INCLUDE ([SpaceID], [Band], [ArtifactVersionID]);
+        INCLUDE ([SpaceID], [Band], [ArtifactVersionID])
+        WHERE [RecordUUID] IS NOT NULL;
 END;
 GO
 
