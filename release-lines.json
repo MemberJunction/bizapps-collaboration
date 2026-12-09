@@ -10,7 +10,8 @@
       "V202611252359__v0.2.x__Space_ImageURL.sql",
       "V202612051200__v0.2.x__Relax_SpaceItem_Unique_To_Include_SpaceID.sql",
       "V202612080930__v6.3.x__RecordAccess_Collaboration_Closures_Projections_And_Retire_TVFs.sql",
-      "V202612081140__v6.3.x__Space_OrganizationID.sql"
+      "V202612081140__v6.3.x__Space_OrganizationID.sql",
+      "V202612081141__v6.3.x__Space_Visibility_Grant_Trigger.sql"
     ]
   },
   "lines": {
