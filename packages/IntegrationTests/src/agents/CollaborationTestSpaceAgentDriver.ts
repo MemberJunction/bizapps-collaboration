@@ -153,6 +153,7 @@ export class CollaborationTestSpaceAgentDriver extends BaseAgent {
                 promptRun.ModelID = modelId;
                 promptRun.VendorID = vendorId;
                 promptRun.AgentID = params.agent.ID;
+                promptRun.UserID = system.ID;
                 promptRun.RunAt = new Date();
                 promptRun.Success = false;
                 promptRun.RunType = 'Single';

@@ -937,12 +937,21 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
             '.collaboration-space-subtree.json',
             '.collaboration-space-chat-audience.json',
         ];
+        const userExecutableQueries = new Set([
+            '.collaboration-space-subtree.json',
+            '.collaboration-space-chat-audience.json',
+        ]);
         for (const qf of queryFiles) {
             const txt = readFileSync(resolve(REPO_ROOT, 'metadata/queries', qf), 'utf8');
             for (const fnName of retiredFns) {
                 assert.ok(!txt.includes(fnName), `Retired function ${fnName} still referenced in metadata/queries/${qf}`);
             }
-            assert.ok(txt.includes('InheritUpHierarchy'), `metadata/queries/${qf} must enforce InheritUpHierarchy`);
+            if (userExecutableQueries.has(qf)) {
+                assert.ok(txt.includes('InheritsMembership'), `metadata/queries/${qf} must enforce InheritsMembership`);
+                assert.ok(!txt.includes('RecordAccessGrant'), `user-executable metadata/queries/${qf} must not reference unreadable RecordAccessGrant`);
+            } else {
+                assert.ok(txt.includes('InheritUpHierarchy'), `metadata/queries/${qf} must enforce InheritUpHierarchy`);
+            }
         }
         const subtreeSql = readFileSync(resolve(REPO_ROOT, 'metadata/queries/.collaboration-space-subtree.json'), 'utf8');
         assert.ok(subtreeSql.includes('ExcludedEntirely'), 'Subtree query must enforce AgentRetrieval exclusions');

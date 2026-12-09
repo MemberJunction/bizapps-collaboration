@@ -542,7 +542,12 @@ END;
 GO
 
 -- -----------------------------------------------------------------------------
--- 4c. Live grant projection trigger: Space (Owner + Space visibility + cascade on StatusID/ClosedAt)
+-- 4c. Live grant projection triggers on Space:
+--     1. trgSpace_ProjectEntityAccessPolicy: Tier-1 Owner grants only (matches
+--        declarative EntityAccessPolicy C5A10001 so `mj rls reconcile` can safely
+--        regenerate it without losing Space Projector grants or status cascades).
+--     2. trgSpace_ProjectRecordAccessGrants: Tier-2 Space visibility Projector
+--        grants + status-change cascades to SpaceItem, SpaceChat, SpaceNote.
 -- -----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 GO
@@ -561,7 +566,7 @@ BEGIN
 
     IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
     BEGIN
-        IF NOT (UPDATE([ID]) OR UPDATE([OwnerID]) OR UPDATE([StatusID]) OR UPDATE([ClosedAt]) OR UPDATE([SpaceTypeID]))
+        IF NOT (UPDATE([ID]) OR UPDATE([OwnerID]))
             RETURN;
     END;
 
@@ -582,7 +587,72 @@ BEGIN
     FROM [${mjSchema}].[RecordAccessGrant] AS rag
     INNER JOIN @AffectedSpaces AS a ON rag.[SourceRecordKey] = a.SourceKey
     WHERE rag.[SourceEntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-      AND rag.[SourceKind] IN (N'Owner', N'Projector');
+      AND rag.[SourceKind] = N'Owner';
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            i.[ID],
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            N'User',
+            i.[OwnerID],
+            1, 1, 0, 1, 0, 0, 1,
+            N'Owner',
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            NULL
+        FROM inserted AS i
+        WHERE i.[OwnerID] IS NOT NULL
+          AND i.[OwnerID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
+    END;
+END;
+GO
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpace_ProjectRecordAccessGrants]
+ON [${flyway:defaultSchema}].[Space]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
+
+    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
+    BEGIN
+        IF NOT (UPDATE([ID]) OR UPDATE([StatusID]) OR UPDATE([ClosedAt]) OR UPDATE([SpaceTypeID]))
+            RETURN;
+    END;
+
+    DECLARE @AffectedSpaces TABLE (
+        SpaceID   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+        SourceKey NVARCHAR(250) NOT NULL
+    );
+
+    INSERT INTO @AffectedSpaces (SpaceID, SourceKey)
+    SELECT DISTINCT src.[ID], LOWER(CONVERT(NVARCHAR(36), src.[ID]))
+    FROM (
+        SELECT [ID] FROM deleted
+        UNION ALL
+        SELECT [ID] FROM inserted
+    ) AS src;
+
+    DELETE rag
+    FROM [${mjSchema}].[RecordAccessGrant] AS rag
+    INNER JOIN @AffectedSpaces AS a ON rag.[SourceRecordKey] = a.SourceKey
+    WHERE rag.[SourceEntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
+      AND rag.[SourceKind] = N'Projector';
 
     IF EXISTS (SELECT 1 FROM inserted)
     BEGIN
@@ -606,26 +676,6 @@ BEGIN
               AND ((i.[ClosedAt] IS NULL AND d.[IsDefault] = 1) OR (i.[ClosedAt] IS NOT NULL AND d.[IsTerminal] = 1))
             ORDER BY d.[Sequence]
         ) AS derived;
-
-        INSERT INTO [${mjSchema}].[RecordAccessGrant]
-            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
-             [CanRead], [CanUpdate], [CanDelete], [CanShare],
-             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
-             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
-        SELECT
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            i.[ID],
-            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
-            N'User',
-            i.[OwnerID],
-            1, 1, 0, 1, 0, 0, 1,
-            N'Owner',
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
-            NULL
-        FROM inserted AS i
-        WHERE i.[OwnerID] IS NOT NULL
-          AND i.[OwnerID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
 
         INSERT INTO [${mjSchema}].[RecordAccessGrant]
             ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],

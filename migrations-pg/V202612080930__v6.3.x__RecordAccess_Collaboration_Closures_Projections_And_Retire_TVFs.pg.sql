@@ -788,7 +788,12 @@ $fn$;
 REVOKE ALL ON FUNCTION __mj_bizappscollaboration."fn_collab_reproject_spaces"(UUID[]) FROM PUBLIC;
 
 -- -----------------------------------------------------------------------------
--- 4c. Live grant projection trigger: Space (Owner + Space visibility + cascade on StatusID/ClosedAt)
+-- 4c. Live grant projection triggers on Space:
+--     1. trgSpace_ProjectEntityAccessPolicy: Tier-1 Owner grants only (matches
+--        declarative EntityAccessPolicy C5A10001 so `mj rls reconcile` can safely
+--        regenerate it without losing Space Projector grants or status cascades).
+--     2. trgSpace_ProjectRecordAccessGrants: Tier-2 Space visibility Projector
+--        grants + status-change cascades via fn_collab_reproject_spaces.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"()
 RETURNS TRIGGER
@@ -802,7 +807,7 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         DELETE FROM __mj."RecordAccessGrant" AS rag
         WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-          AND rag."SourceKind" IN ('Owner', 'Projector')
+          AND rag."SourceKind" = 'Owner'
           AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(o."ID"::text) FROM old_tbl AS o);
         RETURN NULL;
     END IF;
@@ -813,9 +818,6 @@ BEGIN
             FROM new_tbl AS n
             INNER JOIN old_tbl AS o ON o."ID" = n."ID"
             WHERE n."OwnerID" IS DISTINCT FROM o."OwnerID"
-               OR n."StatusID" IS DISTINCT FROM o."StatusID"
-               OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
-               OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
         ) THEN
             RETURN NULL;
         END IF;
@@ -828,7 +830,7 @@ BEGIN
 
     DELETE FROM __mj."RecordAccessGrant" AS rag
     WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-      AND rag."SourceKind" IN ('Owner', 'Projector')
+      AND rag."SourceKind" = 'Owner'
       AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_spaces) AS id);
 
     INSERT INTO __mj."RecordAccessGrant"
@@ -850,6 +852,74 @@ BEGIN
     FROM new_tbl AS i
     WHERE i."OwnerID" IS NOT NULL
       AND i."OwnerID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_ins" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_upd" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_del" ON __mj_bizappscollaboration."Space";
+
+CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_bizappscollaboration."Space"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_bizappscollaboration."Space"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_bizappscollaboration."Space"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_spaces UUID[];
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+          AND rag."SourceKind" = 'Projector'
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(o."ID"::text) FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM new_tbl AS n
+            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+            WHERE n."StatusID" IS DISTINCT FROM o."StatusID"
+               OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
+               OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
+        ) THEN
+            RETURN NULL;
+        END IF;
+
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces FROM new_tbl AS n;
+    END IF;
+
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_spaces) AS id);
 
     INSERT INTO __mj."RecordAccessGrant"
         ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
@@ -896,29 +966,29 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"() FROM PUBLIC;
 
-DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_ins" ON __mj_bizappscollaboration."Space";
-DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_upd" ON __mj_bizappscollaboration."Space";
-DROP TRIGGER IF EXISTS "trgSpace_ProjectEntityAccessPolicy_del" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectRecordAccessGrants_ins" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectRecordAccessGrants_upd" ON __mj_bizappscollaboration."Space";
+DROP TRIGGER IF EXISTS "trgSpace_ProjectRecordAccessGrants_del" ON __mj_bizappscollaboration."Space";
 
-CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_ins"
+CREATE TRIGGER "trgSpace_ProjectRecordAccessGrants_ins"
 AFTER INSERT ON __mj_bizappscollaboration."Space"
 REFERENCING NEW TABLE AS new_tbl
 FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"();
 
-CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_upd"
+CREATE TRIGGER "trgSpace_ProjectRecordAccessGrants_upd"
 AFTER UPDATE ON __mj_bizappscollaboration."Space"
 REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
 FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"();
 
-CREATE TRIGGER "trgSpace_ProjectEntityAccessPolicy_del"
+CREATE TRIGGER "trgSpace_ProjectRecordAccessGrants_del"
 AFTER DELETE ON __mj_bizappscollaboration."Space"
 REFERENCING OLD TABLE AS old_tbl
 FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"();
+EXECUTE FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"();
 
 -- -----------------------------------------------------------------------------
 -- 4d. Live grant projection trigger: SpaceItem (+ polymorphic target + Artifact)
@@ -1666,6 +1736,7 @@ BEGIN
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceRoleType_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ProjectEntityAccessPolicy_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION __mj_bizappscollaboration."trgSpace_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."fn_collab_reproject_spaces"(UUID[]) OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceItem_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION __mj_bizappscollaboration."trgSpaceChat_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
