@@ -12,6 +12,7 @@
       "Icon": "fa-solid fa-people-group",
       "Path": "collaboration",
       "DefaultForNewUser": true,
+      "DefaultSequence": 310,
       "Status": "Active",
       "DefaultNavItems": "[{\"Label\":\"Spaces\",\"Icon\":\"fa-solid fa-people-group\",\"ResourceType\":\"Custom\",\"DriverClass\":\"CollaborationSectionResource\",\"isDefault\":true}]"
     }
