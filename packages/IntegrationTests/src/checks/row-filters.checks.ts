@@ -1,5 +1,6 @@
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { MJConversationEntity, MJFileEntity } from '@memberjunction/core-entities';
+import { releaseStoredFile, vouchStoredFile } from '@mj-biz-apps/collaboration-core-entities-server';
 import { mjBizAppsCollaborationSpaceItemEntity } from '@mj-biz-apps/collaboration-entities';
 import { SPACE_CHAT_ENTITY, SPACE_ENTITY, SPACE_ITEM_ENTITY } from '../entity-names.js';
 import { FindRows, GetPersonaUser, View } from '../wire.js';
@@ -177,7 +178,12 @@ const checks: NamedCheck[] = [
                 spaceItem.EntityID = filesEntity!.ID;
                 spaceItem.RecordID = `ID|${spaceFileId}`;
                 spaceItem.Band = 'Team';
-                Assert(await spaceItem.Save(), `Filing the RF6 space-scoped file failed: ${spaceItem.LatestResult?.CompleteMessage ?? 'unknown'}`);
+                vouchStoredFile(spaceItem);
+                try {
+                    Assert(await spaceItem.Save(), `Filing the RF6 space-scoped file failed: ${spaceItem.LatestResult?.CompleteMessage ?? 'unknown'}`);
+                } finally {
+                    releaseStoredFile(spaceItem);
+                }
                 spaceFileItemId = spaceItem.ID;
 
                 Assert(await readable(ada, 'MJ: Files', `ID = '${spaceFileId}'`) === 1, "Ada reads Discovery's non-catalog space-scoped file");

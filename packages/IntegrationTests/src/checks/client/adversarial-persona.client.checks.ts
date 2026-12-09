@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { RunView, type BaseEntity, type UserInfo } from '@memberjunction/core';
 import {
@@ -815,20 +816,6 @@ const checks: NamedCheck[] = [
                 await assertCrossUserRunIsolationOverWire(asPersona(ctx, harper), beaTurnIds, 'AP5 Harper vs Bea wire runs');
 
                 // 5. Staff control run isolation (Ada AgentRun + AgentRunStep + PromptRun)
-                const adaPromptRun = await ada.Provider.GetEntityObject<MJAIPromptRunEntity>(PROMPT_RUN_ENTITY, ada.User);
-                adaPromptRun.NewRecord();
-                adaPromptRun.PromptID = promptSeed.promptId;
-                adaPromptRun.ModelID = promptSeed.modelId;
-                adaPromptRun.VendorID = promptSeed.vendorId;
-                adaPromptRun.AgentID = COLLABORATION_TEST_AGENT_ID;
-                adaPromptRun.UserID = ada.User.ID;
-                adaPromptRun.RunAt = new Date();
-                adaPromptRun.CompletedAt = new Date();
-                adaPromptRun.Success = true;
-                adaPromptRun.RunType = 'Single';
-                Assert(await adaPromptRun.Save(), 'Staff Ada saves own AI Prompt Run over wire');
-                adaPromptRunId = adaPromptRun.ID;
-
                 const adaRun = await ada.Provider.GetEntityObject<MJAIAgentRunEntity>(AGENT_RUN_ENTITY, ada.User);
                 adaRun.NewRecord();
                 adaRun.AgentID = COLLABORATION_TEST_AGENT_ID;
@@ -840,6 +827,11 @@ const checks: NamedCheck[] = [
                 Assert(await adaRun.Save(), 'Staff Ada saves own AI Agent Run over wire');
                 adaRunId = adaRun.ID;
 
+                const adaPromptRun = await ada.Provider.GetEntityObject<MJAIPromptRunEntity>(PROMPT_RUN_ENTITY, ada.User);
+                adaPromptRun.NewRecord();
+                const plannedAdaPromptRunId = adaPromptRun.ID || randomUUID();
+                adaPromptRun.ID = plannedAdaPromptRunId;
+
                 const adaStep = await ada.Provider.GetEntityObject<MJAIAgentRunStepEntity>(AGENT_RUN_STEP_ENTITY, ada.User);
                 adaStep.NewRecord();
                 adaStep.AgentRunID = adaRunId;
@@ -847,12 +839,24 @@ const checks: NamedCheck[] = [
                 adaStep.StepType = 'Prompt';
                 adaStep.StepName = 'AP5 Ada wire control step';
                 adaStep.TargetID = promptSeed.promptId;
-                adaStep.TargetLogID = adaPromptRunId;
+                adaStep.TargetLogID = plannedAdaPromptRunId;
                 adaStep.Status = 'Completed';
                 adaStep.StartedAt = new Date();
                 adaStep.CompletedAt = new Date();
                 adaStep.Success = true;
                 Assert(await adaStep.Save(), 'Staff Ada saves own AI Agent Run Step over wire');
+
+                adaPromptRun.PromptID = promptSeed.promptId;
+                adaPromptRun.ModelID = promptSeed.modelId;
+                adaPromptRun.VendorID = promptSeed.vendorId;
+                adaPromptRun.AgentID = COLLABORATION_TEST_AGENT_ID;
+                adaPromptRun.UserID = ada.User.ID;
+                adaPromptRun.RunAt = new Date();
+                adaPromptRun.CompletedAt = new Date();
+                adaPromptRun.Success = true;
+                adaPromptRun.RunType = 'Single';
+                Assert(await adaPromptRun.Save(), 'Staff Ada saves own AI Prompt Run over wire');
+                adaPromptRunId = adaPromptRun.ID;
 
                 await assertCrossUserRunIsolationOverWire(
                     asPersona(ctx, bea),
@@ -1110,20 +1114,6 @@ const checks: NamedCheck[] = [
                 await assertPostTurnOwnerLockdownOverWire(multiCtx, multiTurnIds, 'AP6 Multi-role wire post-turn');
 
                 // Cross-user isolation against Ada staff control run/step/promptRun
-                const adaPromptRun = await ada.Provider.GetEntityObject<MJAIPromptRunEntity>(PROMPT_RUN_ENTITY, ada.User);
-                adaPromptRun.NewRecord();
-                adaPromptRun.PromptID = promptSeed.promptId;
-                adaPromptRun.ModelID = promptSeed.modelId;
-                adaPromptRun.VendorID = promptSeed.vendorId;
-                adaPromptRun.AgentID = COLLABORATION_TEST_AGENT_ID;
-                adaPromptRun.UserID = ada.User.ID;
-                adaPromptRun.RunAt = new Date();
-                adaPromptRun.CompletedAt = new Date();
-                adaPromptRun.Success = true;
-                adaPromptRun.RunType = 'Single';
-                Assert(await adaPromptRun.Save(), 'AP6 Ada saves control PromptRun over wire');
-                adaPromptRunId = adaPromptRun.ID;
-
                 const adaRun = await ada.Provider.GetEntityObject<MJAIAgentRunEntity>(AGENT_RUN_ENTITY, ada.User);
                 adaRun.NewRecord();
                 adaRun.AgentID = COLLABORATION_TEST_AGENT_ID;
@@ -1135,6 +1125,11 @@ const checks: NamedCheck[] = [
                 Assert(await adaRun.Save(), 'AP6 Ada saves control AgentRun over wire');
                 adaRunId = adaRun.ID;
 
+                const adaPromptRun = await ada.Provider.GetEntityObject<MJAIPromptRunEntity>(PROMPT_RUN_ENTITY, ada.User);
+                adaPromptRun.NewRecord();
+                const plannedAdaPromptId = adaPromptRun.ID || randomUUID();
+                adaPromptRun.ID = plannedAdaPromptId;
+
                 const adaStep = await ada.Provider.GetEntityObject<MJAIAgentRunStepEntity>(AGENT_RUN_STEP_ENTITY, ada.User);
                 adaStep.NewRecord();
                 adaStep.AgentRunID = adaRunId;
@@ -1142,12 +1137,24 @@ const checks: NamedCheck[] = [
                 adaStep.StepType = 'Prompt';
                 adaStep.StepName = 'AP6 Ada wire control step';
                 adaStep.TargetID = promptSeed.promptId;
-                adaStep.TargetLogID = adaPromptRunId;
+                adaStep.TargetLogID = plannedAdaPromptId;
                 adaStep.Status = 'Completed';
                 adaStep.StartedAt = new Date();
                 adaStep.CompletedAt = new Date();
                 adaStep.Success = true;
                 Assert(await adaStep.Save(), 'AP6 Ada saves control AgentRunStep over wire');
+
+                adaPromptRun.PromptID = promptSeed.promptId;
+                adaPromptRun.ModelID = promptSeed.modelId;
+                adaPromptRun.VendorID = promptSeed.vendorId;
+                adaPromptRun.AgentID = COLLABORATION_TEST_AGENT_ID;
+                adaPromptRun.UserID = ada.User.ID;
+                adaPromptRun.RunAt = new Date();
+                adaPromptRun.CompletedAt = new Date();
+                adaPromptRun.Success = true;
+                adaPromptRun.RunType = 'Single';
+                Assert(await adaPromptRun.Save(), 'AP6 Ada saves control PromptRun over wire');
+                adaPromptRunId = adaPromptRun.ID;
 
                 await assertCrossUserRunIsolationOverWire(
                     multiCtx,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { RegisterClass } from '@memberjunction/global';
 import { RunView, WellKnownUserSource } from '@memberjunction/core';
 import { BaseAgent } from '@memberjunction/ai-agents';
@@ -149,6 +150,26 @@ export class CollaborationTestSpaceAgentDriver extends BaseAgent {
             if (promptId && modelId && vendorId) {
                 const promptRun = await provider.GetEntityObject<MJAIPromptRunEntityExtended>('MJ: AI Prompt Runs', system);
                 promptRun.NewRecord();
+                const promptRunId = promptRun.ID || randomUUID();
+                promptRun.ID = promptRunId;
+
+                // Persist the Prompt step referencing TargetLogID BEFORE inserting AIPromptRun so native SQL Server
+                // read RLS ("UI: Own AI Prompt Runs" / "Collaboration: Own Space Chat Prompt Runs") allows
+                // spCreateAIPromptRun's trailing SELECT * FROM vwAIPromptRuns to return the newly inserted row.
+                const step = await provider.GetEntityObject<MJAIAgentRunStepEntityExtended>('MJ: AI Agent Run Steps', system);
+                step.NewRecord();
+                step.AgentRunID = run.ID;
+                step.StepNumber = 1;
+                step.StepType = 'Prompt';
+                step.StepName = 'Space Chat Test Stub Prompt';
+                step.TargetID = promptId;
+                step.TargetLogID = promptRunId;
+                step.Status = 'Running';
+                step.StartedAt = new Date();
+                if (!(await step.Save())) {
+                    throw new Error(`Failed to save AI Agent Run Step for run ${run.ID}: ${step.LatestResult?.CompleteMessage ?? ''}`);
+                }
+
                 promptRun.PromptID = promptId;
                 promptRun.ModelID = modelId;
                 promptRun.VendorID = vendorId;
@@ -160,20 +181,6 @@ export class CollaborationTestSpaceAgentDriver extends BaseAgent {
                 promptRun.Messages = JSON.stringify([{ role: 'user', content: 'Space Chat Test Stub prompt' }]);
                 if (!(await promptRun.Save())) {
                     throw new Error(`Failed to save AI Prompt Run for agent ${params.agent.ID}: ${promptRun.LatestResult?.CompleteMessage ?? ''}`);
-                }
-
-                const step = await provider.GetEntityObject<MJAIAgentRunStepEntityExtended>('MJ: AI Agent Run Steps', system);
-                step.NewRecord();
-                step.AgentRunID = run.ID;
-                step.StepNumber = 1;
-                step.StepType = 'Prompt';
-                step.StepName = 'Space Chat Test Stub Prompt';
-                step.TargetID = promptId;
-                step.TargetLogID = promptRun.ID;
-                step.Status = 'Running';
-                step.StartedAt = new Date();
-                if (!(await step.Save())) {
-                    throw new Error(`Failed to save AI Agent Run Step for run ${run.ID}: ${step.LatestResult?.CompleteMessage ?? ''}`);
                 }
 
                 promptRun.CompletedAt = new Date();
