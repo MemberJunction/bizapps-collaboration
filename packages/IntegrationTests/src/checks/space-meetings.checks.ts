@@ -265,26 +265,53 @@ const checks: NamedCheck[] = [
                     `Ada+Sam agent context excludes Private meeting because Sam is not an attendee (loaded=${JSON.stringify(loaded.meetings.map((m) => ({ Name: m.Name, Visibility: m.Visibility })))} instructions=${JSON.stringify(adaAndSamCtx.instructions)})`,
                 );
 
-                // Verify fnCollaborationMeetingAccess SQL one-walk function directly for positive and negative persona cases
+                // Verify native RecordAccessGrant space reach + meeting visibility SQL directly for positive and negative persona cases
                 const pool = (ctx as unknown as { Pool?: { request(): { query(sql: string): Promise<{ recordset: Array<{ MeetingID: string; CanSeeTeam: boolean }> }> } } }).Pool;
                 if (pool) {
-                    const adaAccess = await pool
-                        .request()
-                        .query(`SELECT MeetingID, CanSeeTeam FROM __mj_BizAppsCollaboration.fnCollaborationMeetingAccess('${ada.ID}') WHERE MeetingID IN ('${meetingId}', '${privateMeetingId}')`);
-                    Assert(adaAccess.recordset.length === 2, `Ada (attendee) reaches both Standard and Private meetings via fnCollaborationMeetingAccess (got ${adaAccess.recordset.length})`);
+                    const meetingReachSql = (userId: string) => `
+                        SELECT DISTINCT
+                            CONVERT(NVARCHAR(36), m.[ID]) AS MeetingID,
+                            CAST(CASE WHEN MIN(uep.[MaxVisibilityTier]) <= 1 THEN 1 ELSE 0 END AS BIT) AS CanSeeTeam
+                        FROM [__mj_BizAppsTasks].[Meeting] AS m
+                        INNER JOIN [__mj_BizAppsTasks].[MeetingLink] AS ml
+                            ON (ml.[MeetingID] = m.[ID] OR (m.[SeriesID] IS NOT NULL AND ml.[SeriesID] = m.[SeriesID]))
+                           AND ml.[EntityID] = '${COLLABORATION_SPACES_ENTITY_ID}'
+                        INNER JOIN [__mj].[RecordAccessGrant] AS rag
+                            ON rag.[EntityID] = '${COLLABORATION_SPACES_ENTITY_ID}'
+                           AND rag.[RecordUUID] = TRY_CAST(CASE WHEN LEFT(ml.[RecordID], 3) = N'ID|' THEN SUBSTRING(ml.[RecordID], 4, 36) ELSE ml.[RecordID] END AS UNIQUEIDENTIFIER)
+                        INNER JOIN [__mj].[vwUserEffectivePrincipals] AS uep
+                            ON uep.[PrincipalType] = rag.[PrincipalType]
+                           AND uep.[PrincipalID] = rag.[PrincipalID]
+                        WHERE m.[ID] IN ('${meetingId}', '${privateMeetingId}')
+                          AND uep.[UserID] = '${userId}'
+                          AND rag.[CanRead] = 1
+                          AND uep.[MaxVisibilityTier] <= rag.[MaxVisibilityTier]
+                          AND (rag.[InheritUpHierarchy] = 1 OR uep.[ViaHierarchy] = 0)
+                          AND (rag.[ExpiresAt] IS NULL OR rag.[ExpiresAt] > GETUTCDATE())
+                          AND (
+                              m.[Visibility] = N'Standard'
+                              OR (
+                                  m.[Visibility] = N'Private'
+                                  AND uep.[MaxVisibilityTier] <= 1
+                                  AND EXISTS (
+                                      SELECT 1 FROM [__mj_BizAppsTasks].[MeetingAttendee] AS ma
+                                      WHERE ma.[MeetingID] = m.[ID] AND ma.[UserID] = '${userId}'
+                                  )
+                              )
+                          )
+                        GROUP BY m.[ID]
+                    `;
+                    const adaAccess = await pool.request().query(meetingReachSql(ada.ID));
+                    Assert(adaAccess.recordset.length === 2, `Ada (attendee) reaches both Standard and Private meetings via RecordAccessGrant (got ${adaAccess.recordset.length})`);
 
-                    const samAccess = await pool
-                        .request()
-                        .query(`SELECT MeetingID, CanSeeTeam FROM __mj_BizAppsCollaboration.fnCollaborationMeetingAccess('${sam.ID}') WHERE MeetingID IN ('${meetingId}', '${privateMeetingId}')`);
+                    const samAccess = await pool.request().query(meetingReachSql(sam.ID));
                     Assert(
                         samAccess.recordset.length === 1 && samAccess.recordset[0].MeetingID.toLowerCase() === meetingId.toLowerCase(),
-                        `Sam (Team member but non-attendee) reaches Standard meeting only and NOT Private meeting via fnCollaborationMeetingAccess (got ${JSON.stringify(samAccess.recordset)})`,
+                        `Sam (Team member but non-attendee) reaches Standard meeting only and NOT Private meeting via RecordAccessGrant (got ${JSON.stringify(samAccess.recordset)})`,
                     );
 
-                    const noraAccess = await pool
-                        .request()
-                        .query(`SELECT MeetingID FROM __mj_BizAppsCollaboration.fnCollaborationMeetingAccess('${nora.ID}') WHERE MeetingID IN ('${meetingId}', '${privateMeetingId}')`);
-                    Assert(noraAccess.recordset.length === 0, `Nora (non-member of Northwind) reaches neither meeting via fnCollaborationMeetingAccess (got ${noraAccess.recordset.length})`);
+                    const noraAccess = await pool.request().query(meetingReachSql(nora.ID));
+                    Assert(noraAccess.recordset.length === 0, `Nora (non-member of Northwind) reaches neither meeting via RecordAccessGrant (got ${noraAccess.recordset.length})`);
                 }
             } finally {
                 if (spaceChatId) {

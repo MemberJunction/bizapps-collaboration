@@ -32,13 +32,17 @@ GO
 IF DATABASE_PRINCIPAL_ID(N'mj_rls_trigger_exec') IS NOT NULL
 BEGIN
     GRANT SELECT ON [${flyway:defaultSchema}].[Space] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([StatusID]) ON [${flyway:defaultSchema}].[Space] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceMember] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceRoleType] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceType] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceTypeStatus] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceItem] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([Band]) ON [${flyway:defaultSchema}].[SpaceItem] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceChat] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([Status]) ON [${flyway:defaultSchema}].[SpaceChat] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceNote] TO [mj_rls_trigger_exec];
+    GRANT UPDATE ([Visibility]) ON [${flyway:defaultSchema}].[SpaceNote] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${flyway:defaultSchema}].[SpaceGrant] TO [mj_rls_trigger_exec];
     GRANT SELECT ON [${mjSchema}].[ArtifactVersion] TO [mj_rls_trigger_exec];
 END;
@@ -78,8 +82,7 @@ IF NOT EXISTS (
 BEGIN
     CREATE NONCLUSTERED INDEX [IDX_SpaceItem_EntityID_RecordUUID]
         ON [${flyway:defaultSchema}].[SpaceItem] ([EntityID], [RecordUUID])
-        INCLUDE ([SpaceID], [Band], [ArtifactVersionID])
-        WHERE [RecordUUID] IS NOT NULL;
+        INCLUDE ([SpaceID], [Band], [ArtifactVersionID]);
 END;
 GO
 
@@ -99,6 +102,82 @@ BEGIN
         @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
         @level1type = N'TABLE', @level1name = N'SpaceItem',
         @level2type = N'COLUMN', @level2name = N'RecordUUID';
+END;
+GO
+
+IF OBJECT_ID(N'[${flyway:defaultSchema}].[vwSpaceItems]', N'V') IS NOT NULL
+BEGIN
+    EXEC sp_refreshview N'[${flyway:defaultSchema}].[vwSpaceItems]';
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM [${mjSchema}].[EntityField]
+    WHERE [ID] = '27884d1b-f49d-4b8d-a714-1507fb2ea16a'
+       OR ([EntityID] = '41165FEC-A52B-469A-A880-3B108C39A65E' AND [Name] = N'RecordUUID')
+)
+BEGIN
+    INSERT INTO [${mjSchema}].[EntityField]
+    (
+        [ID],
+        [EntityID],
+        [Sequence],
+        [Name],
+        [DisplayName],
+        [Description],
+        [Type],
+        [Length],
+        [Precision],
+        [Scale],
+        [AllowsNull],
+        [DefaultValue],
+        [AutoIncrement],
+        [AllowUpdateAPI],
+        [IsVirtual],
+        [IsComputed],
+        [RelatedEntityID],
+        [RelatedEntityFieldName],
+        [IsNameField],
+        [IncludeInUserSearchAPI],
+        [IncludeRelatedEntityNameFieldInBaseView],
+        [DefaultInView],
+        [IsPrimaryKey],
+        [IsUnique],
+        [RelatedEntityDisplayType],
+        [__mj_CreatedAt],
+        [__mj_UpdatedAt]
+    )
+    VALUES
+    (
+        '27884d1b-f49d-4b8d-a714-1507fb2ea16a',
+        '41165FEC-A52B-469A-A880-3B108C39A65E',
+        (SELECT COALESCE(MAX([Sequence]), 0) + 1 FROM [${mjSchema}].[EntityField] WHERE [EntityID] = '41165FEC-A52B-469A-A880-3B108C39A65E'),
+        N'RecordUUID',
+        N'Record UUID',
+        N'Persisted computed UUID extracted deterministically from RecordID (raw UUID or ''ID|<uuid>'' CompositeKey format) for indexed RecordAccessGrant projections and lookups.',
+        N'uniqueidentifier',
+        16,
+        0,
+        0,
+        1,
+        NULL,
+        0,
+        0,
+        1,
+        1,
+        NULL,
+        NULL,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        N'Search',
+        GETUTCDATE(),
+        GETUTCDATE()
+    );
 END;
 GO
 
@@ -463,7 +542,12 @@ END;
 GO
 
 -- -----------------------------------------------------------------------------
--- 4c. Live grant projection trigger: Space (Owner + Space visibility + cascade on StatusID/ClosedAt)
+-- 4c. Live grant projection triggers on Space:
+--     1. trgSpace_ProjectEntityAccessPolicy: Tier-1 Owner grants only (matches
+--        declarative EntityAccessPolicy C5A10001 so `mj rls reconcile` can safely
+--        regenerate it without losing Space Projector grants or status cascades).
+--     2. trgSpace_ProjectRecordAccessGrants: Tier-2 Space visibility Projector
+--        grants + status-change cascades to SpaceItem, SpaceChat, SpaceNote.
 -- -----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 GO
@@ -482,7 +566,7 @@ BEGIN
 
     IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
     BEGIN
-        IF NOT (UPDATE([ID]) OR UPDATE([OwnerID]) OR UPDATE([StatusID]) OR UPDATE([ClosedAt]) OR UPDATE([SpaceTypeID]))
+        IF NOT (UPDATE([ID]) OR UPDATE([OwnerID]))
             RETURN;
     END;
 
@@ -503,7 +587,72 @@ BEGIN
     FROM [${mjSchema}].[RecordAccessGrant] AS rag
     INNER JOIN @AffectedSpaces AS a ON rag.[SourceRecordKey] = a.SourceKey
     WHERE rag.[SourceEntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-      AND rag.[SourceKind] IN (N'Owner', N'Projector');
+      AND rag.[SourceKind] = N'Owner';
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        INSERT INTO [${mjSchema}].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            i.[ID],
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            N'User',
+            i.[OwnerID],
+            1, 1, 0, 1, 0, 0, 1,
+            N'Owner',
+            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            NULL
+        FROM inserted AS i
+        WHERE i.[OwnerID] IS NOT NULL
+          AND i.[OwnerID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
+    END;
+END;
+GO
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpace_ProjectRecordAccessGrants]
+ON [${flyway:defaultSchema}].[Space]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
+
+    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
+    BEGIN
+        IF NOT (UPDATE([ID]) OR UPDATE([StatusID]) OR UPDATE([ClosedAt]) OR UPDATE([SpaceTypeID]))
+            RETURN;
+    END;
+
+    DECLARE @AffectedSpaces TABLE (
+        SpaceID   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+        SourceKey NVARCHAR(250) NOT NULL
+    );
+
+    INSERT INTO @AffectedSpaces (SpaceID, SourceKey)
+    SELECT DISTINCT src.[ID], LOWER(CONVERT(NVARCHAR(36), src.[ID]))
+    FROM (
+        SELECT [ID] FROM deleted
+        UNION ALL
+        SELECT [ID] FROM inserted
+    ) AS src;
+
+    DELETE rag
+    FROM [${mjSchema}].[RecordAccessGrant] AS rag
+    INNER JOIN @AffectedSpaces AS a ON rag.[SourceRecordKey] = a.SourceKey
+    WHERE rag.[SourceEntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
+      AND rag.[SourceKind] = N'Projector';
 
     IF EXISTS (SELECT 1 FROM inserted)
     BEGIN
@@ -527,26 +676,6 @@ BEGIN
               AND ((i.[ClosedAt] IS NULL AND d.[IsDefault] = 1) OR (i.[ClosedAt] IS NOT NULL AND d.[IsTerminal] = 1))
             ORDER BY d.[Sequence]
         ) AS derived;
-
-        INSERT INTO [${mjSchema}].[RecordAccessGrant]
-            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
-             [CanRead], [CanUpdate], [CanDelete], [CanShare],
-             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
-             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
-        SELECT
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            i.[ID],
-            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
-            N'User',
-            i.[OwnerID],
-            1, 1, 0, 1, 0, 0, 1,
-            N'Owner',
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
-            NULL
-        FROM inserted AS i
-        WHERE i.[OwnerID] IS NOT NULL
-          AND i.[OwnerID] <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008';
 
         INSERT INTO [${mjSchema}].[RecordAccessGrant]
             ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
@@ -1026,51 +1155,7 @@ UPDATE ep
      'E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69'  -- Collaboration: Artifact Versions In Reach Or Outside Collaboration
  );
 
--- 5b. Remove Space Participant cross-app overrides referencing retired Collaboration cross-app RLS filters
-DELETE ep
-  FROM [${mjSchema}].[EntityPermission] AS ep
-  INNER JOIN [${mjSchema}].[Role] AS r
-      ON r.[ID] = ep.[RoleID]
-  INNER JOIN [${mjSchema}].[Entity] AS e
-      ON e.[ID] = ep.[EntityID]
- WHERE r.[Name] = N'Space Participant'
-   AND e.[SchemaName] <> N'__mj_BizAppsCollaboration'
-   AND (
-       ep.[ReadRLSFilterID] IN (
-           '3225E3AB-F9A3-49E2-AE33-4B49499DDDEC',
-           '3CECF865-7204-48A1-A13C-B2A73FE3EB6D',
-           '3539B489-C197-48EF-BDBA-96AD95B5F2A4',
-           '13869C21-5AEB-44EA-B558-9028DDFCEA97',
-           '012F2B79-FC3E-4EC6-B73D-8B668AF45E42',
-           '3D1008D1-E327-459B-A836-C319E69888F9',
-           '76439682-05D4-4769-8F8A-AA10083F2C70',
-           '5B54EEF2-21DD-4E0D-B0BD-F09AA10B093D',
-           'FA9FA7ED-A8DD-4B90-99C0-070A1840968D',
-           '3513BDE0-D346-425B-8497-69D7B28DE59E',
-           '7F2E4D18-9A3B-4C5E-8D61-1A2B3C4D5E61',
-           '8A3F5E29-0B4C-4D6F-9E72-2B3C4D5E6F72',
-           '9B4A6F30-1C5D-4E7A-AF83-3C4D5E6F7A83',
-           '09A26A42-C582-4DB4-9576-2C7780F29774',
-           'B2300001-1111-4111-8111-000000000001',
-           'B2300002-1111-4111-8111-000000000002',
-           'B2300003-1111-4111-8111-000000000003',
-           'B2300004-1111-4111-8111-000000000004',
-           'B2300005-1111-4111-8111-000000000005',
-           'E9A10002-4F50-4A6B-8C9D-0E1F2A3B4C62',
-           'E9A10003-4F50-4A6B-8C9D-0E1F2A3B4C63',
-           'E9A10004-4F50-4A6B-8C9D-0E1F2A3B4C64',
-           'E9A10005-4F50-4A6B-8C9D-0E1F2A3B4C65',
-           'E9A10006-4F50-4A6B-8C9D-0E1F2A3B4C66',
-           'E9A10007-4F50-4A6B-8C9D-0E1F2A3B4C67',
-           '63EBE663-2420-4433-801F-EABFF5167F80',
-           'EA4D9B49-1CC8-4990-A26B-5BAE8D7C007A',
-           'E3F72710-966C-4365-BAF6-2723EE6CD86A',
-           'E6282EA3-879A-4B7F-8333-09DE41F438B8',
-           'D3DBD148-8DE3-4CF8-ADA8-F0099FAFFDDA'
-       )
-   );
-
--- 5c. Delete retired Collaboration cross-app & '* Outside Collaboration' RLS filters
+-- 5b. Delete retired Collaboration '* Outside Collaboration' Core UI override RLS filters
 DELETE FROM [${mjSchema}].[RowLevelSecurityFilter]
  WHERE [ID] IN (
      '7F9B15C2-0405-4B42-9735-98AB9B8C0C7D',
@@ -1080,44 +1165,7 @@ DELETE FROM [${mjSchema}].[RowLevelSecurityFilter]
      'EEB9402C-BBEB-4DD8-BCD1-54EF9B43DD94',
      '45BE6600-7F68-4E45-8C25-41BD49B2E0E1',
      'E9A10008-4F50-4A6B-8C9D-0E1F2A3B4C68',
-     'E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69',
-     '3225E3AB-F9A3-49E2-AE33-4B49499DDDEC',
-     '3CECF865-7204-48A1-A13C-B2A73FE3EB6D',
-     '3539B489-C197-48EF-BDBA-96AD95B5F2A4',
-     '13869C21-5AEB-44EA-B558-9028DDFCEA97',
-     '012F2B79-FC3E-4EC6-B73D-8B668AF45E42',
-     'C925B9C9-C33C-4D97-9526-5C5A578F875C',
-     '3D1008D1-E327-459B-A836-C319E69888F9',
-     '99FA70BA-D7C1-4B82-9CC0-0056AFBC9C36',
-     'D782305C-C026-4F16-AA75-6BD8389237C0',
-     'D3DBD148-8DE3-4CF8-ADA8-F0099FAFFDDA',
-     '9786E4C7-F3A5-46E4-8289-ABC11BC0E2F6',
-     'F3950945-D6A9-426B-BA67-811E5DF57A45',
-     '76439682-05D4-4769-8F8A-AA10083F2C70',
-     'A3E2641B-FF77-44F1-917E-00CFF82C5A96',
-     '5B54EEF2-21DD-4E0D-B0BD-F09AA10B093D',
-     'FA9FA7ED-A8DD-4B90-99C0-070A1840968D',
-     '3513BDE0-D346-425B-8497-69D7B28DE59E',
-     '7F2E4D18-9A3B-4C5E-8D61-1A2B3C4D5E61',
-     '8A3F5E29-0B4C-4D6F-9E72-2B3C4D5E6F72',
-     '9B4A6F30-1C5D-4E7A-AF83-3C4D5E6F7A83',
-     '09A26A42-C582-4DB4-9576-2C7780F29774',
-     'B2300001-1111-4111-8111-000000000001',
-     'B2300002-1111-4111-8111-000000000002',
-     'B2300003-1111-4111-8111-000000000003',
-     'B2300004-1111-4111-8111-000000000004',
-     'B2300005-1111-4111-8111-000000000005',
-     'E9A10002-4F50-4A6B-8C9D-0E1F2A3B4C62',
-     'E9A10003-4F50-4A6B-8C9D-0E1F2A3B4C63',
-     'E9A10004-4F50-4A6B-8C9D-0E1F2A3B4C64',
-     'E9A10005-4F50-4A6B-8C9D-0E1F2A3B4C65',
-     'E9A10006-4F50-4A6B-8C9D-0E1F2A3B4C66',
-     'E9A10007-4F50-4A6B-8C9D-0E1F2A3B4C67',
-     'E9A10010-4F50-4A6B-8C9D-0E1F2A3B4C70',
-     '63EBE663-2420-4433-801F-EABFF5167F80',
-     'EA4D9B49-1CC8-4990-A26B-5BAE8D7C007A',
-     'E3F72710-966C-4365-BAF6-2723EE6CD86A',
-     'E6282EA3-879A-4B7F-8333-09DE41F438B8'
+     'E9A10009-4F50-4A6B-8C9D-0E1F2A3B4C69'
  )
    AND NOT EXISTS (
        SELECT 1 FROM [${mjSchema}].[EntityPermission] AS ep

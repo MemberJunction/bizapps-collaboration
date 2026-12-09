@@ -1,5 +1,7 @@
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { MJConversationEntity, MJFileEntity } from '@memberjunction/core-entities';
+import { releaseStoredFile, vouchStoredFile } from '@mj-biz-apps/collaboration-core-entities-server';
+import { mjBizAppsCollaborationSpaceItemEntity } from '@mj-biz-apps/collaboration-entities';
 import { SPACE_CHAT_ENTITY, SPACE_ENTITY, SPACE_ITEM_ENTITY } from '../entity-names.js';
 import { FindRows, GetPersonaUser, View } from '../wire.js';
 import sql from 'mssql';
@@ -113,10 +115,11 @@ const checks: NamedCheck[] = [
     },
     {
         Id: 'row-filters.RF6',
-        Name: "RF6 — a staff (UI) user reads the files, indexed documents and chats of spaces they reach, never another space's; everything outside Collaboration stays readable",
+        Name: "RF6 — under native Core RecordAccess, staff (UI) and Space Participant read the files, indexed documents, and chats of spaces they reach, never another space's",
         RequiresMutation: true,
         Fn: async (ctx: IntegrationCheckContext) => {
             const harbor = await GetPersonaUser(ctx, 'harbor');
+            const harper = await GetPersonaUser(ctx, 'harper');
             const ada = await GetPersonaUser(ctx, 'ada');
             const view = View(ctx);
             const readable = async (user: typeof ada, entity: string, filter: string): Promise<number> => {
@@ -125,62 +128,80 @@ const checks: NamedCheck[] = [
                 return (res.Results ?? []).length;
             };
 
-            // Discovery's files: Harbor's owner (UI, Harbor only) reads none; Ada (UI, reaches Discovery) reads every one
+            // Discovery's world files: Ada (UI, reaches Discovery) reads every one; Harper (Space Participant, Harbor only) reads none,
+            // nor any indexed ContentItem or ContentItemChunk derived from them.
             const filesEntity = ctx.Provider.EntityByName('MJ: Files');
             const items = await FindRows<{ RecordID: string }>(ctx, SPACE_ITEM_ENTITY, `SpaceID = '${DISCOVERY_SPACE_ID}' AND EntityID = '${filesEntity?.ID}'`, ['RecordID']);
             const fileIds = items.map((item) => item.RecordID.replace(/^ID\|/i, ''));
             Assert(fileIds.length > 0, 'Discovery holds world files');
             const inFiles = fileIds.map((id) => `'${id}'`).join(', ');
-            Assert(await readable(harbor, 'MJ: Files', `ID IN (${inFiles})`) === 0, "Harbor's owner reads none of Discovery's files");
             Assert(await readable(ada, 'MJ: Files', `ID IN (${inFiles})`) === fileIds.length, "Ada reads every one of Discovery's files");
+            Assert(await readable(harper, 'MJ: Files', `ID IN (${inFiles})`) === 0, "Harper (Space Participant, Harbor only) reads none of Discovery's files");
 
-            // Their indexed documents and text, wherever the pipeline has indexed them
             const docs = `FileID IN (${inFiles})`;
             const chunks = `ContentItemID IN (SELECT ID FROM [__mj].[ContentItem] WHERE ${docs})`;
-            Assert(await readable(harbor, 'MJ: Content Items', docs) === 0, "Harbor's owner reads no document indexed from Discovery");
-            Assert(await readable(harbor, 'MJ: Content Item Chunks', chunks) === 0, "Harbor's owner reads no text indexed from Discovery");
+            Assert(await readable(harper, 'MJ: Content Items', docs) === 0, "Harper reads no document indexed from Discovery");
+            Assert(await readable(harper, 'MJ: Content Item Chunks', chunks) === 0, "Harper reads no text indexed from Discovery");
             Assert(await readable(ada, 'MJ: Content Items', docs) === await readable(ctx.User, 'MJ: Content Items', docs), "Ada reads every document indexed from Discovery");
 
-            // Discovery's chats: Harbor's owner reads none of their conversations or messages; Ada reads every one
+            // Discovery's chats: Harbor's owner (UI, Harbor only) and Harper (Space Participant, Harbor only) read none of Discovery's conversations or messages; Ada reads every one
             const chats = await FindRows<{ ConversationID: string }>(ctx, SPACE_CHAT_ENTITY, `SpaceID = '${DISCOVERY_SPACE_ID}' AND ConversationID IS NOT NULL`, ['ConversationID']);
             Assert(chats.length > 0, 'Discovery holds space chats');
             const inChats = chats.map((chat) => `'${chat.ConversationID}'`).join(', ');
             const messages = `ConversationID IN (${inChats})`;
             Assert(await readable(harbor, 'MJ: Conversations', `ID IN (${inChats})`) === 0, "Harbor's owner reads none of Discovery's chats");
             Assert(await readable(harbor, 'MJ: Conversation Details', messages) === 0, "Harbor's owner reads no message in Discovery's chats");
+            Assert(await readable(harper, 'MJ: Conversations', `ID IN (${inChats})`) === 0, "Harper reads none of Discovery's chats");
+            Assert(await readable(harper, 'MJ: Conversation Details', messages) === 0, "Harper reads no message in Discovery's chats");
             Assert(await readable(ada, 'MJ: Conversations', `ID IN (${inChats})`) === chats.length, "Ada reads every one of Discovery's chats");
             Assert(await readable(ada, 'MJ: Conversation Details', messages) === await readable(ctx.User, 'MJ: Conversation Details', messages), "Ada reads every message in Discovery's chats");
 
-            // Outside Collaboration nothing changes for a UI user. Every record link and conversation the world holds outside a
-            // space stays readable (a database built from empty may hold none), and so do a file and a conversation this check
-            // creates on no space, so the leg is never vacuous.
+            // Non-catalog space-scoped file isolation for UI users (Harbor vs Ada), plus native Core UI ownership outside Collaboration
             const spaceItemsEntity = ctx.Provider.EntityByName(SPACE_ITEM_ENTITY);
             const outside = `EntityID <> '${spaceItemsEntity?.ID}'`;
             Assert((await readable(harbor, 'MJ: Entity Record Documents', outside)) === (await readable(ctx.User, 'MJ: Entity Record Documents', outside)), "Harbor's owner reads every record link outside Collaboration");
-            const notChats = 'ID NOT IN (SELECT ConversationID FROM [__mj_BizAppsCollaboration].[SpaceChat] WHERE ConversationID IS NOT NULL)';
-            Assert((await readable(harbor, 'MJ: Conversations', notChats)) === (await readable(ctx.User, 'MJ: Conversations', notChats)), "Harbor's owner reads every conversation outside Collaboration");
 
-            let fileId: string | null = null;
+            let spaceFileId: string | null = null;
+            let spaceFileItemId: string | null = null;
             let conversationId: string | null = null;
             try {
-                const file = await ctx.Provider.GetEntityObject<MJFileEntity>('MJ: Files', ctx.User);
-                file.NewRecord();
-                file.Name = 'RF6 file outside Collaboration';
-                file.ProviderID = COLLABORATION_STORAGE_PROVIDER_ID;
-                Assert(await file.Save(), `Saving the outside file failed: ${file.LatestResult?.CompleteMessage ?? 'unknown'}`);
-                fileId = file.ID;
+                const spaceFile = await ctx.Provider.GetEntityObject<MJFileEntity>('MJ: Files', ctx.User);
+                spaceFile.NewRecord();
+                spaceFile.Name = 'RF6 Discovery space-scoped file';
+                spaceFile.ProviderID = COLLABORATION_STORAGE_PROVIDER_ID;
+                Assert(await spaceFile.Save(), `Saving the space-scoped file failed: ${spaceFile.LatestResult?.CompleteMessage ?? 'unknown'}`);
+                spaceFileId = spaceFile.ID;
+
+                const spaceItem = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceItemEntity>(SPACE_ITEM_ENTITY, ada);
+                spaceItem.NewRecord();
+                spaceItem.SpaceID = DISCOVERY_SPACE_ID;
+                spaceItem.EntityID = filesEntity!.ID;
+                spaceItem.RecordID = `ID|${spaceFileId}`;
+                spaceItem.Band = 'Team';
+                vouchStoredFile(spaceItem);
+                try {
+                    Assert(await spaceItem.Save(), `Filing the RF6 space-scoped file failed: ${spaceItem.LatestResult?.CompleteMessage ?? 'unknown'}`);
+                } finally {
+                    releaseStoredFile(spaceItem);
+                }
+                spaceFileItemId = spaceItem.ID;
+
+                Assert(await readable(ada, 'MJ: Files', `ID = '${spaceFileId}'`) === 1, "Ada reads Discovery's non-catalog space-scoped file");
+                Assert(await readable(harbor, 'MJ: Files', `ID = '${spaceFileId}'`) === 0, "Harbor's owner (UI) MUST NOT read Discovery's non-catalog space-scoped file");
+
                 const conversation = await ctx.Provider.GetEntityObject<MJConversationEntity>('MJ: Conversations', ctx.User);
                 conversation.NewRecord();
-                conversation.Name = 'RF6 conversation outside Collaboration';
-                conversation.UserID = ctx.User.ID;
+                conversation.Name = 'RF6 Harbor personal conversation outside Collaboration';
+                conversation.UserID = harbor.ID;
                 Assert(await conversation.Save(), `Saving the outside conversation failed: ${conversation.LatestResult?.CompleteMessage ?? 'unknown'}`);
                 conversationId = conversation.ID;
 
-                Assert(await readable(harbor, 'MJ: Files', `ID = '${fileId}'`) === 1, "Harbor's owner reads a file on no space");
-                Assert(await readable(harbor, 'MJ: Conversations', `ID = '${conversationId}'`) === 1, "Harbor's owner reads a conversation outside Collaboration");
+                Assert(await readable(harbor, 'MJ: Conversations', `ID = '${conversationId}'`) === 1, "Harbor's owner reads their own conversation outside Collaboration");
+                Assert(await readable(ada, 'MJ: Conversations', `ID = '${conversationId}'`) === 0, "Ada MUST NOT read Harbor's private conversation outside Collaboration");
             } finally {
                 if (conversationId) await deleteRowAndConfirm(ctx.Provider, ctx.User, 'MJ: Conversations', conversationId, 'RF6 outside conversation');
-                if (fileId) await deleteRowAndConfirm(ctx.Provider, ctx.User, 'MJ: Files', fileId, 'RF6 outside file');
+                if (spaceFileItemId) await deleteRowAndConfirm(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, spaceFileItemId, 'RF6 space-scoped file item');
+                if (spaceFileId) await deleteRowAndConfirm(ctx.Provider, ctx.User, 'MJ: Files', spaceFileId, 'RF6 space-scoped file');
             }
         },
     },
@@ -209,7 +230,7 @@ const checks: NamedCheck[] = [
                     .input('conversationId', sql.UniqueIdentifier, conversationId)
                     .input('name', sql.NVarChar(255), name)
                     .input('userId', sql.UniqueIdentifier, ctx.User.ID)
-                    .query(`INSERT INTO ${table} (ConversationID, Kind, Name, UserID) OUTPUT inserted.ID VALUES (@conversationId, N'Fork', @name, @userId)`);
+                    .query(`DECLARE @out TABLE (ID UNIQUEIDENTIFIER); INSERT INTO ${table} (ConversationID, Kind, Name, UserID) OUTPUT inserted.ID INTO @out VALUES (@conversationId, N'Fork', @name, @userId); SELECT ID FROM @out;`);
                 const id = String(res.recordset[0].ID);
                 made.push(id);
                 return id;

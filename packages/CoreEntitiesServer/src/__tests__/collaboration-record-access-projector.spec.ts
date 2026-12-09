@@ -886,12 +886,27 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         const coreUiOverrides = uiRolePerms.filter((p) => p.fields.Name.startsWith('MJ:'));
         assert.equal(coreUiOverrides.length, 0, 'All Core entity overrides must be deleted from .ui-role-permissions.json');
 
-        // 3. Zero cross-app Space Participant overrides in .entity-permissions.json
+        // 3. Space Participant permissions all use Native/Native filters (zero '* Outside Collaboration' filters remain)
         const entityPerms = JSON.parse(
             readFileSync(resolve(REPO_ROOT, 'metadata/entity-permissions/.entity-permissions.json'), 'utf8'),
-        ) as Array<{ fields: { EntityID: string } }>;
-        const crossAppOverrides = entityPerms.filter((p) => !p.fields.EntityID.includes('MJ_BizApps_Collaboration:'));
-        assert.equal(crossAppOverrides.length, 0, 'All cross-app Space Participant overrides must be deleted');
+        ) as Array<{ fields: { EntityID: string; ReadRLSFilterID?: string; CreateRLSFilterID?: string; UpdateRLSFilterID?: string; DeleteRLSFilterID?: string } }>;
+        const rlsFilterEntries = JSON.parse(
+            readFileSync(resolve(REPO_ROOT, 'metadata/row-level-security-filters/.row-level-security-filters.json'), 'utf8'),
+        ) as Array<{ fields: { Name: string; PlatformVariants?: string } }>;
+        assert.equal(
+            rlsFilterEntries.filter((f) => f.fields.Name.includes('Outside Collaboration')).length,
+            0,
+            'All Core UI "* Outside Collaboration" filters must be deleted',
+        );
+        const rlsFilterNames = new Set(rlsFilterEntries.map((f) => f.fields.Name));
+        for (const perm of entityPerms) {
+            for (const key of ['ReadRLSFilterID', 'CreateRLSFilterID', 'UpdateRLSFilterID', 'DeleteRLSFilterID'] as const) {
+                const ref = perm.fields[key];
+                if (!ref) continue;
+                const filterName = ref.replace(/^@lookup:MJ: Row Level Security Filters\.Name=/, '');
+                assert.ok(rlsFilterNames.has(filterName), `Permission on ${perm.fields.EntityID} (${key}) references unknown filter '${filterName}'`);
+            }
+        }
 
         // 4. Zero references to retired domain fn* functions in RLS filters and queries
         const retiredFns = [
@@ -922,12 +937,21 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
             '.collaboration-space-subtree.json',
             '.collaboration-space-chat-audience.json',
         ];
+        const userExecutableQueries = new Set([
+            '.collaboration-space-subtree.json',
+            '.collaboration-space-chat-audience.json',
+        ]);
         for (const qf of queryFiles) {
             const txt = readFileSync(resolve(REPO_ROOT, 'metadata/queries', qf), 'utf8');
             for (const fnName of retiredFns) {
                 assert.ok(!txt.includes(fnName), `Retired function ${fnName} still referenced in metadata/queries/${qf}`);
             }
-            assert.ok(txt.includes('InheritUpHierarchy'), `metadata/queries/${qf} must enforce InheritUpHierarchy`);
+            if (userExecutableQueries.has(qf)) {
+                assert.ok(txt.includes('InheritsMembership'), `metadata/queries/${qf} must enforce InheritsMembership`);
+                assert.ok(!txt.includes('RecordAccessGrant'), `user-executable metadata/queries/${qf} must not reference unreadable RecordAccessGrant`);
+            } else {
+                assert.ok(txt.includes('InheritUpHierarchy'), `metadata/queries/${qf} must enforce InheritUpHierarchy`);
+            }
         }
         const subtreeSql = readFileSync(resolve(REPO_ROOT, 'metadata/queries/.collaboration-space-subtree.json'), 'utf8');
         assert.ok(subtreeSql.includes('ExcludedEntirely'), 'Subtree query must enforce AgentRetrieval exclusions');
