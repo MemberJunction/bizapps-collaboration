@@ -58,7 +58,7 @@ describe('assigneeSeatMessage', () => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 const { EntityName, ExtraFilter = '' } = params;
                 if (EntityName === 'MJ_BizApps_Tasks: Tasks') {
-                    return { Success: true, Results: [{ RootParentID: TASK_ID }] };
+                    return { Success: true, Results: [{ ID: TASK_ID, RootParentID: TASK_ID }] };
                 }
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Items') {
                     return { Success: true, Results: [{ SpaceID: CHILD_SPACE_ID, Band: 'Shared' }] };
@@ -272,7 +272,7 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 const { EntityName } = params;
                 if (EntityName === 'MJ_BizApps_Tasks: Tasks') {
-                    return { Success: true, Results: [{ RootParentID: TASK_ID }] };
+                    return { Success: true, Results: [{ ID: TASK_ID, RootParentID: TASK_ID }] };
                 }
                 if (EntityName === 'MJ_BizApps_Collaboration: Space Items') {
                     return { Success: true, Results: [{ SpaceID: CHILD_SPACE_ID, Band: 'Shared' }] };

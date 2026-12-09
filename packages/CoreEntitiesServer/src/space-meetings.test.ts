@@ -21,9 +21,17 @@ const MEETING_PRIV = '33333333-3333-4333-8333-333333333332';
 const MEETING_PAST = '33333333-3333-4333-8333-333333333333';
 const SERIES_ID = '44444444-4444-4444-8444-444444444444';
 
-function createMeetingsProvider() {
+function createMeetingsProvider(referenceNow: Date = new Date()) {
     const savedConversations: Record<string, unknown>[] = [];
     const savedChats: Record<string, unknown>[] = [];
+    const DAY_MS = 86_400_000;
+    const HOUR_MS = 3_600_000;
+    const stdStart = new Date(referenceNow.getTime() + 15 * DAY_MS);
+    const stdEnd = new Date(stdStart.getTime() + HOUR_MS);
+    const privStart = new Date(referenceNow.getTime() + 16 * DAY_MS);
+    const privEnd = new Date(privStart.getTime() + HOUR_MS);
+    const pastStart = new Date(referenceNow.getTime() - 45 * DAY_MS);
+    const pastEnd = new Date(pastStart.getTime() + HOUR_MS);
 
     const provider = {
         RunView: async (params: { EntityName: string; ExtraFilter?: string }) => {
@@ -46,8 +54,8 @@ function createMeetingsProvider() {
                             Name: 'Q4 Kickoff',
                             Description: 'Standard meeting',
                             SeriesID: null,
-                            StartsAt: '2026-12-01T15:00:00.000Z',
-                            EndsAt: '2026-12-01T16:00:00.000Z',
+                            StartsAt: stdStart.toISOString(),
+                            EndsAt: stdEnd.toISOString(),
                             TimeZone: 'America/Chicago',
                             Status: 'Scheduled',
                             LocationType: 'Virtual',
@@ -60,8 +68,8 @@ function createMeetingsProvider() {
                             Name: 'Executive Session',
                             Description: 'Private session',
                             SeriesID: null,
-                            StartsAt: '2026-12-02T15:00:00.000Z',
-                            EndsAt: '2026-12-02T16:00:00.000Z',
+                            StartsAt: privStart.toISOString(),
+                            EndsAt: privEnd.toISOString(),
                             TimeZone: 'America/Chicago',
                             Status: 'Scheduled',
                             LocationType: 'Virtual',
@@ -74,8 +82,8 @@ function createMeetingsProvider() {
                             Name: 'Series Occurrence 1',
                             Description: null,
                             SeriesID: SERIES_ID,
-                            StartsAt: '2026-10-01T15:00:00.000Z',
-                            EndsAt: '2026-10-01T16:00:00.000Z',
+                            StartsAt: pastStart.toISOString(),
+                            EndsAt: pastEnd.toISOString(),
                             TimeZone: 'America/Chicago',
                             Status: 'Completed',
                             LocationType: 'InPerson',
@@ -210,10 +218,11 @@ describe('space-meetings (B23)', () => {
     });
 
     it('loads space meetings (direct and series occurrences), attaches SpaceChat, and splits upcoming vs past', async () => {
-        const { provider } = createMeetingsProvider();
+        const referenceNow = new Date('2026-11-15T00:00:00.000Z');
+        const { provider } = createMeetingsProvider(referenceNow);
         const res = await loadSpaceMeetings(provider, SPACE_ID, USER, {
             includeDetails: true,
-            now: new Date('2026-11-15T00:00:00.000Z'),
+            now: referenceNow,
         });
 
         assert.equal(res.meetings.length, 3);
