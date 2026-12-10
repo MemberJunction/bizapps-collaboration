@@ -17,6 +17,7 @@ import {
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { requireSystemUser } from './load-graph.js';
 import { mintSpaceLink, resolveMagicLinkHost, type MagicLinkHost } from './mint-space-link.js';
+import { readEveryRow } from './read-every-row.js';
 import { parseUuid } from './uuid.js';
 
 export interface DriverValidationResult {
@@ -303,40 +304,26 @@ export class BaseSpaceTypeServerDriver {
             rosterReader = actingUser;
         }
         const roles = await loadSpaceRoleTypes(view, rosterReader);
-        const existingSeatsResult = await view.RunView<{
-            ID: string;
-            UserID: string;
-            PersonID?: string | null;
-            SpaceRoleTypeID: string;
-            Status: 'Active' | 'Invited' | 'Removed';
-            Band?: 'Team' | 'Shared';
-            SyncSource?: string | null;
-        }>(
-            {
-                EntityName: 'MJ_BizApps_Collaboration: Space Members',
-                ExtraFilter: `SpaceID = '${spaceId}'`,
-                ResultType: 'simple',
-            },
-            rosterReader
-        );
-        if (!existingSeatsResult.Success) {
-            result.errors.push(existingSeatsResult.ErrorMessage ?? 'Could not read existing space members.');
+        // The whole roster, every page of it: a seat missed here is one the sync would add again or never remove. A read with no
+        // row count stops at the entity's UserViewMaxRows (1,000 for Space Members) and says nothing.
+        let existingSeats: ExistingSeatRow[];
+        try {
+            existingSeats = await readEveryRow<ExistingSeatRow>(
+                view,
+                {
+                    EntityName: 'MJ_BizApps_Collaboration: Space Members',
+                    ExtraFilter: `SpaceID = '${spaceId}'`,
+                    Fields: ['ID', 'UserID', 'PersonID', 'SpaceRoleTypeID', 'Status', 'Band', 'SyncSource'],
+                },
+                rosterReader
+            );
+        } catch (err) {
+            result.errors.push(err instanceof Error && err.message ? err.message : 'Could not read existing space members.');
             return result;
         }
 
-        const existingByUser = new Map<
-            string,
-            {
-                ID: string;
-                UserID: string;
-                PersonID?: string | null;
-                SpaceRoleTypeID: string;
-                Status: 'Active' | 'Invited' | 'Removed';
-                Band?: 'Team' | 'Shared';
-                SyncSource?: string | null;
-            }
-        >();
-        for (const row of existingSeatsResult.Results ?? []) {
+        const existingByUser = new Map<string, ExistingSeatRow>();
+        for (const row of existingSeats) {
             const uid = parseUuid(row.UserID);
             if (uid) {
                 existingByUser.set(uid, row);
@@ -643,6 +630,17 @@ export class BaseSpaceTypeServerDriver {
 
         return result;
     }
+}
+
+/** A seat on the space being synced, as the sync reads it. */
+interface ExistingSeatRow {
+    ID: string;
+    UserID: string;
+    PersonID?: string | null;
+    SpaceRoleTypeID: string;
+    Status: 'Active' | 'Invited' | 'Removed';
+    Band?: 'Team' | 'Shared';
+    SyncSource?: string | null;
 }
 
 interface SpaceRoleRow {

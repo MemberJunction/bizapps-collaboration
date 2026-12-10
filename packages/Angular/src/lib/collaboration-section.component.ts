@@ -30,7 +30,7 @@ import {
     parseTurnSourceReceiptsPayload,
     resolveSourceReceiptOpenTarget,
 } from './logic/source-receipts.js';
-import { chatState, type ChatState, type SeatLookup } from './logic/chat-state.js';
+import { chatState, HostRulesWanted, type ChatState, type SeatLookup } from './logic/chat-state.js';
 import { openSpaceFile, openUseFields } from './logic/open-file.js';
 import { applySettingsChanges, buildSettingsModel, DEFAULT_TYPE_COLOR, SettingsSession } from './logic/settings-model.js';
 import { DEFAULT_SPACE_RULES, type EffectiveSpaceConfiguration, type EffectiveSpaceRules, type NeedsYouItem, GrantsForViewer, notePromotionVerdict, promotionConsequence, SPACE_UPLOAD_MAX_BYTES, uploadBandChoice } from '@mj-biz-apps/collaboration-core';
@@ -193,6 +193,7 @@ import { CollabContributedTabHostDirective, type ContributedMeetingTabInstance }
 import { MJReactModule } from '@memberjunction/ng-react';
 import type { ComponentSpec } from '@memberjunction/interactive-component-types';
 import { chooseTaskSpace } from './logic/task-space.js';
+import { resolveDeepLinkedSpace } from './logic/space-deep-link.js';
 import { type AssignableSeat, assignableUsers, assigneeScopeFilter } from './logic/assignee-scope.js';
 import { pinRows } from './logic/home-lists.js';
 import {
@@ -279,6 +280,8 @@ interface RawSpaceRecord {
     Name: mjBizAppsCollaborationSpaceEntity['Name'];
     Description?: mjBizAppsCollaborationSpaceEntity['Description'];
     ParentID?: mjBizAppsCollaborationSpaceEntity['ParentID'];
+    /** The organization the space belongs to; read with every other column, so the engine's reach cache keeps the boundary. */
+    OrganizationID?: string | null;
     IconClass?: mjBizAppsCollaborationSpaceEntity['IconClass'];
     Color?: mjBizAppsCollaborationSpaceEntity['Color'];
     ImageURL?: mjBizAppsCollaborationSpaceEntity['ImageURL'];
@@ -1435,7 +1438,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                                     <div class="config-row static">
                                                                         <span class="config-kind">{{ reach.Band }}</span>
                                                                         <span class="config-main">{{ reach.Entity }}</span>
-                                                                        <span class="config-meta">{{ reach.Fields?.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
+                                                                        <span class="config-meta">{{ reach.Fields.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
                                                                     </div>
                                                                 }
                                                             </div>
@@ -2224,6 +2227,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             component: reg.SubClass as SpaceSettingsSectionDescriptor['component'],
         });
         this.uiContext = ctx;
+        this.runAfterSpaceOpened(space, ctx, code);
         try {
             this.overviewContributedCards = this.uiDriver.GetOverviewCards(ctx, assembleSpaceContributions(BaseSpaceOverviewCard, code, [], cardFactory));
         } catch (err) {
@@ -2245,6 +2249,46 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.logOnce(`settings-sections:${space.ID}`, `The UI driver of space type '${code}' failed building the Settings sections of space ${space.ID}: ${err instanceof Error ? err.message : String(err)}`);
             this.settingsContributedSections = [];
         }
+    }
+
+    /** The space whose driver has been told it was opened; cleared when another space is selected, so it is told once per opening. */
+    private afterOpenedSpaceId: string | null = null;
+    /** The drivers' AfterSpaceOpened hooks in flight: only the newest may rebuild the space's UI (the deep-link pattern, F-23). */
+    private readonly afterOpenedRuns = new LatestOnly();
+
+    /**
+     * Tells the space type's driver, once per opening, that the space is open, and when the promise it returns settles asks it
+     * again for the chips, actions and tabs it builds from what it loaded. The space never waits on the hook: a hook that throws
+     * or rejects is logged and the parts already shown stay, and a hook that settles after the person left the space is ignored.
+     */
+    private runAfterSpaceOpened(space: RawSpaceRecord, ctx: SpaceUIContext, code: string): void {
+        if (this.afterOpenedSpaceId && UUIDsEqual(this.afterOpenedSpaceId, space.ID)) return;
+        this.afterOpenedSpaceId = space.ID;
+        const isNewest = this.afterOpenedRuns.Begin();
+        const driver = this.uiDriver;
+        const stillShown = (): boolean =>
+            isNewest() && driver === this.uiDriver && !!this._loadedSpaceId && UUIDsEqual(this._loadedSpaceId, space.ID)
+            && !!this.afterOpenedSpaceId && UUIDsEqual(this.afterOpenedSpaceId, space.ID);
+        const fail = (err: unknown): void =>
+            this.logOnce(`after-opened:${space.ID}`, `The UI driver of space type '${code}' failed in AfterSpaceOpened for space ${space.ID}: ${err instanceof Error ? err.message : String(err)}`);
+        let pending: Promise<void> | void;
+        try {
+            pending = driver.AfterSpaceOpened({ spaceId: space.ID, spaceTypeCode: code, context: ctx });
+        } catch (err) {
+            fail(err);
+            return;
+        }
+        // A driver that returns nothing has nothing to wait for: what it built already stands
+        if (!pending) return;
+        pending.then(
+            () => {
+                if (!stillShown()) return;
+                // The driver's data is here: build its chips, actions and tabs again from the newest copy of the space's row
+                this.buildSpaceUi(this.rawSpaces.find((sp) => UUIDsEqual(sp.ID, space.ID)) ?? space);
+                this.changeDetector.markForCheck();
+            },
+            (err: unknown) => fail(err),
+        );
     }
 
     private applyHeaderChipsForContext(ctx: SpaceUIContext, spaceId: string, code: string): void {
@@ -3010,11 +3054,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 });
             }
 
-            // Load Spaces
+            // Load Spaces: the first page by name then id, the order Home uses, so the same spaces load every time. A space past the
+            // page is read by its id when a link names it (applyQueryParams).
             const spacesRes = await rv.RunView<RawSpaceRecord>({
                 EntityName: 'MJ_BizApps_Collaboration: Spaces',
                 ResultType: 'simple',
-                MaxRows: 100,
+                OrderBy: 'Name, ID',
+                MaxRows: 100, // row-cap-ok: the rail's first page; a linked space past it is read by its id
             });
 
             if (spacesRes?.Success) {
@@ -3139,6 +3185,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.rawSpaces.map((s) => ({
                 ID: s.ID,
                 ParentID: s.ParentID ?? null,
+                OrganizationID: s.OrganizationID ?? null,
                 SpaceTypeID: s.SpaceTypeID,
                 InheritsMembership: !!s.InheritsMembership,
                 OwnerID: s.OwnerID ?? '',
@@ -3889,6 +3936,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.canConfigureCurrentSpace = false;
         this.canReopenCurrentSpace = false;
         this.canCloseCurrentSpace = false;
+        // The next space's driver is told it was opened, even when it is the space that was open before
+        this.afterOpenedSpaceId = null;
         // The last space's save message must not greet the next space's Settings, its drawer is closed, and both bands start narrow
         Object.assign(this, freshSelectionState());
         this.spaceTabModel = null;
@@ -5378,6 +5427,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     private _pendingQueryParams: Record<string, string> | null = null;
 
+    /** The deep links being applied: a link whose space is still being read loses to a newer link. */
+    private readonly deepLinkReads = new LatestOnly();
+
     /**
      * Reacts to query param updates from back/forward or external deep links.
      */
@@ -5424,11 +5476,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
 
         const requestedSpace = params['space'] && isValidUuid(params['space']) ? params['space'] : null;
-        const targetSpaceId = requestedSpace && this.rawSpaces.some(s => UUIDsEqual(s.ID, requestedSpace))
-            ? requestedSpace
-            : (this._loadedSpaceId && this.rawSpaces.some(s => UUIDsEqual(s.ID, this._loadedSpaceId))
-                ? this._loadedSpaceId
-                : this.rawSpaces[0]?.ID);
+        // The read below can be slow. If the person picks another space or follows another link meanwhile, this link opens nothing
+        const linkIsNewest = this.deepLinkReads.Begin();
+        const selectionAtStart = this.selectSpaceRequestId;
+        // A linked space past the loaded page is read by its id (with the parents its rules are worked out along), not swapped for another
+        const resolved = await resolveDeepLinkedSpace(requestedSpace, this.rawSpaces, this._loadedSpaceId, (id) => this.readSpaceById(id));
+        if (!linkIsNewest() || this.selectSpaceRequestId !== selectionAtStart) return;
+        if (resolved.added.length > 0) {
+            const addedIds = new Set(resolved.added.map((row) => NormalizeUUID(row.ID)));
+            this.rawSpaces = [...this.rawSpaces.filter((sp) => !addedIds.has(NormalizeUUID(sp.ID))), ...resolved.added];
+            this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
+        }
+        const targetSpaceId = resolved.targetId;
 
         let selectedSpace = false;
         if (targetSpaceId && !UUIDsEqual(targetSpaceId, this._loadedSpaceId)) {
@@ -6523,6 +6582,27 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
+    /** One space by its id, read as the person: null when their row filter hides it, or the read fails (logged). */
+    private async readSpaceById(spaceId: string): Promise<RawSpaceRecord | null> {
+        if (!isValidUuid(spaceId)) return null;
+        try {
+            const res = await new RunView(this.RunViewToUse).RunView<RawSpaceRecord>({
+                EntityName: 'MJ_BizApps_Collaboration: Spaces',
+                ExtraFilter: `ID = '${spaceId}'`,
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+            if (!res.Success) {
+                LogError(`Could not read the linked space ${spaceId}: ${res.ErrorMessage || 'unknown error'}`);
+                return null;
+            }
+            return res.Results?.[0] ?? null;
+        } catch (err) {
+            LogError(`Could not read the linked space ${spaceId}: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+        }
+    }
+
     /** Reads the space that was just made and puts it in the rail, so it can be opened before the next full load. */
     private async addNewSpaceToRail(spaceId: string): Promise<void> {
         const rv = new RunView(this.RunViewToUse);
@@ -6740,6 +6820,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.canStartConversationKinds = [];
 
         if (!isValidUuid(spaceId)) return;
+        // A reader with no seat that reaches the space has no rules to read: the defaults above stand, and the chat shows its no-seat note
+        if (!HostRulesWanted(this.seatLookup, this.callerSeat !== null)) {
+            this.RefreshView();
+            return;
+        }
         try {
             const client = new CollaborationClient(this.graphQLExecutor);
             const res = await client.GetSpaceChatHostRules(spaceId, conversationId);

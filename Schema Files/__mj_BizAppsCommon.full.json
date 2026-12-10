@@ -155,10 +155,18 @@
                     "AllowsNull": true 
                 },         
                 {
+                    "Name": "\bArtifactID\b", 
+                    "Description": "\bOptional\b \bforeign\b \bkey\b \bto\b \ban\b \bMJ\b: \bArtifacts\b (\bMJ\b \bDoc\b) \brecord\b \blinked\b \bto\b \bthis\b \bactivity\b. \bRemains\b \bNULL\b \bfor\b \bfrictionless\b \bquick\b \bnotes\b, \bcalls\b, \bmeetings\b, \band\b \bemails\b; \bpopulated\b \bonly\b \bwhen\b \ba\b \buser\b \bexplicitly\b \blinks\b \bor\b \bexpands\b \ban\b \bactivity\b \binto\b \ba\b \brich\b \bMJ\b \bDoc\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bArtifacts\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
                     "Name": "\bActivityType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bParentActivity\b", 
@@ -170,7 +178,7 @@
                     "Name": "\bLoggedByUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bAddress\b", 
@@ -185,15 +193,9 @@
                     "AllowsNull": true 
                 },         
                 {
-                    "Name": "\b__mj_Latitude\b", 
+                    "Name": "\bArtifact\b", 
                     "Description": "",  
-                    "Type": "\bdecimal\b",
-                    "AllowsNull": true 
-                },         
-                {
-                    "Name": "\b__mj_Longitude\b", 
-                    "Description": "",  
-                    "Type": "\bdecimal\b",
+                    "Type": "\bnvarchar\b",
                     "AllowsNull": true 
                 },         
                 {
@@ -283,13 +285,13 @@
                     "Name": "\bActivity\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bFile\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -366,7 +368,7 @@
                     "Name": "\bActivity\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bEntity\b", 
@@ -431,13 +433,13 @@
                     "Name": "\bActivitySyncConnection\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bActivitySyncRuleSet\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -578,7 +580,7 @@
                     "Name": "\bOwnerUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bActivitySyncProviderType\b", 
@@ -1397,7 +1399,7 @@
                     "Name": "\bActivitySyncConnection\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -1587,19 +1589,19 @@
                     "Name": "\bAddress\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bEntity\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bAddressType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -1671,9 +1673,9 @@
                 },         
                 {
                     "Name": "\bLine1\b", 
-                    "Description": "\bStreet\b \baddress\b \bline\b \b1\b",  
+                    "Description": "\bStreet\b \baddress\b \bline\b \b1\b. \bOptional\b: \ban\b \baddress\b \bmay\b \brecord\b \bonly\b \ba\b \blocation\b (\bcountry\b, \bregion\b, \bpostal\b \bcode\b) \bbefore\b \ba\b \bstreet\b \bline\b \bis\b \bknown\b.",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bLine2\b", 
@@ -1689,9 +1691,9 @@
                 },         
                 {
                     "Name": "\bCity\b", 
-                    "Description": "\bCity\b \bor\b \blocality\b \bname\b",  
+                    "Description": "\bCity\b \bor\b \blocality\b \bname\b. \bOptional\b: \ban\b \baddress\b \bmay\b \brecord\b \bonly\b \ba\b \blocation\b (\bcountry\b, \bregion\b, \bpostal\b \bcode\b) \bbefore\b \ba\b \bcity\b \bis\b \bknown\b.",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bStateProvince\b", 
@@ -1736,6 +1738,12 @@
                     "AllowsNull": false 
                 },         
                 {
+                    "Name": "\bDisplayName\b", 
+                    "Description": "\bOne\b-\bline\b \blabel\b \bfor\b \bthe\b \baddress\b \bin\b \bUS\b \border\b: \bLine1\b, \bCity\b, \bState\b \bPostalCode\b, \bCountry\b. \bBlank\b \bparts\b \bare\b \bskipped\b; \bNULL\b \bwhen\b \bevery\b \bpart\b \bis\b \bblank\b. \bComputed\b \band\b \bstored\b; \bthis\b \bis\b \bthe\b \bentity\b \bname\b \bfield\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
                     "Name": "\b__mj_Latitude\b", 
                     "Description": "",  
                     "Type": "\bdecimal\b",
@@ -1745,6 +1753,262 @@
                     "Name": "\b__mj_Longitude\b", 
                     "Description": "",  
                     "Type": "\bdecimal\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bCompany\b \bSender\b \bIdentities\b",
+            "Description": "\bAn\b \baddress\b \bor\b \bdomain\b \ba\b \bcompany\b \bmay\b \bsend\b \bemail\b \bas\b. \bOne\b \brow\b \bper\b \bsender\b \bidentity\b; \ba\b \bcompany\b \bcan\b \bhave\b \bseveral\b.",
+            "BaseView": "\bvwCompanySenderIdentities\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "\bUnique\b \bidentifier\b \bfor\b \bthe\b \bsender\b \bidentity\b.",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bCompanyID\b", 
+                    "Description": "\bThe\b \bcompany\b \bthat\b \bowns\b \bthis\b \bsender\b \bidentity\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bCompanies\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bKind\b", 
+                    "Description": "\bWhat\b \bAddress\b \bholds\b: \bMailbox\b \bis\b \bone\b \bfull\b \bemail\b \baddress\b, \bDomain\b \bis\b \ba\b \bbare\b \bdomain\b \bany\b \baddress\b \bon\b \bwhich\b \bmay\b \bbe\b \bused\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bAddress\b", 
+                    "Description": "\bThe\b \bsender\b \baddress\b, \bstored\b \btrimmed\b \band\b \blower\b-\bcased\b \bby\b \bthe\b \bentity\b; \ba\b \bfull\b \bmailbox\b \bwhen\b \bKind\b = \bMailbox\b, \ba\b \bbare\b \bdomain\b \bwhen\b \bKind\b = \bDomain\b. \bUnique\b \bper\b \bcompany\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bDisplayName\b", 
+                    "Description": "\bOptional\b \bfriendly\b \bname\b \bshown\b \bwith\b \bthe\b \baddress\b \bin\b \bthe\b \bFrom\b \bline\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bIsDefault\b", 
+                    "Description": "\bMarks\b \bthe\b \bcompany\b'\bs\b \bdefault\b \bsender\b: \bat\b \bmost\b \bone\b \bper\b \bcompany\b (\bUQ_CompanySenderIdentity_Default\b); \bonly\b \ba\b \bMailbox\b \brow\b \bis\b \ba\b \busable\b \bdefault\b.",  
+                    "Type": "\bbit\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bCompany\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bConsent\b \bPurposes\b",
+            "Description": "\bWhat\b \ba\b \bconsent\b \bis\b \bfor\b. \bCommon\b \bseeds\b \bthe\b \bgeneric\b \bpurposes\b, \bMarketing\b \band\b \bTransactional\b; \bapps\b \bbuilt\b \bon\b \bCommon\b \badd\b \btheir\b \bown\b. \bConsent\b \bis\b \brecorded\b \bper\b \bcontact\b \bmethod\b \band\b \bpurpose\b, \bso\b \bone\b \bemail\b \bcan\b \bbe\b \bopted\b \bin\b \bfor\b \btransactional\b \bmessages\b \band\b \bopted\b \bout\b \bof\b \bmarketing\b. \bSeeded\b \bby\b \bmetadata\b; \badd\b \brows\b \brather\b \bthan\b \bcolumns\b.",
+            "BaseView": "\bvwConsentPurposes\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bName\b", 
+                    "Description": "\bDisplay\b \bname\b \bof\b \bthe\b \bpurpose\b, \bunique\b \bwithin\b \bthe\b \binstallation\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bDescription\b", 
+                    "Description": "\bWhat\b \bkinds\b \bof\b \bmessages\b \bthis\b \bpurpose\b \bcovers\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSequence\b", 
+                    "Description": "\bSort\b \border\b \bin\b \bdropdown\b \blists\b. \bLower\b \bvalues\b \bappear\b \bfirst\b.",  
+                    "Type": "\bint\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bIsActive\b", 
+                    "Description": "\bWhether\b \bthis\b \bpurpose\b \bis\b \boffered\b \bfor\b \bnew\b \bconsents\b. \bInactive\b \bpurposes\b \bare\b \bhidden\b \bfrom\b \bdropdowns\b \bbut\b \bpreserved\b \bfor\b \bexisting\b \brecords\b.",  
+                    "Type": "\bbit\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bContact\b \bMethod\b \bConsent\b \bHistories\b",
+            "Description": "\bOne\b \brow\b \bper\b \bchange\b \bon\b \ba\b \bContactMethodConsent\b: \bthe\b \bstatus\b \bit\b \bset\b, \bwhen\b \bit\b \btook\b \beffect\b \bin\b \bthe\b \breal\b \bworld\b, \band\b \bwhere\b \bit\b \bcame\b \bfrom\b. \bContactMethodConsent\b.\bConsentStatus\b \bmirrors\b \bthe\b \brow\b \bwith\b \bthe\b \blatest\b \bConsentStatusAt\b. \bA\b \blate\b-\barriving\b \bchange\b \bwith\b \ban\b \bolder\b \bdate\b \bis\b \bkept\b \bhere\b \bbut\b \bdoes\b \bnot\b \bchange\b \bthe\b \bcurrent\b \bstatus\b. \bDeleting\b \bthe\b \bconsent\b \bdeletes\b \bits\b \bhistory\b.",
+            "BaseView": "\bvwContactMethodConsentHistories\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bContactMethodConsentID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Common\b: \bContact\b \bMethod\b \bConsents\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bNewConsentStatus\b", 
+                    "Description": "\bThe\b \bconsent\b \bstatus\b \bthis\b \bchange\b \bset\b: \bNot\b \bSpecified\b, \bOpted\b \bIn\b \bor\b \bOpted\b \bOut\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bConsentStatusAt\b", 
+                    "Description": "\bWhen\b \bthe\b \bchange\b \btook\b \beffect\b \bin\b \bthe\b \breal\b \bworld\b (\bthe\b \bunsubscribe\b \bclick\b, \bthe\b \bform\b \bsubmission\b, \bthe\b \bimport\b'\bs\b \bown\b \bdate\b), \bnot\b \bwhen\b \bthis\b \brow\b \bwas\b \bsaved\b. \bThe\b \brow\b \bwith\b \bthe\b \blatest\b \bvalue\b \bis\b \bthe\b \bcurrent\b \bstatus\b.",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bConsentSource\b", 
+                    "Description": "\bWhere\b \bthe\b \bchange\b \bcame\b \bfrom\b: \bWeb\b \bForm\b, \bUnsubscribe\b \bLink\b, \bImport\b, \bStaff\b \bor\b \bOther\b. \bDefaults\b \bto\b \bStaff\b, \bfor\b \ba\b \bchange\b \bmade\b \bby\b \ba\b \bperson\b \bin\b \bthe\b \bapp\b. \bThe\b \bspecifics\b, \bsuch\b \bas\b \bwhich\b \bsystem\b \ban\b \bimport\b \bcame\b \bfrom\b \bor\b \bwhat\b \bOther\b \bwas\b, \bgo\b \bin\b \bConsentDetails\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bRecordedByUserID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bUsers\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bConsentDetails\b", 
+                    "Description": "\bThe\b \bspecifics\b \bof\b \bthe\b \bchange\b: \bwhich\b \bsystem\b \ban\b \bimport\b \bcame\b \bfrom\b, \bwhat\b \ban\b \bOther\b \bsource\b \bwas\b, \bor\b \bevidence\b \bsuch\b \bas\b \ba\b \bform\b \bID\b \bor\b \bthe\b \bunsubscribe\b \bemail\b'\bs\b \bmessage\b \bID\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bRecordedByUser\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Common\b: \bContact\b \bMethod\b \bConsents\b",
+            "Description": "\bThe\b \bcurrent\b \bconsent\b \bfor\b \bone\b \bcontact\b \bmethod\b (\ban\b \bemail\b \bor\b \bphone\b): \bfor\b \bone\b \bpurpose\b \bor\b, \bwhen\b \bConsentPurposeID\b \bis\b \bnull\b, \bfor\b \banything\b; \bas\b \basked\b \bby\b \bone\b \borganization\b \bor\b, \bwhen\b \bRequestingOrganizationID\b \bis\b \bnull\b, \bby\b \banyone\b \bon\b \bthe\b \binstallation\b. \bA\b \bcontact\b \bmethod\b \bhas\b \bmany\b \bof\b \bthese\b, \bthe\b \bway\b \ba\b \bperson\b \bhas\b \bmany\b \bcontact\b \bmethods\b, \band\b \bthe\b \bmost\b \bspecific\b \brow\b \banswers\b: \bpurpose\b \band\b \borganization\b, \bthen\b \bpurpose\b, \bthen\b \borganization\b, \bthen\b \bthe\b \bgeneral\b \brow\b. \bConsentStatus\b \balways\b \bequals\b \bNewConsentStatus\b \bon\b \bthe\b \bContactMethodConsentHistory\b \brow\b \bwith\b \bthe\b \blatest\b \bConsentStatusAt\b. \bSet\b \bit\b \bthrough\b \bContactPreferenceEngine\b, \bwhich\b \bwrites\b \bthe\b \bhistory\b \brow\b \bwith\b \bit\b. \bDeleting\b \bthe\b \bcontact\b \bmethod\b \bdeletes\b \bits\b \bconsents\b.",
+            "BaseView": "\bvwContactMethodConsents\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bContactMethodID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Common\b: \bContact\b \bMethods\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bConsentPurposeID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Common\b: \bConsent\b \bPurposes\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bRequestingOrganizationID\b", 
+                    "Description": "\bThe\b \borganization\b \bthat\b \basked\b \bfor\b \bthis\b \bconsent\b, \bwhen\b \bthe\b \bperson\b \banswered\b \bdifferently\b \bfor\b \bdifferent\b \borganizations\b. \bNull\b \bmeans\b \bthe\b \banswer\b \bapplies\b \bto\b \banyone\b \bon\b \bthe\b \binstallation\b. \bThis\b \bis\b \bnot\b \bthe\b \bowner\b \bof\b \bthe\b \bcontact\b \bmethod\b; \bthat\b \bis\b \bContactMethod\b.\bPersonID\b \bor\b \bContactMethod\b.\bOrganizationID\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Common\b: \bOrganizations\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bConsentStatus\b", 
+                    "Description": "\bThe\b \bcurrent\b \bconsent\b: \bNot\b \bSpecified\b, \bOpted\b \bIn\b \bor\b \bOpted\b \bOut\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bContactMethod\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bConsentPurpose\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bRequestingOrganization\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
                     "AllowsNull": true 
                 }        
             ]
@@ -1830,7 +2094,7 @@
                     "Name": "\bContactType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -1886,6 +2150,20 @@
                     "Description": "",  
                     "Type": "\bdatetimeoffset\b",
                     "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bCommunicationBaseMessageTypeID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bCommunication\b \bBase\b \bMessage\b \bTypes\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bCommunicationBaseMessageType\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -2093,6 +2371,26 @@
                     "AllowsNull": false 
                 },         
                 {
+                    "Name": "\bWebsiteDomain\b", 
+                    "Description": "\bLower\b-\bcased\b \bhost\b \bof\b \bWebsite\b, \bwithout\b \bthe\b \bhttp\b(\bs\b):// \bscheme\b, \ba\b \bleading\b \bwww\b. \bor\b \bany\b \bpath\b. \bNULL\b \bwhen\b \bWebsite\b \bis\b \bempty\b. \bComputed\b \band\b \bstored\b, \bindexed\b \bfor\b \bprefix\b \bsearch\b \bby\b \bdomain\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bAcronym\b", 
+                    "Description": "\bShort\b \bname\b \bor\b \binitials\b \bthe\b \borganization\b \bis\b \bcommonly\b \bknown\b \bby\b. \bSearched\b \bby\b \bthe\b \borganization\b \bpickers\b \bas\b \ba\b \bstarts\b-\bwith\b \bmatch\b \band\b \bshown\b \bunder\b \bthe\b \bname\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bLinkedCompanyID\b", 
+                    "Description": "\bOptional\b \b1\b:\b1\b \bforeign\b \bkey\b \bto\b \bthe\b \bMJ\b: \bCompanies\b \brecord\b \bmirrored\b \bby\b \bthis\b \bOrganization\b (\benforced\b \bunique\b \bwhen\b \bnon\b-\bnull\b \bvia\b \bUQ_Organization_LinkedCompanyID\b). \bEnables\b \binternal\b \blegal\b \bentities\b \band\b \bexternal\b \bclient\b/\bpartner\b \borganizations\b \bto\b \bshare\b \bOrganization\b \bas\b \bthe\b \bsingle\b \bcanonical\b \bentity\b \bacross\b \bBizApps\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bCompanies\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
                     "Name": "\bOrganizationType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
@@ -2105,15 +2403,9 @@
                     "AllowsNull": true 
                 },         
                 {
-                    "Name": "\b__mj_Latitude\b", 
+                    "Name": "\bLinkedCompany\b", 
                     "Description": "",  
-                    "Type": "\bdecimal\b",
-                    "AllowsNull": true 
-                },         
-                {
-                    "Name": "\b__mj_Longitude\b", 
-                    "Description": "",  
-                    "Type": "\bdecimal\b",
+                    "Type": "\bnvarchar\b",
                     "AllowsNull": true 
                 },         
                 {
@@ -2317,7 +2609,7 @@
                 },         
                 {
                     "Name": "\bLinkedUserID\b", 
-                    "Description": "\bDEPRECATED\b: \bDo\b \bnot\b \buse\b. \bbizapps\b-\bcommon\b \bno\b \blonger\b \breads\b \bor\b \bwrites\b \bthis\b \bcolumn\b; \bperson\b-\bto\b-\bMJ\b-\bUser\b \bbindings\b \bare\b \bowned\b \bby\b \bplatform\b-\blayer\b \bIS\b-\bA\b \bsubtypes\b \bof\b \bPerson\b (\be\b.\bg\b., \bBCSaaS\b '\bBC\b: \bPeople\b'). \bRetained\b \bonly\b \bfor\b \bbackward\b \bcompatibility\b \band\b \bscheduled\b \bfor\b \bremoval\b \bin\b \bthe\b \bnext\b \bmajor\b \brelease\b.",  
+                    "Description": "\bOptional\b \bforeign\b \bkey\b \bto\b \bthe\b \bMemberJunction\b \bcore\b \bUser\b \brecord\b (\b__mj\b.\bUser\b) \bwhen\b \bthis\b \bperson\b \bis\b \balso\b \ban\b \bauthenticated\b \bplatform\b \buser\b. \bEnforced\b \b1\b:\b1\b \bvia\b \bUQ_Person_LinkedUserID\b \bwhere\b \bnot\b \bnull\b. \bSaving\b \ba\b \bPerson\b \bnever\b \bauto\b-\bprovisions\b \bor\b \bmodifies\b \bMJ\b \bUsers\b.",  
                     "Type": "\buniqueidentifier\b",
                 "RelatedEntity": "\bMJ\b: \bUsers\b",
                 "RelatedEntityFieldName": "\bID\b",
@@ -2342,16 +2634,30 @@
                     "AllowsNull": false 
                 },         
                 {
-                    "Name": "\bDisplayName\b", 
-                    "Description": "",  
-                    "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
-                },         
-                {
                     "Name": "\bSeniorityLevelID\b", 
                     "Description": "\bCurrent\b \bprimary\b \bseniority\b \blevel\b \bfor\b \bthis\b \bperson\b.",  
                     "Type": "\buniqueidentifier\b",
                 "RelatedEntity": "\bMJ_BizApps_Common\b: \bSeniority\b \bLevels\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bDisplayName\b", 
+                    "Description": "\bFull\b \bname\b \bfor\b \bdisplay\b: \bFirstName\b \bLastName\b \bSuffix\b (\"\bJohn\b \bSmith\b \bJr\b.\"). \bBlank\b \bparts\b \bare\b \bskipped\b; \bempty\b \bwhen\b \bevery\b \bpart\b \bis\b \bblank\b. \bComputed\b \band\b \bstored\b; \bthis\b \bis\b \bthe\b \bentity\b \bname\b \bfield\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bEmailDomain\b", 
+                    "Description": "\bLower\b-\bcased\b \bdomain\b \bof\b \bEmail\b: \bthe\b \btext\b \bafter\b \bthe\b \bfirst\b @. \bNULL\b \bwhen\b \bEmail\b \bis\b \bempty\b, \bhas\b \bno\b @, \bor\b \bhas\b \bnothing\b \bafter\b \bit\b. \bComputed\b \band\b \bstored\b, \bindexed\b \bfor\b \bprefix\b \bsearch\b \bby\b \bdomain\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSupervisorPersonID\b", 
+                    "Description": "\bOptional\b \bself\b-\breferential\b \bforeign\b \bkey\b \bto\b \bthe\b \bPerson\b \brecord\b \bwho\b \bdirectly\b \bsupervises\b \bthis\b \bperson\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Common\b: \bPeople\b",
                 "RelatedEntityFieldName": "\bID\b",
                     "AllowsNull": true 
                 },         
@@ -2362,19 +2668,13 @@
                     "AllowsNull": true 
                 },         
                 {
-                    "Name": "\b__mj_Latitude\b", 
-                    "Description": "",  
-                    "Type": "\bdecimal\b",
-                    "AllowsNull": true 
-                },         
-                {
-                    "Name": "\b__mj_Longitude\b", 
-                    "Description": "",  
-                    "Type": "\bdecimal\b",
-                    "AllowsNull": true 
-                },         
-                {
                     "Name": "\bSeniorityLevel\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSupervisorPerson\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
                     "AllowsNull": true 
@@ -2538,13 +2838,13 @@
                     "Name": "\bPerson\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bJobFunction\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -2728,7 +3028,7 @@
                     "Name": "\bRelationshipType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bFromPerson\b", 
@@ -2762,6 +3062,12 @@
                 },         
                 {
                     "Name": "\bSeniorityLevel\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bDisplayName\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
                     "AllowsNull": true 

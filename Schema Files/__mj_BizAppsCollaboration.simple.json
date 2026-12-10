@@ -14,6 +14,12 @@
             "Fields": ["\bID\b","\bSpaceID\b","\bItemID\b","\bRecipientUserID\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSpace\b","\bRecipientUser\b"]
         },
         { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bAgent\b \bSource\b \bReceipts\b",
+            "Description": "\bRelational\b \bprovenance\b \breceipt\b \bon\b \ba\b \bspace\b \bagent\b \banswer\b \bmessage\b, \brecording\b \beach\b \bin\b-\breach\b \bspace\b \bitem\b \bor\b \bknowledge\b \bsource\b \bsupplied\b \bto\b \bthe\b \bturn\b \band\b \bwhether\b \bit\b \bwas\b \bcited\b \bin\b \bthe\b \banswer\b.",
+            "BaseView": "\bvwSpaceAgentSourceReceipts\b", 
+            "Fields": ["\bID\b","\bSpaceID\b","\bSpaceChatID\b","\bConversationID\b","\bConversationDetailID\b","\bAgentRunID\b","\bSourceKind\b","\bSpaceItemID\b","\bContentSourceID\b","\bTargetEntityID\b","\bTargetRecordID\b","\bSourceTitle\b","\bBand\b","\bWasSupplied\b","\bWasCited\b","\bRetrievalRank\b","\bRelevanceScore\b","\bRankingMode\b","\bCitationOrdinal\b","\bEstimatedTokens\b","\bWasTruncated\b","\bSequence\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bOriginatingScopeID\b","\bOriginatingScopeName\b","\bSpace\b","\bSpaceChat\b","\bConversation\b","\bConversationDetail\b","\bAgentRun\b","\bContentSource\b","\bTargetEntity\b"]
+        },
+        { 
             "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bAnchors\b",
             "Description": "\bA\b \brecord\b \ba\b \bspace\b \bis\b \babout\b (\bD26\b: \ba\b \bspace\b \bmay\b \bhave\b \bseveral\b). \bThe\b \bprimary\b \banchor\b \bis\b \bthe\b \bone\b \bEnsureSpaceForRecord\b \bfinds\b \ba\b \bspace\b \bby\b; \bone\b \bper\b \bspace\b, \band\b \bone\b \bspace\b \bper\b (\btype\b, \brecord\b) \bas\b \bprimary\b.",
             "BaseView": "\bvwSpaceAnchors\b", 
@@ -23,7 +29,13 @@
             "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bChats\b",
             "Description": "",
             "BaseView": "\bvwSpaceChats\b", 
-            "Fields": ["\bID\b","\bSpaceID\b","\bConversationID\b","\bName\b","\bSubject\b","\bKind\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bArchivedOnSpaceClose\b","\bSpace\b","\bConversation\b"]
+            "Fields": ["\bID\b","\bSpaceID\b","\bConversationID\b","\bName\b","\bSubject\b","\bKind\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bArchivedOnSpaceClose\b","\bOwnerUserID\b","\bSpace\b","\bConversation\b","\bOwnerUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bDigest\b \bCheckpoints\b",
+            "Description": "\bKeyset\b \bcursor\b \bcheckpoint\b \bper\b \brecipient\b \band\b \bcadence\b \bfor\b \bscheduled\b \bscoped\b \bdigest\b \bdelivery\b.",
+            "BaseView": "\bvwSpaceDigestCheckpoints\b", 
+            "Fields": ["\bID\b","\bUserID\b","\bSpaceID\b","\bCadence\b","\bLastDeliveredTimestamp\b","\bLastDeliveredRecordID\b","\bLastDeliveredAt\b","\bItemsIncludedCount\b","\bStatus\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bUser\b","\bSpace\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bGrants\b",
@@ -56,6 +68,18 @@
             "Fields": ["\bID\b","\bSpaceID\b","\bTitle\b","\bBody\b","\bBand\b","\bVisibility\b","\bAuthorUserID\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSpace\b","\bAuthorUser\b"]
         },
         { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bNotice\b \bEvents\b",
+            "Description": "\bFan\b-\bout\b-\bon\b-\bread\b \bspace\b \bnotice\b \bevent\b \bstream\b. \bPublishing\b \ban\b \bevent\b \bwrites\b \ba\b \bsingle\b \brow\b \bper\b \bspace\b \bevent\b \brather\b \bthan\b \bper\b-\bmember\b \binbox\b \bcopies\b.",
+            "BaseView": "\bvwSpaceNoticeEvents\b", 
+            "Fields": ["\bID\b","\bSpaceID\b","\bActorUserID\b","\bEventKind\b","\bBand\b","\bTitle\b","\bBody\b","\bTargetEntityID\b","\bTargetRecordID\b","\bMetadataJSON\b","\bEventTimestamp\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSpace\b","\bActorUser\b","\bTargetEntity\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bNotice\b \bWatermarks\b",
+            "Description": "\bPer\b-\bmember\b \bread\b \bwatermark\b \bper\b \bspace\b \benabling\b \bO\b(\b1\b) \bfan\b-\bout\b-\bon\b-\bread\b \bunread\b \bresolution\b.",
+            "BaseView": "\bvwSpaceNoticeWatermarks\b", 
+            "Fields": ["\bID\b","\bSpaceID\b","\bUserID\b","\bLastReadEventTimestamp\b","\bLastReadEventID\b","\bLastReadAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSpace\b","\bUser\b"]
+        },
+        { 
             "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bRole\b \bTypes\b",
             "Description": "\bWhat\b \ba\b \bspace\b \bmember\b \bis\b \ballowed\b \bto\b \bdo\b. \bThe\b \bengine\b \breads\b \bLevel\b \band\b \bthe\b \bBIT\b \bflags\b. \bIt\b \bnever\b \bcompares\b \bCode\b \bor\b \bName\b.",
             "BaseView": "\bvwSpaceRoleTypes\b", 
@@ -71,13 +95,13 @@
             "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bTypes\b",
             "Description": "\bKind\b \bof\b \bspace\b: \bvocabulary\b, \bwhich\b \bpanels\b \bare\b \bon\b, \bretention\b \band\b \bagent\b \bdefaults\b, \band\b \bhow\b \boutsiders\b \bjoin\b. \bBehavior\b \blives\b \bin\b \bthese\b \bcolumns\b, \bnot\b \bin\b \bcode\b \bbranched\b \bon\b \bthe\b \bname\b.",
             "BaseView": "\bvwSpaceTypes\b", 
-            "Fields": ["\bID\b","\bCode\b","\bName\b","\bDescription\b","\bVocabulary\b","\bDiscoverability\b","\bJoinMode\b","\bMessagingPanel\b","\bLibraryPanel\b","\bWorkPanel\b","\bDefaultAgentRetrieval\b","\bDefaultBand\b","\bInviteApproval\b","\bMemberCap\b","\bDisplayRank\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bDefaultAllowParentAssignees\b","\bIconClass\b","\bColor\b","\bServerDriverClass\b","\bUIDriverClass\b","\bSpaceExtensionEntity\b","\bConfiguration\b"]
+            "Fields": ["\bID\b","\bCode\b","\bName\b","\bDescription\b","\bVocabulary\b","\bDiscoverability\b","\bJoinMode\b","\bMessagingPanel\b","\bLibraryPanel\b","\bWorkPanel\b","\bDefaultAgentRetrieval\b","\bDefaultBand\b","\bInviteApproval\b","\bMemberCap\b","\bDisplayRank\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bDefaultAllowParentAssignees\b","\bIconClass\b","\bColor\b","\bServerDriverClass\b","\bUIDriverClass\b","\bSpaceExtensionEntity\b","\bConfiguration\b","\bTargetApplicationID\b","\bTargetApplication\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Collaboration\b: \bSpaces\b",
             "Description": "\bThe\b \bcontainer\b. \bPermission\b \bboundary\b \band\b \bagent\b \bretrieval\b \bboundary\b, \bas\b \ba\b \btree\b: \bone\b \broot\b \bper\b \brelationship\b, \bsub\b-\bspaces\b \bfor\b \bthe\b \bwork\b \binside\b \bit\b.",
             "BaseView": "\bvwSpaces\b", 
-            "Fields": ["\bID\b","\bSpaceTypeID\b","\bParentID\b","\bName\b","\bDescription\b","\bOwnerID\b","\bInheritsMembership\b","\bAgentRetrieval\b","\bStartedAt\b","\bClosedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bAllowParentAssignees\b","\bPlannedCloseAt\b","\bIconClass\b","\bColor\b","\bBackgroundImageURL\b","\bConfiguration\b","\bStatusID\b","\bSpaceType\b","\bParent\b","\bOwner\b","\bStatus\b"]
+            "Fields": ["\bID\b","\bSpaceTypeID\b","\bParentID\b","\bName\b","\bDescription\b","\bOwnerID\b","\bInheritsMembership\b","\bAgentRetrieval\b","\bStartedAt\b","\bClosedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bAllowParentAssignees\b","\bPlannedCloseAt\b","\bIconClass\b","\bColor\b","\bBackgroundImageURL\b","\bConfiguration\b","\bStatusID\b","\bOrganizationID\b","\bImageURL\b","\bSpaceType\b","\bParent\b","\bOwner\b","\bStatus\b","\bOrganization\b","\bRootParentID\b","\bParentIDDepth\b","\bParentIDPath\b","\bParentIDIsLeaf\b","\bParentIDChildCount\b"]
         }
         ]
     }

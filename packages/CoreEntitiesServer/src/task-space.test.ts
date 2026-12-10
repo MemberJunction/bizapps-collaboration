@@ -310,6 +310,7 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             ID: { value: overrides.ID ?? TASK_ID, writable: true },
             IsSaved: { value: overrides.IsSaved ?? true, writable: true },
             ParentID: { value: overrides.ParentID ?? null, writable: true },
+            OrganizationID: { value: null, writable: true },
             CreatedByPersonID: { value: overrides.CreatedByPersonID ?? null, writable: true },
             Status: { value: overrides.Status ?? 'Open', writable: true },
             TypeID: { value: overrides.TypeID ?? null, writable: true },
@@ -408,7 +409,7 @@ describe('CollaborationTaskEntityServer status guardrails', () => {
             } as Partial<UserInfo> as UserInfo;
             const task = makeTask(provider, user);
             const res = await CollaborationTaskEntityServer.prototype.ValidateAsync.call(task);
-            assert.equal(res.Success, true);
+            assert.equal(res.Success, true, JSON.stringify(res.Errors.map((e) => e.Message)));
             assert.equal(res.Errors.length, 0);
         } finally {
             source.GetSystemUser = orig;

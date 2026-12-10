@@ -48,6 +48,8 @@ function makeEntityRow(overrides: Partial<mjBizAppsCollaborationSpaceAgentSource
         Space: 'Audit Committee',
         SpaceChat: 'General',
         Conversation: 'General',
+        ConversationDetail: null,
+        AgentRun: null,
         ContentSource: null,
         TargetEntity: null,
         ...overrides,

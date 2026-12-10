@@ -19,6 +19,9 @@ export {
     resolveTargetApplicationId,
     resourcesFromRoster,
     membershipReaches,
+    organizationBoundaryRefusal,
+    organizationForNewSpace,
+    sameOrganization,
     spaceAllowsAgentRetrieval,
     spaceIsReadOnly,
     spaceIsVisible,
@@ -50,6 +53,8 @@ export type {
     RosterStop,
     RosterWalk,
     SpaceNode,
+    SpaceOrganizationChange,
+    SpaceWriteKind,
     InviteDecision,
     InviteEmail,
 } from './rules.js';

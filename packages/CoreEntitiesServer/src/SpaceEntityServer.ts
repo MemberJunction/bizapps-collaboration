@@ -13,7 +13,11 @@ import {
     type CollaborationSettings,
     type ISpaceConfiguration,
     type ISpaceTypeConfiguration,
+    type SpaceNode,
+    organizationForNewSpace,
+    type SpaceOrganizationChange,
     type SpaceTypeStatusAttributes,
+    type SpaceWriteKind,
     typeSeatsAudience,
 } from '@mj-biz-apps/collaboration-core';
 import {
@@ -38,6 +42,7 @@ import {
     syncTranscriptOrNoteResourcePermissions,
 } from './space-transcript-sharing.js';
 import { notifySpaceStatusChange } from './space-status-notices.js';
+import { SpaceOrganizationAccess } from './space-organization-access.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Spaces';
@@ -54,6 +59,52 @@ export function decideSpaceKinds(change: { isNew: boolean; isClosing: boolean; i
     // validation, so this order is a second guard: if that refusal ever went, a rule on incoming children would still see the move.
     const childKind: ChildSpaceChangeKind = change.isNew ? 'CreateChild' : change.isMoving ? 'MoveChildIn' : change.isClosing ? 'CloseChild' : change.isReopening ? 'ReopenChild' : 'UpdateChild';
     return { spaceKind, childKind };
+}
+
+/**
+ * The organization boundary of a space write, read off the chains the write already loaded: the space as it is saved (the first node
+ * of its own chain) and the destination parent (the first node of the destination's chain). `next` is `OrganizationID` as the save
+ * will write it, after a new sub-space was stamped with its parent's. Undefined when a chain the write needs did not load, which the
+ * rights check refuses on its own.
+ */
+export function spaceOrganizationChange(
+    kind: SpaceWriteKind,
+    toRoot: boolean,
+    next: string | null,
+    hereChain: readonly SpaceNode[] | undefined,
+    destinationChain: readonly SpaceNode[] | undefined,
+): SpaceOrganizationChange | undefined {
+    if (kind === 'create-root') return { next, previous: null, parent: null };
+    if (kind === 'create-child') {
+        const parent = destinationChain?.[0];
+        return parent ? { next, previous: null, parent: parent.organizationId ?? null } : undefined;
+    }
+    const saved = hereChain?.[0];
+    if (!saved) return undefined;
+    const previous = saved.organizationId ?? null;
+    if (kind === 'edit' || toRoot) return { next, previous, parent: null };
+    const parent = destinationChain?.[0];
+    return parent ? { next, previous, parent: parent.organizationId ?? null } : undefined;
+}
+
+/**
+ * Why a new top-level space may not take the organization it names, or null when it may. Only a root is judged: a sub-space takes
+ * its parent's organization and an edit or a move keeps the space's own (`organizationBoundaryRefusal`). A root that names none is
+ * open to whoever may create a root. One that names an organization needs a caller who may act for it (`SpaceOrganizationAccess`):
+ * the system user, a holder of 'Administer Spaces of Every Organization', or a member of the organization.
+ */
+export async function rootOrganizationRefusal(kind: SpaceWriteKind, organizationId: string | null, user: UserInfo, provider: object): Promise<string | null> {
+    if (kind !== 'create-root' || !organizationId) return null;
+    const organization = parseUuid(organizationId);
+    if (!organization) return 'Space change refused: the organization id is not valid.';
+    const md = asMetadata(provider);
+    if (!md) return 'Space change refused: the provider cannot read organization membership.';
+    try {
+        if (await SpaceOrganizationAccess.Current.MayActForOrganization(organization, user, md)) return null;
+    } catch (error) {
+        return `Space change refused: organization membership could not be read: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    return "Space change refused: you may open a top-level space only for an organization you belong to, unless you hold 'Administer Spaces of Every Organization'.";
 }
 
 /** A status row as the rules read it. */
@@ -549,6 +600,11 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         } catch (error) {
             return fail(result, 'ParentID', error instanceof Error ? error.message : 'Space change refused: the tree could not be read completely.');
         }
+        // A new sub-space belongs to its parent's organization: stamp it unless the save named one, in which case the boundary
+        // check below refuses a mismatch.
+        if (kind === 'create-child') {
+            this.OrganizationID = organizationForNewSpace({ requested: this.OrganizationID, parentOrganizationId: destination?.spaces[0]?.organizationId ?? null });
+        }
         const here = hereId && hereContext ? membershipReaches(hereContext.spaces, hereContext.memberships, caller, hereId, new Date(), statusMoves || legacyLifecycle) : null;
         const onParent = parentId && destination ? membershipReaches(destination.spaces, destination.memberships, caller, parentId) : null;
         const decision = authorizeSpaceWrite({
@@ -559,9 +615,16 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             toRoot,
             here,
             onParent,
+            organization: spaceOrganizationChange(kind, toRoot, this.OrganizationID ?? null, hereContext?.spaces, destination?.spaces),
         });
         if (!decision.ok) {
             return fail(result, 'ParentID', decision.message);
+        }
+        // A root takes the organization it names, and 'Administer Spaces' (every UI user's by default) does not let a user name any
+        // organization they like: only one they may act for (SpaceOrganizationAccess). A sub-space takes its parent's, judged above.
+        const organizationRefusal = await rootOrganizationRefusal(kind, this.OrganizationID ?? null, user, this.ProviderToUse);
+        if (organizationRefusal) {
+            return fail(result, 'OrganizationID', organizationRefusal);
         }
         let systemNodes: Awaited<ReturnType<typeof loadAncestorChain>> = [];
         try {

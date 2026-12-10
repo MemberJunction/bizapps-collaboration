@@ -8,6 +8,7 @@ export {
     vouchStoredFile,
 } from './SpaceItemEntityServer.js';
 export { LoadSpaceMemberEntityServer, SpaceMemberEntityServer } from './SpaceMemberEntityServer.js';
+export { LoadSpaceOrganizationAccess, SPACE_ORGANIZATION_ACCESS_KEY, SpaceOrganizationAccess } from './space-organization-access.js';
 export { LoadSpaceTypeEntityServer, SpaceTypeEntityServer } from './SpaceTypeEntityServer.js';
 export { LoadItemUseEntityServer, ItemUseEntityServer } from './ItemUseEntityServer.js';
 export { LoadShareNoticeEntityServer, ShareNoticeEntityServer } from './ShareNoticeEntityServer.js';
@@ -51,6 +52,7 @@ export {
     tokenizeForSearch,
 } from './space-agent-retrieval.js';
 export { BaseSpaceTypeServerDriver } from './base-space-type-server-driver.js';
+export { COMMUNITY_SPACE_SERVER_DRIVER, CommunitySpaceServerDriver, LoadCommunitySpaceServerDriver } from './community-space-server-driver.js';
 export type {
     AgentContextParams,
     AgentContextResult,

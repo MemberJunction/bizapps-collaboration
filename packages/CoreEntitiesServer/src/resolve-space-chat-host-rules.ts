@@ -40,6 +40,7 @@ interface SpaceRow {
     ID: string;
     Name: string;
     ParentID?: string | null;
+    OrganizationID?: string | null;
     InheritsMembership?: boolean | null;
     OwnerID?: string | null;
     ClosedAt?: string | Date | null;
@@ -123,7 +124,7 @@ export async function resolveSpaceChatHostRules(
     const spaceRes = await rv.RunView<SpaceRow>({
         EntityName: SPACES_ENTITY,
         ExtraFilter: `ID = '${spaceId}'`,
-        Fields: ['ID', 'Name', 'ParentID', 'InheritsMembership', 'OwnerID', 'ClosedAt', 'StatusID', 'Configuration', 'SpaceTypeID'],
+        Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'ClosedAt', 'StatusID', 'Configuration', 'SpaceTypeID'],
         MaxRows: 1,
     }, systemUser);
 
@@ -216,6 +217,7 @@ export async function resolveSpaceChatHostRules(
         inheritsMembership: !!targetSpace.InheritsMembership,
         ownerId: parseUuid(targetSpace.OwnerID) ?? targetSpace.OwnerID ?? '',
         agentRetrieval: 'Included',
+        organizationId: targetSpace.OrganizationID ?? null,
         allowParentAssignees: true,
         closedAt: targetSpace.ClosedAt ? String(targetSpace.ClosedAt) : null,
         status: CollaborationEngine.Instance.StatusReachForSpace(targetSpace),
@@ -229,7 +231,7 @@ export async function resolveSpaceChatHostRules(
         const parentRes = await rv.RunView<SpaceRow>({
             EntityName: SPACES_ENTITY,
             ExtraFilter: `ID = '${parentId}'`,
-            Fields: ['ID', 'Name', 'ParentID', 'InheritsMembership', 'OwnerID', 'ClosedAt', 'SpaceTypeID'],
+            Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'ClosedAt', 'SpaceTypeID'],
             MaxRows: 1,
         }, systemUser);
 
@@ -242,6 +244,7 @@ export async function resolveSpaceChatHostRules(
             inheritsMembership: !!parent.InheritsMembership,
             ownerId: parseUuid(parent.OwnerID) ?? parent.OwnerID ?? '',
             agentRetrieval: 'Included',
+            organizationId: parent.OrganizationID ?? null,
             allowParentAssignees: true,
             closedAt: parent.ClosedAt ? String(parent.ClosedAt) : null,
         });

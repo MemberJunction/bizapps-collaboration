@@ -64,13 +64,13 @@
                     "Name": "\bUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -125,13 +125,234 @@
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bRecipientUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bAgent\b \bSource\b \bReceipts\b",
+            "Description": "\bRelational\b \bprovenance\b \breceipt\b \bon\b \ba\b \bspace\b \bagent\b \banswer\b \bmessage\b, \brecording\b \beach\b \bin\b-\breach\b \bspace\b \bitem\b \bor\b \bknowledge\b \bsource\b \bsupplied\b \bto\b \bthe\b \bturn\b \band\b \bwhether\b \bit\b \bwas\b \bcited\b \bin\b \bthe\b \banswer\b.",
+            "BaseView": "\bvwSpaceAgentSourceReceipts\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
                     "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpaceID\b", 
+                    "Description": "\bThe\b \bspace\b \bthat\b \bowns\b \bthe\b \bsource\b (\bfor\b \bSpaceItem\b) \bor\b \bthe\b \bchat\b \banchor\b \bspace\b (\bfor\b \bKnowledgeSource\b).",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Collaboration\b: \bSpaces\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpaceChatID\b", 
+                    "Description": "\bThe\b \bSpaceChat\b \brecord\b \bin\b \bwhich\b \bthe\b \bagent\b \bturn\b \bran\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bChats\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bConversationID\b", 
+                    "Description": "\bThe\b \bMJ\b \bConversation\b \bin\b \bwhich\b \bthe\b \bagent\b \bmessage\b \bwas\b \bauthored\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bConversations\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bConversationDetailID\b", 
+                    "Description": "\bThe\b \bassistant\b \bConversationDetail\b \bmessage\b \bthis\b \breceipt\b \bbelongs\b \bto\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bConversation\b \bDetails\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bAgentRunID\b", 
+                    "Description": "\bThe\b \bAI\b \bAgent\b \bRun\b \bassociated\b \bwith\b \bthis\b \banswer\b \bturn\b, \bwhen\b \bavailable\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bAI\b \bAgent\b \bRuns\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSourceKind\b", 
+                    "Description": "\bDiscriminator\b \bidentifying\b \bwhether\b \bthe\b \bsource\b \bis\b \ba\b \bSpaceItem\b \bor\b \ba\b \bKnowledgeSource\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpaceItemID\b", 
+                    "Description": "\bThe\b \bin\b-\breach\b \bSpaceItem\b \bsupplied\b \bor\b \bcited\b \bwhen\b \bSourceKind\b \bis\b \bSpaceItem\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bItems\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bContentSourceID\b", 
+                    "Description": "\bThe\b \bin\b-\breach\b \bContentSource\b \bsupplied\b \bor\b \bcited\b \bwhen\b \bSourceKind\b \bis\b \bKnowledgeSource\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bContent\b \bSources\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetEntityID\b", 
+                    "Description": "\bThe\b \bunderlying\b \btarget\b \bMJ\b \bEntity\b \bID\b \bfor\b \bthis\b \bsource\b (\bpolymorphic\b \bpair\b \bwith\b \bTargetRecordID\b).",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bEntities\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetRecordID\b", 
+                    "Description": "\bThe\b \bcanonical\b \btarget\b \brecord\b \bkey\b (\be\b.\bg\b. \bID\b|<\buuid\b>) \bfor\b \bopening\b \bthe\b \bin\b-\breach\b \bsource\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSourceTitle\b", 
+                    "Description": "\bDisplay\b \btitle\b \bof\b \bthe\b \bvalidated\b \bin\b-\breach\b \bsource\b \bcaptured\b \bat\b \bturn\b \bexecution\b \btime\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bBand\b", 
+                    "Description": "\bVisibility\b \bband\b \bof\b \bthe\b \bsource\b (\bShared\b \bor\b \bTeam\b), \bstrictly\b \bbounded\b \bby\b \bthe\b \bchat\b \baudience\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bWasSupplied\b", 
+                    "Description": "\bTrue\b \bwhen\b \bthis\b \bsource\b \bwas\b \bsupplied\b \binto\b \bthe\b \bagent\b \bturn\b \bprompt\b \bor\b \btools\b \bcontext\b.",  
+                    "Type": "\bbit\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bWasCited\b", 
+                    "Description": "\bTrue\b \bwhen\b \bthis\b \bin\b-\breach\b \bsource\b \bwas\b \bspecifically\b \bcited\b \bin\b \bthe\b \bgenerated\b \bagent\b \banswer\b.",  
+                    "Type": "\bbit\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bRetrievalRank\b", 
+                    "Description": "\b1\b-\bbased\b \bretrieval\b \brank\b \bassigned\b \bduring\b \bbounded\b \btop\b-\bk\b \bretrieval\b.",  
+                    "Type": "\bint\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bRelevanceScore\b", 
+                    "Description": "\bRelevance\b \bscore\b \bcomputed\b \bby\b \bvector\b \bsearch\b \bor\b \blexical\b \bBM25\b \bfallback\b.",  
+                    "Type": "\bdecimal\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bRankingMode\b", 
+                    "Description": "\bHow\b \bthe\b \bsource\b \bwas\b \bselected\b \bfor\b \bthe\b \bturn\b: \bvector\b, \blexical\b, \bgrant\b, \bor\b \bnone\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bCitationOrdinal\b", 
+                    "Description": "\b1\b-\bbased\b \bcitation\b \border\b \bwithin\b \bthe\b \bgenerated\b \banswer\b \bwhen\b \bWasCited\b \bis\b \btrue\b.",  
+                    "Type": "\bint\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bEstimatedTokens\b", 
+                    "Description": "\bEstimated\b \bprompt\b \btokens\b \bconsumed\b \bby\b \bthis\b \bsource\b \bunder\b \bthe\b \bbounded\b \bcontext\b \bbudget\b.",  
+                    "Type": "\bint\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bWasTruncated\b", 
+                    "Description": "\bTrue\b \bwhen\b \bsource\b \bcontent\b \bwas\b \btruncated\b \bto\b \bfit\b \bthe\b \bper\b-\bsource\b \btoken\b \bceiling\b.",  
+                    "Type": "\bbit\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSequence\b", 
+                    "Description": "\bDeterministic\b \bdisplay\b \bsequence\b \bof\b \bthe\b \breceipt\b \bon\b \bthe\b \bassistant\b \bmessage\b.",  
+                    "Type": "\bint\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bOriginatingScopeID\b", 
+                    "Description": "\bSearch\b \bScope\b \bID\b \bthat\b \boriginated\b \bthis\b \bsupplied\b \bor\b \bcited\b \bsource\b \bhit\b.",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bOriginatingScopeName\b", 
+                    "Description": "\bHuman\b-\breadable\b \bSearch\b \bScope\b \bname\b \bthat\b \boriginated\b \bthis\b \bsupplied\b \bor\b \bcited\b \bsource\b \bhit\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSpace\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSpaceChat\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bConversation\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bConversationDetail\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bAgentRun\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bContentSource\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetEntity\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -210,19 +431,19 @@
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bSpaceType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bEntity\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -296,13 +517,116 @@
                     "AllowsNull": false 
                 },         
                 {
+                    "Name": "\bOwnerUserID\b", 
+                    "Description": "\bFor\b \ban\b \bAssistant\b \bspace\b \bchat\b (\b1\b-\bto\b-\b1\b \bwith\b \ban\b \bagent\b): \bthe\b \buser\b \bwho\b \bowns\b \bthe\b \bconversation\b. \bNull\b \bon\b \bGeneral\b, \bPrivate\b, \band\b \bTopic\b \bchats\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bUsers\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
                     "Name": "\bSpace\b", 
                     "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bConversation\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bOwnerUser\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bDigest\b \bCheckpoints\b",
+            "Description": "\bKeyset\b \bcursor\b \bcheckpoint\b \bper\b \brecipient\b \band\b \bcadence\b \bfor\b \bscheduled\b \bscoped\b \bdigest\b \bdelivery\b.",
+            "BaseView": "\bvwSpaceDigestCheckpoints\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bUserID\b", 
+                    "Description": "\bThe\b \bdigest\b \brecipient\b \buser\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bUsers\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpaceID\b", 
+                    "Description": "\bOptional\b \bspecific\b \bspace\b \bscope\b \bfor\b \bthe\b \bdigest\b \bcheckpoint\b, \bor\b \bNULL\b \bfor\b \ba\b \bcross\b-\bspace\b \bdigest\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Collaboration\b: \bSpaces\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bCadence\b", 
+                    "Description": "\bDigest\b \bcadence\b: \bDaily\b, \bWeekly\b, \bImmediate\b, \bor\b \bCustom\b.",  
                     "Type": "\bnvarchar\b",
                     "AllowsNull": false 
                 },         
                 {
-                    "Name": "\bConversation\b", 
+                    "Name": "\bLastDeliveredTimestamp\b", 
+                    "Description": "\bTimestamp\b \bcomponent\b \bof\b \bthe\b \blast\b \bdelivered\b \bdigest\b \bcomposite\b \bkeyset\b \bcursor\b.",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bLastDeliveredRecordID\b", 
+                    "Description": "\bTie\b-\bbreaker\b \brecord\b \bID\b \bcomponent\b \bof\b \bthe\b \blast\b \bdelivered\b \bdigest\b \bcomposite\b \bkeyset\b \bcursor\b.",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bLastDeliveredAt\b", 
+                    "Description": "\bUTC\b \btimestamp\b \bwhen\b \bthe\b \blast\b \bdigest\b \bdelivery\b \bcompleted\b.",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bItemsIncludedCount\b", 
+                    "Description": "\bNumber\b \bof\b \breach\b-\bverified\b \bitems\b \bincluded\b \bin\b \bthe\b \blast\b \bdelivered\b \bdigest\b.",  
+                    "Type": "\bint\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bStatus\b", 
+                    "Description": "\bCheckpoint\b \bstatus\b: \bActive\b \bor\b \bPaused\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bUser\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
                     "AllowsNull": true 
@@ -426,7 +750,7 @@
                     "Name": "\bTargetEntity\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -513,13 +837,13 @@
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bEntity\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bPromotedByUser\b", 
@@ -612,13 +936,13 @@
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bTargetEntity\b", 
@@ -705,19 +1029,19 @@
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bSpaceRoleType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bPerson\b", 
@@ -794,13 +1118,193 @@
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bAuthorUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bNotice\b \bEvents\b",
+            "Description": "\bFan\b-\bout\b-\bon\b-\bread\b \bspace\b \bnotice\b \bevent\b \bstream\b. \bPublishing\b \ban\b \bevent\b \bwrites\b \ba\b \bsingle\b \brow\b \bper\b \bspace\b \bevent\b \brather\b \bthan\b \bper\b-\bmember\b \binbox\b \bcopies\b.",
+            "BaseView": "\bvwSpaceNoticeEvents\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
                     "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpaceID\b", 
+                    "Description": "\bThe\b \bspace\b \bin\b \bwhich\b \bthe\b \bnotice\b \bevent\b \boccurred\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Collaboration\b: \bSpaces\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bActorUserID\b", 
+                    "Description": "\bThe\b \bacting\b \buser\b \bwho\b \btriggered\b \bthe\b \bevent\b, \bor\b \bNULL\b \bfor\b \bsystem\b-\bgenerated\b \bevents\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bUsers\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bEventKind\b", 
+                    "Description": "\bEvent\b \bcategory\b: \bShare\b, \bStatusChanged\b, \bMention\b, \bReply\b, \bTask\b, \bApproval\b, \bAnnouncement\b, \bor\b \bSystem\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bBand\b", 
+                    "Description": "\bVisibility\b \bband\b (\bShared\b \bor\b \bTeam\b) \bgoverning\b \bwhich\b \bspace\b \bmembers\b \bmay\b \bread\b \bthis\b \bnotice\b \bevent\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bTitle\b", 
+                    "Description": "\bShort\b \bdomain\b-\bneutral\b \bnotice\b \bheadline\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bBody\b", 
+                    "Description": "\bOptional\b \bdetailed\b \bnotice\b \bsummary\b \btext\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetEntityID\b", 
+                    "Description": "\bOptional\b \btarget\b \bMJ\b \bEntity\b \bID\b \bfor\b \bdeep\b-\blinking\b \bto\b \bthe\b \bunderlying\b \brecord\b (\bpolymorphic\b \bpair\b \bwith\b \bTargetRecordID\b).",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bEntities\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetRecordID\b", 
+                    "Description": "\bOptional\b \bcanonical\b \btarget\b \brecord\b \bkey\b (\be\b.\bg\b. \bID\b|<\buuid\b>) \bpaired\b \bwith\b \bTargetEntityID\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bMetadataJSON\b", 
+                    "Description": "\bOptional\b \bstructured\b \bJSON\b \bpayload\b \bcarrying\b \badditional\b \bevent\b \bcontext\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bEventTimestamp\b", 
+                    "Description": "\bUTC\b \btimestamp\b \bat\b \bwhich\b \bthe\b \bnotice\b \bevent\b \boccurred\b, \bused\b \bwith\b \bID\b \bas\b \bthe\b \bdeterministic\b \bcomposite\b \bkeyset\b \bcursor\b.",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpace\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bActorUser\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetEntity\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                }        
+            ]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Collaboration\b: \bSpace\b \bNotice\b \bWatermarks\b",
+            "Description": "\bPer\b-\bmember\b \bread\b \bwatermark\b \bper\b \bspace\b \benabling\b \bO\b(\b1\b) \bfan\b-\bout\b-\bon\b-\bread\b \bunread\b \bresolution\b.",
+            "BaseView": "\bvwSpaceNoticeWatermarks\b", 
+            "Fields": [         
+                {
+                    "Name": "\bID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpaceID\b", 
+                    "Description": "\bThe\b \bspace\b \bthis\b \bread\b \bwatermark\b \bapplies\b \bto\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Collaboration\b: \bSpaces\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bUserID\b", 
+                    "Description": "\bThe\b \bmember\b \bwhose\b \bread\b \bwatermark\b \bis\b \btracked\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bUsers\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bLastReadEventTimestamp\b", 
+                    "Description": "\bTimestamp\b \bcomponent\b \bof\b \bthe\b \bmember\b'\bs\b \bmonotonic\b \bcomposite\b \bread\b \bwatermark\b (\bLastReadEventTimestamp\b, \bLastReadEventID\b).",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bLastReadEventID\b", 
+                    "Description": "\bTie\b-\bbreaker\b \bSpaceNoticeEvent\b \bID\b \bcomponent\b \bof\b \bthe\b \bmember\b'\bs\b \bmonotonic\b \bcomposite\b \bread\b \bwatermark\b.",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bLastReadAt\b", 
+                    "Description": "\bUTC\b \btimestamp\b \bwhen\b \bthe\b \bmember\b \blast\b \badvanced\b \bthis\b \bwatermark\b.",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_CreatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\b__mj_UpdatedAt\b", 
+                    "Description": "",  
+                    "Type": "\bdatetimeoffset\b",
+                    "AllowsNull": false 
+                },         
+                {
+                    "Name": "\bSpace\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bUser\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -996,7 +1500,7 @@
                     "Name": "\bSpaceType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -1154,6 +1658,20 @@
                     "Description": "",  
                     "Type": "\bnvarchar\b",
                     "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetApplicationID\b", 
+                    "Description": "\bOptional\b \btarget\b \bMJ\b \bApplication\b \bID\b \bthat\b \binvited\b \busers\b \bland\b \bin\b \bfor\b \bspaces\b \bof\b \bthis\b \btype\b. \bNULL\b \bdefaults\b \bto\b \bthe\b \bCollaboration\b \bapplication\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bApplications\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bTargetApplication\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
                 }        
             ]
         },
@@ -1285,10 +1803,24 @@
                     "AllowsNull": true 
                 },         
                 {
+                    "Name": "\bOrganizationID\b", 
+                    "Description": "\bThe\b \borganization\b \bthis\b \bspace\b \bbelongs\b \bto\b, \ba\b \bMJ_BizApps_Common\b: \bOrganizations\b \brow\b, \bor\b \bNULL\b \bfor\b \bnone\b. \bA\b \bspace\b'\bs\b \btree\b \bis\b \bone\b \borganization\b: \ba\b \bsub\b-\bspace\b \bcarries\b \bits\b \bparent\b'\bs\b, \bthe\b \bvalue\b \bdoes\b \bnot\b \bchange\b \bonce\b \bthe\b \bspace\b \bis\b \bsaved\b, \band\b \ba\b \bseat\b \bnever\b \breaches\b \bacross\b \ba\b \bchange\b \bof\b \borganization\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ_BizApps_Common\b: \bOrganizations\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bImageURL\b", 
+                    "Description": "\bOptional\b \bsquare\b \bavatar\b/\blogo\b \bURL\b \bor\b \b128x128\b \bWebP\b \bdata\b \bURI\b \bfor\b \bthe\b \bSpace\b.",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
                     "Name": "\bSpaceType\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bParent\b", 
@@ -1300,12 +1832,48 @@
                     "Name": "\bOwner\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
-                    "AllowsNull": false 
+                    "AllowsNull": true 
                 },         
                 {
                     "Name": "\bStatus\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bOrganization\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bRootParentID\b", 
+                    "Description": "",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bParentIDDepth\b", 
+                    "Description": "",  
+                    "Type": "\bint\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bParentIDPath\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bParentIDIsLeaf\b", 
+                    "Description": "",  
+                    "Type": "\bbit\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bParentIDChildCount\b", 
+                    "Description": "",  
+                    "Type": "\bint\b",
                     "AllowsNull": true 
                 }        
             ]

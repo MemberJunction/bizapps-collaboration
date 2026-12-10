@@ -2,22 +2,100 @@
         "schemaName": "\b__mj_BizAppsTasks\b", 
         "entities": [
         { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bAgenda\b \bItem\b \bTypes\b",
+            "Description": "\bA\b \bkind\b \bof\b \bagenda\b \bitem\b: \bInformation\b, \bDiscussion\b, \bDecision\b, \bReport\b, \bPresentation\b, \bAction\b \breview\b, \bBreak\b, \bor\b \bone\b \ban\b \bapp\b \badds\b, \bsuch\b \bas\b \bCommittees\b' \bVote\b. \bA\b \blookup\b \brather\b \bthan\b \ba\b \bfixed\b \blist\b, \bso\b \bapps\b \bextend\b \bit\b.",
+            "BaseView": "\bvwMeetingAgendaItemTypes\b", 
+            "Fields": ["\bID\b","\bName\b","\bCode\b","\bDescription\b","\bIconClass\b","\bDefaultDurationMinutes\b","\bIsActive\b","\bSequence\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bAgenda\b \bItems\b",
+            "Description": "\bOne\b \bitem\b \bon\b \ba\b \bmeeting\b'\bs\b \bagenda\b, \bnestable\b \bunder\b \ba\b \bparent\b \bitem\b \bof\b \bthe\b \bsame\b \bmeeting\b, \bwith\b \bits\b \btype\b, \bpresenter\b, \bplanned\b \bduration\b, \bwhat\b \bhappened\b \bto\b \bit\b \band\b \bwhat\b \bwas\b \bagreed\b.",
+            "BaseView": "\bvwMeetingAgendaItems\b", 
+            "Fields": ["\bID\b","\bMeetingID\b","\bParentID\b","\bSequence\b","\bName\b","\bDescription\b","\bTypeID\b","\bPresenterPersonID\b","\bDurationMinutes\b","\bStatus\b","\bStartedAt\b","\bEndedAt\b","\bOutcome\b","\bDeferredToMeetingID\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bMeeting\b","\bParent\b","\bType\b","\bPresenterPerson\b","\bDeferredToMeeting\b","\bRootParentID\b","\bParentIDDepth\b","\bParentIDPath\b","\bParentIDIsLeaf\b","\bParentIDChildCount\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bAttendees\b",
+            "Description": "\bSomeone\b \binvited\b \bto\b \ba\b \bmeeting\b: \ba\b \bperson\b, \bor\b \ba\b \bguest\b \bby\b \bemail\b \baddress\b; \btheir\b \banswer\b \bto\b \bthe\b \binvitation\b; \band\b \bwhether\b \bthey\b \bcame\b. \bA\b \bmeeting\b \bhas\b \bexactly\b \bone\b \bOrganizer\b \brow\b.",
+            "BaseView": "\bvwMeetingAttendees\b", 
+            "Fields": ["\bID\b","\bMeetingID\b","\bPersonID\b","\bUserID\b","\bEmail\b","\bDisplayName\b","\bRole\b","\bResponseStatus\b","\bRespondedAt\b","\bAttendanceStatus\b","\bJoinedAt\b","\bLeftAt\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bMeeting\b","\bPerson\b","\bUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bDecisions\b",
+            "Description": "\bA\b \bstructured\b \bdecision\b \bcaptured\b \bin\b \ba\b \bmeeting\b, \bextracted\b \bfrom\b \ba\b \btranscript\b \bor\b \bauthored\b \bmanually\b, \bwith\b \bownership\b, \bvisibility\b \bscope\b, \blifecycle\b \bstatus\b, \band\b \breference\b-\bonly\b \bcitation\b \bto\b \bMJ\b: \bTranscript\b \bSegments\b.",
+            "BaseView": "\bvwMeetingDecisions\b", 
+            "Fields": ["\bID\b","\bMeetingID\b","\bMeetingNoteID\b","\bAgendaItemID\b","\bTranscriptSegmentID\b","\bTitle\b","\bDecisionText\b","\bRationale\b","\bOwnerPersonID\b","\bOwnerUserID\b","\bScope\b","\bStatus\b","\bDecidedAt\b","\bPassageRef\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bMeeting\b","\bAgendaItem\b","\bTranscriptSegment\b","\bOwnerPerson\b","\bOwnerUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bLinks\b",
+            "Description": "\bWhat\b \ba\b \bmeeting\b \bor\b \ba\b \bseries\b \bbelongs\b \bto\b: \bany\b \brecord\b \bof\b \bany\b \bentity\b, \bthe\b \bway\b \bTaskLink\b \bties\b \ba\b \btask\b \bto\b \ba\b \brecord\b. \bEach\b \bnew\b \boccurrence\b \bof\b \ba\b \bseries\b \bcopies\b \bthe\b \bseries\b' \blinks\b.",
+            "BaseView": "\bvwMeetingLinks\b", 
+            "Fields": ["\bID\b","\bMeetingID\b","\bSeriesID\b","\bEntityID\b","\bRecordID\b","\bDescription\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bMeeting\b","\bSeries\b","\bEntity\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bNotes\b",
+            "Description": "\bThe\b \brecord\b \bof\b \bwhat\b \bhappened\b \bin\b \ba\b \bmeeting\b, \bor\b \bon\b \bone\b \bof\b \bits\b \bagenda\b \bitems\b: \bwritten\b \bby\b \ba\b \bperson\b, \bor\b \bdrafted\b \bby\b \bAI\b \bfrom\b \ba\b \btranscript\b \bwith\b \bthe\b \btasks\b \bit\b \bproposes\b.",
+            "BaseView": "\bvwMeetingNotes\b", 
+            "Fields": ["\bID\b","\bMeetingID\b","\bAgendaItemID\b","\bKind\b","\bTitle\b","\bBody\b","\bSource\b","\bStatus\b","\bAuthorPersonID\b","\bAIPromptRunID\b","\bProposedTasks\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bArtifactID\b","\bScope\b","\bOwnerUserID\b","\bTranscriptID\b","\bPublishedAt\b","\bPublishedByUserID\b","\bMeeting\b","\bAgendaItem\b","\bAuthorPerson\b","\bAIPromptRun\b","\bArtifact\b","\bOwnerUser\b","\bTranscript\b","\bPublishedByUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bSeries\b",
+            "Description": "\bA\b \brecurring\b \bmeeting\b. \bIts\b \boccurrences\b \bare\b \breal\b \bMeeting\b \brows\b, \bmade\b \bahead\b \bof\b \btime\b \bup\b \bto\b \ba\b \bhorizon\b; \beach\b \bkeeps\b \bits\b \bown\b \bagenda\b \band\b \battendance\b, \band\b \bone\b \bcan\b \bmove\b \bor\b \bbe\b \bcancelled\b \bwithout\b \btouching\b \bthe\b \brest\b.",
+            "BaseView": "\bvwMeetingSeries\b", 
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bTypeID\b","\bOrganizerPersonID\b","\bRecurrenceRule\b","\bTimeZone\b","\bFirstStartsAt\b","\bDurationMinutes\b","\bLocationType\b","\bLocation\b","\bVisibility\b","\bStatus\b","\bMaterializedThrough\b","\bCreatedByPersonID\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bMeetingProviderID\b","\bType\b","\bOrganizerPerson\b","\bCreatedByPerson\b","\bMeetingProvider\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bSeries\b \bAttendees\b",
+            "Description": "\bWho\b \beach\b \bnew\b \boccurrence\b \bof\b \ba\b \bseries\b \binvites\b: \ba\b \bperson\b, \bor\b \ba\b \bguest\b \bby\b \bemail\b \baddress\b. \bThe\b \borganizer\b \bcomes\b \bfrom\b \bthe\b \bseries\b \bitself\b.",
+            "BaseView": "\bvwMeetingSeriesAttendees\b", 
+            "Fields": ["\bID\b","\bSeriesID\b","\bPersonID\b","\bUserID\b","\bEmail\b","\bDisplayName\b","\bRole\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bSeries\b","\bPerson\b","\bUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bTranscripts\b",
+            "Description": "\bSlim\b \bjoin\b \btable\b \blinking\b \ba\b \bBizApps\b \bTasks\b \bMeeting\b \bto\b \ba\b \bnormalized\b \bMJ\b: \bTranscripts\b \brecord\b (\band\b \boptional\b \bMJ\b: \bNotetaker\b \bSessions\b \bcapture\b). \bTranscript\b \btext\b, \bsegments\b, \blanguage\b, \band\b \bNative\b \bDB\b \bRLS\b \blive\b \bstrictly\b \bin\b \bMJ\b \bCore\b.",
+            "BaseView": "\bvwMeetingTranscripts\b", 
+            "Fields": ["\bID\b","\bMeetingID\b","\bTranscriptID\b","\bNotetakerSessionID\b","\bIsPrimary\b","\bLinkedByUserID\b","\bLinkedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bMeeting\b","\bTranscript\b","\bNotetakerSession\b","\bLinkedByUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeeting\b \bTypes\b",
+            "Description": "\bA\b \bkind\b \bof\b \bmeeting\b: \bGeneral\b, \bOne\b-\bon\b-\bone\b, \bTeam\b, \bClient\b, \bReview\b, \bor\b \bone\b \ban\b \bapp\b \badds\b. \bCarries\b \bthe\b \bdefaults\b \ba\b \bnew\b \bmeeting\b \bof\b \bthe\b \btype\b \bstarts\b \bwith\b \band\b \bits\b \bagenda\b \btemplate\b.",
+            "BaseView": "\bvwMeetingTypes\b", 
+            "Fields": ["\bID\b","\bName\b","\bCode\b","\bDescription\b","\bIconClass\b","\bDefaultDurationMinutes\b","\bDefaultLocationType\b","\bDefaultVisibility\b","\bAgendaTemplate\b","\bNotesPromptID\b","\bIsActive\b","\bSequence\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bDefaultMeetingProviderID\b","\bNotesPrompt\b","\bDefaultMeetingProvider\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bMeetings\b",
+            "Description": "\bOne\b \bmeeting\b: \ba\b \bsingle\b \boccurrence\b \bwith\b \bits\b \bown\b \btime\b, \bplace\b, \battendees\b, \bagenda\b, \bnotes\b \band\b \bfollow\b-\bups\b. \bAn\b \boccurrence\b \bof\b \ba\b \bseries\b \bpoints\b \bat\b \bits\b \bseries\b \band\b \bkeeps\b \bthe\b \bseries\b' \boriginal\b \bslot\b \bas\b \bits\b \bname\b.",
+            "BaseView": "\bvwMeetings\b", 
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bTypeID\b","\bSeriesID\b","\bOccurrenceStartsAt\b","\bStatus\b","\bStartsAt\b","\bEndsAt\b","\bTimeZone\b","\bLocationType\b","\bLocation\b","\bVideoMeetingID\b","\bVideoJoinURL\b","\bDialInDetails\b","\bOrganizerPersonID\b","\bVisibility\b","\bActualStartedAt\b","\bActualEndedAt\b","\bCancelledAt\b","\bCancellationReason\b","\bVideoRecordingURL\b","\bCreatedByPersonID\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTranscriptFetchStatus\b","\bTranscriptFetchAttempts\b","\bTranscriptNextRetryAt\b","\bTranscriptLastAttemptAt\b","\bTranscriptLastError\b","\bNotetakerSessionID\b","\bMeetingProviderID\b","\bType\b","\bSeries\b","\bOrganizerPerson\b","\bCreatedByPerson\b","\bNotetakerSession\b","\bMeetingProvider\b"]
+        },
+        { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bActivities\b",
             "Description": "",
             "BaseView": "\bvwTaskActivities\b", 
             "Fields": ["\bID\b","\bTaskID\b","\bPersonID\b","\bActivityType\b","\bPreviousValue\b","\bNewValue\b","\bDescription\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bPerson\b"]
         },
         { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bAgent\b \bRuns\b",
+            "Description": "\bLinks\b \ba\b \btask\b \bto\b \ba\b \bMemberJunction\b \bAI\b \bAgent\b \bRun\b \bso\b \bagent\b \beffort\b (\bruns\b, \btokens\b, \bcost\b, \bwall\b-\bclock\b \bduration\b) \bis\b \battributed\b \balongside\b \bhuman\b \btime\b.",
+            "BaseView": "\bvwTaskAgentRuns\b", 
+            "Fields": ["\bID\b","\bTaskID\b","\bAIAgentRunID\b","\bRole\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bAIAgentRun\b"]
+        },
+        { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bAssignments\b",
             "Description": "",
             "BaseView": "\bvwTaskAssignments\b", 
-            "Fields": ["\bID\b","\bTaskID\b","\bAssigneeEntityID\b","\bAssigneeRecordID\b","\bRoleID\b","\bRoleNotes\b","\bStatus\b","\bAssignedByPersonID\b","\bAssignedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bAssigneeEntity\b","\bRole\b","\bAssignedByPerson\b"]
+            "Fields": ["\bID\b","\bTaskID\b","\bAssigneeEntityID\b","\bAssigneeRecordID\b","\bRoleID\b","\bRoleNotes\b","\bStatus\b","\bAssignedByPersonID\b","\bAssignedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bHideAssigneeIdentity\b","\bAssigneeLabel\b","\bTask\b","\bAssigneeEntity\b","\bRole\b","\bAssignedByPerson\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bCategories\b",
             "Description": "",
             "BaseView": "\bvwTaskCategories\b", 
-            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bParentID\b","\bColorCode\b","\bSequence\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bParent\b","\bRootParentID\b","\bParentIDDepth\b","\bParentIDPath\b","\bParentIDIsLeaf\b","\bParentIDChildCount\b"]
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bParentID\b","\bColorCode\b","\bSequence\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bOrganizationID\b","\bParent\b","\bOrganization\b","\bRootParentID\b","\bParentIDDepth\b","\bParentIDPath\b","\bParentIDIsLeaf\b","\bParentIDChildCount\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bCheck\b \bIns\b",
+            "Description": "\bStructured\b \bperiodic\b \bprogress\b \bcheck\b-\bins\b \bfor\b \btasks\b \band\b \bmeasurable\b \bdeliverables\b, \bauthored\b \bby\b \busers\b \bor\b \bAI\b \bagents\b.",
+            "BaseView": "\bvwTaskCheckIns\b", 
+            "Fields": ["\bID\b","\bTaskID\b","\bAuthorPersonID\b","\bAuthorUserID\b","\bReportedByAIAgentID\b","\bCheckInAt\b","\bHealthStatus\b","\bConfidenceScore\b","\bPreviousValue\b","\bNewValue\b","\bPercentComplete\b","\bSummary\b","\bBlockers\b","\bNextSteps\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bAuthorPerson\b","\bAuthorUser\b","\bReportedByAIAgent\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bComments\b",
@@ -62,6 +140,12 @@
             "Fields": ["\bID\b","\bTaskID\b","\bNotificationType\b","\bNotifiedUserID\b","\bNotifiedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bNotifiedUser\b"]
         },
         { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bRisk\b \bAssessments\b",
+            "Description": "\bAI\b-\bgenerated\b \bproject\b \brisk\b \bassessments\b \band\b \bcompletion\b \bdate\b \bforecasts\b \blinked\b \bto\b \ba\b \broot\b \bproject\b \bTask\b, \bsyncing\b \blatest\b \bhealth\b, \bconfidence\b, \band\b \bforecast\b \bcompletion\b \bdate\b \bonto\b \bthe\b \bTask\b.",
+            "BaseView": "\bvwTaskRiskAssessments\b", 
+            "Fields": ["\bID\b","\bTaskID\b","\bAssessedAt\b","\bForecastCompletionDate\b","\bForecastConfidence\b","\bHealthStatus\b","\bMLBreachProbability\b","\bRisks\b","\bAgentRunID\b","\bPromptTokens\b","\bCompletionTokens\b","\bTotalCostUSD\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bAgentRun\b"]
+        },
+        { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bRoles\b",
             "Description": "",
             "BaseView": "\bvwTaskRoles\b", 
@@ -101,7 +185,25 @@
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bTemplates\b",
             "Description": "",
             "BaseView": "\bvwTaskTemplates\b", 
-            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bCategoryID\b","\bTypeID\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bCategory\b","\bType\b"]
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bCategoryID\b","\bTypeID\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bOrganizationID\b","\bCategory\b","\bType\b","\bOrganization\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bTime\b \bEntries\b",
+            "Description": "\bIndividual\b \btime\b \bentries\b \blogged\b \bby\b \ba\b \bperson\b \bagainst\b \ba\b \btask\b \bon\b \ba\b \bspecific\b \bbusiness\b \bcalendar\b \bdate\b.",
+            "BaseView": "\bvwTaskTimeEntries\b", 
+            "Fields": ["\bID\b","\bTaskID\b","\bPersonID\b","\bWorkDate\b","\bMinutes\b","\bStartedAt\b","\bEndedAt\b","\bNotes\b","\bSource\b","\bIsBillable\b","\bTimesheetID\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bPerson\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bTime\b \bEntry\b \bLinks\b",
+            "Description": "\bPolymorphic\b \blinks\b \bfrom\b \ba\b \bTaskTimeEntry\b \bto\b \bexternal\b \brecords\b \bsuch\b \bas\b \binvoice\b \blines\b, \bjournal\b \bentry\b \blines\b, \bcommits\b, \bor\b \bpull\b \brequests\b.",
+            "BaseView": "\bvwTaskTimeEntryLinks\b", 
+            "Fields": ["\bID\b","\bTaskTimeEntryID\b","\bEntityID\b","\bRecordID\b","\bRelationship\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bEntity\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bTimers\b",
+            "Description": "\bCurrently\b \brunning\b \btask\b \bstopwatch\b \bper\b \bperson\b. \bAt\b \bmost\b \bone\b \brow\b \bper\b \bPersonID\b \bexists\b \bat\b \bany\b \btime\b; \bstopping\b \ba\b \btimer\b \bdeletes\b \bthe\b \brow\b \band\b \bwrites\b \bTaskTimeEntry\b \brows\b.",
+            "BaseView": "\bvwTaskTimers\b", 
+            "Fields": ["\bID\b","\bTaskID\b","\bPersonID\b","\bStartedAt\b","\bNotes\b","\bIsBillable\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTask\b","\bPerson\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bType\b \bStatus\b",
@@ -113,13 +215,55 @@
             "Name": "\bMJ_BizApps_Tasks\b: \bTask\b \bTypes\b",
             "Description": "",
             "BaseView": "\bvwTaskTypes\b", 
-            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bIconClass\b","\bDefaultPriority\b","\bOnAssignActionID\b","\bOnCompleteActionID\b","\bOnOverdueActionID\b","\bOnPercentChangeActionID\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bOnRejectActionID\b","\bOnCancelActionID\b","\bCode\b","\bOnCreateActionID\b","\bOnStatusChangeActionID\b","\bOnAssignAction\b","\bOnCompleteAction\b","\bOnOverdueAction\b","\bOnPercentChangeAction\b","\bOnRejectAction\b","\bOnCancelAction\b","\bOnCreateAction\b","\bOnStatusChangeAction\b"]
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bIconClass\b","\bDefaultPriority\b","\bOnAssignActionID\b","\bOnCompleteActionID\b","\bOnOverdueActionID\b","\bOnPercentChangeActionID\b","\bIsActive\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bOnRejectActionID\b","\bOnCancelActionID\b","\bCode\b","\bOnCreateActionID\b","\bOnStatusChangeActionID\b","\bIsApproval\b","\bExtensionEntity\b","\bRequiresAssigneeDecision\b","\bOnAssignAction\b","\bOnCompleteAction\b","\bOnOverdueAction\b","\bOnPercentChangeAction\b","\bOnRejectAction\b","\bOnCancelAction\b","\bOnCreateAction\b","\bOnStatusChangeAction\b"]
         },
         { 
             "Name": "\bMJ_BizApps_Tasks\b: \bTasks\b",
             "Description": "",
             "BaseView": "\bvwTasks\b", 
-            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bTypeID\b","\bCategoryID\b","\bParentID\b","\bStatus\b","\bPriority\b","\bStartedAt\b","\bDueAt\b","\bCompletedAt\b","\bHoursEstimated\b","\bHoursActual\b","\bPercentComplete\b","\bSequence\b","\bBlockedReason\b","\bCompletionNotes\b","\bCreatedByPersonID\b","\bOverdueNotifiedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTaskTypeStatusID\b","\bPredictedSLABreachProbability\b","\bPredictedSLARiskBand\b","\bPredictedSLAScoredAt\b","\bType\b","\bCategory\b","\bParent\b","\bCreatedByPerson\b","\bTaskTypeStatus\b","\bRootParentID\b","\bIsSLABreached\b","\bLeadDays\b","\bAssignmentsCount\b","\bCommentsCount\b"]
+            "Fields": ["\bID\b","\bName\b","\bDescription\b","\bTypeID\b","\bCategoryID\b","\bParentID\b","\bStatus\b","\bPriority\b","\bStartedAt\b","\bDueAt\b","\bCompletedAt\b","\bHoursEstimated\b","\bHoursActual\b","\bPercentComplete\b","\bSequence\b","\bBlockedReason\b","\bCompletionNotes\b","\bCreatedByPersonID\b","\bOverdueNotifiedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bTaskTypeStatusID\b","\bPredictedSLABreachProbability\b","\bPredictedSLARiskBand\b","\bPredictedSLAScoredAt\b","\bHealthStatus\b","\bConfidenceScore\b","\bBaselineValue\b","\bTargetValue\b","\bCurrentValue\b","\bUnitOfMeasure\b","\bMetricDirection\b","\bRollupWeight\b","\bPlanningPeriod\b","\bCheckInCadence\b","\bLastCheckInAt\b","\bNextCheckInDueAt\b","\bOrganizationID\b","\bVisibility\b","\bForecastCompletionDate\b","\bRecurrenceTemplateID\b","\bRecurrencePeriodKey\b","\bType\b","\bCategory\b","\bParent\b","\bCreatedByPerson\b","\bTaskTypeStatus\b","\bOrganization\b","\bRecurrenceTemplate\b","\bRootParentID\b","\bIsSLABreached\b","\bLeadDays\b","\bAssignmentsCount\b","\bCommentsCount\b","\bLoggedMinutes\b","\bAgentRunCount\b","\bAgentCost\b","\bAgentTokens\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTime\b \bApprovers\b",
+            "Description": "\bConfigurable\b \bdirectory\b \bof\b \bwho\b \bapproves\b \bwhose\b \btime\b, \boptionally\b \bscoped\b \bto\b \ba\b \bspecific\b \bworker\b, \broot\b \bproject\b \btask\b, \bor\b \bexternal\b \bentity\b \brecord\b.",
+            "BaseView": "\bvwTimeApprovers\b", 
+            "Fields": ["\bID\b","\bApproverPersonID\b","\bWorkerPersonID\b","\bScopeTaskID\b","\bIncludeDescendants\b","\bScopeEntityID\b","\bScopeRecordID\b","\bEffectiveFrom\b","\bEffectiveTo\b","\bIsActive\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bApproverPerson\b","\bWorkerPerson\b","\bScopeTask\b","\bScopeEntity\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTimesheet\b \bApprovals\b",
+            "Description": "\bPer\b-\bproject\b \bapproval\b \bslice\b \bof\b \ba\b \bsubmitted\b \btimesheet\b, \bbacked\b \bby\b \ba\b \breal\b \bapproval\b \bTask\b \bin\b \bthe\b \bTasks\b \binbox\b.",
+            "BaseView": "\bvwTimesheetApprovals\b", 
+            "Fields": ["\bID\b","\bTimesheetID\b","\bSubmissionRound\b","\bScopeTaskID\b","\bApprovalTaskID\b","\bMinutes\b","\bBillableMinutes\b","\bEntryCount\b","\bSnapshotHash\b","\bStatus\b","\bDecidedByPersonID\b","\bDecidedAt\b","\bDecisionNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bScopeTask\b","\bApprovalTask\b","\bDecidedByPerson\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTimesheet\b \bLinks\b",
+            "Description": "\bPolymorphic\b \blinks\b \bfrom\b \ba\b \bTimesheet\b \bto\b \bexternal\b \brecords\b \bsuch\b \bas\b \bpayroll\b \bbatches\b, \binvoices\b, \bor\b \bexpense\b \breports\b.",
+            "BaseView": "\bvwTimesheetLinks\b", 
+            "Fields": ["\bID\b","\bTimesheetID\b","\bEntityID\b","\bRecordID\b","\bRelationship\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bEntity\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTimesheet\b \bSchedules\b",
+            "Description": "\bEffective\b-\bdated\b \btimesheet\b \bperiod\b \bcadence\b \bschedule\b, \bglobally\b \bor\b \bscoped\b \bto\b \ba\b \bspecific\b \bPerson\b \bor\b \bexternal\b \bentity\b \brecord\b.",
+            "BaseView": "\bvwTimesheetSchedules\b", 
+            "Fields": ["\bID\b","\bPersonID\b","\bScopeEntityID\b","\bScopeRecordID\b","\bCadence\b","\bWeekStartDay\b","\bBiWeeklyAnchorDate\b","\bEffectiveFrom\b","\bEffectiveTo\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bPerson\b","\bScopeEntity\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bTimesheets\b",
+            "Description": "\bPeriod\b \btimesheet\b \bheader\b \bfor\b \ba\b \bperson\b, \bgrouping\b \btask\b \btime\b \bentries\b \bacross\b \ba\b \bdate\b \brange\b \bfor\b \bsubmission\b \band\b \bapproval\b.",
+            "BaseView": "\bvwTimesheets\b", 
+            "Fields": ["\bID\b","\bPersonID\b","\bPeriodStart\b","\bPeriodEnd\b","\bStatus\b","\bSubmittedAt\b","\bSubmittedByUserID\b","\bTotalMinutes\b","\bBillableMinutes\b","\bNotes\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bPerson\b","\bSubmittedByUser\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bWork\b \bReport\b \bItems\b",
+            "Description": "\bIndividual\b \bline\b \bitems\b \bin\b \ba\b \bWorkReport\b \blinking\b \beach\b \baccomplishment\b, \bnext\b \bstep\b, \bblocker\b, \bor\b \bat\b-\brisk\b \bitem\b \bto\b \bits\b \boriginating\b \bTask\b.",
+            "BaseView": "\bvwWorkReportItems\b", 
+            "Fields": ["\bID\b","\bWorkReportID\b","\bTaskID\b","\bSection\b","\bSummary\b","\bSequence\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bWorkReport\b","\bTask\b"]
+        },
+        { 
+            "Name": "\bMJ_BizApps_Tasks\b: \bWork\b \bReports\b",
+            "Description": "\bDaily\b \bor\b \bperiodic\b \b15Five\b \bwork\b \breports\b \bsummarizing\b \bwhat\b \bgot\b \bdone\b, \bwhat\b \bis\b \bnext\b, \bblockers\b, \band\b \bat\b-\brisk\b \bobjectives\b \bfor\b \ba\b \bperson\b, \bdrafted\b \bby\b \btheir\b \bChief\b \bof\b \bStaff\b \band\b \breviewed\b \bwith\b \bsupervisor\b \bfeedback\b.",
+            "BaseView": "\bvwWorkReports\b", 
+            "Fields": ["\bID\b","\bPersonID\b","\bPeriodStart\b","\bPeriodEnd\b","\bTitle\b","\bBody\b","\bStatus\b","\bAuthoredByAgentRunID\b","\bSupervisorFeedback\b","\bReviewedByPersonID\b","\bReviewedAt\b","\b__mj_CreatedAt\b","\b__mj_UpdatedAt\b","\bArtifactID\b","\bPerson\b","\bAuthoredByAgentRun\b","\bReviewedByPerson\b","\bArtifact\b"]
         }
         ]
     }

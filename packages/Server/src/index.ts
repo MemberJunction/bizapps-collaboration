@@ -13,6 +13,7 @@ import {
     LoadItemUseEntityServer,
     LoadShareNoticeEntityServer,
     LoadSpaceAgentSourceReceiptEntityServer,
+    LoadCommunitySpaceServerDriver,
     LoadSpaceEntityServer,
     LoadSpaceItemEntityServer,
     LoadSpaceMemberEntityServer,
@@ -36,6 +37,7 @@ import {
 } from '@mj-biz-apps/collaboration-core-entities-server';
 import { InstallCollaborationCommsV2Bridge } from './comms-v2-bridge.js';
 import './generated/generated.js';
+import './space-agent-source-receipt.resolver.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -45,6 +47,8 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 /** Passed to the host schema builder. Importing the resolvers is not enough. */
 export const RESOLVER_PATHS = [
     resolve(here, 'generated/generated.{js,ts}'),
+    // Over the generated receipt resolver (CustomResolverAPI): its reach check and PostgreSQL context hook live here, not in generated code
+    resolve(here, 'space-agent-source-receipt.resolver.{js,ts}'),
     resolve(here, 'upload-space-file.resolver.{js,ts}'),
     resolve(here, 'mint-space-link.resolver.{js,ts}'),
     resolve(here, 'create-space-task.resolver.{js,ts}'),
@@ -64,6 +68,7 @@ export const RESOLVER_PATHS = [
     resolve(here, 'promote-space-note-to-doc.resolver.{js,ts}'),
 ];
 
+export { SpaceAgentSourceReceiptResolver } from './space-agent-source-receipt.resolver.js';
 export {
     inviteSpaceMember,
     mintSpaceLink,
@@ -105,6 +110,7 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadShareNoticeEntityServer();
     LoadSpaceAgentSourceReceiptEntityServer();
     LoadSpaceEntityServer();
+    LoadCommunitySpaceServerDriver();
     LoadSpaceItemEntityServer();
     LoadSpaceMemberEntityServer();
     LoadSpaceNoteEntityServer();

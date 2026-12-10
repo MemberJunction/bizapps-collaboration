@@ -27,6 +27,10 @@ export class EnsureSpaceForRecordInput {
     @Field({ nullable: true })
     InheritsMembership?: boolean;
 
+    /** The organization a new top-level space belongs to (MJ_BizApps_Common: Organizations). A sub-space takes its parent's. */
+    @Field({ nullable: true })
+    OrganizationID?: string;
+
     /** Optional subtype-specific columns as a JSON object string. */
     @Field({ nullable: true })
     Details?: string;
@@ -64,6 +68,7 @@ export class EnsureSpaceForRecordResolver extends ResolverBase {
                 SpaceName: input.SpaceName,
                 AnchorRole: input.AnchorRole,
                 InheritsMembership: input.InheritsMembership,
+                OrganizationID: input.OrganizationID,
                 Details: parsedDetails.details,
             });
             return outcome.ok ? { Success: true, SpaceID: outcome.spaceId } : { Success: false, ErrorMessage: outcome.message ?? 'Space refused.' };

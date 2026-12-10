@@ -8,6 +8,7 @@ import { SpaceEntityServer } from '../dist/SpaceEntityServer.js';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
 import { BaseSpaceTypeServerDriver, type DriverValidationResult, type SpaceChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
+import { SpaceOrganizationAccess } from '../dist/space-organization-access.js';
 import { membershipReaches, type SpaceNode, type MemberSnapshot } from '@mj-biz-apps/collaboration-core';
 import type { mjBizAppsCollaborationSpaceTypeEntity } from '@mj-biz-apps/collaboration-entities';
 
@@ -41,6 +42,7 @@ describe('SpaceEntityServer staff-only edit gate', () => {
             ID: { value: '33333333-3333-4333-8333-333333333333', writable: true },
             OwnerID: { value: user.ID, writable: true },
             ParentID: { value: null, writable: true },
+            OrganizationID: { value: null, writable: true },
             Fields: {
                 value: [
                     { Name: dirtyFieldName, Dirty: true, OldValue: false, Value: true },
@@ -182,6 +184,7 @@ describe('SpaceEntityServer create path validation', () => {
             ID: { value: '33333333-3333-4333-8333-333333333333', writable: true },
             OwnerID: { value: options.user.ID, writable: true },
             ParentID: { value: null, writable: true },
+            OrganizationID: { value: null, writable: true },
             SpaceTypeID: { value: TYPE_ID, writable: true },
             AllowParentAssignees: { value: options.allowParentAssignees ?? true, writable: true },
             AgentRetrieval: { value: options.agentRetrieval ?? 'Included', writable: true },
@@ -393,6 +396,68 @@ describe('SpaceEntityServer create path validation', () => {
         assert.equal(space.AllowParentAssignees, false);
         assert.equal(space.AgentRetrieval, 'ExcludedFromParentScope');
     });
+
+    describe('a top-level space that names an organization (the organization boundary on create-root)', () => {
+        const ORGANIZATION = '5a5a5a5a-1111-4111-8111-5a5a5a5a5a5a';
+        const engine = CollaborationEngine.Instance;
+        let heldBelongs: typeof SpaceOrganizationAccess.prototype.UserBelongsToOrganization;
+        let heldEvery: typeof engine.UserMayAdministerEveryOrganization;
+        let members: Set<string>;
+        let everyOrganization: Set<string>;
+        before(() => {
+            heldBelongs = SpaceOrganizationAccess.prototype.UserBelongsToOrganization;
+            SpaceOrganizationAccess.prototype.UserBelongsToOrganization = async (organizationId: string, userId: string) =>
+                organizationId === ORGANIZATION && members.has(userId.toLowerCase());
+            heldEvery = engine.UserMayAdministerEveryOrganization.bind(engine);
+            engine.UserMayAdministerEveryOrganization = (user: UserInfo) => everyOrganization.has(user.ID.toLowerCase());
+        });
+        after(() => {
+            SpaceOrganizationAccess.prototype.UserBelongsToOrganization = heldBelongs;
+            engine.UserMayAdministerEveryOrganization = heldEvery;
+        });
+
+        function rootFor(organizationId: string) {
+            const space = mockCreateSpace({ user: staffUser });
+            Object.defineProperty(space, 'OrganizationID', { value: organizationId, writable: true });
+            return space;
+        }
+
+        it("is refused to a user who holds 'Administer Spaces' but does not belong to the organization", async () => {
+            members = new Set();
+            everyOrganization = new Set();
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor(ORGANIZATION));
+            assert.equal(res.Success, false);
+            assert.match(res.Errors.find((e) => e.Source === 'OrganizationID')?.Message ?? '', /only for an organization you belong to/);
+        });
+
+        it('is allowed to a user who belongs to the organization', async () => {
+            members = new Set([staffUser.ID.toLowerCase()]);
+            everyOrganization = new Set();
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor(ORGANIZATION));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID'), undefined, res.Errors.map((e) => e.Message).join('; '));
+        });
+
+        it("is allowed to a holder of 'Administer Spaces of Every Organization' who belongs to none", async () => {
+            members = new Set();
+            everyOrganization = new Set([staffUser.ID.toLowerCase()]);
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor(ORGANIZATION));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID'), undefined, res.Errors.map((e) => e.Message).join('; '));
+        });
+
+        it('is refused when the organization id is not a UUID', async () => {
+            members = new Set([staffUser.ID.toLowerCase()]);
+            everyOrganization = new Set([staffUser.ID.toLowerCase()]);
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(rootFor('not-an-id'));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID')?.Message, 'Space change refused: the organization id is not valid.');
+        });
+
+        it('names no organization: open to whoever may create a root, as before', async () => {
+            members = new Set();
+            everyOrganization = new Set();
+            const res = await SpaceEntityServer.prototype.ValidateAsync.call(mockCreateSpace({ user: staffUser }));
+            assert.equal(res.Errors.find((e) => e.Source === 'OrganizationID'), undefined);
+        });
+    });
 });
 
 describe('SpaceEntityServer closure and reopening validation', () => {
@@ -424,6 +489,7 @@ describe('SpaceEntityServer closure and reopening validation', () => {
             ID: { value: '33333333-3333-4333-8333-333333333333', writable: true },
             OwnerID: { value: staffUser.ID, writable: true },
             ParentID: { value: null, writable: true },
+            OrganizationID: { value: null, writable: true },
             ClosedAt: { value: closedAt, writable: true },
             Fields: { value: [...fields, { Name: 'OwnerID', Dirty: false }], writable: true },
         });
@@ -795,6 +861,7 @@ describe('SpaceEntityServer type change', () => {
             ID: { value: SPACE_ID, writable: true },
             OwnerID: { value: OWNER_ID, writable: true },
             ParentID: { value: null, writable: true },
+            OrganizationID: { value: null, writable: true },
             SpaceTypeID: { value: NEW_TYPE_ID, writable: true },
             Configuration: { value: null, writable: true },
             Fields: {
@@ -987,6 +1054,7 @@ describe('SpaceEntityServer type change', () => {
             ProviderToUse: { value: provider, writable: true },
             RunViewProviderToUse: { value: provider, writable: true },
             ParentID: { value: null, writable: true },
+            OrganizationID: { value: null, writable: true },
             OwnerID: { value: OWNER_ID, writable: true },
             ClosedAt: { value: null, writable: true },
         });
@@ -1095,7 +1163,7 @@ describe('SpaceEntityServer type change', () => {
         });
 
         function staffSpace(rows: Record<string, unknown[]>, closedAt: string, oldClosedAt: string | null) {
-            const values: Record<string, unknown> = { ID: STAFF_SPACE, OwnerID: STAFF, SpaceTypeID: STAFF_TYPE, ParentID: null, ClosedAt: closedAt, StatusID: null };
+            const values: Record<string, unknown> = { ID: STAFF_SPACE, OwnerID: STAFF, SpaceTypeID: STAFF_TYPE, ParentID: null, OrganizationID: null, ClosedAt: closedAt, StatusID: null };
             const space = Object.create(SpaceEntityServer.prototype) as SpaceEntityServer;
             Object.defineProperties(space, {
                 ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { value: v, writable: true }])),
@@ -1138,3 +1206,30 @@ describe('SpaceEntityServer type change', () => {
         });
     });
 }
+
+describe('spaceOrganizationChange', () => {
+    const ORG_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    const ORG_B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const node = (id: string, organizationId: string | null): SpaceNode => ({ id, parentId: null, inheritsMembership: true, ownerId: 'o', agentRetrieval: 'Included', organizationId });
+
+    it('reads every write kind off the saved space and the destination parent the write already loaded', async () => {
+        const { spaceOrganizationChange } = await import('../dist/SpaceEntityServer.js');
+        // A root is created in whatever organization it names.
+        assert.deepEqual(spaceOrganizationChange('create-root', false, ORG_A, undefined, undefined), { next: ORG_A, previous: null, parent: null });
+        // A sub-space is judged against its parent's organization.
+        assert.deepEqual(spaceOrganizationChange('create-child', false, ORG_B, undefined, [node('p', ORG_A)]), { next: ORG_B, previous: null, parent: ORG_A });
+        // An edit compares what the save writes with what the row holds.
+        assert.deepEqual(spaceOrganizationChange('edit', false, ORG_B, [node('s', ORG_A)], undefined), { next: ORG_B, previous: ORG_A, parent: null });
+        assert.deepEqual(spaceOrganizationChange('move', false, ORG_A, [node('s', ORG_A)], [node('p', ORG_B)]), { next: ORG_A, previous: ORG_A, parent: ORG_B });
+        assert.deepEqual(spaceOrganizationChange('move', true, ORG_A, [node('s', ORG_A)], undefined), { next: ORG_A, previous: ORG_A, parent: null });
+        assert.deepEqual(spaceOrganizationChange('move', false, null, [{ ...node('s', null), organizationId: undefined }], [node('p', null)]), { next: null, previous: null, parent: null });
+    });
+
+    it('is undefined when a chain the write needs did not load', async () => {
+        const { spaceOrganizationChange } = await import('../dist/SpaceEntityServer.js');
+        assert.equal(spaceOrganizationChange('create-child', false, ORG_A, undefined, []), undefined);
+        assert.equal(spaceOrganizationChange('edit', false, ORG_A, [], undefined), undefined);
+        assert.equal(spaceOrganizationChange('move', false, ORG_A, [], [node('p', ORG_A)]), undefined);
+        assert.equal(spaceOrganizationChange('move', false, ORG_A, [node('s', ORG_A)], []), undefined);
+    });
+});

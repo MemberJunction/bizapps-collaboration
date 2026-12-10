@@ -139,6 +139,8 @@ export interface RoleTypeFlags {
 export interface CachedSpaceReachRow {
     ID: string;
     ParentID: string | null;
+    /** The organization the space belongs to (a sub-space carries its root's). Absent when a caller primes rows read without it. */
+    OrganizationID?: string | null;
     SpaceTypeID: string | null;
     InheritsMembership: boolean;
     OwnerID: string;
@@ -401,7 +403,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
         const rv = RunView.FromMetadataProvider(md);
         const res = await rv.RunView<CachedSpaceReachRow>({
             EntityName: 'MJ_BizApps_Collaboration: Spaces',
-            Fields: ['ID', 'ParentID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
             ResultType: 'simple',
             // row-cap-ok: bounded by caller's reachable spaces catalog
             MaxRows: 2000,
@@ -739,6 +741,22 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
     }
 
     /**
+     * Whether a user holds the 'Administer Spaces of Every Organization' authorization: they may open a top-level space for any
+     * organization, not only one their BizApps Common person belongs to. Granted by default to the Developer and Integration roles
+     * only; 'Administer Spaces' (held by UI) does not carry it, so an ordinary staff user names only an organization they belong to.
+     * Missing, it is refused rather than assumed.
+     */
+    public UserMayAdministerEveryOrganization(user: UserInfo, provider?: IMetadataProvider): boolean {
+        const md = provider ?? Metadata.Provider;
+        const auth = this.FindCollaborationAuthorization('Administer Spaces of Every Organization', md);
+        if (!auth) {
+            LogError("Missing authorization: 'Administer Spaces of Every Organization'");
+            return false;
+        }
+        return new AuthorizationEvaluator().UserCanExecuteWithAncestors(auth, user, md.Authorizations ?? []);
+    }
+
+    /**
      * Whether a user holds the 'Issue Space Invite Links' authorization (or an ancestor such as 'Collaboration'),
      * evaluated declaratively via MemberJunction Authorization metadata rather than hardcoded role names.
      */
@@ -880,7 +898,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                     const spaceRes: RunViewResult<CachedSpaceReachRow> = await rv.RunView<CachedSpaceReachRow>({
                         EntityName: 'MJ_BizApps_Collaboration: Spaces',
                         ExtraFilter: `ID = '${currentSpaceId}'`,
-                        Fields: ['ID', 'ParentID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
+                        Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID'],
                         ResultType: 'simple',
                         MaxRows: 1,
                     }, user);
@@ -907,6 +925,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
                     inheritsMembership: !!s.InheritsMembership,
                     ownerId: s.OwnerID,
                     agentRetrieval: s.AgentRetrieval ?? 'Included',
+                    organizationId: s.OrganizationID ?? null,
                     allowParentAssignees: s.AllowParentAssignees !== undefined ? !!s.AllowParentAssignees : true,
                     closedAt: s.ClosedAt,
                     status: this.StatusReachForSpace(s),

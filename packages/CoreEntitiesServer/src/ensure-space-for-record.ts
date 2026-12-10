@@ -9,7 +9,8 @@
  *    (`UQ_SpaceAnchor_PrimaryPerType`) + conflict-read recovery (no in-memory mutex).
  */
 
-import { type BaseEntity, type IMetadataProvider, RunView, type UserInfo, WellKnownUserSource } from '@memberjunction/core';
+import { type BaseEntity, type IMetadataProvider, LogError, RunView, type UserInfo, WellKnownUserSource } from '@memberjunction/core';
+import { IsValidUUID } from '@memberjunction/global';
 import type { SpaceDetailsMap } from '@mj-biz-apps/collaboration-core';
 import {
     type mjBizAppsCollaborationSpaceAnchorEntity,
@@ -38,6 +39,11 @@ export interface EnsureSpaceForRecordParams {
     anchorRole?: string;
     /** Whether the space inherits its parent's membership. Defaults to `false` (sealed posture). */
     inheritsMembership?: boolean;
+    /**
+     * The organization a new space belongs to (`MJ_BizApps_Common: Organizations`). Ignored for a sub-space, which takes its
+     * parent's; omitted, a top-level space belongs to none. An existing space is returned as it is.
+     */
+    organizationId?: string | null;
     /** Optional subtype-specific column values when SpaceType names a subtype entity. */
     details?: SpaceDetailsMap | null;
     /** Optional parent space ID override when driver does not specify one. */
@@ -105,6 +111,8 @@ async function findExistingPrimaryAnchorSpaceId(
         Fields: ['SpaceID'],
         MaxRows: 1,
         ResultType: 'simple',
+        // A race's winner was written a moment ago: a cached empty answer would hide it
+        BypassCache: true,
     }, system);
     if (!existingResult.Success) {
         throw new Error(existingResult.ErrorMessage || 'Failed to query existing space anchors.');
@@ -144,6 +152,11 @@ export async function EnsureSpaceForRecord(
     const metadata = asMetadata(params.provider);
     if (!metadata) {
         throw new Error('Provider cannot create entities.');
+    }
+    // The organization goes into the space's row as given, so it is checked here first, as createSpace checks it
+    const organizationId = params.organizationId?.trim() || null;
+    if (organizationId && !IsValidUUID(organizationId)) {
+        throw new Error('Space refused: the organization id is not valid.');
     }
 
     const system = await WellKnownUserSource.Instance.GetSystemUser(params.provider);
@@ -221,6 +234,8 @@ export async function EnsureSpaceForRecord(
     newSpace.SpaceTypeID = spaceType.ID;
     newSpace.OwnerID = params.contextUser.ID;
     newSpace.ParentID = parentId;
+    // A sub-space's organization is its parent's; the space's own validation stamps it. A root takes the one the caller named.
+    if (!parentId && organizationId) newSpace.OrganizationID = organizationId;
     newSpace.InheritsMembership = params.inheritsMembership ?? false;
 
     const attached = typeof newSpace.EnsureISAChild === 'function' ? await newSpace.EnsureISAChild() : null;
@@ -262,7 +277,7 @@ export async function EnsureSpaceForRecord(
         ownerSeat.Band = 'Team';
         ownerSeat.Status = 'Active';
         if (!(await ownerSeat.Save())) {
-            throw new Error(ownerSeat.LatestResult?.CompleteMessage || 'Failed to assign owner seat for anchored space.');
+            throw new Error(`The space's owner could not be seated: ${ownerSeat.LatestResult?.CompleteMessage || 'unknown error'}`);
         }
         createdSeat = ownerSeat;
 
@@ -302,20 +317,8 @@ export async function EnsureSpaceForRecord(
                 // Rollback best effort before conflict recovery
             }
         } else {
-            if (createdSeat) {
-                try {
-                    await createdSeat.Delete();
-                } catch {
-                    // Compensating cleanup best effort
-                }
-            }
-            if (spaceSaved) {
-                try {
-                    await newSpace.Delete();
-                } catch {
-                    // Compensating cleanup best effort
-                }
-            }
+            // The space without its anchor would be found by nobody: take back what was written, the seat before its space
+            await takeBack(createdSeat, spaceSaved ? newSpace : null);
         }
 
         const errMessage = error instanceof Error ? error.message : String(error);
@@ -332,5 +335,19 @@ export async function EnsureSpaceForRecord(
         }
 
         throw error instanceof Error ? error : new Error(errMessage);
+    }
+}
+
+/** Undoes a half-made space on a provider with no transactions. A failure here is logged: the refusal that caused it is what the caller hears. */
+async function takeBack(seat: mjBizAppsCollaborationSpaceMemberEntity | null, space: mjBizAppsCollaborationSpaceEntity | null): Promise<void> {
+    try {
+        if (seat && !(await seat.Delete())) {
+            LogError(`EnsureSpaceForRecord could not take back the owner seat ${seat.ID}: ${seat.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+        if (space && !(await space.Delete())) {
+            LogError(`EnsureSpaceForRecord could not take back the space ${space.ID}: ${space.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+    } catch (error) {
+        LogError(`EnsureSpaceForRecord could not take back a half-made space: ${error instanceof Error ? error.message : String(error)}`);
     }
 }

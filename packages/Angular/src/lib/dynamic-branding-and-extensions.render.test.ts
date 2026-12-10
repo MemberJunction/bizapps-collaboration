@@ -54,6 +54,7 @@ import {
     type SpaceSettingsSectionDescriptor,
     type SpaceTabDescriptor,
     type SpaceUIContext,
+    type AfterSpaceOpenedEvent,
 } from '@mj-biz-apps/collaboration-ng-widgets';
 import { ApprovalInboxComponent, MyTasksComponent, TaskEditPanelComponent } from '@mj-biz-apps/tasks-ng';
 import { CollabSpaceWorkWorkspaceComponent } from './space-work-workspace.component.ts';
@@ -305,7 +306,10 @@ function createProviderMock(options: {
 
     const runSingleView = async (params: { EntityName: string; ExtraFilter?: string }) => {
         if (params.EntityName === 'MJ_BizApps_Collaboration: Spaces') {
-            return { Success: true, Results: options.rawSpaces };
+            // A read of one space by its id returns that space's row only
+            const byId = /^ID = '([0-9a-fA-F-]+)'$/.exec(params.ExtraFilter ?? '');
+            const rows = byId ? options.rawSpaces.filter((row) => row.ID.toLowerCase() === byId[1].toLowerCase()) : options.rawSpaces;
+            return { Success: true, Results: rows };
         }
         if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
             return {
@@ -1217,5 +1221,195 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
         expect(hostEl.querySelector('mjc-space-work-workspace')).toBeNull();
         expect(hostEl.querySelector('mjc-space-work')).toBeNull();
         expect(hostEl.querySelector('[data-testid="contributed-tab-stage"] .custom-work-body')?.textContent).toContain(`Custom Full-Width Work for ${SPACE_ID}`);
+    });
+});
+
+describe('AfterSpaceOpened: the driver preloads its data and the header is rebuilt when it is ready', () => {
+    const SECOND_SPACE_ID = '55555555-5555-4555-8555-555555555555';
+
+    interface PendingOpen {
+        spaceId: string;
+        resolve: () => void;
+        reject: (err: Error) => void;
+    }
+
+    /** A driver whose chips and actions need data it loads in AfterSpaceOpened, like Credentialing's and Committees'. */
+    class PreloadingDriver extends BaseSpaceTypeUIDriver {
+        public static readonly opens: PendingOpen[] = [];
+        public static readonly loaded = new Set<string>();
+        public static chipCalls = 0;
+
+        public override AfterSpaceOpened(event: AfterSpaceOpenedEvent): Promise<void> {
+            return new Promise<void>((resolveFn, rejectFn) => {
+                PreloadingDriver.opens.push({
+                    spaceId: event.spaceId,
+                    resolve: () => {
+                        PreloadingDriver.loaded.add(event.spaceId.toLowerCase());
+                        resolveFn();
+                    },
+                    reject: rejectFn,
+                });
+            });
+        }
+
+        public override GetHeaderChips(ctx: SpaceUIContext, defaultChips: SpaceHeaderChipDescriptor[]): SpaceHeaderChipDescriptor[] {
+            PreloadingDriver.chipCalls += 1;
+            const id = ctx.space?.ID?.toLowerCase() ?? '';
+            return PreloadingDriver.loaded.has(id)
+                ? [...defaultChips, { key: 'preloaded-chip', label: `Preloaded ${id}`, variant: 'info', sortKey: 1 }]
+                : defaultChips;
+        }
+
+        public override GetHeaderActions(ctx: SpaceUIContext, defaultActions: SpaceHeaderActionDescriptor[]): SpaceHeaderActionDescriptor[] {
+            const id = ctx.space?.ID?.toLowerCase() ?? '';
+            return PreloadingDriver.loaded.has(id)
+                ? [...defaultActions, { key: 'preloaded-action', label: 'Record decision', action: () => undefined, sortKey: 1 }]
+                : defaultActions;
+        }
+    }
+
+    async function openHarness(driverKey: string): Promise<{
+        comp: CollaborationSectionResource;
+        settle: () => Promise<void>;
+        fixture: ReturnType<typeof TestBed.createComponent<CollaborationSectionResource>>;
+    }> {
+        PreloadingDriver.opens.length = 0;
+        PreloadingDriver.loaded.clear();
+        PreloadingDriver.chipCalls = 0;
+        MJGlobal.Instance.ClassFactory.Register(BaseSpaceTypeUIDriver, PreloadingDriver, driverKey, 1);
+
+        const spaceEntityInfo = buildSpaceEntityInfo();
+        const spaceType = new mjBizAppsCollaborationSpaceTypeEntity(buildEntityInfoWithFields(
+            'entity-space-types-1',
+            'MJ_BizApps_Collaboration: Space Types',
+            ['ID', 'Code', 'Name', 'UIDriverClass', 'MessagingPanel', 'LibraryPanel', 'WorkPanel', 'DefaultBand'],
+        ));
+        spaceType.ID = TYPE_ID;
+        spaceType.Code = 'example-board';
+        spaceType.Name = 'Board';
+        spaceType.UIDriverClass = driverKey;
+        spaceType.MessagingPanel = true;
+        spaceType.LibraryPanel = true;
+        spaceType.WorkPanel = true;
+        spaceType.DefaultBand = 'Shared';
+
+        const rawSpace = (id: string, name: string): CollaborationSectionResource['rawSpaces'][number] => ({
+            ID: id,
+            Name: name,
+            Description: '',
+            SpaceTypeID: TYPE_ID,
+            OwnerID: USER_ID,
+            InheritsMembership: true,
+            StatusID: ACTIVE_STATUS_ID,
+            ClosedAt: null,
+        } as CollaborationSectionResource['rawSpaces'][number]);
+
+        const { providerStub } = createProviderMock({
+            spaceEntityInfo,
+            rawSpaces: [rawSpace(SPACE_ID, 'Audit Committee'), rawSpace(SECOND_SPACE_ID, 'Finance Committee')],
+            loadSpaceEntity: async () => {
+                const entity = new mjBizAppsCollaborationSpaceEntity(spaceEntityInfo);
+                vi.spyOn(entity, 'Load').mockImplementation(async (id: string) => {
+                    entity.ID = id;
+                    entity.Name = UUIDsEqualLoose(id, SPACE_ID) ? 'Audit Committee' : 'Finance Committee';
+                    entity.SpaceTypeID = TYPE_ID;
+                    entity.OwnerID = USER_ID;
+                    entity.InheritsMembership = true;
+                    return true;
+                });
+                return entity;
+            },
+            spaceType,
+            statusEntities: [
+                makeStatusEntity(ACTIVE_STATUS_ID, SHIPPED_STATUSES[0]),
+                makeStatusEntity(PAUSED_STATUS_ID, SHIPPED_STATUSES[1]),
+                makeStatusEntity(CLOSED_STATUS_ID, SHIPPED_STATUSES[2]),
+            ],
+        });
+
+        configureProductionSectionTestBed({ queryParams: { view: 'home' } });
+        spyOnSectionProviders(providerStub);
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.Data = { Configuration: { tabId: 'tab-1', queryParams: { view: 'home' } } } as CollaborationSectionResource['Data'];
+        fixture.detectChanges();
+        await flushAsyncWork();
+        // Loading the section opens the first space by itself; the tests count the openings they make
+        PreloadingDriver.opens.length = 0;
+        const settle = async (): Promise<void> => {
+            await flushAsyncWork();
+            fixture.detectChanges();
+            await fixture.whenStable();
+        };
+        return { comp, settle, fixture };
+    }
+
+    function UUIDsEqualLoose(a: string, b: string): boolean {
+        return a.toLowerCase() === b.toLowerCase();
+    }
+
+    function chipKeys(comp: CollaborationSectionResource): string[] {
+        return comp.headerContributedChips.map((c) => c.key);
+    }
+
+    it('calls AfterSpaceOpened once when a space opens, and rebuilds the chips and actions when it resolves', async () => {
+        const { comp, settle, fixture } = await openHarness('after-opened-driver-1');
+        comp.onSpaceOpenRequested(SECOND_SPACE_ID);
+        await settle();
+
+        expect(PreloadingDriver.opens.map((o) => o.spaceId.toLowerCase())).toEqual([SECOND_SPACE_ID]);
+        expect(chipKeys(comp)).not.toContain('preloaded-chip');
+
+        PreloadingDriver.opens[0].resolve();
+        await settle();
+
+        // Rebuilding the UI must not tell the driver again
+        expect(PreloadingDriver.opens).toHaveLength(1);
+        expect(chipKeys(comp)).toContain('preloaded-chip');
+        expect(comp.headerContributedActions.map((a) => a.key)).toContain('preloaded-action');
+        // OnPush: the rebuilt header reaches the template
+        const header = (fixture.nativeElement as HTMLElement).querySelector('mjc-space-header');
+        expect(header?.textContent).toContain(`Preloaded ${SECOND_SPACE_ID}`);
+    });
+
+    it('keeps the default header and logs when AfterSpaceOpened rejects', async () => {
+        const { comp, settle } = await openHarness('after-opened-driver-2');
+        comp.onSpaceOpenRequested(SECOND_SPACE_ID);
+        await settle();
+        const before = chipKeys(comp);
+        const errorSpy = vi.spyOn(console, 'error');
+
+        PreloadingDriver.opens[0].reject(new Error('bundle read failed'));
+        await settle();
+
+        expect(errorSpy.mock.calls.some((args) => args.some((a) => String(a).includes('failed in AfterSpaceOpened') && String(a).includes('bundle read failed')))).toBe(true);
+
+        expect(chipKeys(comp)).toEqual(before);
+        expect(chipKeys(comp)).not.toContain('preloaded-chip');
+        expect(comp.activeSpaceId.toLowerCase()).toBe(SECOND_SPACE_ID);
+        expect(comp.tabs.map((t) => t.id)).toContain('Overview');
+    });
+
+    it('ignores an AfterSpaceOpened that resolves after the person moved to another space', async () => {
+        const { comp, settle } = await openHarness('after-opened-driver-3');
+        comp.onSpaceOpenRequested(SECOND_SPACE_ID);
+        await settle();
+        comp.onSpaceOpenRequested(SPACE_ID);
+        await settle();
+
+        expect(PreloadingDriver.opens.map((o) => o.spaceId.toLowerCase())).toEqual([SECOND_SPACE_ID, SPACE_ID]);
+        const callsBefore = PreloadingDriver.chipCalls;
+
+        // The first space's data arrives late: the second space's header is not rebuilt for it
+        PreloadingDriver.opens[0].resolve();
+        await settle();
+        expect(PreloadingDriver.chipCalls).toBe(callsBefore);
+        expect(chipKeys(comp)).not.toContain('preloaded-chip');
+
+        // The second space's own data still rebuilds it
+        PreloadingDriver.opens[1].resolve();
+        await settle();
+        expect(chipKeys(comp)).toContain('preloaded-chip');
+        expect(comp.headerContributedChips.find((c) => c.key === 'preloaded-chip')?.label).toBe(`Preloaded ${SPACE_ID}`);
     });
 });

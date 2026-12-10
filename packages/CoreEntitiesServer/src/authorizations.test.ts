@@ -37,6 +37,7 @@ function createMockAuthorizations(grants: {
     lifecycleAllowedRoles?: string[];
     administerAllowedRoles?: string[];
     issueInviteLinksAllowedRoles?: string[];
+    everyOrganizationAllowedRoles?: string[];
 }) {
     const root = new AuthorizationInfo();
     root.ID = ROOT_AUTH_ID;
@@ -92,7 +93,16 @@ function createMockAuthorizations(grants: {
         value: (user: UserInfo) => user?.UserRoles?.some(r => r.Role && (grants.issueInviteLinksAllowedRoles ?? []).includes(r.Role)) ?? false,
     });
 
-    return [root, typesAuth, spacesAuth, lifecycleAuth, administerAuth, issueLinksAuth];
+    const everyOrganizationAuth = new AuthorizationInfo();
+    everyOrganizationAuth.ID = 'CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC';
+    everyOrganizationAuth.Name = 'Administer Spaces of Every Organization';
+    everyOrganizationAuth.ParentID = ROOT_AUTH_ID;
+    everyOrganizationAuth.IsActive = true;
+    Object.defineProperty(everyOrganizationAuth, 'UserCanExecute', {
+        value: (user: UserInfo) => user?.UserRoles?.some(r => r.Role && (grants.everyOrganizationAllowedRoles ?? []).includes(r.Role)) ?? false,
+    });
+
+    return [root, typesAuth, spacesAuth, lifecycleAuth, administerAuth, issueLinksAuth, everyOrganizationAuth];
 }
 
 function createMockProvider(options: {
@@ -269,6 +279,15 @@ describe("the 'Administer Spaces' authorization", () => {
 
     it('is refused when the authorization is missing, rather than assumed', () => {
         assert.equal(CollaborationEngine.Instance.UserMayAdministerSpaces(withRoles('UI'), createMockProvider({ authorizations: [] })), false);
+    });
+
+    it("does not carry 'Administer Spaces of Every Organization': that one is held by its own grant, and refused when missing", () => {
+        const engine = CollaborationEngine.Instance;
+        const shipped = createMockProvider({ authorizations: createMockAuthorizations({ typesAllowedRoles: [], spacesAllowedRoles: [], administerAllowedRoles: ['UI', 'Developer', 'Integration'], everyOrganizationAllowedRoles: ['Developer', 'Integration'] }) });
+        assert.equal(engine.UserMayAdministerSpaces(withRoles('UI'), shipped), true);
+        assert.equal(engine.UserMayAdministerEveryOrganization(withRoles('UI'), shipped), false, "a UI user administers spaces, not every organization's");
+        assert.equal(engine.UserMayAdministerEveryOrganization(withRoles('Developer'), shipped), true);
+        assert.equal(engine.UserMayAdministerEveryOrganization(withRoles('Developer'), createMockProvider({ authorizations: [] })), false);
     });
 
     it('evaluates Issue Space Invite Links and staff authorizations by grant rather than role name', () => {

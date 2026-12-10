@@ -9,8 +9,9 @@ import { failDelete, refusalOf, resolveSpaceDriver, driverBaseContext, subtypeOf
 import { ServerDriverRegistry } from './server-driver-registry.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
 import { syncRoomEditGrantsForSpace } from './room-edit-grants.js';
+import { SpaceOrganizationAccess } from './space-organization-access.js';
 import { syncSharedTranscriptAndNoteGrantsForSpace } from './space-transcript-sharing.js';
-import { parseUuid } from './uuid.js';
+import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Members';
 
@@ -99,6 +100,13 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
             if (spaceTypeAudience(context.typeId, context.typeConfiguration) === 'StaffOnly') {
                 return fail(result, 'SpaceRoleTypeID', "Invite refused: this space's type seats staff only, so a role that cannot see the Team band has no seat here.");
             }
+        }
+        // The organization boundary on a seat: in an organization's space, a role that sees the Team band is held only by someone who
+        // belongs to the organization. An outsider is seated, but on a role that cannot see Team (the Shared band).
+        const organizationId = context.spaces[0]?.organizationId ?? null;
+        if (organizationId && context.role.canSeeTeamBand && this.Status !== 'Removed' && (!this.IsSaved || this.Fields.some((field) => (field.Name === 'SpaceRoleTypeID' || field.Name === 'Status') && field.Dirty))) {
+            const refusal = await teamSeatOrganizationRefusal(organizationId, invitee, user, this.ProviderToUse);
+            if (refusal) return fail(result, 'SpaceRoleTypeID', refusal);
         }
         const occupied = this.IsSaved && previous && previous !== 'Removed' ? Math.max(0, context.memberCount - 1) : context.memberCount;
         const currentRoleId = this.IsSaved ? parseUuid(String(this.Fields.find((field) => field.Name === 'SpaceRoleTypeID')?.OldValue ?? roleId)) : null;
@@ -304,6 +312,22 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
         }
         return ok;
     }
+}
+
+/**
+ * Why the person may not hold a seat that sees the Team band in a space of the organization, or null when they may: they belong to
+ * it, or the system user writes the seat (a host's own sync, which decides membership by its own rules). An outsider is told to take
+ * a role that cannot see Team.
+ */
+export async function teamSeatOrganizationRefusal(organizationId: string, inviteeUserId: string, writer: UserInfo, provider: object): Promise<string | null> {
+    const md = asMetadata(provider);
+    if (!md) return 'Invite refused: the provider cannot read organization membership.';
+    try {
+        if (await SpaceOrganizationAccess.Current.MayHoldTeamSeat(organizationId, inviteeUserId, writer, md)) return null;
+    } catch (error) {
+        return `Invite refused: organization membership could not be read: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    return "Invite refused: this person does not belong to the space's organization, so they may hold only a role that cannot see the Team band, such as Outside member or Guest.";
 }
 
 function previousStatus(entity: SpaceMemberEntityServer): 'Invited' | 'Active' | 'Removed' | null {

@@ -249,6 +249,11 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
         return this.Base.UserMayAdministerSpaces(user, provider);
     }
 
+    /** Whether a user holds the 'Administer Spaces of Every Organization' authorization (see the base engine). */
+    public UserMayAdministerEveryOrganization(user: UserInfo, provider?: IMetadataProvider): boolean {
+        return this.Base.UserMayAdministerEveryOrganization(user, provider);
+    }
+
     /** Whether a user holds the 'Issue Space Invite Links' authorization (see the base engine). */
     public UserCanIssueSpaceInviteLinks(user: UserInfo, provider?: IMetadataProvider): boolean {
         return this.Base.UserCanIssueSpaceInviteLinks(user, provider);
