@@ -21,8 +21,8 @@ export default defineConfig({
       : {}),
   },
   test: {
-    // The logic tests run on node:test; vitest runs rendered and Angular __tests__ specs
-    include: ['src/**/*.render.test.ts', 'src/__tests__/**/*.spec.ts'],
-    server: { deps: { inline: [/@memberjunction\/ng-/, /@mj-biz-apps\/tasks-ng/, /@angular\//] } },
+    // The logic tests run on node:test; vitest runs rendered, lib component specs, and Angular __tests__ specs
+    include: ['src/**/*.render.test.ts', 'src/lib/**/*.spec.ts', 'src/__tests__/**/*.spec.ts'],
+    server: { deps: { inline: [/@memberjunction\/ng-/, /@memberjunction\/ui-primitives-core/, /@mj-biz-apps\/tasks-ng/, /@angular\//] } },
   },
 });

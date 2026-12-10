@@ -4,7 +4,7 @@ Collaboration's Explorer surface: the client bootstrap, the Explorer resource be
 
 - **Layer:** `surface` (L3), the only layer that touches Explorer.
 - **In `mj-app.json`:** client, `bootstrap`, with `startupExport` `LoadBizAppsCollaborationClient`.
-- **Depends on:** `collaboration-core`, `collaboration-engine-base`, `collaboration-entities` and `collaboration-ng-widgets`. Peers: Angular 21 (`common`, `core`, `forms`), MJ's `conversations-runtime`, `core`, `core-entities`, `global`, `ng-base-application`, `ng-base-forms`, `ng-conversations`, `ng-entity-viewer`, `ng-link-directives`, `ng-shared`, `ng-shared-generic` and `ng-ui-components`, and bizapps-tasks' `tasks-entities` and `tasks-ng`.
+- **Depends on:** `collaboration-core`, `collaboration-engine-base`, `collaboration-entities` and `collaboration-ng-widgets`. Peers: Angular 21 (`common`, `core`, `forms`, `^21.2.22`), MJ's `conversations-runtime`, `core`, `core-entities`, `global`, `interactive-component-types`, `ng-base-application`, `ng-base-forms`, `ng-conversations`, `ng-dashboard-viewer`, `ng-entity-viewer`, `ng-link-directives`, `ng-react`, `ng-shared`, `ng-shared-generic`, `ng-ui-components` and `ui-primitives-core` (`^6.3.0-edge.1` caret peers with `6.3.0-edge.1` dev anchors), and bizapps-tasks' `tasks-entities` and `tasks-ng`.
 
 ## What's in it
 
@@ -18,15 +18,20 @@ Collaboration's Explorer surface: the client bootstrap, the Explorer resource be
   - a space's page, with Overview, Library, Work (list, board and timeline), Chat, People, Settings, and any tabs a type or another app contributes;
   - the share, upload, new-conversation and New space dialogs. New space is offered from the rail's + to someone who holds *Administer Spaces* and may create Space rows: it lists the active types, draws a type's details when the type names a subtype, and asks the server's `CreateSpace` to write the space, its subtype and the person's owner seat in one transaction. When kinds are picked in quick succession, only the latest pick's draft reaches the screen (`NewSpacePicks`, over `LatestOnly`).
 - A space whose type names a subtype shows its details in a Details card in Settings, editable by someone who may change settings, and read-only in an About card on the Overview (`src/lib/logic/space-details.ts`).
-- One component draws those details on all three screens (`SpaceDetailsViewComponent`, `src/lib/space-details-view.component.ts`): a component the type's UI driver gives; else MJ's form for the subtype through `mj-entity-form-host` (no toolbar, no related entities, no record links), when the subtype's own columns sit in sections of it that hold none of the space's, showing only those sections (`VisibleSectionKeys`); else a field for each column the subtype adds. `planDetailsView` (`src/lib/logic/details-view.ts`) decides which, and `ownFormSections` in `collaboration-entities` finds the sections.
+- One component draws those details on all three screens (`SpaceDetailsViewComponent`, `src/lib/space-details-view.component.ts`): it composes `<mj-surface>`, `<mj-card>` (`[mjCardHeader]`, `[mjCardBody]`), `<mj-badge>`, `<mj-row>` (`[mjRowLeading]`, `[mjRowContent]`), and `<mj-icon>` from `@memberjunction/ui-primitives-core/angular` around a component the type's UI driver gives; else MJ's form for the subtype through `mj-entity-form-host` (no toolbar, no related entities, no record links), when the subtype's own columns sit in sections of it that hold none of the space's, showing only those sections (`VisibleSectionKeys`); else a field for each column the subtype adds (or a `<mj-row>` empty notice when none are configured). `planDetailsView` (`src/lib/logic/details-view.ts`) decides which, and `ownFormSections` in `collaboration-entities` finds the sections.
 - Settings closes and reopens a space, and the confirmation shows what `GetCloseConsequence` says a close will do.
 - The reader's seat decides what the space shows: the chat, the note and the lock (`chatState`, `src/lib/logic/chat-state.ts`), a band choice for an upload, the roles to grant. While the page is still checking the seat, the chat waits. When the check fails, the chat says the page couldn't check, and one alert above the space offers Try again; the reader isn't treated as seatless.
 - The query parameters are `view`, `space`, `tab`, `item`, `conv` and `workView`, and back and forward restore them. It calls `SetAgentContext` and `NotifyLoadComplete()`.
 - The page's decisions that don't need Angular live in `src/lib/logic/`, as plain functions with their own tests.
 
-**`CollaborationNoAccessComponent`** (`src/lib/no-access.component.ts`, selector `mjc-no-access`) is the branded page for someone with no seat on a space. It uses MJ's `mj-empty-state`, and its text comes from `lockoutMessage` in `collaboration-core`: a pending invite, a removed seat, or how to get one. Its inputs are `Seats` and `CustomMessage`.
+**`CollaborationNoAccessComponent`** (`src/lib/no-access.component.ts`, selector `mjc-no-access`) is the branded page for someone with no seat on a space. It composes `@memberjunction/ui-primitives-core/angular` (`<mj-surface>`, `<mj-card>`, `<mj-badge>`, `<mj-icon>`) with an FA6 Free Solid `fa-lock` indicator around MJ's `<mj-empty-state>`, and its text comes from `lockoutMessage` in `collaboration-core`: a pending invite, a removed seat, or how to get one. Its inputs are `Seats` and `CustomMessage`.
 
 **Generated forms** (`src/lib/generated/`, from CodeGen) for the eleven entities, in `generated-forms.module.ts`. Never edit them by hand.
+
+## MJ UI Primitives Adoption & Workspace Dependencies
+
+- **Standalone UI Primitives (`@memberjunction/ui-primitives-core/angular`)**: `CollaborationSectionResource` (error state, Home KPIs and space directory, Inbox/Tasks/Files section headers & body cards, unlinked-person notices, and Settings Grants/Anchors/DataReach configuration panels), `SpaceDetailsViewComponent`, and `CollaborationNoAccessComponent` compose `<mj-surface>`, `<mj-card>`, `<mj-stat-tile>`, `<mj-badge>`, `<mj-row>`, and `<mj-icon>` (plus their `[mjSurface*]`, `[mjCard*]`, and `[mjRow*]` slot directives) alongside Font Awesome 6 Free Solid icons (`fa-solid fa-*`) and semantic `--mj-*` tokens.
+- **Workspace Dependency Alignment**: `packages/Angular/package.json` declares `@memberjunction/ui-primitives-core` and `@memberjunction/ng-dashboard-viewer` as `^6.3.0-edge.1` `peerDependencies` (matching `check-dependency-model.mjs` and `check-caret-pins.mjs`) with `6.3.0-edge.1` `devDependencies` anchors, while aligning `@angular/*` peers to `^21.2.22` for joined-workspace resolution with MJ `next`.
 
 ## Build and test
 
@@ -34,7 +39,7 @@ Collaboration's Explorer surface: the client bootstrap, the Explorer resource be
 pnpm --filter @mj-biz-apps/collaboration-ng run build
 ```
 
-The build is `ngc`, into `dist/`. Its `test` script typechecks, runs every `node:test` file in `src/lib/logic/` through a glob (`'src/lib/logic/*.test.ts'`, 149 tests), then runs Vitest on the rendered tests (`*.render.test.ts`, in jsdom: five of the details view, with stand-ins for MJ's form host and fields). The root `pnpm test` runs them too.
+The build is `ngc`, into `dist/`. Its `test` script typechecks, runs every `node:test` file in `src/lib/logic/` through a glob (`'src/lib/logic/*.test.ts'`, 203 tests), then runs Vitest on the rendered tests (`*.render.test.ts`), component specs (`src/lib/**/*.spec.ts` for `CollaborationSectionResource`, `SpaceDetailsViewComponent`, and `CollaborationNoAccessComponent`), and OpenApp parity specs (`src/__tests__/**/*.spec.ts`). The root `pnpm test` runs them too.
 
 ## Not done yet
 

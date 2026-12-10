@@ -7,6 +7,7 @@ import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import type { BaseEntity } from '@memberjunction/core';
 import type { EntityFormConfig } from '@memberjunction/ng-base-forms';
+import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { SpaceDetailsViewComponent } from './space-details-view.component.ts';
 
 beforeAll(() => {
@@ -55,7 +56,10 @@ const record = { EntityInfo: { Name: 'Example Boards' } } as unknown as BaseEnti
 async function render(inputs: Record<string, unknown>) {
     // A test may render twice: each render starts from a fresh test module
     TestBed.resetTestingModule();
-    TestBed.overrideComponent(SpaceDetailsViewComponent, { set: { imports: [CommonModule, FormHostStub, FormFieldStub] } });
+    TestBed.overrideComponent(SpaceDetailsViewComponent, {
+        remove: { imports: [BaseFormsModule] },
+        add: { imports: [FormHostStub, FormFieldStub] },
+    });
     const fixture = TestBed.createComponent(SpaceDetailsViewComponent);
     fixture.componentRef.setInput('Record', record);
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
