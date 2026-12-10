@@ -474,6 +474,9 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Work Surface Preferences'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Accounts'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Account Tokens'), true);
+        assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Account Bindings'), true);
+        assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Account Binding'), true);
+        assert.equal(isPrivateWorkSurfaceEntity('UserConnectedAccountBinding'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: Transcripts'), false);
     });
 });
