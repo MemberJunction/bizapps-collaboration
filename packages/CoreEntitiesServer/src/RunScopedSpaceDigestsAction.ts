@@ -1,0 +1,141 @@
+/**
+ * `Collaboration: Run Scoped Space Digests` MJ Action (`@RegisterClass(BaseAction, ...)`).
+ *
+ * Bridges MJ Scheduled Jobs (`ActionScheduledJobDriver`) and automated workflows
+ * to `CollaborationEngine.Instance.RunScopedSpaceDigests(...)`, extracting typed
+ * parameters (`Cadence`, `SpaceID`, `DryRun`, `ForceWindow`) and returning structured
+ * output parameters (`DeliveredCount`, `SkippedCount`, `CheckpointsAdvancedCount`).
+ */
+import { BaseAction } from '@memberjunction/actions';
+import {
+    type ActionParam,
+    type ActionResultSimple,
+    type RunActionParams,
+} from '@memberjunction/actions-base';
+import { type IMetadataProvider, Metadata } from '@memberjunction/core';
+import { RegisterClass } from '@memberjunction/global';
+import {
+    isSpaceDigestCadence,
+    normalizeNoticeUuid,
+    type SpaceDigestCadence,
+} from '@mj-biz-apps/collaboration-core';
+import { CollaborationEngine } from './CollaborationEngine.js';
+
+export const RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME = 'Collaboration: Run Scoped Space Digests';
+
+function findInputParam(params: readonly ActionParam[], name: string): ActionParam | undefined {
+    const target = name.trim().toLowerCase();
+    return params.find(
+        (p) => (p.Type === 'Input' || p.Type === 'Both') && p.Name.trim().toLowerCase() === target,
+    );
+}
+
+function extractOptionalString(params: readonly ActionParam[], name: string): string | null {
+    const raw = findInputParam(params, name)?.Value;
+    if (raw === null || raw === undefined) return null;
+    const str = String(raw).trim();
+    return str === '' ? null : str;
+}
+
+function extractOptionalBoolean(params: readonly ActionParam[], name: string): boolean | undefined {
+    const raw = findInputParam(params, name)?.Value;
+    if (raw === null || raw === undefined || raw === '') return undefined;
+    if (typeof raw === 'boolean') return raw;
+    const normalized = String(raw).trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0') return false;
+    return undefined;
+}
+
+function setOutputParam(params: ActionParam[], name: string, value: number): void {
+    const target = name.trim().toLowerCase();
+    const existing = params.find((p) => p.Name.trim().toLowerCase() === target);
+    if (existing) {
+        existing.Value = value;
+        return;
+    }
+    params.push({ Name: name, Type: 'Output', Value: value });
+}
+
+/**
+ * Executes reach-verified Collaboration space digests for subscribed members
+ * at the requested cadence (`Daily`, `Weekly`, `Immediate`, or `Custom`).
+ */
+@RegisterClass(BaseAction, RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME)
+export class RunScopedSpaceDigestsAction extends BaseAction {
+    protected async InternalRunAction(params: RunActionParams): Promise<ActionResultSimple> {
+        if (!params.ContextUser) {
+            return {
+                Success: false,
+                ResultCode: 'UNAUTHORIZED',
+                Message: 'Run scoped space digests requires an authenticated ContextUser.',
+            };
+        }
+
+        const rawCadence = extractOptionalString(params.Params, 'Cadence');
+        let cadence: SpaceDigestCadence = 'Daily';
+        if (rawCadence !== null) {
+            if (!isSpaceDigestCadence(rawCadence)) {
+                return {
+                    Success: false,
+                    ResultCode: 'VALIDATION_ERROR',
+                    Message: `Invalid Cadence '${rawCadence}'. Expected Daily, Weekly, Immediate, or Custom.`,
+                };
+            }
+            cadence = rawCadence;
+        }
+
+        const rawSpaceId = extractOptionalString(params.Params, 'SpaceID');
+        let spaceId: string | undefined;
+        if (rawSpaceId !== null) {
+            const normalized = normalizeNoticeUuid(rawSpaceId);
+            if (!normalized) {
+                return {
+                    Success: false,
+                    ResultCode: 'VALIDATION_ERROR',
+                    Message: `Invalid SpaceID '${rawSpaceId}'. Expected a valid UUID.`,
+                };
+            }
+            spaceId = normalized;
+        }
+
+        const dryRun = extractOptionalBoolean(params.Params, 'DryRun');
+        const forceWindow = extractOptionalBoolean(params.Params, 'ForceWindow');
+        const provider: IMetadataProvider = params.Provider ?? Metadata.Provider;
+
+        const outcome = await CollaborationEngine.Instance.RunScopedSpaceDigests(
+            {
+                Cadence: cadence,
+                ...(spaceId ? { SpaceID: spaceId } : {}),
+                ...(dryRun !== undefined ? { DryRun: dryRun } : {}),
+                ...(forceWindow !== undefined ? { ForceWindow: forceWindow } : {}),
+            },
+            params.ContextUser,
+            provider,
+        );
+
+        const skippedCount = outcome.SuppressedCount + outcome.EmptySuppressedCount;
+        setOutputParam(params.Params, 'DeliveredCount', outcome.DeliveredCount);
+        setOutputParam(params.Params, 'SkippedCount', skippedCount);
+        setOutputParam(params.Params, 'CheckpointsAdvancedCount', outcome.CheckpointsAdvancedCount);
+
+        if (!outcome.Success) {
+            return {
+                Success: false,
+                ResultCode: 'FAILED',
+                Message: outcome.ErrorMessage ?? 'Scoped space digest run failed.',
+            };
+        }
+
+        return {
+            Success: true,
+            ResultCode: 'SUCCESS',
+            Message: `Completed ${cadence} scoped space digest run: ${outcome.DeliveredCount} delivered, ${skippedCount} skipped, ${outcome.CheckpointsAdvancedCount} checkpoints advanced.`,
+        };
+    }
+}
+
+/** Retains {@link RunScopedSpaceDigestsAction} in server bundles for `MJGlobal.Instance.ClassFactory`. */
+export function LoadRunScopedSpaceDigestsAction(): void {
+    void RunScopedSpaceDigestsAction;
+}

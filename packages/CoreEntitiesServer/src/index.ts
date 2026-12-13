@@ -266,6 +266,11 @@ export {
 } from './turn-tools.js';
 export type { ResolvedTurnTools, ResolveTurnToolsOptions, SpaceTurnContext, TurnSpaceDataGrant, TurnToolSourceHit } from './turn-tools.js';
 export { RunSpaceDataAction, LoadRunSpaceDataAction } from './RunSpaceDataAction.js';
+export {
+    LoadRunScopedSpaceDigestsAction,
+    RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
+    RunScopedSpaceDigestsAction,
+} from './RunScopedSpaceDigestsAction.js';
 export type { TurnToolsGiven } from './execute-space-chat-turn.js';
 export { IsPeopleEntity, PEOPLE_ENTITY, ResolvePersonIDForUser, ResolveUserIDForPerson, ResolveUserIDsForPeople } from '@mj-biz-apps/common-entities';
 export {

@@ -32,6 +32,7 @@ import {
     LoadCollaborationPromptComponentResolver,
     LoadCollaborationRecordAccessProjector,
     LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadRunScopedSpaceDigestsAction,
     LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 import { InstallCollaborationCommsV2Bridge } from './comms-v2-bridge.js';
@@ -124,6 +125,7 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadCollaborationPromptComponentResolver();
     LoadCollaborationRecordAccessProjector();
     LoadCollaborationSpaceItemArtifactPermissionDelegate();
+    LoadRunScopedSpaceDigestsAction();
     LoadSpaceAudienceActions();
     installPostgresProviderPrototypeHookFromServer();
     try {
