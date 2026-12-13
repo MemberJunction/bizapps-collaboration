@@ -208,5 +208,47 @@
         }
       ]
     }
+  },
+  {
+    "primaryKey": {
+      "ID": "A4F2C819-3D10-4E85-9B44-110203040505"
+    },
+    "fields": {
+      "Name": "Collaboration: Run Scoped Space Digests",
+      "Description": "Runs reach-verified scoped space digests for subscribed members at the requested cadence (Daily or Weekly) and advances monotonic delivery checkpoints.",
+      "Type": "Custom",
+      "Status": "Active",
+      "DriverClass": "Collaboration: Run Scoped Space Digests",
+      "CodeApprovalStatus": "Approved",
+      "IconClass": "fa-solid fa-envelope-open-text"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040551" },
+          "fields": { "ActionID": "@parent:ID", "Name": "Cadence", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Digest cadence to execute: Daily, Weekly, Immediate, or Custom (defaults to Daily)." }
+        },
+        {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040552" },
+          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Optional Space ID filter limiting digest evaluation to a single space." }
+        },
+        {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040553" },
+          "fields": { "ActionID": "@parent:ID", "Name": "DryRun", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "When true, evaluates digests without dispatching notifications or advancing checkpoints." }
+        },
+        {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040554" },
+          "fields": { "ActionID": "@parent:ID", "Name": "DeliveredCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of non-empty digests dispatched." }
+        },
+        {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040555" },
+          "fields": { "ActionID": "@parent:ID", "Name": "SkippedCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of candidates suppressed (empty, muted, opted-out, quiet hours, or window not due)." }
+        },
+        {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040556" },
+          "fields": { "ActionID": "@parent:ID", "Name": "CheckpointsAdvancedCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of monotonic digest checkpoints persisted." }
+        }
+      ]
+    }
   }
 ]

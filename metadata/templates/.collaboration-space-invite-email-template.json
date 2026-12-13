@@ -1,0 +1,29 @@
+[
+  {
+    "primaryKey": {
+      "ID": "E9A1B2C3-4D5E-4F60-8A7B-100000000004"
+    },
+    "fields": {
+      "Name": "Collaboration Space Invite - Email",
+      "Description": "Branded HTML email template for Collaboration space invitations (magic-link and external IdP onboarding).",
+      "UserID": "@lookup:MJ: Users.Name=System",
+      "IsActive": true
+    },
+    "relatedEntities": {
+      "MJ: Template Contents": [
+        {
+          "primaryKey": {
+            "ID": "E9A1B2C3-4D5E-4F60-8A7B-100000000104"
+          },
+          "fields": {
+            "TemplateID": "@parent:ID",
+            "TypeID": "@lookup:MJ: Template Content Types.Name=HTML",
+            "TemplateText": "@file:templates/collaboration-space-invite-email.html",
+            "Priority": 100,
+            "IsActive": true
+          }
+        }
+      ]
+    }
+  }
+]

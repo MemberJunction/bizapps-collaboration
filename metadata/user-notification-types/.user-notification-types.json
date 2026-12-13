@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "In-app notice that an item was shared. Email and SMS stay off. There is no template."
+      "In-app notice that an item was shared. Email uses the Instant Alert template when enabled by user or host preference."
     ],
     "primaryKey": {
       "ID": "A4B298C5-2D9E-471F-82B0-B962DA5150A8"
@@ -12,12 +12,13 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
     "_comments": [
-      "Sent once per member when a space enters a status whose NotifyMembersOnEnter is on (Paused, Closed by default): 'X paused Northwind relationship'. In-app by default; email off until a template exists. A person's act, so its origin is Person and MJ: Scoped Notification Configs may still quiet it per application or role."
+      "Sent once per member when a space enters a status whose NotifyMembersOnEnter is on (Paused, Closed by default): 'X paused Northwind relationship'. In-app by default; email off by default using the Instant Alert template."
     ],
     "primaryKey": {
       "ID": "E43EEBA0-BB53-413F-A159-D05A30A86D81"
@@ -28,12 +29,13 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
     "_comments": [
-      "Sent when a person is invited to a space via an external identity provider without a magic link. In-app by default; email sent through the host communication provider when configured."
+      "Sent when a person is invited to a space via an external identity provider or magic link. In-app by default; email rendered through the Space Invite template when configured."
     ],
     "primaryKey": {
       "ID": "C94610C1-82E9-438E-869E-B0FF48E91207"
@@ -44,7 +46,8 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Space Invite - Email"
     }
   },
   {
@@ -60,7 +63,8 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
@@ -76,7 +80,8 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
@@ -92,7 +97,8 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
@@ -108,7 +114,8 @@
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
@@ -124,7 +131,8 @@
       "DefaultInApp": 1,
       "DefaultEmail": 1,
       "DefaultSMS": 0,
-      "AllowUserPreference": 1
+      "AllowUserPreference": 1,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Daily Digest - Email"
     }
   }
 ]
