@@ -22,7 +22,9 @@ import {
     PreviewScopedSpaceDigestOperation,
     ROUTE_COLLABORATION_NOTIFICATIONS_OPERATION_KEY,
     RouteCollaborationNotificationsOperation,
+    RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
     RUN_SCOPED_SPACE_DIGESTS_OPERATION_KEY,
+    RunScopedSpaceDigestsAction,
     RunScopedSpaceDigestsOperation,
     SPACE_PARTICIPANT_ROLE_AUDIT_OPERATION_KEY,
     SpaceParticipantRoleAuditOperation,
@@ -120,5 +122,12 @@ describe('Server bootstrap security audit registration', () => {
         assert.ok(opUpdateCheckpoint instanceof UpdateSpaceDigestCheckpointOperation);
         assert.ok(GetCollaborationCommsV2Transport() instanceof MJCommsV2NotificationTransport);
         assert.ok(typeof GetCollaborationCommsV2DirectMessageDispatcher() === 'function');
+
+        const baseActionClass = Object.getPrototypeOf(RunScopedSpaceDigestsAction) as typeof RunScopedSpaceDigestsAction;
+        const digestAction = MJGlobal.Instance.ClassFactory.CreateInstance<RunScopedSpaceDigestsAction>(
+            baseActionClass,
+            RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
+        );
+        assert.ok(digestAction instanceof RunScopedSpaceDigestsAction);
     });
 });

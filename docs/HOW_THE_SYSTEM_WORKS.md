@@ -162,11 +162,15 @@ The engine reads space-role flags. It never compares space-role names.
 
 CodeGen emits an `All…` query only when `AllowAllRowsAPI` is 1. Every Collaboration entity leaves that flag at 0, so this app generates no `All…` route. MemberJunction 6.1.3 still ships `All…` queries for metadata entities such as Users and Roles; each appends the caller's read filter. None covers Conversations, Conversation Details or Files, and BizApps Tasks generates none. The lane is as safe as the grants: a NULL filter on a Space Participant read row would open it, and `scripts/persona-check.sql` asserts there's no such row and that every Collaboration entity keeps `AllowAllRowsAPI` at 0.
 
+## Dual-dialect PostgreSQL and declarative metadata
+
+- **PostgreSQL migration parity:** `migrations-pg/*.pg.sql` provides split-baked PostgreSQL counterparts (carrying `-- @mj-pg-provenance: split-bake v1` headers) for every SQL Server migration in `migrations/*.sql`, including recursive SQL set-returning reach functions, views, CRUD routines, and column additions such as `Space.ImageURL`.
+- **Notifications and scheduled digests:** Branded HTML email templates (`metadata/templates/`) for instant alerts, daily/weekly digests, and space invitations are linked by `metadata/user-notification-types/`, while daily/weekly digest schedules (`metadata/scheduled-jobs/`) invoke `Collaboration: Run Scoped Space Digests` and ship `Disabled` by default until an administrator enables them.
+- **Application navigation:** `metadata/applications/.applications.json` registers consolidated `DefaultNavItems` bound to `CollaborationSectionResource` alongside app theme color and navigation style metadata.
+
 ## What isn't built yet
 
 Each of these is an item in the plan.
-
-- **PostgreSQL (B11).** `fnCollaborationAccess`, the other access functions and the filter text are T-SQL (`TRY_CAST`, bracketed schema names). A PostgreSQL host needs its own dialect of each.
 - **The one-off reviewer's link (A12.7) and external IdP invites.** MJ's `CreateInvite` doesn't accept a resource ID, so this app writes no resource share. An email invitation saves a seat through the seat gate, and grants access to the `SpaceType.TargetApplicationID` application (falling back gracefully to Collaboration when NULL).
   - **Magic-link mode (`magicLink.enabled: true`):** the sign-in link is an app session for `Space Participant`. It's emailed when the host sets `magicLink.communicationProvider`. Otherwise the raw URL is returned only to a user whose MJ user type is `Owner`, or who holds a role in `magicLink.inviteIssuerRoleNames`. A space owner who is neither gets the seat and no URL.
   - **External IdP mode (`magicLink.enabled: false`, `magicLink.idpInvites: true` or `MAGIC_LINK_IDP_INVITES=true` / `COLLABORATION_IDP_INVITES=true`):** explicitly opted in by the host. Without `magicLink.enabled` OR `magicLink.idpInvites`, invites are refused with zero writes. Both paths require `Space Participant` in `magicLink.grantableRoleNames`. Don't change `restrictedRoleName`: it's the host's default for every app.

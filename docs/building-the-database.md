@@ -30,16 +30,18 @@ when `mj` is not on the path of the member you are in.
 3. **Common's People setting:** from bizapps-common, `mj sync push --dir=metadata --include=entities`. A full push of common
    failed on a record of its own ("Display Name cannot be null") until common fixed that record, and pushing only this directory
    works either way. The push writes `sync` blocks back into common's files; put them back as they were.
-4. **This app's migrations:** `pnpm run mj:migrate`. `migrations/` holds one baseline, `B202610012101__v0.1.x__Baseline.sql`:
+4. **This app's migrations:** `pnpm run mj:migrate` for SQL Server (`migrations/`), or apply the split-baked PostgreSQL counterparts in `migrations-pg/*.pg.sql` (carrying `-- @mj-pg-provenance: split-bake v1` headers and preserving parity across entities, fields, constraints, indexes, views, and procedures). `migrations/` holds one baseline, `B202610012101__v0.1.x__Baseline.sql`:
    the schema's DDL and, under CodeGen's banner, CodeGen's capture as the rows it left in MJ's metadata tables. Skyway applies a
    baseline only to a database with no history for the schema; a database that ran the earlier `V` files keeps them and takes
-   only the `V` files added after the baseline. See [regenerating the baseline](#regenerating-the-baseline) below.
+   only the `V` files added after the baseline. See [regenerating the baseline](#regenerating-the-baseline) below. Feature changes do not commit `*__Metadata_Sync.sql` scripts alongside declarative JSON metadata.
 5. **This app's metadata, in one push:**
 
    ```bash
    mj sync push --dir=metadata
    node scripts/strip-sync-blocks.mjs
    ```
+
+   `metadata/.mj-sync.json` orders declarative directories so `templates/` (instant alerts, daily/weekly digests, and space invites) syncs before `user-notification-types/`, and `actions/` (`Collaboration: Run Scoped Space Digests`) syncs before `scheduled-jobs/` (daily and weekly digest jobs shipped `Disabled` by default until explicitly enabled). Application `DefaultNavItems`, theme `Color`, and `NavigationStyle` live under `metadata/applications/`.
 
    If the push is refused `EXECUTE permission was denied on the object 'spCreateRowLevelSecurityFilter'`, the database's
    MJ_Connect is not db_owner and MJ's Developer permission row on Row Level Security Filters has no EXECUTE grants on its create
