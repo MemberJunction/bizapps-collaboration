@@ -12,6 +12,7 @@ import {
     type UserRoleInfo,
     WellKnownUserSource,
 } from '@memberjunction/core';
+import { NotificationEngine, type NotificationResult, type SendNotificationParams } from '@memberjunction/notifications';
 import type { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
 import { BaseSpaceTypeServerDriver } from '../dist/base-space-type-server-driver.js';
@@ -1263,6 +1264,51 @@ describe('External IdP invite flow when magicLink.enabled = false (CX-7 & CX-6)'
             assert.equal(allowedNotifications.length, 1);
         } finally {
             CollaborationEngine.Instance.SpaceTypeById = origSpaceTypeById;
+        }
+    });
+
+    it('passes SpaceName, ApplicationName, SignInUrl, InviteUrl, and RecipientEmail in templateData for Space Invite notifications (CR-3)', async () => {
+        const state = createStatefulIdpProvider();
+        const caller = new UserInfo(state.provider, { ID: OWNER_USER_ID, Type: 'Owner' });
+        const sentNotifications: IdpSignInNotification[] = [];
+        const capturedCalls: SendNotificationParams[] = [];
+
+        const origConfig = NotificationEngine.Instance.Config.bind(NotificationEngine.Instance);
+        const origSend = NotificationEngine.Instance.SendNotification.bind(NotificationEngine.Instance);
+        NotificationEngine.Instance.Config = async () => {};
+        NotificationEngine.Instance.SendNotification = async (params: SendNotificationParams): Promise<NotificationResult> => {
+            capturedCalls.push(params);
+            return {
+                success: true,
+                deliveryChannels: { inApp: true, email: false, sms: false },
+                inAppNotificationId: 'notif-cr3-1',
+            } as NotificationResult;
+        };
+
+        try {
+            const res = await mintSpaceLink({
+                provider: state.provider,
+                user: caller,
+                spaceId: SPACE_ALPHA_ID,
+                email: 'invite.template@vendor.test',
+                roleId: GUEST_SPACE_ROLE_ID,
+                host: buildIdpHost(sentNotifications),
+            });
+
+            assert.equal(res.ok, true);
+            assert.equal(capturedCalls.length, 1);
+            const call = capturedCalls[0];
+            assert.equal(call.typeNameOrId, 'Collaboration: Space Invite');
+            assert.equal(call.templateData?.SpaceName, 'Acme Supplier Portal');
+            assert.equal(call.templateData?.ApplicationName, 'Vendor Portal');
+            assert.equal(call.templateData?.SignInUrl, 'https://portal.acme.example/app/vendor-portal');
+            assert.equal(call.templateData?.InviteUrl, 'https://portal.acme.example/app/vendor-portal');
+            assert.equal(call.templateData?.RecipientEmail, 'invite.template@vendor.test');
+            assert.ok(typeof call.templateData?.Title === 'string' && call.templateData.Title.includes('Vendor Portal'));
+            assert.ok(typeof call.templateData?.Body === 'string' && call.templateData.Body.includes('Acme Supplier Portal'));
+        } finally {
+            NotificationEngine.Instance.Config = origConfig;
+            NotificationEngine.Instance.SendNotification = origSend;
         }
     });
 });

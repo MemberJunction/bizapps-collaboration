@@ -772,14 +772,25 @@ async function trySendInAppInviteNotification(
     try {
         await NotificationEngine.Instance.Config(false, system, provider);
         const location = notification.spaceName ? `"${notification.spaceName}" in ${notification.applicationName}` : notification.applicationName;
+        const title = `You've been invited to ${notification.applicationName}`;
+        const body = `You were invited to ${location}. Sign in with your organization account at ${notification.signInUrl}.`;
         const result = await NotificationEngine.Instance.SendNotification(
             {
                 userId: notification.userId,
                 typeNameOrId: SPACE_INVITE_NOTIFICATION_TYPE,
-                title: `You've been invited to ${notification.applicationName}`,
-                message: `You were invited to ${location}. Sign in with your organization account at ${notification.signInUrl}.`,
+                title,
+                message: body,
                 resourceTypeId: SPACE_RESOURCE,
                 resourceRecordId: notification.spaceId,
+                templateData: {
+                    Title: title,
+                    Body: body,
+                    SpaceName: notification.spaceName ?? notification.applicationName,
+                    ApplicationName: notification.applicationName,
+                    InviteUrl: notification.signInUrl,
+                    SignInUrl: notification.signInUrl,
+                    RecipientEmail: notification.email,
+                },
                 forceDeliveryChannels: { inApp: true, email: false, sms: false },
             },
             system,
