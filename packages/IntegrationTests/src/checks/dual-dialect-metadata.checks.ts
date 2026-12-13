@@ -31,6 +31,7 @@ import { MJGlobal } from '@memberjunction/global';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import {
     COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     NT1_NOTIFICATION_TYPE_NAMES,
 } from '@mj-biz-apps/collaboration-core';
 import {
@@ -169,6 +170,11 @@ const checks: NamedCheck[] = [
                 notifTypes.find((n) => n.fields.Name === COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME)?.fields.EmailTemplateID ===
                     '@lookup:MJ: Templates.Name=Collaboration Daily Digest - Email',
                 'Digest notification type must reference Collaboration Daily Digest - Email',
+            );
+            Assert(
+                notifTypes.find((n) => n.fields.Name === COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME)?.fields.EmailTemplateID ===
+                    '@lookup:MJ: Templates.Name=Collaboration Weekly Digest - Email',
+                'Weekly Digest notification type must reference Collaboration Weekly Digest - Email',
             );
 
             const jobs = JSON.parse(

@@ -13,6 +13,7 @@ import { MJGlobal } from '@memberjunction/global';
 import {
     COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
     COLLABORATION_NOTIFICATION_PREFERENCES_SETTING_KEY,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     createDefaultCollaborationNotificationPreferences,
     serializeCollaborationNotificationPreferences,
     SPACE_CHATS_ENTITY_ID,
@@ -1087,5 +1088,106 @@ describe('NT-2 EngineBase Scoped Digests, Composite Keyset Pagination & Fail-Clo
         expect(filters.some((f) => f.includes('"Setting" ='))).toBe(true);
         expect(filters.every((f) => !f.includes('InheritsMembership = 1'))).toBe(true);
         expect(filters.every((f) => !/\[[A-Za-z0-9_]+\]/.test(f))).toBe(true);
+    });
+
+    it('selects Collaboration: Weekly Digest for Weekly cadence when seeded and honors user preferences across both types', async () => {
+        const weeklyTypeId = '4a6d8b1e-2c3f-4e5a-9b7c-1d2e3f4a5b06';
+        const evtWeekly = 'eeeeeeee-0000-4000-8000-000000000001';
+        const harness = createDigestMockHarness({
+            events: [
+                {
+                    ID: evtWeekly,
+                    SpaceID: SPACE_ROOT_ID,
+                    ActorUserID: ADMIN_ID,
+                    EventKind: 'Share',
+                    Band: 'Shared',
+                    Title: 'Weekly summary item',
+                    EventTimestamp: '2026-11-23T10:00:00.000Z',
+                },
+            ],
+            settings: [
+                {
+                    ID: '99999999-0000-4000-8000-000000000001',
+                    UserID: TEAM_MEMBER_ID,
+                    Setting: COLLABORATION_NOTIFICATION_PREFERENCES_SETTING_KEY,
+                    Value: serializeCollaborationNotificationPreferences({
+                        ...createDefaultCollaborationNotificationPreferences(),
+                        Digest: { Enabled: true, Cadence: 'Weekly' },
+                    }),
+                },
+                {
+                    ID: '99999999-0000-4000-8000-000000000002',
+                    UserID: SHARED_MEMBER_ID,
+                    Setting: COLLABORATION_NOTIFICATION_PREFERENCES_SETTING_KEY,
+                    Value: serializeCollaborationNotificationPreferences({
+                        ...createDefaultCollaborationNotificationPreferences(),
+                        Digest: { Enabled: true, Cadence: 'Weekly' },
+                    }),
+                },
+            ],
+            // SHARED_MEMBER_ID opted out of Email on base Collaboration: Digest — must be honored for Weekly too
+            mjPrefs: [
+                {
+                    ID: '88888888-0000-4000-8000-000000000001',
+                    UserID: SHARED_MEMBER_ID,
+                    NotificationTypeID: DIGEST_TYPE_ID,
+                    Enabled: true,
+                    InAppEnabled: true,
+                    EmailEnabled: false,
+                    SMSEnabled: false,
+                },
+            ],
+        });
+        harness.store.types.push({
+            ID: weeklyTypeId,
+            Name: COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
+            DefaultInApp: true,
+            DefaultEmail: true,
+            DefaultSMS: false,
+            AllowUserPreference: true,
+        });
+
+        const adminUser = makeUser(ADMIN_ID, { type: 'Owner' });
+        const weeklyRes = await runRunScopedSpaceDigests(harness.provider, adminUser, {
+            Cadence: 'Weekly',
+            SpaceID: SPACE_ROOT_ID,
+            RecipientUserIDs: [TEAM_MEMBER_ID, SHARED_MEMBER_ID],
+            ForceWindow: true,
+            Now: '2026-11-23T12:00:00.000Z',
+        });
+        expect(weeklyRes.Success).toBe(true);
+        const byUser = new Map(weeklyRes.Outcomes.map((o) => [o.RecipientUserID, o]));
+        expect(byUser.get(TEAM_MEMBER_ID)?.Payload?.NotificationTypeName).toBe(
+            COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
+        );
+        expect(byUser.get(TEAM_MEMBER_ID)?.PermittedChannels).toEqual(['InApp', 'Email']);
+        expect(byUser.get(SHARED_MEMBER_ID)?.Payload?.NotificationTypeName).toBe(
+            COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
+        );
+        expect(byUser.get(SHARED_MEMBER_ID)?.PermittedChannels).toEqual(['InApp']);
+
+        // Graceful fallback to Collaboration: Digest when only that row exists
+        harness.store.types = harness.store.types.filter((t) => t.ID !== weeklyTypeId);
+        harness.store.events.push({
+            ID: 'eeeeeeee-0000-4000-8000-000000000002',
+            SpaceID: SPACE_ROOT_ID,
+            ActorUserID: ADMIN_ID,
+            EventKind: 'Share',
+            Band: 'Shared',
+            Title: 'Follow-up weekly summary item',
+            EventTimestamp: '2026-11-26T10:00:00.000Z',
+        });
+        const fallbackRes = await runRunScopedSpaceDigests(harness.provider, adminUser, {
+            Cadence: 'Weekly',
+            SpaceID: SPACE_ROOT_ID,
+            RecipientUserIDs: [TEAM_MEMBER_ID],
+            ForceWindow: true,
+            DryRun: true,
+            Now: '2026-11-30T12:00:00.000Z',
+        });
+        expect(fallbackRes.Success).toBe(true);
+        expect(fallbackRes.Outcomes[0].Payload?.NotificationTypeName).toBe(
+            COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+        );
     });
 });

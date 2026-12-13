@@ -17,6 +17,7 @@ import {
 import { MJGlobal } from '@memberjunction/global';
 import {
     COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     NT1_NOTIFICATION_TYPE_NAMES,
 } from '@mj-biz-apps/collaboration-core';
 import {
@@ -483,9 +484,11 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         }>;
         const instant = notifTypes.find((n) => n.fields.Name === NT1_NOTIFICATION_TYPE_NAMES.Mention);
         const digest = notifTypes.find((n) => n.fields.Name === COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME);
+        const weeklyDigest = notifTypes.find((n) => n.fields.Name === COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME);
         const invite = notifTypes.find((n) => n.fields.Name === 'Collaboration: Space Invite');
         expect(instant?.fields.EmailTemplateID).toBe('@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email');
         expect(digest?.fields.EmailTemplateID).toBe('@lookup:MJ: Templates.Name=Collaboration Daily Digest - Email');
+        expect(weeklyDigest?.fields.EmailTemplateID).toBe('@lookup:MJ: Templates.Name=Collaboration Weekly Digest - Email');
         expect(invite?.fields.EmailTemplateID).toBe('@lookup:MJ: Templates.Name=Collaboration Space Invite - Email');
 
         // Scheduled jobs disabled by default + Action metadata present

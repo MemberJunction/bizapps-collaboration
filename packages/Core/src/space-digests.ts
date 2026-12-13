@@ -11,6 +11,7 @@ import {
     COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
     COLLABORATION_NOTIFICATION_CHANNELS,
     COLLABORATION_SPACE_RESOURCE_TYPE_ID,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     type CollaborationChannelPreferences,
     type CollaborationDigestPreferences,
     type CollaborationNotificationChannel,
@@ -957,9 +958,15 @@ export function assembleScopedDigestForRecipient(
     const recipientChatHandle = recipient.ChatHandle?.trim() || recipientEmail;
     const nowIso = nowUtc.toISOString();
 
+    const defaultDigestTypeName =
+        input.Cadence === 'Weekly'
+            ? COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME
+            : COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME;
+    const resolvedNotificationTypeName = mjType?.Name ?? defaultDigestTypeName;
+
     const payload: CommsV2NotificationPayload = {
         EventType: 'Digest',
-        NotificationTypeName: mjType?.Name ?? COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+        NotificationTypeName: resolvedNotificationTypeName,
         RecipientUserID: recipientId,
         RecipientEmail: recipientEmail,
         RecipientPhone: recipientPhone,
@@ -985,7 +992,7 @@ export function assembleScopedDigestForRecipient(
         },
         TemplateData: {
             EventType: 'Digest',
-            NotificationTypeName: mjType?.Name ?? COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+            NotificationTypeName: resolvedNotificationTypeName,
             Cadence: input.Cadence,
             SpaceID: primarySpaceId,
             SpaceName: primarySpaceName,

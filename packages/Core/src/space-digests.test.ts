@@ -14,6 +14,8 @@ import {
     type DigestRecipientScopeAccess,
 } from './space-digests.ts';
 import {
+    COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     createDefaultCollaborationNotificationPreferences,
     mergeCollaborationNotificationPreferences,
     parseCollaborationNotificationPreferences,
@@ -316,5 +318,42 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
             stripRawMarkdownSyntaxForDigest('## Heading\n**Bold** and _italic_ with [link](https://x.test) and ```ts\nconst x = 1;\n```'),
             'Heading Bold and italic with link and const x = 1;',
         );
+    });
+
+    it('defaults Weekly cadence to Collaboration: Weekly Digest while honoring explicit MJNotificationTypeDefaultSnapshot', () => {
+        const weeklyDefault = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient({
+                Preferences: {
+                    ...createDefaultCollaborationNotificationPreferences(),
+                    Digest: { Enabled: true, Cadence: 'Weekly' },
+                },
+            }),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000090' })],
+            Cadence: 'Weekly',
+        });
+        assert.equal(weeklyDefault.ShouldDeliver, true);
+        assert.equal(weeklyDefault.Payload?.NotificationTypeName, COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME);
+        assert.equal(weeklyDefault.Payload?.TemplateData.NotificationTypeName, COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME);
+
+        const weeklyFallback = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient({
+                Preferences: {
+                    ...createDefaultCollaborationNotificationPreferences(),
+                    Digest: { Enabled: true, Cadence: 'Weekly' },
+                },
+            }),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000091' })],
+            Cadence: 'Weekly',
+            DigestNotificationTypeDefault: {
+                ID: '4a6d8b1e-2c3f-4e5a-9b7c-1d2e3f4a5b05',
+                Name: COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+                DefaultInApp: true,
+                DefaultEmail: true,
+                DefaultSMS: false,
+                AllowUserPreference: true,
+            },
+        });
+        assert.equal(weeklyFallback.ShouldDeliver, true);
+        assert.equal(weeklyFallback.Payload?.NotificationTypeName, COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME);
     });
 });

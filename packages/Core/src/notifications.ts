@@ -35,6 +35,8 @@ export const COLLABORATION_SPACE_RESOURCE_TYPE_ID = '33642155-617E-4825-A2CC-F07
 
 export const COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME = 'Collaboration: Digest';
 
+export const COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME = 'Collaboration: Weekly Digest';
+
 export const NT1_NOTIFICATION_TYPE_NAMES: Readonly<Record<CollaborationNotificationEventType, string>> = {
     Mention: 'Collaboration: Mention',
     Reply: 'Collaboration: Reply',
