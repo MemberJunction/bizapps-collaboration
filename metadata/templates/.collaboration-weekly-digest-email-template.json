@@ -21,17 +21,9 @@
             "TemplateText": "@file:templates/collaboration-weekly-digest-email.html",
             "Priority": 100,
             "IsActive": true
-          },
-          "sync": {
-            "lastModified": "2026-12-13T21:08:40.275Z",
-            "checksum": "f9b54f55dfa6a78a82316a0bf0c2f1ca98d54ff2b64f5490f8ef193e9918241c"
           }
         }
       ]
-    },
-    "sync": {
-      "lastModified": "2026-12-13T21:08:38.705Z",
-      "checksum": "d738737e6acb6ed5c32a375998c7dead4933618774cce1f59d65b003af2ad888"
     }
   }
 ]

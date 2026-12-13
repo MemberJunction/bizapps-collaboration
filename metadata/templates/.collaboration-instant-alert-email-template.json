@@ -21,17 +21,9 @@
             "TemplateText": "@file:templates/collaboration-instant-alert-email.html",
             "Priority": 100,
             "IsActive": true
-          },
-          "sync": {
-            "lastModified": "2026-12-13T21:08:36.057Z",
-            "checksum": "d0be62e15d725656c25ae1b1b6b5574968b018f1d4962c3bda0a73db7077d1cc"
           }
         }
       ]
-    },
-    "sync": {
-      "lastModified": "2026-12-13T21:08:33.644Z",
-      "checksum": "cfb3e26c10b8789730db6eff2b068327ec035b576feeb92ac9e7659ab98a88a2"
     }
   }
 ]

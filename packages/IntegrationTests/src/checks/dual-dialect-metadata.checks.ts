@@ -51,6 +51,7 @@ import {
     ResetCollaborationCommsV2Transport,
     RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
     RunScopedSpaceDigestsAction,
+    runPublishSpaceNoticeEvent,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 import {
     SPACE_DIGEST_CHECKPOINT_ENTITY,
@@ -322,9 +323,10 @@ const checks: NamedCheck[] = [
             Assert(!!spaceType && !!teamRole && !!sharedRole, 'Seeded Workspace type and Team/Shared roles must exist');
 
             const ada = await getPersonaContext(ctx, 'ada');
+            const sam = await getPersonaContext(ctx, 'sam');
             const bea = await getPersonaContext(ctx, 'bea');
 
-            const space = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ctx.User);
+            const space = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ada.User);
             space.NewRecord();
             space.Name = `${CHECK_SPACE_PREFIX}DD3 Digest Isolation`;
             space.SpaceTypeID = spaceType!.ID;
@@ -347,41 +349,60 @@ const checks: NamedCheck[] = [
             };
 
             try {
-                const adaSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ctx.User);
-                adaSeat.NewRecord();
-                adaSeat.SpaceID = spaceId;
-                adaSeat.UserID = ada.User.ID;
-                adaSeat.SpaceRoleTypeID = teamRole!.ID;
-                adaSeat.Status = 'Active';
-                Assert(await adaSeat.Save(), 'Failed to seat Ada');
+                const existingAdaSeats = await FindRows<{ ID: string }>(
+                    ctx,
+                    SPACE_MEMBER_ENTITY,
+                    `SpaceID = '${spaceId}' AND UserID = '${ada.User.ID}' AND Status = 'Active'`,
+                    ['ID'],
+                    ada.User,
+                    { BypassCache: true },
+                );
+                if (existingAdaSeats.length === 0) {
+                    const adaSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada.User);
+                    adaSeat.NewRecord();
+                    adaSeat.SpaceID = spaceId;
+                    adaSeat.UserID = ada.User.ID;
+                    adaSeat.SpaceRoleTypeID = teamRole!.ID;
+                    adaSeat.Band = 'Team';
+                    adaSeat.Status = 'Active';
+                    Assert(await adaSeat.Save(), `Failed to seat Ada: ${adaSeat.LatestResult?.CompleteMessage ?? ''}`);
+                }
 
-                const beaSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ctx.User);
+                const samSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada.User);
+                samSeat.NewRecord();
+                samSeat.SpaceID = spaceId;
+                samSeat.UserID = sam.User.ID;
+                samSeat.SpaceRoleTypeID = teamRole!.ID;
+                samSeat.Band = 'Team';
+                samSeat.Status = 'Active';
+                Assert(await samSeat.Save(), `Failed to seat Sam: ${samSeat.LatestResult?.CompleteMessage ?? ''}`);
+
+                const beaSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada.User);
                 beaSeat.NewRecord();
                 beaSeat.SpaceID = spaceId;
                 beaSeat.UserID = bea.User.ID;
                 beaSeat.SpaceRoleTypeID = sharedRole!.ID;
+                beaSeat.Band = 'Shared';
                 beaSeat.Status = 'Active';
-                Assert(await beaSeat.Save(), 'Failed to seat Bea');
+                Assert(await beaSeat.Save(), `Failed to seat Bea: ${beaSeat.LatestResult?.CompleteMessage ?? ''}`);
 
-                const teamNotice = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceNoticeEventEntity>(SPACE_NOTICE_EVENT_ENTITY, ctx.User);
-                teamNotice.NewRecord();
-                teamNotice.SpaceID = spaceId;
-                teamNotice.ActorUserID = ctx.User.ID;
-                teamNotice.EventKind = 'Mention';
-                teamNotice.Band = 'Team';
-                teamNotice.Title = 'DD3 Confidential Team Notice';
-                teamNotice.EventTimestamp = new Date();
-                Assert(await teamNotice.Save(), 'Failed to seed Team notice');
+                const teamNoticeRes = await runPublishSpaceNoticeEvent(ctx.Provider, ada.User, {
+                    SpaceID: spaceId,
+                    EventKind: 'Mention',
+                    Band: 'Team',
+                    Title: 'DD3 Confidential Team Notice',
+                    Body: 'Internal team digest notice.',
+                });
+                Assert(teamNoticeRes.Success && !!teamNoticeRes.Event, `Failed to seed Team notice: ${teamNoticeRes.ErrorMessage ?? ''}`);
 
-                const sharedNotice = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceNoticeEventEntity>(SPACE_NOTICE_EVENT_ENTITY, ctx.User);
-                sharedNotice.NewRecord();
-                sharedNotice.SpaceID = spaceId;
-                sharedNotice.ActorUserID = ctx.User.ID;
-                sharedNotice.EventKind = 'Share';
-                sharedNotice.Band = 'Shared';
-                sharedNotice.Title = 'DD3 Shared Deliverable Notice';
-                sharedNotice.EventTimestamp = new Date();
-                Assert(await sharedNotice.Save(), 'Failed to seed Shared notice');
+                const sharedNoticeRes = await runPublishSpaceNoticeEvent(ctx.Provider, ada.User, {
+                    SpaceID: spaceId,
+                    EventKind: 'Share',
+                    Band: 'Shared',
+                    Title: 'DD3 Shared Deliverable Notice',
+                    Body: 'Client-visible shared digest notice.',
+                });
+                Assert(sharedNoticeRes.Success && !!sharedNoticeRes.Event, `Failed to seed Shared notice: ${sharedNoticeRes.ErrorMessage ?? ''}`);
 
                 RegisterCollaborationCommsV2Transport(spy);
                 const params: ActionParam[] = [
@@ -417,9 +438,9 @@ const checks: NamedCheck[] = [
                 });
                 Assert(liveRes.Success && liveRes.ResultCode === 'SUCCESS', `Live digest action failed: ${liveRes.Message}`);
 
-                const adaMsg = dispatched.find((d) => d.Payload.RecipientUserID.toLowerCase() === ada.User.ID.toLowerCase());
+                const samMsg = dispatched.find((d) => d.Payload.RecipientUserID.toLowerCase() === sam.User.ID.toLowerCase());
                 const beaMsg = dispatched.find((d) => d.Payload.RecipientUserID.toLowerCase() === bea.User.ID.toLowerCase());
-                Assert(!!adaMsg && adaMsg.Payload.Message.includes('DD3 Confidential Team Notice'), 'Team member Ada receives Team notice in digest');
+                Assert(!!samMsg && samMsg.Payload.Message.includes('DD3 Confidential Team Notice'), 'Team member Sam receives Team notice in digest');
                 Assert(!!beaMsg && beaMsg.Payload.Message.includes('DD3 Shared Deliverable Notice'), 'Shared participant Bea receives Shared notice in digest');
                 Assert(!beaMsg!.Payload.Message.includes('DD3 Confidential Team Notice'), 'Shared participant Bea must NEVER receive Team-band notice in digest');
             } finally {

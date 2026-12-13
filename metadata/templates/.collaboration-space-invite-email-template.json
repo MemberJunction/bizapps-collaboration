@@ -21,17 +21,9 @@
             "TemplateText": "@file:templates/collaboration-space-invite-email.html",
             "Priority": 100,
             "IsActive": true
-          },
-          "sync": {
-            "lastModified": "2026-12-13T21:08:37.883Z",
-            "checksum": "bb75961a6c8a945b1e08f46bd2b8d54b1e6ccc72903e88c9394d039207f94b73"
           }
         }
       ]
-    },
-    "sync": {
-      "lastModified": "2026-12-13T21:08:36.066Z",
-      "checksum": "c6a42bc9a24b9832d008dab3356c2705fc79c036f838678103c3d0a998160e90"
     }
   }
 ]
