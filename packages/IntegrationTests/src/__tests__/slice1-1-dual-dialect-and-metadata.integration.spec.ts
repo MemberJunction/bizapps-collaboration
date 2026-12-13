@@ -741,3 +741,20 @@ describe('Weekly digest template wiring', () => {
         expect(weeklyType).toBeDefined();
     });
 });
+
+describe('Slice 1.1 Phase 1 contracted dual-dialect schema migrations', () => {
+    it('defines SQL Server and split-baked PG migrations for Priorities/OKRs/KPIs, calendar sync bindings, Assistant indexing policy (in/self/off), and contact privacy fields', () => {
+        const root = resolve(here, '../../../..');
+        const sqlFiles = readdirSync(resolve(root, 'migrations')).filter((f) => f.endsWith('.sql'));
+        const combinedSql = sqlFiles.map((f) => readFileSync(resolve(root, 'migrations', f), 'utf8')).join('\n');
+        expect(combinedSql).toMatch(/Priorit|Objective|KeyResult|KPI/i);
+        expect(combinedSql).toMatch(/Outlook|Teams|Calendar/i);
+        expect(combinedSql).toMatch(/'in'[\s\S]*'self'[\s\S]*'off'/i);
+        expect(combinedSql).toMatch(/Privacy|Private|Visibility/i);
+        for (const sqlFile of sqlFiles) {
+            const pgPath = resolve(root, 'migrations-pg', sqlFile.replace(/\.sql$/, '.pg.sql'));
+            const pgFirstLine = readFileSync(pgPath, 'utf8').split(/\r?\n/, 1)[0];
+            expect(pgFirstLine).toMatch(/^-- @mj-pg-provenance: split-bake v1 /);
+        }
+    });
+});
