@@ -41,7 +41,7 @@ when `mj` is not on the path of the member you are in.
    node scripts/strip-sync-blocks.mjs
    ```
 
-   `metadata/.mj-sync.json` orders declarative directories so `templates/` (instant alerts, daily/weekly digests, and space invites) syncs before `user-notification-types/`, and `actions/` (`Collaboration: Run Scoped Space Digests`) syncs before `scheduled-jobs/` (daily and weekly digest jobs shipped `Disabled` by default until explicitly enabled). Application `DefaultNavItems`, theme `Color`, and `NavigationStyle` live under `metadata/applications/`.
+   `metadata/.mj-sync.json` orders declarative directories so `templates/` (instant alerts, daily/weekly digests, and space invites) syncs before `user-notification-types/` (`Collaboration: Digest`, `Collaboration: Weekly Digest`, and `Collaboration: Space Invite`), and `actions/` (`Collaboration: Run Scoped Space Digests`) syncs before `scheduled-jobs/` (daily and weekly digest jobs shipped `Disabled` by default until explicitly enabled). Application `DefaultNavItems`, theme `Color`, and `NavigationStyle` live under `metadata/applications/`. Dual-dialect schema migrations also provision Priority/OKR/KPI tracking, calendar sync bindings (`Outlook`, `Teams`, `Google`), Assistant indexing policy (`in`/`self`/`off`), and contact privacy columns across `Space`, `SpaceType`, and `SpaceMember`.
 
    If the push is refused `EXECUTE permission was denied on the object 'spCreateRowLevelSecurityFilter'`, the database's
    MJ_Connect is not db_owner and MJ's Developer permission row on Row Level Security Filters has no EXECUTE grants on its create
