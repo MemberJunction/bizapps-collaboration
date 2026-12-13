@@ -347,6 +347,7 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
 
         for (const sqlFile of sqlFiles) {
             const pgFile = sqlFile.replace(/\.sql$/, '.pg.sql');
+            const sqlText = readFileSync(resolve(sqlDir, sqlFile), 'utf8');
             const pgText = readFileSync(resolve(pgDir, pgFile), 'utf8');
             const firstLine = pgText.split(/\r?\n/, 1)[0] ?? '';
             const match = provenanceRegex.exec(firstLine);
@@ -358,6 +359,16 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
             expect(pgText).not.toMatch(/spDeleteUnneededEntityFields/i);
             if (pgFile.startsWith('V')) {
                 expect(pgText).not.toMatch(/INSERT INTO[^\n]*"EntityField"\s*\([^)]*"Sequence"[^)]*\)\s*VALUES\s*\(\s*\d+/i);
+                const sqlFileViews = collectMatches(sqlText, /\bCREATE\s+(?:OR\s+ALTER\s+)?VIEW\s+(?:[\["\w.${}\]]+\.)?[\["]?(vw[\w]+)[\]"]?/gi);
+                const pgFileViews = collectMatches(pgText, /\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:[\["\w.${}\]]+\.)?[\["]?(vw[\w]+)[\]"]?/gi);
+                for (const vw of sqlFileViews) {
+                    expect(pgFileViews.has(vw), `${pgFile} missing per-migration view ${vw} from ${sqlFile}`).toBe(true);
+                }
+                const sqlFileProcs = collectMatches(sqlText, /\bCREATE\s+(?:OR\s+ALTER\s+)?(?:PROC|PROCEDURE|FUNCTION)\s+(?:[\["\w.${}\]]+\.)?[\["]?(sp[\w]+)[\]"]?/gi);
+                const pgFileProcs = collectMatches(pgText, /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:PROC|PROCEDURE|FUNCTION)\s+(?:[\["\w.${}\]]+\.)?[\["]?(sp[\w]+)[\]"]?/gi);
+                for (const sp of sqlFileProcs) {
+                    expect(pgFileProcs.has(sp), `${pgFile} missing per-migration routine ${sp} from ${sqlFile}`).toBe(true);
+                }
             }
         }
 
@@ -392,8 +403,11 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         expect(imageUrlPg).toContain('"ImageURL" TEXT NULL');
         expect(imageUrlPg).toContain('5a604436-9f95-472a-89ba-42f5af8316c8');
         expect(imageUrlPg).toContain('"vwSpaces"');
+        expect(imageUrlPg).toContain('WITH (security_invoker = true)');
         expect(imageUrlPg).toContain('"spCreateSpace"');
         expect(imageUrlPg).toContain('"spUpdateSpace"');
+        expect(imageUrlPg).toContain('"spDeleteSpace"');
+        expect(imageUrlPg).toContain('"trg_update_space"');
         expect(imageUrlPg).toContain('p_imageurl_clear');
     });
 
@@ -509,8 +523,19 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
 
         const actionsJson = JSON.parse(
             readFileSync(resolve(repoRoot, 'metadata/actions/.actions.json'), 'utf8'),
-        ) as Array<{ primaryKey: { ID: string }; fields: { Name: string } }>;
-        expect(actionsJson.some((a) => a.fields.Name === RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME)).toBe(true);
+        ) as Array<{
+            primaryKey: { ID: string };
+            fields: { Name: string };
+            relatedEntities?: { 'MJ: Action Params'?: Array<{ fields: { Name: string } }> };
+        }>;
+        const digestActionEntry = actionsJson.find((a) => a.fields.Name === RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME);
+        expect(digestActionEntry).toBeDefined();
+        const paramNames = new Set(
+            (digestActionEntry?.relatedEntities?.['MJ: Action Params'] ?? []).map((p) => p.fields.Name),
+        );
+        for (const pName of ['Cadence', 'SpaceID', 'DryRun', 'ForceWindow', 'DeliveredCount', 'SkippedCount', 'CheckpointsAdvancedCount']) {
+            expect(paramNames.has(pName), `Action metadata missing param ${pName}`).toBe(true);
+        }
 
         // Application DefaultNavItems parity with Angular BaseResourceComponent @RegisterClass
         const appsJson = JSON.parse(

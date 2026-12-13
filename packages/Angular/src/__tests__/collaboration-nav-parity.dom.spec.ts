@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getTestBed, TestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
+import { MJGlobal } from '@memberjunction/global';
+import { BaseResourceComponent } from '@memberjunction/ng-shared';
 import { CollabSpaceRailComponent } from '@mj-biz-apps/collaboration-ng-widgets';
+import { CollaborationSectionResource } from '../lib/collaboration-section.component.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../..');
@@ -57,10 +60,13 @@ describe('Collaboration application navigation DOM & metadata parity', () => {
         expect(apps).toHaveLength(1);
         expect(apps[0].primaryKey.ID).toBeTruthy();
         expect(apps[0].fields.NavigationStyle).toBe('App Switcher');
-        expect(apps[0].fields.Color).toBeTruthy();
+        expect(apps[0].fields.Color).toMatch(/^#[0-9a-fA-F]{6}$/);
+
+        void CollaborationSectionResource;
 
         const navItems = JSON.parse(apps[0].fields.DefaultNavItems) as DefaultNavItem[];
         expect(navItems.length).toBeGreaterThan(0);
+        expect(navItems.filter((item) => item.isDefault === true)).toHaveLength(1);
         const sectionSrc = readFileSync(
             resolve(repoRoot, 'packages/Angular/src/lib/collaboration-section.component.ts'),
             'utf8',
@@ -68,6 +74,8 @@ describe('Collaboration application navigation DOM & metadata parity', () => {
         for (const item of navItems) {
             expect(item.ResourceType).toBe('Custom');
             expect(sectionSrc).toContain(`@RegisterClass(BaseResourceComponent, '${item.DriverClass}')`);
+            const reg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseResourceComponent, item.DriverClass);
+            expect(reg, `DriverClass "${item.DriverClass}" must be registered in ClassFactory`).toBeDefined();
         }
 
         await TestBed.configureTestingModule({

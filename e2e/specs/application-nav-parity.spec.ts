@@ -26,19 +26,30 @@ async function assertCleanRuntime(page: Page, pageErrors: Error[], consoleErrors
         }
         const textContent = document.body?.innerText ?? '';
         const hasRawMarkdownLeak = /(?:^|\n)#{1,6}\s+\S/.test(textContent) || /\*\*[^*\n]+\*\*/.test(textContent);
-        const iconCount = document.querySelectorAll('i[class*="fa-"]').length;
+        const icons = document.querySelectorAll('i[class*="fa-"]');
+        const emptyGlyphIcons: string[] = [];
+        for (const icon of icons) {
+            const content = window.getComputedStyle(icon, '::before').content;
+            if (!content || content === 'none' || content === 'normal' || content === '""') {
+                emptyGlyphIcons.push(icon.className);
+            }
+        }
         return {
             brokenImages,
             hasRawMarkdownLeak,
-            iconCount,
+            iconCount: icons.length,
+            emptyGlyphIcons,
             interLoaded: document.fonts.check('16px Inter'),
+            faSolidLoaded: document.fonts.check('900 16px "Font Awesome 6 Free"'),
         };
     });
 
     expect(imageAudit.brokenImages).toEqual([]);
     expect(imageAudit.hasRawMarkdownLeak).toBe(false);
     expect(imageAudit.iconCount).toBeGreaterThan(0);
+    expect(imageAudit.emptyGlyphIcons).toEqual([]);
     expect(imageAudit.interLoaded).toBe(true);
+    expect(imageAudit.faSolidLoaded).toBe(true);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
 }
