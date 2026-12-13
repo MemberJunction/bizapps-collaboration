@@ -1091,7 +1091,7 @@ describe('NT-2 EngineBase Scoped Digests, Composite Keyset Pagination & Fail-Clo
     });
 
     it('selects Collaboration: Weekly Digest for Weekly cadence when seeded and honors user preferences across both types', async () => {
-        const weeklyTypeId = '4a6d8b1e-2c3f-4e5a-9b7c-1d2e3f4a5b06';
+        const weeklyTypeId = '9452c246-e7aa-4770-a9e2-8ff515135f57';
         const evtWeekly = 'eeeeeeee-0000-4000-8000-000000000001';
         const harness = createDigestMockHarness({
             events: [

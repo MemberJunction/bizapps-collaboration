@@ -1,4 +1,5 @@
 import { GRANT_KINDS, isGrantKind, type GrantKind } from './grants.ts';
+import { PRIORITIES_OKRS_CONFIG_KEY, type SpacePrioritiesPayload } from './priorities-okrs.ts';
 /**
  * Configuration interfaces and rule resolution for Space, SpaceType, and App.
  * Follows the extensibility plan § 4 and punch list 2 items 55, 12, 6.
@@ -108,6 +109,8 @@ export interface CollaborationSettings {
     DataReach?: DataReachDeclaration[];
     /** Behavior switches that the type's own drivers read, keyed by app. */
     Extensions?: Record<string, Record<string, ConfigurationValue>>;
+    /** Shared-band Space priorities and KPI metrics persisted on the Space row. */
+    prioritiesOkrs?: SpacePrioritiesPayload;
 }
 
 /** One entity a type's participants may read, by a path to an anchor role (D28). */
@@ -367,6 +370,7 @@ const KNOWN_SETTINGS_KEYS = new Set([
     'Grants',
     'DataReach',
     'Extensions',
+    PRIORITIES_OKRS_CONFIG_KEY,
 ]);
 
 const CONFIG_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -567,6 +571,85 @@ export function ValidateCollaborationSettings(
     if (c['DataReach'] !== undefined) {
         if (!Array.isArray(c['DataReach'])) errors.push('DataReach must be an array of declarations.');
         else (c['DataReach'] as ConfigurationJsonInput[]).forEach((declaration, index) => errors.push(...validateDataReachDeclaration(declaration, index)));
+    }
+    if (c[PRIORITIES_OKRS_CONFIG_KEY] !== undefined) {
+        if (level !== 'space') {
+            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY} is only allowed on a space configuration.`);
+        }
+        const rawStore = c[PRIORITIES_OKRS_CONFIG_KEY];
+        if (!rawStore || typeof rawStore !== 'object' || Array.isArray(rawStore)) {
+            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY} must be an object.`);
+        } else {
+            const store = rawStore as RawConfigObject;
+            const rawMetrics = store['metrics'];
+            if (rawMetrics !== undefined) {
+                if (!Array.isArray(rawMetrics)) {
+                    errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics must be an array.`);
+                } else {
+                    rawMetrics.forEach((entry, index) => {
+                        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}] must be an object.`);
+                            return;
+                        }
+                        const m = entry as RawConfigObject;
+                        if (typeof m['id'] !== 'string' || !m['id'].trim()) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}].id must be a non-empty string.`);
+                        }
+                        if (typeof m['title'] !== 'string' || !m['title'].trim()) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}].title must be a non-empty string.`);
+                        }
+                        if (m['current'] !== undefined && (typeof m['current'] !== 'number' || !Number.isFinite(m['current']))) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}].current must be a finite number.`);
+                        }
+                        if (m['target'] !== undefined && (typeof m['target'] !== 'number' || !Number.isFinite(m['target']))) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}].target must be a finite number.`);
+                        }
+                        if (m['band'] !== undefined && m['band'] !== 'Shared' && m['band'] !== 'Team') {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}].band must be Shared or Team.`);
+                        } else if (m['band'] === 'Team') {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.metrics[${index}].band cannot be Team in Space.Configuration.`);
+                        }
+                    });
+                }
+            }
+            const rawPriorities = store['priorities'];
+            if (rawPriorities !== undefined) {
+                if (!Array.isArray(rawPriorities)) {
+                    errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities must be an array.`);
+                } else {
+                    rawPriorities.forEach((entry, index) => {
+                        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}] must be an object.`);
+                            return;
+                        }
+                        const p = entry as RawConfigObject;
+                        if (typeof p['id'] !== 'string' || !p['id'].trim()) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].id must be a non-empty string.`);
+                        }
+                        if (typeof p['title'] !== 'string' || !p['title'].trim()) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].title must be a non-empty string.`);
+                        }
+                        if (p['rollupMode'] !== undefined && p['rollupMode'] !== 'tasks' && p['rollupMode'] !== 'metric') {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].rollupMode must be tasks or metric.`);
+                        }
+                        if (p['current'] !== undefined && (typeof p['current'] !== 'number' || !Number.isFinite(p['current']))) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].current must be a finite number.`);
+                        }
+                        if (p['target'] !== undefined && (typeof p['target'] !== 'number' || !Number.isFinite(p['target']))) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].target must be a finite number.`);
+                        }
+                        if (p['linkedTaskIds'] !== undefined && (!Array.isArray(p['linkedTaskIds']) || p['linkedTaskIds'].some((id) => typeof id !== 'string'))) {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].linkedTaskIds must be an array of strings.`);
+                        }
+                        if (p['band'] !== undefined && p['band'] !== 'Shared' && p['band'] !== 'Team') {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].band must be Shared or Team.`);
+                        } else if (p['band'] === 'Team') {
+                            errors.push(`${PRIORITIES_OKRS_CONFIG_KEY}.priorities[${index}].band cannot be Team in Space.Configuration.`);
+                        }
+                    });
+                }
+            }
+        }
     }
 
     if (level === 'app') {

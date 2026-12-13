@@ -14,7 +14,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { type BaseEntity, LogError, Metadata, RunView, type IMetadataProvider, UserInfo, WellKnownUserSource } from '@memberjunction/core';
-import { NormalizeUUID, UUIDMap, UUIDsEqual } from '@memberjunction/global';
+import { EscapeSQLString, NormalizeUUID, UUIDMap, UUIDsEqual } from '@memberjunction/global';
 import '@memberjunction/core-entities';
 import {
     MJMagicLinkInviteApplicationEntity,
@@ -787,7 +787,6 @@ async function trySendInAppInviteNotification(
                     Body: body,
                     SpaceName: notification.spaceName ?? notification.applicationName,
                     ApplicationName: notification.applicationName,
-                    InviteUrl: notification.signInUrl,
                     SignInUrl: notification.signInUrl,
                     RecipientEmail: notification.email,
                 },
@@ -1071,7 +1070,7 @@ async function refreshUsers(provider: IMetadataProvider): Promise<void> {
 
 async function findUserId(provider: IMetadataProvider, email: string, user: UserInfo): Promise<{ ok: true; id: string | null } | { ok: false; message: string }> {
     const view = RunView.FromMetadataProvider(provider);
-    const normalizedEmail = email.trim().toLowerCase().replace(/'/g, "''");
+    const normalizedEmail = EscapeSQLString(email.trim().toLowerCase());
     const rows = await view.RunView<{ ID: string }>({
         EntityName: USERS,
         ExtraFilter: `LOWER(Email) = '${normalizedEmail}'`,

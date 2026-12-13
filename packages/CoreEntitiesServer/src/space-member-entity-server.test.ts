@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { defaultConfiguration } from './configuration.test-support.ts';
 import { seedAppSettings } from './app-settings.test-support.ts';
-import { BaseEntity, WellKnownUserSource, type UserInfo } from '@memberjunction/core';
+import { BaseEntity, ServerOperationScopeManager, WellKnownUserSource, type UserInfo } from '@memberjunction/core';
 import type { mjBizAppsCollaborationSpaceEntity, mjBizAppsCollaborationSpaceTypeEntity } from '@mj-biz-apps/collaboration-entities';
 import { BaseSpaceTypeServerDriver, type DriverValidationResult, type MemberChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
@@ -348,5 +348,44 @@ describe('a seat saved through its own validation', () => {
         driver = new SpyDriver({ ok: true });
         assert.equal(await refused.Save(), true);
         assert.deepEqual(driver.heard.map((c) => c.kind), ['BandChange']);
+    });
+
+    it('allows contact-privacy-only updates for self or Collaboration.UpdateContactPrivacy without invoking refuseInvite, and blocks third-party edits (B-P0-1)', async () => {
+        driver = new SpyDriver({ ok: true });
+        const buildPrivacySeat = (callerId: string) => {
+            const seat = editedSeat({ Status: 'Active', Band: 'Team', SpaceRoleTypeID: MEMBER_ROLE }, []);
+            Object.defineProperty(seat, 'ContextCurrentUser', {
+                value: { ID: callerId, Name: 'Caller', UserRoles: [] },
+                writable: true,
+            });
+            (seat.Fields as Array<{ Name: string; Dirty: boolean; OldValue?: unknown; Value?: unknown }>).push(
+                { Name: 'HideContactEmailFromParticipants', Dirty: true, OldValue: false, Value: true },
+                { Name: 'ContactPrivacyMode', Dirty: true, OldValue: 'Inherit', Value: 'TeamOnly' },
+            );
+            return seat;
+        };
+
+        // 1. Self-service update succeeds without driver / refuseInvite
+        const selfSeat = buildPrivacySeat(LEAVER);
+        assert.equal(await selfSeat.Save(), true, lastRefusal);
+        assert.deepEqual(driver.judged, []);
+
+        // 2. System user inside Collaboration.UpdateContactPrivacy scope with userId = LEAVER succeeds
+        const scopedSeat = buildPrivacySeat('00000000-0000-0000-0000-000000000000');
+        const scopedSaved = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateContactPrivacy',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Space Members'],
+                userId: LEAVER,
+            },
+            () => scopedSeat.Save(),
+        );
+        assert.equal(scopedSaved, true, lastRefusal);
+
+        // 3. Another user (even Owner) directly editing someone else's privacy fields is refused
+        const otherSeat = buildPrivacySeat(OWNER);
+        assert.equal(await otherSeat.Save(), false);
+        assert.match(lastRefusal, /only be updated by that member/);
     });
 });

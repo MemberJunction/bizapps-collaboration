@@ -431,17 +431,17 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         }
 
         for (const entityFieldId of [
-            'd4bfa1dd-6acf-4244-8020-56257758731d',
-            'af226004-fcc7-4ce3-a3e4-3a27fff95521',
-            '60b8e113-95f5-466d-8608-1934bb325465',
-            'a801a037-eb6b-4bf9-acc4-84e8e686ed84',
-            'd3b4e464-bdc8-4c09-9a17-4f5dcd7cc970',
-            '99af4b49-7226-4157-bbfd-7273a8ab033d',
-            '5232240b-88e0-4d5e-9dad-64a0832aaa00',
-            '9fe29b88-6883-495a-9246-a32e6667f649',
-            '4f0507e1-a819-4a26-80f3-2d1d07711083',
-            'b4aaa5d1-555e-4467-a125-05583595d958',
-            '4e249cc1-b2e1-4af6-9cf4-3bddaa723dc9',
+            'D4BFA1DD-6ACF-4244-8020-56257758731D',
+            'AF226004-FCC7-4CE3-A3E4-3A27FFF95521',
+            '60B8E113-95F5-466D-8608-1934BB325465',
+            'A801A037-EB6B-4BF9-ACC4-84E8E686ED84',
+            'D3B4E464-BDC8-4C09-9A17-4F5DCD7CC970',
+            '99AF4B49-7226-4157-BBFD-7273A8AB033D',
+            '5232240B-88E0-4D5E-9DAD-64A0832AAA00',
+            '9FE29B88-6883-495A-9246-A32E6667F649',
+            '4F0507E1-A819-4A26-80F3-2D1D07711083',
+            'B4AAA5D1-555E-4467-A125-05583595D958',
+            '4E249CC1-B2E1-4AF6-9CF4-3BDDAA723DC9',
         ]) {
             expect(phase1Sql).toContain(entityFieldId);
             expect(phase1Pg).toContain(entityFieldId);
@@ -689,7 +689,7 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
                         break;
                     case USER_NOTIFICATION_TYPES_ENTITY:
                         src = [{
-                            ID: '4a6d8b1e-2c3f-4e5a-9b7c-1d2e3f4a5b05',
+                            ID: 'EDC4F842-F356-4519-BA4E-BFA73D0BFA62',
                             Name: COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
                             DefaultInApp: true,
                             DefaultEmail: true,
@@ -746,7 +746,7 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         ];
         type RunParamType = Parameters<BaseAction['Run']>[0];
         const actionMeta = {
-            ID: 'a4f2c819-3d10-4e85-9b44-110203040505',
+            ID: '9E00C080-95EA-4322-8FE2-C9419A710224',
             Name: RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
         } as RunParamType['Action'];
         const result = await action!.Run({

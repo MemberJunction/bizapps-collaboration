@@ -65,6 +65,14 @@ export async function createSpace(provider: DatabaseProviderBase, user: UserInfo
         space.ParentID = input.ParentID;
     }
     space.InheritsMembership = input.InheritsMembership ?? true;
+    space.AssistantIndexingPolicy =
+        type.DefaultAssistantIndexingPolicy === 'self' || type.DefaultAssistantIndexingPolicy === 'off'
+            ? type.DefaultAssistantIndexingPolicy
+            : 'in';
+    space.ContactPrivacyLevel =
+        type.DefaultContactPrivacyLevel === 'TeamOnly' || type.DefaultContactPrivacyLevel === 'Private'
+            ? type.DefaultContactPrivacyLevel
+            : 'Standard';
     space.Name = name;
     space.Description = input.Description?.trim() || null;
     if (input.IconClass !== undefined) {

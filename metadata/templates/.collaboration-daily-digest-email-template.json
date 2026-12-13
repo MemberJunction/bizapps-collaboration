@@ -1,7 +1,7 @@
 [
   {
     "primaryKey": {
-      "ID": "E9A1B2C3-4D5E-4F60-8A7B-100000000002"
+      "ID": "7DE24149-897B-410D-A72E-B89B6C206985"
     },
     "fields": {
       "Name": "Collaboration Daily Digest - Email",
@@ -13,7 +13,7 @@
       "MJ: Template Contents": [
         {
           "primaryKey": {
-            "ID": "E9A1B2C3-4D5E-4F60-8A7B-100000000102"
+            "ID": "AA86FB30-7D54-474C-A71A-FAEE5E45D78B"
           },
           "fields": {
             "TemplateID": "@parent:ID",
@@ -21,9 +21,17 @@
             "TemplateText": "@file:templates/collaboration-daily-digest-email.html",
             "Priority": 100,
             "IsActive": true
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:33.633Z",
+            "checksum": "21d851983f700a11413f84725e93e6a806f91ba446cf938b32f6a9e36be1d136"
           }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:31.854Z",
+      "checksum": "1a9cf138a57fbef22d8faaee180e495620e99eda5bcbaa90eb9bd5a13782510c"
     }
   }
 ]

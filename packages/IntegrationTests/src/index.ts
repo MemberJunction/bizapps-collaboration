@@ -28,6 +28,10 @@ import {
     LoadCollaborationChatWritePermissionProvider,
     LoadCollaborationPromptComponentResolver,
     LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadCollaborationContactPrivacyOperations,
+    LoadCollaborationCalendarOperations,
+    LoadCollaborationShareCheckOperations,
+    LoadCollaborationPrioritiesOperations,
     LoadRunScopedSpaceDigestsAction,
     LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
@@ -62,6 +66,10 @@ LoadCollaborationDigestOperations();
 LoadCollaborationChatWritePermissionProvider();
 LoadCollaborationPromptComponentResolver();
 LoadCollaborationSpaceItemArtifactPermissionDelegate();
+LoadCollaborationContactPrivacyOperations();
+LoadCollaborationCalendarOperations();
+LoadCollaborationShareCheckOperations();
+LoadCollaborationPrioritiesOperations();
 LoadRunScopedSpaceDigestsAction();
 LoadSpaceAudienceActions();
 

@@ -102,6 +102,12 @@ export interface CollaborationDigestPreferencesPatch {
     SpaceCadences?: Readonly<Record<string, CollaborationDigestSpaceCadenceSetting | null>>;
 }
 
+export const COLLABORATION_EMAIL_CADENCES = ['instant', 'daily', 'weekly', 'off'] as const;
+export type CollaborationEmailCadence = (typeof COLLABORATION_EMAIL_CADENCES)[number];
+
+export const COLLABORATION_NOTIFY_SCOPES = ['opted', 'all'] as const;
+export type CollaborationNotifyScope = (typeof COLLABORATION_NOTIFY_SCOPES)[number];
+
 export interface CollaborationUserNotificationPreferences {
     Enabled: boolean;
     Channels: {
@@ -117,7 +123,13 @@ export interface CollaborationUserNotificationPreferences {
     SpaceOverrides: Readonly<Record<string, CollaborationScopeMuteOverride>>;
     PreferredTimezone: string | null;
     Digest?: CollaborationDigestPreferences;
+    emailCadence?: CollaborationEmailCadence;
+    pushNotify?: boolean;
+    notifyScope?: CollaborationNotifyScope;
+    optedInTaskIds?: readonly string[];
 }
+
+export type CollaborationNotificationPreferences = CollaborationUserNotificationPreferences;
 
 export interface CollaborationUserNotificationPreferencesPatch {
     Enabled?: boolean;
@@ -133,6 +145,10 @@ export interface CollaborationUserNotificationPreferencesPatch {
     SpaceOverrides?: Readonly<Record<string, CollaborationScopeMuteOverride | null>>;
     PreferredTimezone?: string | null;
     Digest?: CollaborationDigestPreferencesPatch | null;
+    emailCadence?: CollaborationEmailCadence;
+    pushNotify?: boolean;
+    notifyScope?: CollaborationNotifyScope;
+    optedInTaskIds?: readonly string[];
 }
 
 export interface CollaborationNotificationResourceConfig {
@@ -287,6 +303,24 @@ export function isCollaborationNotificationChannel(
     return (COLLABORATION_NOTIFICATION_CHANNELS as readonly string[]).includes(value);
 }
 
+export function isCollaborationEmailCadence(
+    value: string | null | undefined,
+): value is CollaborationEmailCadence {
+    if (typeof value !== 'string') {
+        return false;
+    }
+    return (COLLABORATION_EMAIL_CADENCES as readonly string[]).includes(value);
+}
+
+export function isCollaborationNotifyScope(
+    value: string | null | undefined,
+): value is CollaborationNotifyScope {
+    if (typeof value !== 'string') {
+        return false;
+    }
+    return (COLLABORATION_NOTIFY_SCOPES as readonly string[]).includes(value);
+}
+
 export function createDefaultCollaborationNotificationPreferences(): CollaborationUserNotificationPreferences {
     return {
         Enabled: true,
@@ -302,6 +336,10 @@ export function createDefaultCollaborationNotificationPreferences(): Collaborati
         MutedItemKeys: [],
         SpaceOverrides: {},
         PreferredTimezone: null,
+        emailCadence: 'daily',
+        pushNotify: true,
+        notifyScope: 'all',
+        optedInTaskIds: [],
     };
 }
 
@@ -507,6 +545,19 @@ export function normalizeCollaborationNotificationPreferences(
         ? input.PreferredTimezone.trim()
         : null;
     const digest = normalizeDigestPreferences(input.Digest);
+    const emailCadence: CollaborationEmailCadence = isCollaborationEmailCadence(input.emailCadence)
+        ? input.emailCadence
+        : defaults.emailCadence ?? 'daily';
+    const pushNotify = typeof input.pushNotify === 'boolean' ? input.pushNotify : (defaults.pushNotify ?? true);
+    const notifyScope: CollaborationNotifyScope = isCollaborationNotifyScope(input.notifyScope)
+        ? input.notifyScope
+        : defaults.notifyScope ?? 'all';
+    const optedInTaskIdsSet = new Set<string>();
+    for (const rawTaskId of input.optedInTaskIds ?? []) {
+        if (typeof rawTaskId !== 'string') continue;
+        const cleanTaskId = normalizeNoticeUuid(rawTaskId) ?? rawTaskId.trim();
+        if (cleanTaskId) optedInTaskIdsSet.add(cleanTaskId);
+    }
 
     return {
         Enabled: input.Enabled !== false,
@@ -518,6 +569,10 @@ export function normalizeCollaborationNotificationPreferences(
         SpaceOverrides: spaceOverrides,
         PreferredTimezone: tz,
         ...(digest ? { Digest: digest } : {}),
+        emailCadence,
+        pushNotify,
+        notifyScope,
+        optedInTaskIds: [...optedInTaskIdsSet],
     };
 }
 
@@ -653,6 +708,18 @@ export function parseCollaborationNotificationPreferences(
         });
     }
 
+    const optedInTaskIds: string[] = [];
+    if (Array.isArray(root['optedInTaskIds'])) {
+        for (const entry of root['optedInTaskIds']) {
+            if (typeof entry === 'string') {
+                optedInTaskIds.push(entry);
+            }
+        }
+    }
+
+    const rawEmailCadence = typeof root['emailCadence'] === 'string' ? root['emailCadence'] : undefined;
+    const rawNotifyScope = typeof root['notifyScope'] === 'string' ? root['notifyScope'] : undefined;
+
     return normalizeCollaborationNotificationPreferences({
         Enabled: root['Enabled'] !== false,
         Channels: channels,
@@ -663,6 +730,10 @@ export function parseCollaborationNotificationPreferences(
         SpaceOverrides: spaceOverrides,
         PreferredTimezone: typeof root['PreferredTimezone'] === 'string' ? root['PreferredTimezone'] : null,
         ...(digest ? { Digest: digest } : {}),
+        emailCadence: isCollaborationEmailCadence(rawEmailCadence) ? rawEmailCadence : undefined,
+        pushNotify: typeof root['pushNotify'] === 'boolean' ? root['pushNotify'] : undefined,
+        notifyScope: isCollaborationNotifyScope(rawNotifyScope) ? rawNotifyScope : undefined,
+        optedInTaskIds,
     });
 }
 
@@ -782,6 +853,10 @@ export function mergeCollaborationNotificationPreferences(
         PreferredTimezone:
             patch.PreferredTimezone !== undefined ? patch.PreferredTimezone : base.PreferredTimezone,
         ...(nextDigest ? { Digest: nextDigest } : {}),
+        emailCadence: patch.emailCadence !== undefined ? patch.emailCadence : base.emailCadence,
+        pushNotify: patch.pushNotify !== undefined ? patch.pushNotify : base.pushNotify,
+        notifyScope: patch.notifyScope !== undefined ? patch.notifyScope : base.notifyScope,
+        optedInTaskIds: patch.optedInTaskIds !== undefined ? patch.optedInTaskIds : base.optedInTaskIds,
     });
 }
 

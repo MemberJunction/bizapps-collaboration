@@ -7,6 +7,7 @@ import {
     ServerOperationScopeManager,
     TransactionGroupBase,
     WellKnownUserSource,
+    type EntityInfo,
     type IMetadataProvider,
     type IRunViewProvider,
     type UserInfo,
@@ -1001,6 +1002,124 @@ describe('SpaceItemEntityServer file ownership and validation', () => {
         } finally {
             Object.getPrototypeOf(SpaceItemEntityServer.prototype).Save = originalSave;
         }
+    });
+
+    it('ValidateAsync permits Collaboration.UpdateSpaceDoc for Space Contributor under Artifact RLS while still enforcing authorizeItemWrite (B-P0-1)', async () => {
+        const CONTRIBUTOR_ID = '11111111-1111-4111-8111-111111111111';
+        const ARTIFACT_ID = '99999999-1111-4111-8111-111111111111';
+        const ARTIFACT_ENTITY_ID = '77777777-1111-4111-8111-111111111111';
+        const ROLE_SHARED_CONTRIB = '44444444-4444-4444-8444-444444444445';
+        const baseProvider = mockProvider();
+
+        const docProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [
+                stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' }),
+            ],
+            EntityByName(name: string) {
+                if (name === 'MJ: Artifacts') return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                return baseProvider.EntityByName(name);
+            },
+            EntityByID(id: string) {
+                if (id.toLowerCase() === ARTIFACT_ENTITY_ID.toLowerCase()) {
+                    return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                }
+                return baseProvider.EntityByID(id);
+            },
+            async GetEntityObject<T extends BaseEntity>(entityName: string): Promise<T> {
+                if (entityName === 'MJ: Artifacts') {
+                    // Simulate Artifact UserID RLS returning false for another author's artifact
+                    return stubObject<T>({
+                        InnerLoad: async () => false,
+                    });
+                }
+                return baseProvider.GetEntityObject(entityName) as Promise<T>;
+            },
+            async RunView<T>(params: Parameters<IRunViewProvider['RunView']>[0], userArg?: UserInfo) {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: ROLE_SHARED_CONTRIB, Level: 10, MaxGrantableLevel: 10, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: 'mem-c1', SpaceID: SPACE_ID, UserID: CONTRIBUTOR_ID, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_SHARED_CONTRIB }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    return { Success: true, Results: [] as T[], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+                }
+                return (baseProvider as unknown as IRunViewProvider).RunView<T>(params, userArg);
+            },
+            async RunViews<T>(paramsList: Parameters<IRunViewProvider['RunViews']>[0], userArg?: UserInfo) {
+                return Promise.all(paramsList.map((p) => docProvider.RunView!(p, userArg)));
+            },
+        };
+
+        const makeDocSpaceItem = (band: 'Shared' | 'Team') => {
+            const item = createMockItem(stubObject<IMetadataProvider>(docProvider));
+            Object.defineProperties(item, {
+                IsSaved: { value: true, writable: true },
+                ContextCurrentUser: { value: { ID: CONTRIBUTOR_ID, Name: 'Contributor' }, writable: true },
+                ID: { value: '88888888-2222-4222-8222-222222222222', writable: true },
+                SpaceID: { value: SPACE_ID, writable: true },
+                Band: { value: band, writable: true },
+                EntityID: { value: ARTIFACT_ENTITY_ID, writable: true },
+                RecordID: { value: `ID|${ARTIFACT_ID}`, writable: true },
+                PromotedAt: { value: null, writable: true },
+                PromotedByUserID: { value: null, writable: true },
+                Fields: {
+                    value: [
+                        { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                        { Name: 'Band', Dirty: false, Value: band, OldValue: band },
+                        { Name: 'EntityID', Dirty: false, Value: ARTIFACT_ENTITY_ID, OldValue: ARTIFACT_ENTITY_ID },
+                        { Name: 'RecordID', Dirty: false, Value: `ID|${ARTIFACT_ID}`, OldValue: `ID|${ARTIFACT_ID}` },
+                        { Name: 'ArtifactVersionID', Dirty: true, Value: 'ver-2', OldValue: 'ver-1' },
+                    ],
+                    writable: true,
+                },
+            });
+            return item;
+        };
+
+        // Direct client CRUD without doc op fails closed on Artifact RLS check
+        const directRes = await ServerOperationScopeManager.Instance.RunInClientCrudBoundary(() =>
+            SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Shared')),
+        );
+        assert.equal(directRes.Success, false);
+
+        // Collaboration.UpdateSpaceDoc scope passes for Shared contributor updating Shared doc
+        const scopedSharedRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateSpaceDoc',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                userId: CONTRIBUTOR_ID,
+            },
+            () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Shared')),
+        );
+        assert.equal(scopedSharedRes.Success, true, scopedSharedRes.Errors.map((e) => e.Message).join('; '));
+
+        // Still fails closed for Team-band write attempted by Shared-only contributor
+        const scopedTeamRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateSpaceDoc',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                userId: CONTRIBUTOR_ID,
+            },
+            () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Team')),
+        );
+        assert.equal(scopedTeamRes.Success, false);
     });
 });
 

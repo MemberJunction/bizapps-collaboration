@@ -17,7 +17,7 @@ import {
     WellKnownUserSource,
 } from '@memberjunction/core';
 import { type MJUserSettingEntity, UserInfoEngine } from '@memberjunction/core-entities';
-import { BaseSingleton, MJGlobal, RegisterClass } from '@memberjunction/global';
+import { BaseSingleton, EscapeSQLString, MJGlobal, RegisterClass } from '@memberjunction/global';
 import {
     COLLABORATION_NOTIFICATION_PREFERENCES_SETTING_KEY,
     type CollaborationNotificationChannel,
@@ -350,7 +350,7 @@ export async function writeCollaborationPreferencesToUserInfoEngine(
 }
 
 function escapeSqlLiteralValue(value: string): string {
-    return value.replace(/'/g, "''");
+    return EscapeSQLString(value);
 }
 
 function isUserInfoEngineLoadedForUser(

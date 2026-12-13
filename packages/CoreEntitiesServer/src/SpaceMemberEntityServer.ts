@@ -1,5 +1,5 @@
-import { BaseEntity, LogError, ValidationErrorInfo, ValidationErrorType, type UserInfo, type ValidationResult } from '@memberjunction/core';
-import { RegisterClass } from '@memberjunction/global';
+import { BaseEntity, LogError, ServerOperationScopeManager, ValidationErrorInfo, ValidationErrorType, type UserInfo, type ValidationResult } from '@memberjunction/core';
+import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { isSelfRemoval, membershipReaches, refuseInvite, strandFromSavedRow, wouldStrandLastOwner } from '@mj-biz-apps/collaboration-core';
 import { mjBizAppsCollaborationSpaceMemberEntity } from '@mj-biz-apps/collaboration-entities';
 import { callerUuid, loadWriteContext } from './load-graph.js';
@@ -62,6 +62,34 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
             const dirty = this.Fields.filter((field) => field.Dirty).map((field) => field.Name);
             if (dirty.includes('SpaceID') || dirty.includes('UserID')) {
                 return fail(result, 'SpaceID', 'A membership stays on the space and the person it was created for.');
+            }
+            const nonSystemDirty = this.Fields
+                .filter((field) => field.Dirty && !field.Name.startsWith('__mj_'))
+                .map((field) => field.Name);
+            const isPrivacyOnlyUpdate =
+                nonSystemDirty.length > 0 &&
+                nonSystemDirty.every(
+                    (fieldName) =>
+                        fieldName === 'HideContactEmailFromParticipants' || fieldName === 'ContactPrivacyMode',
+                );
+            if (isPrivacyOnlyUpdate) {
+                const isSelfUpdate = UUIDsEqual(caller, invitee);
+                const privacyFrame = !ServerOperationScopeManager.Instance.IsInDirectClientCrud()
+                    ? ServerOperationScopeManager.Instance.GetActiveOperationFrame(
+                          ['Collaboration.UpdateContactPrivacy'],
+                          ENTITY,
+                      )
+                    : undefined;
+                const scopedPrivacyAllowed =
+                    privacyFrame !== undefined && (!privacyFrame.userId || UUIDsEqual(privacyFrame.userId, invitee));
+                if (isSelfUpdate || scopedPrivacyAllowed) {
+                    return result;
+                }
+                return fail(
+                    result,
+                    'HideContactEmailFromParticipants',
+                    'Contact privacy preferences on a space seat can only be updated by that member.',
+                );
             }
         }
         const previous = previousStatus(this);

@@ -19,7 +19,7 @@ import {
     WellKnownUserSource,
 } from '@memberjunction/core';
 import { UserInfoEngine } from '@memberjunction/core-entities';
-import { MJGlobal, RegisterClass } from '@memberjunction/global';
+import { EscapeSQLString, MJGlobal, RegisterClass } from '@memberjunction/global';
 import {
     advanceCompositeKeysetCursor,
     assembleScopedDigestForRecipient,
@@ -368,9 +368,6 @@ async function resolvePrivilegedContextUser(provider: IMetadataProvider, fallbac
     }
 }
 
-function escapeSqlLiteral(value: string): string {
-    return value.replace(/'/g, "''");
-}
 
 function isUserInfoEngineLoadedForUser(
     bridge: UserInfoEnginePreferenceBridge,
@@ -439,7 +436,7 @@ export function buildCompositeKeysetCursorFilter(
 ): string {
     const tsCol = quoteAuditIdentifier('EventTimestamp', dialect);
     const idCol = quoteAuditIdentifier('ID', dialect);
-    const tsIso = escapeSqlLiteral(parseNoticeTimestamp(cursor.EventTimestamp).iso);
+    const tsIso = EscapeSQLString(parseNoticeTimestamp(cursor.EventTimestamp).iso);
     const idClean = normalizeNoticeUuid(cursor.EventID) ?? ZERO_NOTICE_UUID;
     return `(${tsCol} > '${tsIso}' OR (${tsCol} = '${tsIso}' AND ${idCol} > '${idClean}'))`;
 }
@@ -453,7 +450,7 @@ export function buildCompositeKeysetUpperBoundFilter(
     dialect: SqlDialect,
 ): string {
     const tsCol = quoteAuditIdentifier('EventTimestamp', dialect);
-    const tsIso = escapeSqlLiteral(parseNoticeTimestamp(windowEndIso).iso);
+    const tsIso = EscapeSQLString(parseNoticeTimestamp(windowEndIso).iso);
     return `${tsCol} <= '${tsIso}'`;
 }
 
@@ -965,7 +962,7 @@ async function loadCheckpointRow(
     const res = await rv.RunView<SimpleSpaceDigestCheckpointRow>(
         {
             EntityName: SPACE_DIGEST_CHECKPOINT_ENTITY,
-            ExtraFilter: `${userCol} = '${userId}' AND ${spacePredicate} AND ${cadenceCol} = '${escapeSqlLiteral(cadence)}'`,
+            ExtraFilter: `${userCol} = '${userId}' AND ${spacePredicate} AND ${cadenceCol} = '${EscapeSQLString(cadence)}'`,
             Fields: [
                 'ID',
                 'UserID',

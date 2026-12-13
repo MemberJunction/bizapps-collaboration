@@ -24,9 +24,13 @@ import {
     LoadTaskAttributionEntityServer,
     LoadSpaceMeetingsAgendaProvider,
     LoadCollaborationAIRunLockdown,
+    LoadCollaborationCalendarOperations,
+    LoadCollaborationContactPrivacyOperations,
     LoadCollaborationDigestOperations,
     LoadCollaborationNotificationOperations,
+    LoadCollaborationPrioritiesOperations,
     LoadCollaborationSecurityAuditOperations,
+    LoadCollaborationShareCheckOperations,
     LoadCollaborationSpaceNoticeOperations,
     LoadCollaborationChatWritePermissionProvider,
     LoadCollaborationPromptComponentResolver,
@@ -117,6 +121,10 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadCollaborationSpaceNoticeOperations();
     LoadCollaborationNotificationOperations();
     LoadCollaborationDigestOperations();
+    LoadCollaborationContactPrivacyOperations();
+    LoadCollaborationCalendarOperations();
+    LoadCollaborationShareCheckOperations();
+    LoadCollaborationPrioritiesOperations();
     InstallCollaborationCommsV2Bridge();
     LoadSpaceNoticeEventEntityServer();
     LoadSpaceNoticeWatermarkEntityServer();

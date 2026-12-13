@@ -6,7 +6,7 @@
  * `effectiveRetrievalScope`.
  */
 
-import { type Band, type SpaceNode, spaceAllowsAgentRetrieval } from './rules.ts';
+import { type Band, normalizeAssistantIndexingPolicy, type SpaceNode, spaceAllowsAgentRetrieval } from './rules.ts';
 
 export type RetrievalMode = 'Private' | 'Shared' | 'Caller' | 'Intersection';
 
@@ -208,8 +208,12 @@ export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): Ef
             continue;
         }
 
+        const spacePolicy = normalizeAssistantIndexingPolicy(spaceNode.assistantIndexingPolicy);
         // Excluded entirely
-        if (spaceNode.agentRetrieval === 'ExcludedEntirely') {
+        if (spaceNode.agentRetrieval === 'ExcludedEntirely' || spacePolicy === 'off') {
+            continue;
+        }
+        if (spacePolicy === 'self' && (!anchorId || spId !== anchorId)) {
             continue;
         }
         // Rule 7: a status that allows no agent retrieval keeps the space out
@@ -217,22 +221,23 @@ export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): Ef
             continue;
         }
 
-        // Walk ancestors to check ExcludedFromParentScope or ExcludedEntirely; a space seen twice ends the walk (a cycle)
+        // Walk ancestors to check ExcludedFromParentScope / ExcludedEntirely and AssistantIndexingPolicy; a space seen twice ends the walk (a cycle)
         let excludedOnPath = false;
         let curr: SpaceNode | undefined = spaceNode;
         const walked = new Set<string>();
         let reachedAnchor = false;
         while (curr && !walked.has(normalizeId(curr.id))) {
             const currId = normalizeId(curr.id);
+            const currPolicy = normalizeAssistantIndexingPolicy(curr.assistantIndexingPolicy);
             walked.add(currId);
-            if (!spaceAllowsAgentRetrieval(curr) || curr.agentRetrieval === 'ExcludedEntirely') {
+            if (!spaceAllowsAgentRetrieval(curr) || curr.agentRetrieval === 'ExcludedEntirely' || currPolicy === 'off') {
                 excludedOnPath = true;
                 break;
             }
             if (anchorId && currId === anchorId) {
                 reachedAnchor = true;
             }
-            if (!reachedAnchor && curr.agentRetrieval === 'ExcludedFromParentScope') {
+            if (!reachedAnchor && (curr.agentRetrieval === 'ExcludedFromParentScope' || currPolicy === 'self')) {
                 excludedOnPath = true;
                 break;
             }

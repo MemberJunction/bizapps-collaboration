@@ -294,7 +294,7 @@ const checks: NamedCheck[] = [
             }
 
             type RunParamType = Parameters<BaseAction['Run']>[0];
-            const actionMeta = { ID: 'A4F2C819-3D10-4E85-9B44-110203040505', Name: RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME } as RunParamType['Action'];
+            const actionMeta = { ID: '9E00C080-95EA-4322-8FE2-C9419A710224', Name: RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME } as RunParamType['Action'];
 
             // Fail-closed validation on invalid DryRun boolean
             const invalidRes = await action.Run({

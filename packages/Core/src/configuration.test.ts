@@ -330,3 +330,49 @@ describe("ValidateCollaborationSettings knows stage 1's keys", () => {
         assert.equal(ValidateCollaborationSettings({ Grants: { Action: { ListMode: 'Replace' } } }, 'space', { SpaceOverridable: ['Grants.Action'] }).valid, true);
     });
 });
+
+describe('ValidateCollaborationSettings prioritiesOkrs gate (B-P0-1 / B-P0-2)', () => {
+    it('accepts valid Shared-band prioritiesOkrs on space scope without requiring SpaceOverridable', () => {
+        const res = ValidateCollaborationSettings(
+            {
+                prioritiesOkrs: {
+                    metrics: [
+                        { id: 'kpi-1', title: 'NPS', group: 'Health', current: 54, target: 60, prefix: '', suffix: '', band: 'Shared', updatedAtIso: '2026-12-13T00:00:00.000Z' },
+                    ],
+                    priorities: [
+                        { id: 'okr-1', title: 'Launch', group: 'Q1', band: 'Shared', rollupMode: 'metric', current: 80, target: 100, unit: '%', linkedTaskIds: [] },
+                    ],
+                },
+            },
+            'space',
+            {},
+        );
+        assert.deepEqual(res, { valid: true, errors: [] });
+    });
+
+    it('rejects Team-band metrics or priorities inside Space.Configuration.prioritiesOkrs and rejects non-space scopes', () => {
+        const teamRes = ValidateCollaborationSettings(
+            {
+                prioritiesOkrs: {
+                    metrics: [
+                        { id: 'kpi-team', title: 'Margin', group: 'Internal', current: 42, target: 45, prefix: '', suffix: '%', band: 'Team', updatedAtIso: '2026-12-13T00:00:00.000Z' },
+                    ],
+                    priorities: [
+                        { id: 'okr-team', title: 'Internal Hiring', group: 'Ops', band: 'Team', rollupMode: 'metric', current: 1, target: 2, unit: 'hires', linkedTaskIds: [] },
+                    ],
+                },
+            },
+            'space',
+            {},
+        );
+        assert.equal(teamRes.valid, false);
+        assert.match(teamRes.errors.join(' '), /cannot be Team/);
+
+        const typeRes = ValidateCollaborationSettings(
+            { prioritiesOkrs: { metrics: [], priorities: [] } },
+            'type',
+        );
+        assert.equal(typeRes.valid, false);
+        assert.match(typeRes.errors.join(' '), /only allowed on a space configuration/);
+    });
+});

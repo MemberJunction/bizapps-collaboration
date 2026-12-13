@@ -1,7 +1,7 @@
 [
   {
     "primaryKey": {
-      "ID": "E9A1B2C3-4D5E-4F60-8A7B-100000000001"
+      "ID": "4A2F9114-8FC7-4EA3-AE36-2A1DDE40F57F"
     },
     "fields": {
       "Name": "Collaboration Instant Alert - Email",
@@ -13,7 +13,7 @@
       "MJ: Template Contents": [
         {
           "primaryKey": {
-            "ID": "E9A1B2C3-4D5E-4F60-8A7B-100000000101"
+            "ID": "F156E35E-23E9-460D-BF17-DC4B5CE6FD3F"
           },
           "fields": {
             "TemplateID": "@parent:ID",
@@ -21,9 +21,17 @@
             "TemplateText": "@file:templates/collaboration-instant-alert-email.html",
             "Priority": 100,
             "IsActive": true
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:36.057Z",
+            "checksum": "d0be62e15d725656c25ae1b1b6b5574968b018f1d4962c3bda0a73db7077d1cc"
           }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:33.644Z",
+      "checksum": "cfb3e26c10b8789730db6eff2b068327ec035b576feeb92ac9e7659ab98a88a2"
     }
   }
 ]

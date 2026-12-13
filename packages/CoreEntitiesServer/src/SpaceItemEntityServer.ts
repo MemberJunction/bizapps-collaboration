@@ -1,9 +1,9 @@
 import { BaseEntity, BaseEntityResult, CompositeKey, EntityPermissionType, LogError, RunView, ServerOperationScopeManager, ValidationErrorInfo, ValidationErrorType, type IMetadataProvider, type TransactionGroupBase, type UserInfo, type ValidationResult } from '@memberjunction/core';
-import { RegisterClass } from '@memberjunction/global';
+import { RegisterClass, EscapeSQLString } from '@memberjunction/global';
 import { MJFileEntity } from '@memberjunction/core-entities';
 import { ContentUploadIngestor } from '@memberjunction/content-pipeline';
 import { FileStorageEngine } from '@memberjunction/storage';
-import { authorizeItemWrite, type Band } from '@mj-biz-apps/collaboration-core';
+import { authorizeItemWrite, membershipReaches, type Band } from '@mj-biz-apps/collaboration-core';
 import { recordItemUse, recordShare } from './library-events.js';
 import { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 import {
@@ -28,6 +28,15 @@ import { isPrivateWorkSurfaceEntity } from './space-work-activity.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Items';
+
+const SHARE_CHECK_DOC_OPERATION_KEYS: ReadonlyArray<string> = [
+    'Collaboration.CreateSpaceDoc',
+    'Collaboration.UpdateSpaceDoc',
+    'Collaboration.ApplyShareCheckAndPromote',
+    'Collaboration.UnshareSpaceItem',
+    'Collaboration.SetActiveArtifactVersionForAI',
+    'Collaboration.RollbackSpaceDocVersion',
+];
 
 /** Shipped `MJ: Content Sources` ID for Collaboration's `"Space files"` (`Upload`) source. */
 export const SPACE_FILES_CONTENT_SOURCE_ID = 'CA69AB7B-248F-4543-86EE-5E0D00A41B35';
@@ -116,16 +125,31 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             return fail(result, 'Item change refused: the saved space id is not valid.');
         }
         const previousBand = this.Fields.find((field) => field.Name === 'Band')?.OldValue as Band | null | undefined;
+        let effectiveActorUser = user;
+        let effectiveCallerId = caller;
+        const activeDocOpFrame = !ServerOperationScopeManager.Instance.IsInDirectClientCrud()
+            ? ServerOperationScopeManager.Instance.GetActiveOperationFrame(SHARE_CHECK_DOC_OPERATION_KEYS, ENTITY)
+            : undefined;
+        if (activeDocOpFrame?.userId) {
+            const scopedActorId = parseUuid(activeDocOpFrame.userId);
+            if (scopedActorId && scopedActorId.toLowerCase() !== caller.toLowerCase()) {
+                effectiveCallerId = scopedActorId;
+                effectiveActorUser = {
+                    ...user,
+                    ID: scopedActorId,
+                } as NonNullable<SpaceItemEntityServer['ContextCurrentUser']>;
+            }
+        }
         let context;
         try {
-            context = await loadWriteContext(this, user, spaceId, null);
+            context = await loadWriteContext(this, effectiveActorUser, spaceId, null);
         } catch (error) {
             return fail(result, error instanceof Error ? error.message : 'Item change refused: the space could not be read completely.');
         }
         let spaces = context.spaces;
         if (previousSpace && previousSpace !== spaceId && parseUuid(previousSpace)) {
             try {
-                const previous = await loadWriteContext(this, user, previousSpace, null);
+                const previous = await loadWriteContext(this, effectiveActorUser, previousSpace, null);
                 spaces = [...spaces, ...previous.spaces.filter((space) => !spaces.some((have) => have.id === space.id))];
                 context.memberships.push(...previous.memberships);
             } catch (error) {
@@ -133,7 +157,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             }
         }
         const decision = authorizeItemWrite({
-            callerUserId: caller,
+            callerUserId: effectiveCallerId,
             previousSpaceId: this.IsSaved ? (previousSpace ?? spaceId) : null,
             nextSpaceId: spaceId,
             previousBand: this.IsSaved ? (previousBand ?? this.Band) : null,
@@ -145,17 +169,28 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         if (!decision.ok) {
             return fail(result, decision.message);
         }
+        if (this.IsSaved && decision.band === 'Team') {
+            const actorReach = membershipReaches(spaces, context.memberships, effectiveCallerId, spaceId);
+            if (!actorReach?.role.canSeeTeamBand) {
+                return fail(result, 'Item change refused: this role cannot modify Team-band material.');
+            }
+        }
         const canonical = canonicalRecordId(this);
         if (canonical) {
             this.RecordID = canonical;
         }
-        const readable = await callerCanReadTarget(this, user);
-        if (!readable) {
-            return fail(result, 'Item change refused: the signer cannot read the record this item points at.');
-        }
         const targetEntityMeta = asMetadata(this.ProviderToUse)?.Entities?.find(
             (e) => e.ID.toLowerCase() === (this.EntityID ?? '').toLowerCase()
         );
+        const readable = await callerCanReadTarget(this, effectiveActorUser);
+        if (!readable) {
+            const isAuthorizedDocArtifact =
+                activeDocOpFrame !== undefined &&
+                targetEntityMeta?.Name === 'MJ: Artifacts';
+            if (!isAuthorizedDocArtifact) {
+                return fail(result, 'Item change refused: the signer cannot read the record this item points at.');
+            }
+        }
         if (targetEntityMeta && isPrivateWorkSurfaceEntity(targetEntityMeta.Name)) {
             return fail(result, 'Item change refused: private followed work-surface records cannot be filed into a shared space.');
         }
@@ -207,7 +242,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 if (!sysUser) {
                     return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
                 }
-                const escapedRec = this.RecordID.replace(/'/g, "''");
+                const escapedRec = EscapeSQLString(this.RecordID);
                 const selfId = this.IsSaved ? parseUuid(this.ID) : null;
                 const selfClause = selfId ? ` AND ID <> '${selfId}'` : '';
                 const existingRes = await RunView.FromMetadataProvider(providerMeta).RunView<{ ID: string; SpaceID: string }>(
@@ -234,7 +269,16 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         }
         this.Band = decision.band;
         if (decision.rewriteStamp) {
-            this.PromotedAt = decision.promotedAt;
+            const keepOperationPromotedAt =
+                activeDocOpFrame?.operationKey === 'Collaboration.ApplyShareCheckAndPromote' &&
+                decision.promotedAt instanceof Date &&
+                this.PromotedAt instanceof Date &&
+                !Number.isNaN(this.PromotedAt.getTime()) &&
+                this.PromotedAt.getTime() <= decision.promotedAt.getTime() &&
+                decision.promotedAt.getTime() - this.PromotedAt.getTime() <= 30_000;
+            if (!keepOperationPromotedAt) {
+                this.PromotedAt = decision.promotedAt;
+            }
             this.PromotedByUserID = decision.promotedByUserId;
         } else {
             const at = this.Fields.find((field) => field.Name === 'PromotedAt');

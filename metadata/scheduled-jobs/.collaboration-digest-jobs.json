@@ -1,7 +1,7 @@
 [
   {
     "primaryKey": {
-      "ID": "D7B4A2F0-1E3C-4890-9A11-200000000001"
+      "ID": "9FE41B67-B938-4094-8962-C54BC8AD8C20"
     },
     "fields": {
       "Name": "Collaboration: Daily Space Digest",
@@ -21,11 +21,15 @@
           }
         ]
       }
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:52.440Z",
+      "checksum": "03c32beb3e0aed08f1a843adf514dc788c01f6ad149fbf1a5e03b00ad7043a7e"
     }
   },
   {
     "primaryKey": {
-      "ID": "D7B4A2F0-1E3C-4890-9A11-200000000002"
+      "ID": "9FE4A968-9190-4F65-9D39-F40DEA810694"
     },
     "fields": {
       "Name": "Collaboration: Weekly Space Digest",
@@ -45,6 +49,10 @@
           }
         ]
       }
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:52.452Z",
+      "checksum": "4bd833a69191f2c1ab1ed27814045724976e04ebd0f89a5868cd026147d57757"
     }
   }
 ]

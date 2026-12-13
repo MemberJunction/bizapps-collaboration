@@ -242,6 +242,10 @@ export interface SpaceMemberModel {
   userId: string;
   name: string;
   email: string;
+  phone?: string;
+  hideContactEmail?: boolean;
+  hideContactPhone?: boolean;
+  contactPrivacyTooltip?: string;
   initials: string;
   avatarUrl?: string;
   iconClass?: string;

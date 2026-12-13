@@ -1,13 +1,13 @@
-import { Component, ChangeDetectionStrategy, ChangeDetectorRef, ElementRef, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, ChangeDetectorRef, ElementRef, HostListener, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { NormalizeUUID, RegisterClass, UUIDMap, UUIDsEqual } from '@memberjunction/global';
 import { type BaseEntity, CompositeKey, LogError, Metadata, RunView, type UserInfo } from '@memberjunction/core';
 import { BaseResourceComponent, SharedService } from '@memberjunction/ng-shared';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { FormResolverService } from '@memberjunction/ng-base-forms';
 import { MJAlertComponent, MJPageLayoutComponent, MJPageBodyComponent, MJButtonDirective, MJClickableDirective, MJDialogComponent, MJEmptyStateComponent, type ViewToggleOption } from '@memberjunction/ng-ui-components';
-import type { ResourceData, MJUserEntity } from '@memberjunction/core-entities';
+import { UserInfoEngine, type MJConversationDetailEntity, type ResourceData, type MJUserEntity } from '@memberjunction/core-entities';
 
 import { buildConversationEntries, chooseActiveConversation } from './logic/conversation-list.js';
 import { rulesForSpace, rulesFromServerDocument, sameRules } from './logic/space-rules';
@@ -20,7 +20,7 @@ import {
     isArtifactEntityName,
     parsePinTarget,
 } from './logic/artifact-open.js';
-import { spaceTurnFailure, spaceTurnInput, spaceTurnResult } from './logic/agent-turn.js';
+import { spaceTurnFailure, spaceTurnInput, spaceTurnResult, type SpaceTurnResult } from './logic/agent-turn.js';
 import {
     buildActiveKnowledgeSourceBands,
     buildClientReceiptReachContext,
@@ -33,7 +33,33 @@ import {
 import { chatState, type ChatState, type SeatLookup } from './logic/chat-state.js';
 import { openSpaceFile, openUseFields } from './logic/open-file.js';
 import { applySettingsChanges, buildSettingsModel, DEFAULT_TYPE_COLOR, SettingsSession } from './logic/settings-model.js';
-import { DEFAULT_SPACE_RULES, type EffectiveSpaceConfiguration, type EffectiveSpaceRules, type NeedsYouItem, GrantsForViewer, notePromotionVerdict, promotionConsequence, SPACE_UPLOAD_MAX_BYTES, uploadBandChoice } from '@mj-biz-apps/collaboration-core';
+import {
+    createDefaultCalendarConnectionPreferences,
+    createDefaultCollaborationNotificationPreferences,
+    createDefaultContactPrivacyPreferences,
+    createEmptySpacePrioritiesPayload,
+    DEFAULT_SPACE_RULES,
+    GrantsForViewer,
+    isContactPrivacyMode,
+    isSpaceContactPrivacyLevel,
+    notePromotionVerdict,
+    projectParticipantContactForViewer,
+    promotionConsequence,
+    SPACE_UPLOAD_MAX_BYTES,
+    uploadBandChoice,
+    type CalendarConnectionPreferences,
+    type CollaborationUserNotificationPreferences,
+    type ContactPrivacyMode,
+    type ContactPrivacyPreferences,
+    type EffectiveSpaceConfiguration,
+    type EffectiveSpaceRules,
+    type NeedsYouItem,
+    type ProvisionMeetingLinkResult,
+    type ShareCheckFinding,
+    type ShareCheckScanResult,
+    type SpaceContactPrivacyLevel,
+    type SpacePrioritiesPayload,
+} from '@mj-biz-apps/collaboration-core';
 import {
     buildPromotedDocumentLibraryRow,
     buildPromoteSpaceNoteInput,
@@ -74,6 +100,7 @@ import {
     type HomeOpenTaskGraphQL,
     type GraphQLExecutor,
     mjBizAppsCollaborationSpaceEntity,
+    mjBizAppsCollaborationSpaceChatEntity,
     mjBizAppsCollaborationSpaceItemEntity,
     mjBizAppsCollaborationSpaceMemberEntity,
     type mjBizAppsCollaborationSpaceRoleTypeEntity,
@@ -82,8 +109,71 @@ import {
     mjBizAppsCollaborationSpaceMemberPinEntity,
     type mjBizAppsCollaborationSpaceTypeStatusEntity,
 } from '@mj-biz-apps/collaboration-entities';
-import { TaskEntity, type mjBizAppsTasksTaskDependencyEntity } from '@mj-biz-apps/tasks-entities';
-import { CollaborationEngineBase } from '@mj-biz-apps/collaboration-engine-base';
+import { TaskEntity, type mjBizAppsTasksMeetingAgendaItemEntity, type mjBizAppsTasksTaskDependencyEntity } from '@mj-biz-apps/tasks-entities';
+import {
+    ADVANCE_SPACE_NOTICE_WATERMARK_OPERATION_KEY,
+    APPLY_SHARE_CHECK_OPERATION_KEY,
+    CollaborationEngineBase,
+    CREATE_SPACE_DOC_OPERATION_KEY,
+    GET_CALENDAR_CONNECTION_OPERATION_KEY,
+    GET_CONTACT_PRIVACY_OPERATION_KEY,
+    GET_SPACE_NOTICES_OPERATION_KEY,
+    GET_SPACE_PRIORITIES_OPERATION_KEY,
+    GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    invokeCollaborationCalendarOperation,
+    invokeCollaborationContactPrivacyOperation,
+    invokeCollaborationNotificationOperation,
+    invokeCollaborationPrioritiesOperation,
+    invokeCollaborationRemoteOperation,
+    invokeCollaborationShareCheckOperation,
+    invokeCollaborationUpdateSpaceDocOperation,
+    PROVISION_MEETING_JOIN_LINK_OPERATION_KEY,
+    PUBLISH_SPACE_NOTICE_EVENT_OPERATION_KEY,
+    ROLLBACK_SPACE_DOC_VERSION_OPERATION_KEY,
+    SAVE_SPACE_PRIORITY_OPERATION_KEY,
+    SCAN_SHARE_CHECK_OPERATION_KEY,
+    SET_ACTIVE_AI_VERSION_OPERATION_KEY,
+    UNSHARE_SPACE_ITEM_OPERATION_KEY,
+    UPDATE_CALENDAR_CONNECTION_OPERATION_KEY,
+    UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+    UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    type AdvanceSpaceNoticeWatermarkInput,
+    type AdvanceSpaceNoticeWatermarkResult,
+    type ApplyShareCheckAndPromoteInput,
+    type ApplyShareCheckAndPromoteResult,
+    type CreateSpaceDocInput,
+    type CreateSpaceDocResult,
+    type GetCalendarConnectionInput,
+    type GetCalendarConnectionResult,
+    type GetContactPrivacyInput,
+    type GetContactPrivacyResult,
+    type GetSpaceNoticesInput,
+    type GetSpaceNoticesResult,
+    type GetSpacePrioritiesAndKpisInput,
+    type GetSpacePrioritiesAndKpisResult,
+    type GetUserNotificationPreferencesInput,
+    type GetUserNotificationPreferencesResult,
+    type ProvisionMeetingJoinLinkInput,
+    type RollbackSpaceDocVersionInput,
+    type RollbackSpaceDocVersionResult,
+    type SaveSpacePriorityOrKpiInput,
+    type SaveSpacePriorityOrKpiResult,
+    type ScanSpaceItemForShareCheckInput,
+    type SetActiveArtifactVersionForAIInput,
+    type SetActiveArtifactVersionForAIResult,
+    type SpaceNoticeEventDTO,
+    type UnshareSpaceItemInput,
+    type UnshareSpaceItemResult,
+    type UpdateCalendarConnectionInput,
+    type UpdateCalendarConnectionResult,
+    type UpdateContactPrivacyInput,
+    type UpdateContactPrivacyResult,
+    type UpdateSpaceDocResult,
+    type PublishSpaceNoticeEventInput,
+    type PublishSpaceNoticeEventResult,
+    type UpdateUserNotificationPreferencesInput,
+    type UpdateUserNotificationPreferencesResult,
+} from '@mj-biz-apps/collaboration-engine-base';
 import { PEOPLE_ENTITY, ResolvePersonIDForUser, ResolvePersonIDsForUsers } from '@mj-biz-apps/common-entities';
 import type { TaskPriorityValue, TaskStatusValue, TaskWidgetItem } from '@mj-biz-apps/tasks-ng-widgets';
 import {
@@ -187,7 +277,78 @@ import {
     collectSpaceAgendaItems,
     type NewSpaceMeetingDraft,
     type SpaceMeetingCardItem,
+    COLLAB_TOKENS_CSS,
+    CollabNotificationsBellPopoverComponent,
+    type CollabBellNotificationItem,
+    type CollabBellStatusSummary,
+    type CollabBellItemSelection,
+    CollabUserProfileComponent,
+    type CollabUserProfileState,
+    type CollabProfileTab,
+    type CollabSpaceNotifyOption,
+    type CollabTaskNotifyOption,
+    type CollabSpaceNotifyToggleEvent,
+    type CollabCalendarPrefsChangeEvent,
+    CollabMjDocsEditorComponent,
+    type CollabMjDocModel,
+    type CollabMjDocVersion,
+    type CollabMjDocSaveEvent,
+    CollabSpaceSwitcherPopoverComponent,
+    type CollabSpaceSwitcherItem,
+    CollabQuickJumpDialogComponent,
+    type CollabQuickJumpResult,
+    CollabSpacePrioritiesOkrsComponent,
+    type CollabDeliverableSignOffEvent,
+    type CollabDeliverableSignOffItem,
+    type CollabKpiCreateEvent,
+    type CollabPriorityCreateEvent,
+    type CollabPriorityTaskItem,
+    type CollabWorkViewMode,
+    CollabSpaceAssistantPanelComponent,
+    type CollabAssistantMessage,
+    type CollabAssistantPlanStep,
+    type CollabAssistantSourceReceipt,
+    type CollabAssistantSpaceOption,
+    type CollabAssistantSendEvent,
+    type CollabAssistantScopeMode,
+    CollabChatBranchDialogComponent,
+    resolveEffectiveBranchBand,
+    type CollabChatBranchSubmitEvent,
+    CollabChatFilesScopePanelComponent,
+    CollabChatReadonlyBarComponent,
+    type CollabScopedFileItem,
+    type CollabChatReadonlyState,
+    CollabSpaceMeetingDrawerComponent,
+    CollabMeetingRailComponent,
+    type CollabMeetingDrawerItem,
+    type CollabMeetingAgendaToggleEvent,
+    type CollabMeetingLinkedDocument,
+    type CollabMeetingFilter,
+    type SpaceChatBranchRequest,
 } from '@mj-biz-apps/collaboration-ng-widgets';
+import {
+    buildBellNotifications,
+    buildBellStatusSummary,
+    buildQuickJumpResults,
+    buildShareCheckRedactionInstructions,
+    buildUserProfileState,
+    filterConversationsForAudience,
+    filterLibraryRowsForAudience,
+    filterTabsForClientPreview,
+    isMarkdownArtifactRow,
+    mapLibraryRowsToScopedFiles,
+    mapShareCheckFindingsToDialogModels,
+    mapSpacePrioritiesToWidgetModels,
+    mergeBellAckKeySet,
+    readBellAckKeys,
+    readStandaloneModePreference,
+    resolveEffectiveAudienceForPreview,
+    shouldSkipHomeForClientPortal,
+    writeBellAckKeys,
+    writeStandaloneModePreference,
+    type EffectiveAudienceState,
+    type MappedPrioritiesViewModel,
+} from './logic/dec11-shell-state.js';
 import type { AgendaItem } from '@mj-biz-apps/collaboration-core';
 import { CollabContributedTabHostDirective, type ContributedMeetingTabInstance } from './contributed-tab-host.directive';
 import { MJReactModule } from '@memberjunction/ng-react';
@@ -238,6 +399,8 @@ interface RawSpaceMemberRow {
     UserID: string;
     User?: string | null;
     UserEmail?: MJUserEntity['Email'];
+    HideContactEmailFromParticipants?: boolean | null;
+    ContactPrivacyMode?: string | null;
     SpaceRoleType?: string | null;
     SpaceRoleTypeID?: string | null;
     Space?: string | null;
@@ -291,6 +454,7 @@ interface RawSpaceRecord {
     StatusID?: mjBizAppsCollaborationSpaceEntity['StatusID'];
     OwnerID?: mjBizAppsCollaborationSpaceEntity['OwnerID'];
     Configuration?: mjBizAppsCollaborationSpaceEntity['Configuration'];
+    ContactPrivacyLevel?: string | null;
 }
 
 /** What the load-error page says: the cause goes to the log, not to the person. */
@@ -342,6 +506,18 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         CollabSpaceDataComponent,
         CollabContributedTabHostDirective,
         CollabArtifactSlideoverComponent,
+        CollabNotificationsBellPopoverComponent,
+        CollabUserProfileComponent,
+        CollabMjDocsEditorComponent,
+        CollabSpaceSwitcherPopoverComponent,
+        CollabQuickJumpDialogComponent,
+        CollabSpacePrioritiesOkrsComponent,
+        CollabSpaceAssistantPanelComponent,
+        CollabChatBranchDialogComponent,
+        CollabChatFilesScopePanelComponent,
+        CollabChatReadonlyBarComponent,
+        CollabSpaceMeetingDrawerComponent,
+        CollabMeetingRailComponent,
         MJDialogComponent,
         TaskEditPanelComponent,
         MJReactModule,
@@ -359,7 +535,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             },
         },
     ],
-    styles: [`
+    styles: [COLLAB_TOKENS_CSS, `
         :host {
             display: flex;
             flex-direction: column;
@@ -780,6 +956,364 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
             font-size: 13px;
             max-width: 360px;
         }
+
+        /* ── Dec 11 Consolidated Shell, Top Bar, Client Preview, Assistant, Docs, Work & Mobile ── */
+        .shell-center-col {
+            flex: 1 1 0;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .shell-workspace-body {
+            flex: 1 1 0;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+            position: relative;
+        }
+        .collab-topbar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 16px;
+            background: var(--mj-bg-surface);
+            border-bottom: 1px solid var(--mj-border-default);
+            z-index: 30;
+            flex-wrap: wrap;
+        }
+        .topbar-left,
+        .topbar-right {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .topbar-jump-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            height: 32px;
+            padding: 0 10px;
+            border-radius: var(--mj-radius-md);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface-sunken);
+            color: var(--mj-text-secondary);
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        .topbar-jump-btn:hover {
+            border-color: var(--mj-border-strong);
+            color: var(--mj-text-primary);
+            background: var(--mj-bg-surface-hover);
+        }
+        .topbar-kbd {
+            padding: 1px 5px;
+            border-radius: var(--mj-radius-sm);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
+            color: var(--mj-text-muted);
+            font-family: var(--mj-font-family-mono);
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .topbar-pill-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 32px;
+            padding: 0 10px;
+            border-radius: var(--mj-radius-md);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
+            color: var(--mj-text-secondary);
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .topbar-pill-btn:hover {
+            background: var(--mj-bg-surface-hover);
+            color: var(--mj-text-primary);
+        }
+        .topbar-pill-btn.active {
+            background: var(--mjc-private-bg);
+            border-color: var(--mjc-private-border);
+            color: var(--mjc-private-strong);
+        }
+        .client-preview-banner {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 8px 16px;
+            background: var(--mjc-private-bg);
+            border-bottom: 1px solid var(--mjc-private-border);
+            color: var(--mjc-private-strong);
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .client-preview-copy {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .assistant-pill-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            height: 34px;
+            padding: 0 12px;
+            border-radius: var(--mj-radius-full);
+            border: 1px solid var(--mjc-private-border);
+            background: var(--mjc-private-bg);
+            color: var(--mjc-private-strong);
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .assistant-pill-btn:hover:not(:disabled) {
+            background: color-mix(in srgb, var(--mjc-private) 18%, transparent);
+        }
+        .assistant-pill-btn.active {
+            background: var(--mjc-private);
+            border-color: var(--mjc-private);
+            color: var(--mjc-on-private);
+        }
+        .assistant-pill-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        .docs-editor-overlay {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--mj-bg-surface);
+        }
+        .profile-view-wrap {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: auto;
+            background: var(--mj-bg-page);
+        }
+        .work-submode-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 20px 0;
+            flex-wrap: wrap;
+        }
+        .work-submode-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px;
+            border-radius: var(--mj-radius-md);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface-sunken);
+        }
+        .work-submode-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 28px;
+            padding: 0 10px;
+            border-radius: var(--mj-radius-sm);
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--mj-text-secondary);
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .work-submode-btn.active {
+            background: var(--mj-bg-surface);
+            border-color: var(--mj-border-subtle);
+            color: var(--mj-text-primary);
+        }
+        .work-priorities-pane {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: auto;
+            padding: 14px 20px 24px;
+        }
+        .chat-dec11-wrap {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chat-dec11-toolbar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 8px 16px;
+            border-bottom: 1px solid var(--mj-border-subtle);
+            background: var(--mj-bg-surface-card);
+        }
+        .chat-dec11-readonly-wrap {
+            flex: 0 0 auto;
+            padding: 8px 16px 0;
+        }
+        .chat-dec11-body {
+            flex: 1 1 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+        }
+        .chat-dec11-main {
+            flex: 1 1 0;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .meetings-dec11-bar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 16px;
+            border-bottom: 1px solid var(--mj-border-subtle);
+            background: var(--mj-bg-surface-card);
+            flex-wrap: wrap;
+        }
+        .meetings-dec11-sync-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 30px;
+            padding: 0 11px;
+            border-radius: var(--mj-radius-md);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
+            color: var(--mj-text-primary);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .meetings-dec11-sync-btn.is-synced {
+            border-color: var(--mjc-ok-border);
+            background: var(--mjc-ok-bg);
+            color: var(--mj-status-success-text);
+        }
+        .meetings-dec11-body {
+            flex: 1 1 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+        }
+        .meetings-dec11-rail-wrap {
+            flex: 0 0 240px;
+            border-right: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface);
+            overflow-y: auto;
+        }
+        .meetings-dec11-stage {
+            flex: 1 1 0;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .phone-nav {
+            display: none;
+        }
+        .phone-more-menu {
+            position: fixed;
+            bottom: 62px;
+            right: 10px;
+            min-width: 180px;
+            padding: 6px;
+            border-radius: var(--mj-radius-lg);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface-elevated);
+            box-shadow: var(--mj-shadow-lg);
+            z-index: 90;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .phone-more-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 8px 10px;
+            border: 0;
+            border-radius: var(--mj-radius-md);
+            background: transparent;
+            color: var(--mj-text-primary);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            text-align: left;
+            cursor: pointer;
+        }
+        .phone-more-item:hover {
+            background: var(--mj-bg-surface-hover);
+        }
+        @media (max-width: 719px) {
+            .mjc-shell > mjc-space-rail,
+            .mjc-shell mjc-space-tabs {
+                display: none;
+            }
+            .mjc-shell {
+                padding-bottom: 58px;
+            }
+            .phone-nav {
+                display: grid;
+                grid-auto-flow: column;
+                grid-auto-columns: 1fr;
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                height: 58px;
+                background: var(--mj-bg-surface);
+                border-top: 1px solid var(--mj-border-default);
+                z-index: 80;
+            }
+            .phone-nav-btn {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 2px;
+                border: 0;
+                background: transparent;
+                color: var(--mj-text-secondary);
+                font-family: inherit;
+                font-size: 10.5px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            .phone-nav-btn.active {
+                color: var(--mj-brand-primary);
+            }
+        }
     `],
     template: `
         <mj-page-layout>
@@ -798,21 +1332,125 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                 } @else if (!hasAccess) {
                     <mjc-no-access [Seats]="seats" />
                 } @else {
-                    <div class="mjc-shell">
-                        <mjc-space-rail
-                            [ActiveNav]="activeView"
-                            [Spaces]="spaces"
-                            [ActiveSpaceId]="activeView === 'space' ? activeSpaceId : ''"
-                            [MyTaskCount]="myTaskCount"
-                            [InboxCount]="0"
-                            [CanCreateSpace]="canCreateSpace"
-                            (SpaceCreateRequested)="openNewSpaceDialog()"
-                            (SpaceOpenRequested)="onSpaceOpenRequested($event)"
-                            (SpaceToggleRequested)="onSpaceToggleRequested($event)"
-                            (NavSelectRequested)="onNavSelectRequested($event)"
-                        />
+                    <div class="mjc-shell" [class.is-standalone]="isStandaloneMode">
+                        @if (!isStandaloneMode) {
+                            <mjc-space-rail
+                                [ActiveNav]="activeView"
+                                [Spaces]="spaces"
+                                [ActiveSpaceId]="activeView === 'space' ? activeSpaceId : ''"
+                                [MyTaskCount]="myTaskCount"
+                                [InboxCount]="0"
+                                [CanCreateSpace]="canCreateSpace && !isClientPreview"
+                                (SpaceCreateRequested)="openNewSpaceDialog()"
+                                (SpaceOpenRequested)="onSpaceOpenRequested($event)"
+                                (SpaceToggleRequested)="onSpaceToggleRequested($event)"
+                                (NavSelectRequested)="onNavSelectRequested($event)"
+                                (JumpOpenRequested)="openQuickJump()"
+                            />
+                        }
 
-                        <main class="main">
+                        <div class="shell-center-col">
+                            <header class="collab-topbar" data-testid="collab-topbar">
+                                <div class="topbar-left">
+                                    <mjc-space-switcher-popover
+                                        [Spaces]="switcherSpaces"
+                                        [CurrentSpaceId]="activeView === 'space' ? activeSpaceId : null"
+                                        [CurrentSpaceName]="activeView === 'space' ? (spaceTitle || activeApplicationName) : activeApplicationName"
+                                        [HasHome]="true"
+                                        [NeedsCount]="bellUnreadCount"
+                                        [CanCreateSpace]="canCreateSpace && !isClientPreview"
+                                        (SpaceSelected)="onSpaceOpenRequested($event)"
+                                        (HomeRequested)="onBackToSpacesRequested()"
+                                        (NeedsRequested)="onBackToSpacesRequested()"
+                                        (NewSpaceRequested)="openNewSpaceDialog()"
+                                    />
+
+                                    <button
+                                        type="button"
+                                        class="topbar-jump-btn"
+                                        data-testid="topbar-quick-jump-btn"
+                                        aria-label="Quick jump and search"
+                                        (click)="openQuickJump()"
+                                    >
+                                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                        <span>Jump…</span>
+                                        <span class="topbar-kbd">⌘K</span>
+                                    </button>
+                                </div>
+
+                                <div class="topbar-right">
+                                    <mjc-notifications-bell-popover
+                                        [GlobalNotify]="notificationPrefs.Enabled"
+                                        [UnreadCount]="bellUnreadCount"
+                                        [AllMarkedRead]="bellAllMarkedRead"
+                                        [Items]="bellNotificationItems"
+                                        [StatusSummary]="bellStatusSummary"
+                                        (ItemSelected)="onBellItemSelected($event)"
+                                        (MarkAllReadRequested)="onBellMarkAllRead()"
+                                        (OpenAllNeeds)="onBackToSpacesRequested()"
+                                        (OpenEmailSettings)="openUserProfile('notifications')"
+                                    />
+
+                                    <button
+                                        type="button"
+                                        class="topbar-pill-btn"
+                                        [class.active]="activeView === 'profile'"
+                                        data-testid="topbar-user-profile-btn"
+                                        (click)="openUserProfile('privacy')"
+                                    >
+                                        <i class="fa-regular fa-circle-user" aria-hidden="true"></i>
+                                        <span>User Profile</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        class="topbar-pill-btn"
+                                        [class.active]="isStandaloneMode"
+                                        data-testid="topbar-standalone-btn"
+                                        [attr.aria-pressed]="isStandaloneMode"
+                                        (click)="toggleStandaloneMode()"
+                                    >
+                                        <i [class]="isStandaloneMode ? 'fa-solid fa-table-columns' : 'fa-solid fa-expand'" aria-hidden="true"></i>
+                                        <span>{{ isStandaloneMode ? 'Show rail' : 'Standalone' }}</span>
+                                    </button>
+
+                                    @if (canSeeTeamSide && activeSpaceId) {
+                                        <button
+                                            type="button"
+                                            class="topbar-pill-btn"
+                                            [class.active]="isClientPreview"
+                                            data-testid="topbar-view-as-client-btn"
+                                            [attr.aria-pressed]="isClientPreview"
+                                            (click)="toggleClientPreview()"
+                                        >
+                                            <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                            <span>{{ isClientPreview ? 'Exit client view' : 'View as client' }}</span>
+                                        </button>
+                                    }
+                                </div>
+                            </header>
+
+                            @if (isClientPreview) {
+                                <div class="client-preview-banner" role="status" data-testid="client-preview-banner">
+                                    <span class="client-preview-copy">
+                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                        <span>Viewing as client — Team-only items, Settings, and write actions are hidden.</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        mjButton
+                                        Variant="outline"
+                                        Size="sm"
+                                        data-testid="exit-client-preview-btn"
+                                        (click)="exitClientPreview()"
+                                    >
+                                        Exit client view
+                                    </button>
+                                </div>
+                            }
+
+                            <div class="shell-workspace-body">
+                            <main class="main">
                             @switch (activeView) {
                                 @case ('home') {
                                     <div class="collab-home-view">
@@ -1008,7 +1646,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                 [TotalCount]="librarySharedCount"
                                                 [SharedCount]="librarySharedCount"
                                                 [TeamCount]="0"
-                                                [CanSeeTeamSide]="canSeeTeamSide"
+                                                [CanSeeTeamSide]="effectiveCanSeeTeamSide"
                                                 [Collections]="libraryCollections"
                                                 [SmartViews]="librarySmartViews"
                                                 [Rows]="homeSharedRows"
@@ -1030,6 +1668,24 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                 (OpenFileRequested)="onOpenFileRequested($event)"
                                             />
                                         </div>
+                                    </div>
+                                }
+
+                                @case ('profile') {
+                                    <div class="profile-view-wrap" data-testid="collab-profile-view">
+                                        <mjc-user-profile
+                                            [Profile]="userProfileState"
+                                            [ActiveTab]="profileActiveTab"
+                                            [SpaceOptions]="profileSpaceNotifyOptions"
+                                            [OptedInTasks]="profileOptedInTasks"
+                                            [ShowCloseButton]="true"
+                                            (ActiveTabChange)="onProfileTabChanged($event)"
+                                            (ProfileChanged)="onUserProfileChanged($event)"
+                                            (SpaceNotifyToggled)="onProfileSpaceNotifyToggled($event)"
+                                            (TaskNotifyMuted)="onProfileTaskNotifyMuted($event)"
+                                            (CalendarPrefsChanged)="onProfileCalendarPrefsChanged($event)"
+                                            (CloseRequested)="closeUserProfile()"
+                                        />
                                     </div>
                                 }
 
@@ -1083,25 +1739,50 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     <span>{{ act.label }}</span>
                                                 </button>
                                             }
+                                            <button
+                                                type="button"
+                                                class="assistant-pill-btn"
+                                                [class.active]="isAssistantPanelOpen"
+                                                data-testid="header-space-assistant-btn"
+                                                [disabled]="isAssistantDisabled"
+                                                [title]="assistantDisabledTooltip || 'Open private 1:1 Space Assistant'"
+                                                (click)="toggleAssistantPanel()"
+                                            >
+                                                <i class="fa-solid fa-sparkles" aria-hidden="true"></i>
+                                                <span>Space Assistant · Only you</span>
+                                            </button>
                                             @if (activeTab === 'Overview') {
-                                                @if (canInviteHere) {
+                                                @if (effectiveCanInviteHere) {
                                                     <button mjButton Variant="secondary" Size="md" (click)="onInviteClicked()">
                                                         <i class="fa-solid fa-user-plus"></i>Invite
                                                     </button>
                                                 }
-                                                @if (canAddHere && hasTab('Work')) {
+                                                @if (effectiveCanAddHere && hasTab('Work')) {
                                                     <button mjButton Variant="primary" Size="md" (click)="onNewClicked()">
                                                         <i class="fa-solid fa-plus"></i>New
                                                     </button>
                                                 }
-                                            } @else if (canAddHere && hasTab('Library') && !contributedTabComponent) {
+                                            } @else if (effectiveCanAddHere && hasTab('Library') && !contributedTabComponent) {
+                                                @if (activeTab === 'Library') {
+                                                    <button
+                                                        type="button"
+                                                        mjButton
+                                                        Variant="secondary"
+                                                        Size="md"
+                                                        data-testid="library-new-doc-btn"
+                                                        [disabled]="isCreatingDoc"
+                                                        (click)="onCreateNewDocClicked()"
+                                                    >
+                                                        <i class="fa-solid fa-file-circle-plus"></i>{{ isCreatingDoc ? 'Creating…' : 'New doc' }}
+                                                    </button>
+                                                }
                                                 <button mjButton Variant="primary" Size="md" (click)="onUploadClicked()">
                                                     <i class="fa-solid fa-arrow-up-from-bracket"></i>Upload
                                                 </button>
                                             }
                                         </div>
                                         <mjc-space-tabs
-                                            [Tabs]="tabs"
+                                            [Tabs]="visibleTabs"
                                             [ActiveTab]="activeTab"
                                             (TabSelectRequested)="onTabSelectRequested($event)"
                                         />
@@ -1110,6 +1791,22 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                     <div class="content-area">
                                         @if (isLoadingSpace) {
                                             <mj-loading Text="Loading space..."></mj-loading>
+                                        } @else if (isDocEditorOpen && activeDocModel) {
+                                            <div class="docs-editor-overlay" data-testid="space-docs-editor-overlay">
+                                                <mjc-mj-docs-editor
+                                                    [Document]="activeDocModel"
+                                                    [CanEdit]="effectiveCanContribute && !isSpaceClosed"
+                                                    [IsClientPreview]="isClientPreview"
+                                                    [CanShare]="effectiveCanShareItems && !isSpaceClosed"
+                                                    [IsSaving]="isSavingDocVersion"
+                                                    (CloseRequested)="closeDocEditor()"
+                                                    (SaveNewVersion)="onSaveDocNewVersion($event)"
+                                                    (ActiveAiVersionChanged)="onSetActiveAiDocVersion($event)"
+                                                    (RollbackRequested)="onRollbackDocVersion($event)"
+                                                    (ShareRequested)="onDocEditorShareRequested()"
+                                                    (UnshareRequested)="onDocEditorUnshareRequested()"
+                                                />
+                                            </div>
                                         } @else {
                                         @if (activeTab === 'Overview' && spacePins.length > 0) {
                                             <div class="pinned-wrap">
@@ -1117,16 +1814,63 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                             </div>
                                         }
                                         @if (contributedTabComponent; as tabComponent) {
-                                            <div class="contributed-tab-stage" data-testid="contributed-tab-stage">
-                                                <ng-container
-                                                    [mjcContributedTabHost]="tabComponent"
-                                                    [TabInputs]="{ SpaceId: activeSpaceId, SpaceTypeCode: activeSpaceTypeCode, SpaceName: spaceTitle, CanSchedule: canAddHere, CanSeeTeamSide: canSeeTeamSide, DefaultBand: bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand, AllowedBands: bandChoice?.allowed ?? bothBands, OpenArtifact: openArtifactSlideoverBound }"
-                                                    (CreateMeetingRequested)="onCreateSpaceMeeting($event.draft, $event.instance)"
-                                                    (OpenMeetingChatRequested)="onOpenMeetingChat($event)"
-                                                    (OpenMeetingRequested)="onOpenMeetingRecord($event)"
-                                                    (OpenArtifactRequested)="onOpenArtifactRequested($event)"
-                                                    (OpenTaskRequested)="onOpenMeetingFollowUpTask($event)"
-                                                ></ng-container>
+                                            @if (activeTab === 'Meetings') {
+                                                <div class="meetings-dec11-bar" data-testid="meetings-dec11-bar">
+                                                    <button
+                                                        type="button"
+                                                        class="meetings-dec11-sync-btn"
+                                                        [class.is-synced]="calendarPrefs.outlookConnected"
+                                                        data-testid="meetings-outlook-sync-btn"
+                                                        (click)="openUserProfile('integrations')"
+                                                    >
+                                                        <i [class]="calendarPrefs.outlookConnected ? 'fa-solid fa-circle-check' : 'fa-regular fa-calendar-plus'" aria-hidden="true"></i>
+                                                        <span>{{ calendarPrefs.outlookConnected ? 'Outlook / Teams synced' : 'Connect Outlook / Teams' }}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        mjButton
+                                                        Variant="flat"
+                                                        Size="sm"
+                                                        data-testid="meetings-rail-toggle-btn"
+                                                        (click)="isMeetingRailOpen = !isMeetingRailOpen; RefreshView()"
+                                                    >
+                                                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                                                        <span>{{ isMeetingRailOpen ? 'Hide filter rail' : 'Meeting filters' }}</span>
+                                                    </button>
+                                                </div>
+                                            }
+                                            <div class="meetings-dec11-body">
+                                                @if (activeTab === 'Meetings' && isMeetingRailOpen) {
+                                                    <div class="meetings-dec11-rail-wrap">
+                                                        <mjc-meeting-rail
+                                                            [Meetings]="meetingDrawerItems"
+                                                            [ActiveFilter]="meetingRailFilter"
+                                                            [SearchQuery]="meetingRailSearch"
+                                                            [IsCalendarSynced]="calendarPrefs.outlookConnected"
+                                                            [IsStaff]="effectiveCanSeeTeamSide"
+                                                            [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                                            [IsClientPreview]="isClientPreview"
+                                                            [CanWrite]="effectiveCanContribute && !isSpaceClosed"
+                                                            (FilterChanged)="meetingRailFilter = $event; RefreshView()"
+                                                            (SearchQueryChanged)="meetingRailSearch = $event; RefreshView()"
+                                                            (OpenIntegrations)="openUserProfile('integrations')"
+                                                            (AskInGeneralRequested)="onOpenChatRequested()"
+                                                        />
+                                                    </div>
+                                                }
+                                                <div class="contributed-tab-stage meetings-dec11-stage" data-testid="contributed-tab-stage">
+                                                    <ng-container
+                                                        [mjcContributedTabHost]="tabComponent"
+                                                        [TabInputs]="{ SpaceId: activeSpaceId, SpaceTypeCode: activeSpaceTypeCode, SpaceName: spaceTitle, CanSchedule: effectiveCanAddHere, CanSeeTeamSide: effectiveCanSeeTeamSide, CurrentUserId: currentUser?.ID || '', ExternalFilter: meetingRailFilter, ExternalSearchQuery: meetingRailSearch, UseExternalDrawer: true, DefaultBand: bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand, AllowedBands: bandChoice?.allowed ?? bothBands, OpenArtifact: openArtifactSlideoverBound }"
+                                                        (CreateMeetingRequested)="onCreateSpaceMeeting($event.draft, $event.instance)"
+                                                        (OpenMeetingChatRequested)="onOpenMeetingChat($event)"
+                                                        (OpenMeetingRequested)="onOpenMeetingRecord($event)"
+                                                        (OpenArtifactRequested)="onOpenArtifactRequested($event)"
+                                                        (OpenTaskRequested)="onOpenMeetingFollowUpTask($event)"
+                                                        (MeetingsChanged)="onTabMeetingsChanged($event)"
+                                                        (MeetingDrawerRequested)="onTabMeetingDrawerRequested($event)"
+                                                    ></ng-container>
+                                                </div>
                                             </div>
                                         } @else {
                                         @switch (activeTab) {
@@ -1138,7 +1882,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     [ShowLibraryLink]="hasTab('Library')"
                                                     [ShowChatLink]="hasTab('Chat')"
                                                     [HasSharedBand]="overviewHasSharedBand"
-                                                    [CanUpload]="canAddHere && hasTab('Library')"
+                                                    [CanUpload]="effectiveCanAddHere && hasTab('Library')"
                                                     [SpaceName]="spaceTitle"
                                                     [FirmName]="firmName"
                                                     [ClientOrgName]="clientOrgName"
@@ -1146,16 +1890,16 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     [SharedAudienceCount]="headerTotalPeople"
                                                     [NeedsYouItems]="overviewNeedsYou"
                                                     [SharedItems]="overviewSharedItems"
-                                                    [TeamItems]="overviewTeamItems"
-                                                    [TeamTotalCount]="libraryTeamCount"
+                                                    [TeamItems]="effectiveCanSeeTeamSide ? overviewTeamItems : []"
+                                                    [TeamTotalCount]="effectiveCanSeeTeamSide ? libraryTeamCount : 0"
                                                     [RoomMessages]="overviewRoomMessages"
                                                     [SubSpaces]="overviewSubSpaces"
-                                                    [CanAddSubSpace]="canCreateSpace && !isSpaceClosed"
-                                                    [CanStartConversation]="canStartConversation && !isSpaceClosed && hasTab('Chat')"
-                                                    [CanSeeTeamSide]="canSeeTeamSide"
+                                                    [CanAddSubSpace]="canCreateSpace && !isSpaceClosed && !isClientPreview"
+                                                    [CanStartConversation]="canStartConversation && !isSpaceClosed && !isClientPreview && hasTab('Chat')"
+                                                    [CanSeeTeamSide]="effectiveCanSeeTeamSide"
                                                     [AgentAvailable]="chatDefaultAgentId !== null"
                                                     [IsSubmittingAsk]="isSubmittingAsk"
-                                                    [DiscussionBand]="chatAudienceBand"
+                                                    [DiscussionBand]="effectiveChatAudienceBand"
                                                     [HasAbout]="hasDetails"
                                                     [AboutTitle]="aboutTitle"
                                                     (OpenLibraryRequested)="onOpenLibraryRequested()"
@@ -1179,20 +1923,20 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                             }
                                             @case ('Library') {
                                                 <mjc-space-library
-                                                    [TotalCount]="libraryTotalCount"
+                                                    [TotalCount]="visibleLibraryRows.length"
                                                     [SharedCount]="librarySharedCount"
-                                                    [TeamCount]="libraryTeamCount"
+                                                    [TeamCount]="effectiveCanSeeTeamSide ? libraryTeamCount : 0"
                                                     [Collections]="libraryCollections"
                                                     [SmartViews]="librarySmartViews"
-                                                    [CanSeeTeamSide]="canSeeTeamSide"
-                                                    [CanShareItems]="canShareItems"
+                                                    [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                                    [CanShareItems]="effectiveCanShareItems"
                                                     [ShowUploadDisclosure]="canAddHere"
                                                     [HasCustomDocsTab]="hasCustomDocsTab"
                                                     [SpaceName]="spaceTitle"
                                                     [DefaultUploadBand]="bandChoice?.start ?? typeDefaultBand ?? null"
                                                     [UploadMaxBytes]="uploadMaxBytes"
                                                     [AgentRetrieval]="spaceSettings.agentRetrieval || 'Included'"
-                                                    [Rows]="libraryRows"
+                                                    [Rows]="visibleLibraryRows"
                                                     [SelectedRowId]="selectedItemId || ''"
                                                     [ShowDrawer]="isDrawerOpen"
                                                     [PreviewMeta]="previewMeta"
@@ -1213,82 +1957,195 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                             }
                                             @case ('Work') {
                                                 <div class="work-tab-container">
-                                                    <div class="work-view-body work-workspace-pane">
-                                                        <mjc-space-work-workspace
-                                                            [SpaceId]="activeSpaceId"
-                                                            [Provider]="ProviderToUse"
-                                                            [PersonID]="currentPersonId || null"
-                                                            [Tasks]="spaceWorkWidgetTasks"
-                                                            [Dependencies]="spaceTaskDependencies"
-                                                            [TaskBands]="spaceTaskBands"
-                                                            [ExtraFilter]="taskScopeFilter"
-                                                            [ParentTaskFilter]="taskScopeFilter"
-                                                            [DefaultBand]="bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand"
-                                                            [AllowedBands]="bandChoice?.allowed ?? bothBands"
-                                                            [CanSeeTeamSide]="canSeeTeamSide"
-                                                            [CanCreateTask]="!isSpaceClosed && canContribute"
-                                                            [ReadOnly]="isSpaceClosed || !canContribute"
-                                                            [ShowOpenForm]="canSeeTeamSide"
-                                                            [ShowTimeEffort]="canSeeTeamSide"
-                                                            [ViewMode]="workViewMode"
-                                                            PreferenceKey="Collaboration.SpaceWork.ViewMode"
-                                                            (ViewModeChange)="onWorkViewModeChanged($event)"
-                                                            (TaskAdd)="onWorkspaceTaskAdd($event)"
-                                                            (BeforeStatusChange)="onBeforeWorkStatusChange($event)"
-                                                            (BeforeKanbanStatusChange)="onBeforeKanbanStatusChange($event)"
-                                                            (TaskMutated)="onWorkspaceTaskMutated($event)"
-                                                        />
+                                                    <div class="work-submode-bar" data-testid="work-submode-bar">
+                                                        <div class="work-submode-group" role="tablist" aria-label="Work tab views">
+                                                            <button
+                                                                type="button"
+                                                                role="tab"
+                                                                class="work-submode-btn"
+                                                                [class.active]="workSubMode === 'tasks'"
+                                                                [attr.aria-selected]="workSubMode === 'tasks'"
+                                                                data-testid="work-submode-tasks"
+                                                                (click)="setWorkSubMode('tasks')"
+                                                            >
+                                                                <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                                                                <span>Tasks &amp; WBS</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                role="tab"
+                                                                class="work-submode-btn"
+                                                                [class.active]="workSubMode === 'priorities'"
+                                                                [attr.aria-selected]="workSubMode === 'priorities'"
+                                                                data-testid="work-submode-priorities"
+                                                                (click)="setWorkSubMode('priorities')"
+                                                            >
+                                                                <i class="fa-solid fa-bullseye" aria-hidden="true"></i>
+                                                                <span>Priorities &amp; OKRs</span>
+                                                            </button>
+                                                        </div>
                                                     </div>
+                                                    @if (workSubMode === 'priorities') {
+                                                        <div class="work-priorities-pane" data-testid="work-priorities-pane">
+                                                            <mjc-space-priorities-okrs
+                                                                [Metrics]="prioritiesWidgetModel.metrics"
+                                                                [Priorities]="prioritiesWidgetModel.priorities"
+                                                                [Tasks]="prioritiesWidgetModel.tasks"
+                                                                [Deliverables]="spaceDeliverablesForOkrs"
+                                                                [CurrentUserId]="currentUser?.ID ?? null"
+                                                                [IsStaff]="effectiveCanSeeTeamSide"
+                                                                [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                                                [IsClientPreview]="isClientPreview"
+                                                                [CanCreate]="effectiveCanContribute && !isSpaceClosed"
+                                                                [CanEdit]="effectiveCanContribute && !isSpaceClosed"
+                                                                [ReadOnly]="isSpaceClosed || !effectiveCanContribute"
+                                                                [ShowViewModeToolbar]="false"
+                                                                [ActiveViewMode]="'priorities'"
+                                                                (ViewModeChanged)="onPrioritiesViewModeChanged($event)"
+                                                                (KpiMetricCreated)="onPriorityKpiCreated($event)"
+                                                                (KpiMetricUpdated)="onPriorityKpiUpdated($event)"
+                                                                (PriorityCreated)="onPriorityCreated($event)"
+                                                                (AddTaskForPriority)="onAddTaskForPriority($event)"
+                                                                (DeliverableSignOffAction)="onDeliverableSignOffAction($event)"
+                                                                (TaskCircleToggled)="onPriorityTaskToggled($event)"
+                                                                (TaskNotifyToggled)="onPriorityTaskNotifyToggled($event)"
+                                                                (TaskSelected)="onPriorityTaskSelected($event)"
+                                                            />
+                                                        </div>
+                                                    } @else {
+                                                        <div class="work-view-body work-workspace-pane">
+                                                            <mjc-space-work-workspace
+                                                                [SpaceId]="activeSpaceId"
+                                                                [Provider]="ProviderToUse"
+                                                                [PersonID]="currentPersonId || null"
+                                                                [Tasks]="spaceWorkWidgetTasks"
+                                                                [Dependencies]="spaceTaskDependencies"
+                                                                [TaskBands]="spaceTaskBands"
+                                                                [ExtraFilter]="taskScopeFilter"
+                                                                [ParentTaskFilter]="taskScopeFilter"
+                                                                [DefaultBand]="bandChoice?.start ?? typeDefaultBand ?? spaceAudienceBand"
+                                                                [AllowedBands]="bandChoice?.allowed ?? bothBands"
+                                                                [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                                                [CanCreateTask]="!isSpaceClosed && effectiveCanContribute"
+                                                                [ReadOnly]="isSpaceClosed || !effectiveCanContribute"
+                                                                [ShowOpenForm]="effectiveCanSeeTeamSide"
+                                                                [ShowTimeEffort]="effectiveCanSeeTeamSide"
+                                                                [ViewMode]="workViewMode"
+                                                                PreferenceKey="Collaboration.SpaceWork.ViewMode"
+                                                                (ViewModeChange)="onWorkViewModeChanged($event)"
+                                                                (TaskAdd)="onWorkspaceTaskAdd($event)"
+                                                                (BeforeStatusChange)="onBeforeWorkStatusChange($event)"
+                                                                (BeforeKanbanStatusChange)="onBeforeKanbanStatusChange($event)"
+                                                                (TaskMutated)="onWorkspaceTaskMutated($event)"
+                                                            />
+                                                        </div>
+                                                    }
                                                 </div>
                                             }
                                             @case ('Chat') {
-                                                <mjc-space-chat
-                                                    [IsReadOnly]="chatStateNow.kind === 'closed' || chatStateNow.kind === 'noSeat' || chatStateNow.kind === 'seatUnknown'"
-                                                    [IsPending]="chatStateNow.kind === 'pending'"
-                                                    [ReadOnlyNote]="chatReadOnlyNote"
-                                                    [OutsideParticipantCount]="outsideParticipantCount"
-                                                    [ConversationId]="activeConversationId"
-                                                    [ConversationName]="activeConversationName"
-                                                    [CurrentUser]="currentUser"
-                                                    [SpaceId]="activeSpaceId"
-                                                    [SpaceName]="spaceTitle"
-                                                    [SpaceEntityId]="spaceEntityId"
-                                                    [AudienceBand]="chatAudienceBand"
-                                                    [ParticipantCount]="conversationParticipantCount"
-                                                    [DefaultAgentId]="chatDefaultAgentId"
-                                                    [DefaultAgentName]="chatDefaultAgentName || ''"
-                                                    [LinkedWorkstreamItem]="activeConversationLinkedItem"
-                                                    [AgentReplyMode]="chatAgentReplyMode"
-                                                    [AllowedAgentIDs]="chatAllowedAgentIds"
-                                                    [EnableDecisionRouting]="chatDecisionRoutingAvailable"
-                                                    [CanStartConversation]="canStartConversation && !isSpaceClosed"
-                                                    [HasConversations]="spaceConversations.length > 0"
-                                                    [Conversations]="spaceConversations"
-                                                    [ActiveConversationId]="activeConversationId"
-                                                    [MentionPeople]="chatMentionPeople"
-                                                    [SpaceMembers]="spaceMembers"
-                                                    [AgentHistoryFrom]="chatAgentHistoryFrom"
-                                                    [AgentTurnHandler]="handleAgentTurn"
-                                                    [RetrievalScope]="chatRetrievalScope"
-                                                    [AllowEverythingScope]="isOneToOneActiveConversation"
-                                                    [Citations]="chatCitations"
-                                                    [SourceReceipts]="chatSourceReceipts"
-                                                    (RetrievalScopeChanged)="onChatRetrievalScopeChanged($event)"
-                                                    (CitationClicked)="onChatCitationClicked($event)"
-                                                    (SourceReceiptOpenRequested)="onChatSourceReceiptOpen($event)"
-                                                    (ArtifactOpenRequested)="onOpenArtifactRequested($event)"
-                                                    (AfterAgentTurnCompleted)="onChatAfterAgentTurnCompleted()"
-                                                    [AutoNameConversation]="false"
-                                                    [ComposerDraft]="composerDraft"
-                                                    (ComposerDraftConsumed)="composerDraft = null"
-                                                    [PendingMessage]="pendingChatMessage"
-                                                    [PendingMessageConversationId]="pendingChatMessageConversationId"
-                                                    (PendingMessageConsumed)="pendingChatMessage = null; pendingChatMessageConversationId = null"
-                                                    (LinkedItemOpenRequested)="onOpenLinkedWorkstreamItem($event)"
-                                                    (RecordLinkOpenRequested)="onOpenRecordLink($event)"
-                                                    (ConversationSelectRequested)="onSpaceConversationSelected($event)"
-                                                    (NewConversationRequested)="openNewConversationDialog()"
-                                                />
+                                                <div class="chat-dec11-wrap" data-testid="chat-dec11-wrap">
+                                                    <div class="chat-dec11-toolbar">
+                                                        <button
+                                                            type="button"
+                                                            mjButton
+                                                            Variant="outline"
+                                                            Size="sm"
+                                                            data-testid="chat-branch-trigger-btn"
+                                                            [disabled]="!activeConversationId || !effectiveCanContribute || isSpaceClosed || isClientPreview"
+                                                            (click)="openChatBranchDialog()"
+                                                        >
+                                                            <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
+                                                            <span>Follow up / Branch</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            mjButton
+                                                            [Variant]="isChatFilesScopeOpen ? 'secondary' : 'outline'"
+                                                            Size="sm"
+                                                            data-testid="chat-files-scope-toggle-btn"
+                                                            (click)="toggleChatFilesScopePanel()"
+                                                        >
+                                                            <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                                                            <span>Files in scope ({{ chatScopedFiles.length }})</span>
+                                                        </button>
+                                                    </div>
+                                                    @if (chatReadonlyBarState; as roState) {
+                                                        <div class="chat-dec11-readonly-wrap">
+                                                            <mjc-chat-readonly-bar
+                                                                [State]="roState"
+                                                                [SpaceName]="spaceTitle"
+                                                                [CustomMessage]="roState === 'preview' ? '' : chatReadOnlyNote"
+                                                                [ActionLabel]="roState === 'preview' ? 'Exit client view' : ''"
+                                                                (ActionClicked)="exitClientPreview()"
+                                                            />
+                                                        </div>
+                                                    }
+                                                    <div class="chat-dec11-body">
+                                                        <div class="chat-dec11-main">
+                                                            <mjc-space-chat
+                                                                [IsReadOnly]="isClientPreview || chatStateNow.kind === 'closed' || chatStateNow.kind === 'noSeat' || chatStateNow.kind === 'seatUnknown'"
+                                                                [IsPending]="chatStateNow.kind === 'pending'"
+                                                                [ReadOnlyNote]="isClientPreview ? 'Viewing as client — posting is disabled.' : chatReadOnlyNote"
+                                                                [OutsideParticipantCount]="outsideParticipantCount"
+                                                                [ConversationId]="activeConversationId"
+                                                                [ConversationName]="activeConversationName"
+                                                                [CurrentUser]="currentUser"
+                                                                [SpaceId]="activeSpaceId"
+                                                                [SpaceName]="spaceTitle"
+                                                                [SpaceEntityId]="spaceEntityId"
+                                                                [AudienceBand]="effectiveChatAudienceBand"
+                                                                [ParticipantCount]="conversationParticipantCount"
+                                                                [DefaultAgentId]="chatDefaultAgentId"
+                                                                [DefaultAgentName]="chatDefaultAgentName || ''"
+                                                                [LinkedWorkstreamItem]="activeConversationLinkedItem"
+                                                                [AgentReplyMode]="chatAgentReplyMode"
+                                                                [AllowedAgentIDs]="chatAllowedAgentIds"
+                                                                [EnableDecisionRouting]="chatDecisionRoutingAvailable"
+                                                                [CanStartConversation]="canStartConversation && !isSpaceClosed && !isClientPreview"
+                                                                [CanBranch]="effectiveCanContribute && !isSpaceClosed && !isClientPreview"
+                                                                [HasConversations]="visibleSpaceConversations.length > 0"
+                                                                [Conversations]="visibleSpaceConversations"
+                                                                [ActiveConversationId]="activeConversationId"
+                                                                [MentionPeople]="chatMentionPeople"
+                                                                [SpaceMembers]="spaceMembers"
+                                                                [AgentHistoryFrom]="chatAgentHistoryFrom"
+                                                                [AgentTurnHandler]="handleAgentTurn"
+                                                                [RetrievalScope]="chatRetrievalScope"
+                                                                [AllowEverythingScope]="isOneToOneActiveConversation"
+                                                                [Citations]="chatCitations"
+                                                                [SourceReceipts]="chatSourceReceipts"
+                                                                (RetrievalScopeChanged)="onChatRetrievalScopeChanged($event)"
+                                                                (CitationClicked)="onChatCitationClicked($event)"
+                                                                (SourceReceiptOpenRequested)="onChatSourceReceiptOpen($event)"
+                                                                (ArtifactOpenRequested)="onOpenArtifactRequested($event)"
+                                                                (AfterAgentTurnCompleted)="onChatAfterAgentTurnCompleted()"
+                                                                (BranchFromMessage)="openChatBranchDialog($event)"
+                                                                [AutoNameConversation]="false"
+                                                                [ComposerDraft]="composerDraft"
+                                                                (ComposerDraftConsumed)="composerDraft = null"
+                                                                [PendingMessage]="pendingChatMessage"
+                                                                [PendingMessageConversationId]="pendingChatMessageConversationId"
+                                                                (PendingMessageConsumed)="pendingChatMessage = null; pendingChatMessageConversationId = null"
+                                                                (LinkedItemOpenRequested)="onOpenLinkedWorkstreamItem($event)"
+                                                                (RecordLinkOpenRequested)="onOpenRecordLink($event)"
+                                                                (ConversationSelectRequested)="onSpaceConversationSelected($event)"
+                                                                (NewConversationRequested)="openNewConversationDialog()"
+                                                            />
+                                                        </div>
+                                                        @if (isChatFilesScopeOpen) {
+                                                            <mjc-chat-files-scope-panel
+                                                                [Files]="chatScopedFiles"
+                                                                [ThreadBand]="effectiveChatAudienceBand"
+                                                                [IsStaff]="effectiveCanSeeTeamSide"
+                                                                [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                                                [IsClientPreview]="isClientPreview"
+                                                                [IsCollapsed]="false"
+                                                                (FileSelected)="onScopedFileSelected($event)"
+                                                                (CollapsedChanged)="isChatFilesScopeOpen = !$event; RefreshView()"
+                                                            />
+                                                        }
+                                                    </div>
+                                                </div>
                                             }
                                             @case ('Data') {
                                                 <mjc-space-data
@@ -1320,9 +2177,9 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     [SaveError]="noteSaveError"
                                                     [TurningIntoDocumentNoteId]="turningIntoDocumentNoteId"
                                                     [PromotedDocsByNoteId]="promotedDocsByNoteId"
-                                                    [CanWrite]="canContribute"
-                                                    [CanSeeTeam]="canSeeTeamSide"
-                                                    [IsReadOnly]="isSpaceClosed"
+                                                    [CanWrite]="effectiveCanContribute"
+                                                    [CanSeeTeam]="effectiveCanSeeTeamSide"
+                                                    [IsReadOnly]="isSpaceClosed || isClientPreview"
                                                     [DefaultBand]="noteDefaultBand"
                                                     [SharedLabel]="sharedBandLabel"
                                                     [TeamLabel]="teamBandLabel"
@@ -1342,10 +2199,10 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     [IsSendingInvite]="isSendingInvite"
                                                     [InviteOutcome]="inviteOutcome"
                                                     [RedemptionUrl]="inviteRedemptionUrl"
-                                                    [CanInvite]="canInviteHere"
-                                                    [CanSeeTeamSide]="canSeeTeamSide"
+                                                    [CanInvite]="effectiveCanInviteHere"
+                                                    [CanSeeTeamSide]="effectiveCanSeeTeamSide"
                                                     [RoleOptions]="grantableRoleOptions"
-                                                    [CanManageSeats]="canInviteHere"
+                                                    [CanManageSeats]="effectiveCanInviteHere"
                                                     [IsBusy]="isChangingSeat"
                                                     (InviteMemberRequested)="onInviteMember($event)"
                                                     (InviteOutcomeDismissed)="inviteOutcome = null; inviteRedemptionUrl = null"
@@ -1435,7 +2292,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                                     <div class="config-row static">
                                                                         <span class="config-kind">{{ reach.Band }}</span>
                                                                         <span class="config-main">{{ reach.Entity }}</span>
-                                                                        <span class="config-meta">{{ reach.Fields?.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
+                                                                        <span class="config-meta">{{ reach.Fields.length ? reach.Fields.length + ' field' + (reach.Fields.length === 1 ? '' : 's') : 'every field' }}</span>
                                                                     </div>
                                                                 }
                                                             </div>
@@ -1450,6 +2307,137 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                 }
                             }
                         </main>
+
+                            <mjc-space-assistant-panel
+                                [Open]="isAssistantPanelOpen"
+                                [SpaceName]="activeSpaceId ? spaceTitle : ''"
+                                [SelectedSpaceId]="assistantSpaceId"
+                                [OpenedFromHome]="activeView !== 'space'"
+                                [SpaceOptions]="assistantSpaceOptions"
+                                [SubSpaceCount]="overviewSubSpaces.length"
+                                [ExcludedSubSpaceNames]="assistantExcludedSubSpaceNames"
+                                [IsStaff]="effectiveCanSeeTeamSide"
+                                [IsClientPreview]="isClientPreview"
+                                [IsMixedSpace]="overviewHasSharedBand"
+                                [ClientLabel]="clientOrgName || 'Client'"
+                                [ScopeMode]="assistantScopeMode"
+                                [ClientSafeMode]="assistantClientSafeMode"
+                                [PlanFirst]="assistantPlanFirst"
+                                [DisabledReason]="assistantDisabledTooltip"
+                                [IsSending]="isAssistantSending"
+                                [Messages]="assistantMessages"
+                                (CloseRequested)="isAssistantPanelOpen = false; RefreshView()"
+                                (SpaceSelected)="onAssistantSpaceSelected($event)"
+                                (SpaceChangeRequested)="assistantSpaceId = null; RefreshView()"
+                                (ScopeModeChanged)="assistantScopeMode = $event; RefreshView()"
+                                (ClientSafeModeChanged)="assistantClientSafeMode = $event; RefreshView()"
+                                (PlanFirstChanged)="assistantPlanFirst = $event; RefreshView()"
+                                (PlanApproved)="onAssistantPlanApproved($event)"
+                                (PlanAdjusted)="onAssistantPlanAdjusted($event)"
+                                (SourceClicked)="onAssistantSourceClicked($event)"
+                                (MessageSent)="onAssistantMessageSent($event)"
+                            />
+                            </div>
+                        </div>
+
+                        <nav class="phone-nav" aria-label="Mobile space navigation" data-testid="phone-nav">
+                            @if (hasTab('Overview')) {
+                                <button
+                                    type="button"
+                                    class="phone-nav-btn"
+                                    [class.active]="activeView === 'space' && activeTab === 'Overview'"
+                                    (click)="onPhoneNavSelect('Overview')"
+                                >
+                                    <i class="fa-solid fa-house-laptop" aria-hidden="true"></i>
+                                    <span>Brief</span>
+                                </button>
+                            }
+                            @if (hasTab('Library')) {
+                                <button
+                                    type="button"
+                                    class="phone-nav-btn"
+                                    [class.active]="activeView === 'space' && activeTab === 'Library'"
+                                    (click)="onPhoneNavSelect('Library')"
+                                >
+                                    <i class="fa-regular fa-folder-open" aria-hidden="true"></i>
+                                    <span>Files</span>
+                                </button>
+                            }
+                            @if (hasTab('Work')) {
+                                <button
+                                    type="button"
+                                    class="phone-nav-btn"
+                                    [class.active]="activeView === 'space' && activeTab === 'Work'"
+                                    (click)="onPhoneNavSelect('Work')"
+                                >
+                                    <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                                    <span>Tasks</span>
+                                </button>
+                            }
+                            @if (hasTab('Chat')) {
+                                <button
+                                    type="button"
+                                    class="phone-nav-btn"
+                                    [class.active]="activeView === 'space' && activeTab === 'Chat'"
+                                    (click)="onPhoneNavSelect('Chat')"
+                                >
+                                    <i class="fa-regular fa-comments" aria-hidden="true"></i>
+                                    <span>Chat</span>
+                                </button>
+                            }
+                            <button
+                                type="button"
+                                class="phone-nav-btn"
+                                [class.active]="isAssistantPanelOpen"
+                                [disabled]="isAssistantDisabled"
+                                [title]="assistantDisabledTooltip || 'Open private 1:1 Space Assistant'"
+                                (click)="toggleAssistantPanel()"
+                            >
+                                <i class="fa-solid fa-sparkles" aria-hidden="true"></i>
+                                <span>Assistant</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="phone-nav-btn"
+                                data-testid="phone-nav-more-btn"
+                                [class.active]="isPhoneMoreMenuOpen"
+                                (click)="isPhoneMoreMenuOpen = !isPhoneMoreMenuOpen; RefreshView()"
+                            >
+                                <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                                <span>More</span>
+                            </button>
+                        </nav>
+
+                        @if (isPhoneMoreMenuOpen) {
+                            <div class="phone-more-menu" role="menu" data-testid="phone-more-menu">
+                                @if (hasTab('Meetings')) {
+                                    <button type="button" role="menuitem" class="phone-more-item" (click)="onPhoneNavSelect('Meetings')">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        <span>Meetings</span>
+                                    </button>
+                                }
+                                @if (hasTab('People')) {
+                                    <button type="button" role="menuitem" class="phone-more-item" (click)="onPhoneNavSelect('People')">
+                                        <i class="fa-solid fa-users" aria-hidden="true"></i>
+                                        <span>People</span>
+                                    </button>
+                                }
+                                @if (!isClientPreview && showsSettings) {
+                                    <button type="button" role="menuitem" class="phone-more-item" (click)="onPhoneNavSelect('Settings')">
+                                        <i class="fa-solid fa-gear" aria-hidden="true"></i>
+                                        <span>Settings</span>
+                                    </button>
+                                }
+                                <button type="button" role="menuitem" class="phone-more-item" (click)="isPhoneMoreMenuOpen = false; openUserProfile('privacy')">
+                                    <i class="fa-regular fa-circle-user" aria-hidden="true"></i>
+                                    <span>Profile</span>
+                                </button>
+                                <button type="button" role="menuitem" class="phone-more-item" (click)="isPhoneMoreMenuOpen = false; onBackToSpacesRequested()">
+                                    <i class="fa-solid fa-house" aria-hidden="true"></i>
+                                    <span>Home</span>
+                                </button>
+                            </div>
+                        }
 
                         @if (taskEditorTaskId) {
                             <mj-dialog [Visible]="true" Title="Task details" [Width]="640" (Close)="closeTaskEditor()">
@@ -1476,12 +2464,56 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                 [ReviewHeader]="shareReviewHeader"
                                 [ReviewSub]="shareReviewSub"
                                 [Findings]="shareFindings"
+                                [ReviewCompleted]="!isScanningShareCheck"
                                 [NotifyRecipients]="true"
                                 [AuthorName]="shareAuthorName"
                                 [Timestamp]="shareTimestamp"
                                 [AgentName]="chatDefaultAgentName || ''"
+                                (ApplyFixRequested)="onShareApplyFixRequested($event)"
                                 (ShareRequested)="onShareCompleted($event)"
                                 (CancelRequested)="onShareDialogCancel()"
+                            />
+                        }
+
+                        <mjc-quick-jump-dialog
+                            [Visible]="isQuickJumpOpen"
+                            [Items]="quickJumpResults"
+                            [EnableGlobalShortcut]="false"
+                            (ResultSelected)="onQuickJumpSelected($event)"
+                            (CloseRequested)="closeQuickJump()"
+                            (OpenRequested)="openQuickJump()"
+                        />
+
+                        @if (isChatBranchDialogOpen) {
+                            <mjc-chat-branch-dialog
+                                [Visible]="true"
+                                [SourceMessageId]="chatBranchSourceMessageId"
+                                [SourceThreadTitle]="activeConversationName || 'General'"
+                                [SourceAuthorName]="chatBranchSourceAuthorName"
+                                [SourceMessageText]="chatBranchSourceMessageText"
+                                [SourceBand]="effectiveChatAudienceBand"
+                                [InitialTitle]="chatBranchInitialTitle"
+                                [IsStaff]="effectiveCanSeeTeamSide"
+                                [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                [IsClientPreview]="isClientPreview"
+                                [IsSubmitting]="isSubmittingChatBranch"
+                                (BranchSubmitted)="onChatBranchSubmitted($event)"
+                                (Cancelled)="isChatBranchDialogOpen = false; RefreshView()"
+                            />
+                        }
+
+                        @if (activeMeetingDrawerItem) {
+                            <mjc-space-meeting-drawer
+                                [Open]="true"
+                                [Meeting]="activeMeetingDrawerItem"
+                                [IsStaff]="effectiveCanSeeTeamSide"
+                                [CanSeeTeamSide]="effectiveCanSeeTeamSide"
+                                [IsClientPreview]="isClientPreview"
+                                [ReadOnly]="isSpaceClosed || !effectiveCanContribute"
+                                (CloseRequested)="activeMeetingDrawerItem = null; RefreshView()"
+                                (AgendaItemToggled)="onMeetingDrawerAgendaToggled($event)"
+                                (DocumentClicked)="onMeetingDrawerDocumentClicked($event)"
+                                (DiscussRequested)="onMeetingDrawerDiscussRequested($event)"
                             />
                         }
 
@@ -2723,9 +3755,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return !this.isSpaceClosed && (this.callerSeat?.role.canPromoteBand ?? false);
     }
 
-    /** Upload and New are offered to seats that may contribute, in a space that is open. */
+    /** Upload and New are offered to seats that may contribute, in a space that is open and not in Client Preview. */
     public get canAddHere(): boolean {
-        return !this.isSpaceClosed && this.canContribute;
+        return !this.isSpaceClosed && !this.isClientPreview && this.canContribute;
     }
 
     /**
@@ -2845,8 +3877,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public currentUser: UserInfo | null = null;
     public spaceEntityId = '';
 
-    // Conversations state
-    public spaceConversations: SpaceConversationItem[] = [];
+    // Conversations state (strips Team conversations automatically while Client Preview is active)
+    private _allSpaceConversations: SpaceConversationItem[] = [];
+    public get spaceConversations(): SpaceConversationItem[] {
+        return this.isClientPreview
+            ? filterConversationsForAudience(this._allSpaceConversations, false)
+            : this._allSpaceConversations;
+    }
+    public set spaceConversations(value: SpaceConversationItem[]) {
+        this._allSpaceConversations = value;
+    }
     public activeConversationId = '';
     public _pendingConvId: string | null = null;
 
@@ -3031,6 +4071,40 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     const params = this._pendingQueryParams ?? this.GetQueryParams();
                     this._pendingQueryParams = null;
                     await this.applyQueryParams(params);
+
+                    // Client Portal auto-home-skip: check EVERY visible space before skipping Home (if any space grants Team visibility, keep Home!)
+                    if (this.activeView === 'home' && !params['view']) {
+                        let isStaffUser = this.mayAdministerSpaces || this.canSeeTeamSide;
+                        if (!isStaffUser && this.currentUser && this.rawSpaces.length > 0 && this.rawSpaces.length <= 3) {
+                            try {
+                                const seatResults = await Promise.all(
+                                    this.rawSpaces.map((sp) =>
+                                        CollaborationEngineBase.Instance.ReachedSeat(
+                                            this.currentUser!,
+                                            sp.ID,
+                                            this.ProviderToUse,
+                                        ).catch(() => null),
+                                    ),
+                                );
+                                isStaffUser = seatResults.some((seat) => Boolean(seat?.role.canSeeTeamBand));
+                            } catch {
+                                isStaffUser = false;
+                            }
+                        }
+                        if (
+                            shouldSkipHomeForClientPortal({
+                                isStaff: isStaffUser,
+                                visibleSpaceCount: this.rawSpaces.length,
+                            }) &&
+                            this.rawSpaces[0]?.ID
+                        ) {
+                            this.activeView = 'space';
+                            await this.selectSpaceInternal(this.rawSpaces[0].ID);
+                        }
+                    }
+
+                    // Load user preferences & Bell notices AFTER auto-home-skip sets activeSpaceId
+                    void this.loadDec11UserPreferencesAndNotices();
                 } else {
                     this.hasAccess = false;
                     await this.loadOwnSeats(rv);
@@ -3192,6 +4266,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.loadedAnchorsForSpace = null;
         this.loadedChatHostRulesForKey = null;
         this.loadedSourceReceiptsForKey = null;
+        this.loadedPrioritiesForSpace = null;
+        this.prioritiesPayload = createEmptySpacePrioritiesPayload();
+        this.isDocEditorOpen = false;
+        this.activeDocModel = null;
+        this.activeDocSpaceItemId = null;
+        this.activeDocVersionIdsByNumber.clear();
+        this.activeMeetingDrawerItem = null;
+        this.meetingDrawerItems = [];
+        this.isMeetingRailOpen = true;
+        this.assistantSpaceId = _spaceId || null;
+        this.assistantMessages = [];
+        this.deliverableStatusOverrides.clear();
+        this.lastSpaceMembersSnapshot = null;
     }
 
     /** Triggers lazy-loaded heavy queries when the user navigates to Work, Settings, or Chat. */
@@ -3212,6 +4299,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 this.loadedWorkHeavyForSpace = spaceId;
                 void this.hydrateWorkHeavyDetails(spaceId, this.cachedTaskRowsForSpace.taskItemMap, this.cachedTaskRowsForSpace.tasks, isCurrent);
             }
+        }
+
+        if (tabId === 'Work' && this.workSubMode === 'priorities' && !UUIDsEqual(this.loadedPrioritiesForSpace ?? '', spaceId)) {
+            void this.loadSpacePriorities(spaceId);
         }
 
         if (tabId === 'Chat') {
@@ -4225,8 +5316,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             stage2Queries.push({
                 EntityName: PEOPLE_ENTITY,
                 ExtraFilter: `LinkedUserID IN (${userFilter})`,
-                Fields: ['ID', 'LinkedUserID', 'PhotoURL'],
+                Fields: ['ID', 'LinkedUserID', 'PhotoURL', 'Phone'],
                 ResultType: 'simple',
+                MaxRows: memberUserIds.length,
             });
         }
 
@@ -4238,13 +5330,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             ? (stage2Results[usersIdx] as { Success?: boolean; Results?: Array<UserPhotoRow & { Email: string }> } | undefined)
             : undefined;
         const peopleStage2 = peopleIdx >= 0
-            ? (stage2Results[peopleIdx] as { Success?: boolean; ErrorMessage?: string; Results?: PersonPhotoRow[] } | undefined)
+            ? (stage2Results[peopleIdx] as { Success?: boolean; ErrorMessage?: string; Results?: Array<PersonPhotoRow & { Phone?: string | null }> } | undefined)
             : undefined;
         if (peopleIdx >= 0 && peopleStage2 && !peopleStage2.Success) {
             LogError(`Member photos from People could not be read: ${peopleStage2.ErrorMessage ?? 'unknown error'}`);
         }
-        const personRows: PersonPhotoRow[] = peopleStage2?.Success ? (peopleStage2.Results ?? []) : [];
+        const personRows: Array<PersonPhotoRow & { Phone?: string | null }> = peopleStage2?.Success ? (peopleStage2.Results ?? []) : [];
         this.applySpaceMembersResult(spaceId, membersRes, chain, usersStage2?.Success ? (usersStage2.Results ?? []) : [], personRows);
+        if (!quiet) {
+            void this.loadSpaceNoticesForCurrentUser();
+        }
 
         // Prime EngineBase caller membership cache from the members we already fetched for this space chain
         if (this.currentUser && membersRes?.Success && membersRes.Results) {
@@ -5091,14 +6186,30 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return { canApprove: actions.approve, canRemove: actions.remove, canChangeRole: actions.changeRole };
     }
 
+    private lastSpaceMembersSnapshot: {
+        spaceId: string;
+        membersRes: { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceMemberRow[] } | undefined;
+        chain: Array<{ id: string; name: string }>;
+        userRows: Array<UserPhotoRow & { Email: string }>;
+        personRows: Array<PersonPhotoRow & { Phone?: string | null }>;
+    } | null = null;
+
+    private reprojectSpaceMembers(): void {
+        const snap = this.lastSpaceMembersSnapshot;
+        if (snap && UUIDsEqual(snap.spaceId, this.activeSpaceId)) {
+            this.applySpaceMembersResult(snap.spaceId, snap.membersRes, snap.chain, snap.userRows, snap.personRows);
+        }
+    }
+
     private applySpaceMembersResult(
         spaceId: string,
         membersRes: { Success?: boolean; ErrorMessage?: string; Results?: RawSpaceMemberRow[] } | undefined,
         chain: Array<{ id: string; name: string }>,
         userRows: Array<UserPhotoRow & { Email: string }>,
-        personRows: PersonPhotoRow[],
+        personRows: Array<PersonPhotoRow & { Phone?: string | null }>,
     ): void {
         if (!membersRes?.Success || !membersRes.Results) {
+            this.lastSpaceMembersSnapshot = null;
             LogError(`Failed to load members for space ${spaceId}: ${membersRes?.ErrorMessage ?? 'unknown error'}`);
             this.spaceMembers = [];
             this.headerTotalPeople = 0;
@@ -5108,9 +6219,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.spaceAudienceBand = 'Team';
             return;
         }
+        this.lastSpaceMembersSnapshot = { spaceId, membersRes, chain, userRows, personRows };
         const reached = nearestSeats(membersRes.Results, chain);
         const userEmailMap = new Map<string, string>();
         for (const u of userRows) userEmailMap.set(u.ID, u.Email || '');
+        const userPhoneMap = new Map<string, string>();
+        for (const p of personRows) {
+            if (p.LinkedUserID && p.Phone) {
+                userPhoneMap.set(NormalizeUUID(p.LinkedUserID), p.Phone);
+            }
+        }
         const photos = photosByUser(userRows, personRows);
 
         this.memberSeats = reached.map(({ row: m, from }) => {
@@ -5129,6 +6247,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 },
             };
         });
+
+        const activeSpace = this.rawSpaces.find((sp) => UUIDsEqual(sp.ID, spaceId)) ?? this.activeSpaceRecord;
+        const spacePrivacyLevel: SpaceContactPrivacyLevel = isSpaceContactPrivacyLevel(
+            activeSpace?.ContactPrivacyLevel,
+        )
+            ? activeSpace.ContactPrivacyLevel
+            : 'Standard';
+        const viewerUserId = this.currentUser?.ID ?? '';
+        const viewerCanSeeTeamBand = this.effectiveCanSeeTeamSide;
+
         this.spaceMembers = reached.map(({ row: m, from, inherited, ownSeat }, _i, all) => {
             const name = m.User || 'Member';
             const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -5137,11 +6265,34 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 : null;
             const roleCode = roleType?.Code || 'member';
             const canContribute = roleType ? roleType.CanContribute : false;
+            const isSelf = Boolean(viewerUserId && UUIDsEqual(m.UserID, viewerUserId));
+            const rawEmail = userEmailMap.get(m.UserID) ?? m.UserEmail ?? '';
+            const rawPhone = m.UserID ? (userPhoneMap.get(NormalizeUUID(m.UserID)) ?? '') : '';
+            const projection = projectParticipantContactForViewer({
+                targetUserId: m.UserID,
+                viewerUserId,
+                viewerCanSeeTeamBand,
+                rawEmail,
+                rawPhone,
+                targetPreferences: isSelf ? this.contactPrivacyPrefs : createDefaultContactPrivacyPreferences(),
+                memberHideContactEmailFromParticipants: Boolean(m.HideContactEmailFromParticipants),
+                memberContactPrivacyMode: isContactPrivacyMode(m.ContactPrivacyMode)
+                    ? m.ContactPrivacyMode
+                    : 'Inherit',
+                spaceContactPrivacyLevel: spacePrivacyLevel,
+            });
+            const contactHidden = projection.emailOptedOut || projection.phoneOptedOut;
             return {
                 id: m.ID,
                 userId: m.UserID,
                 name,
-                email: userEmailMap.get(m.UserID) || '',
+                email: projection.email ?? '',
+                phone: projection.phone ?? undefined,
+                hideContactEmail: projection.emailOptedOut,
+                hideContactPhone: projection.phoneOptedOut,
+                contactPrivacyTooltip: contactHidden
+                    ? 'Contact details hidden by member privacy preference'
+                    : undefined,
                 initials,
                 avatarUrl: m.UserID ? photos.get(m.UserID.toLowerCase()) : undefined,
                 roleName: roleType?.Name || m.SpaceRoleType || 'Member',
@@ -5196,7 +6347,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             const reached = nearestSeats(membersRes.Results, chain);
             const userIds = [...new Set(reached.map(r => r.row.UserID).filter(Boolean))];
             const userRows: Array<UserPhotoRow & { Email: string }> = [];
-            let personRows: PersonPhotoRow[] = [];
+            let personRows: Array<PersonPhotoRow & { Phone?: string | null }> = [];
             if (userIds.length > 0) {
                 const userFilter = userIds.map(id => `'${id}'`).join(',');
                 const [usersRes, peopleRes] = await rv.RunViews([
@@ -5210,8 +6361,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     {
                         EntityName: PEOPLE_ENTITY,
                         ExtraFilter: `LinkedUserID IN (${userFilter})`,
-                        Fields: ['ID', 'LinkedUserID', 'PhotoURL'],
+                        Fields: ['ID', 'LinkedUserID', 'PhotoURL', 'Phone'],
                         ResultType: 'simple',
+                        MaxRows: userIds.length,
                     },
                 ]);
                 if (usersRes?.Success && usersRes.Results) {
@@ -5220,7 +6372,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     LogError(`Error loading user emails and photos for space members: ${usersRes.ErrorMessage ?? 'unknown error'}`);
                 }
                 if (peopleRes?.Success && peopleRes.Results) {
-                    personRows = peopleRes.Results as PersonPhotoRow[];
+                    personRows = peopleRes.Results as Array<PersonPhotoRow & { Phone?: string | null }>;
                 } else if (peopleRes && !peopleRes.Success) {
                     LogError(`Member photos from People could not be read: ${peopleRes.ErrorMessage ?? 'unknown error'}`);
                 }
@@ -5345,6 +6497,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public override ngOnInit(): void {
         super.ngOnInit();
+        this.isStandaloneMode = readStandaloneModePreference(UserInfoEngine.Instance);
         queueMicrotask(() => {
             if (this.isLoading) {
                 this.NotifyLoadStarted();
@@ -5585,6 +6738,34 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         const spaceId = this.activeSpaceId;
         const isCurrent = this.currentSelection();
         try {
+            let resolvedJoinUrl = draft.VideoJoinURL || null;
+            if (!resolvedJoinUrl && this.calendarPrefs.outlookConnected && this.calendarPrefs.teamsAutoLink && this.currentUser) {
+                try {
+                    const provisioned = await invokeCollaborationCalendarOperation<
+                        ProvisionMeetingJoinLinkInput,
+                        ProvisionMeetingLinkResult
+                    >(
+                        PROVISION_MEETING_JOIN_LINK_OPERATION_KEY,
+                        {
+                            SpaceID: spaceId,
+                            MeetingTitle: draft.Name,
+                            StartsAtIso: draft.StartsAt,
+                            EndsAtIso: draft.EndsAt,
+                        },
+                        this.ProviderToUse,
+                        this.currentUser,
+                    );
+                    if (provisioned?.joinUrl) {
+                        resolvedJoinUrl = provisioned.joinUrl;
+                    }
+                } catch (provErr) {
+                    LogError(
+                        'Teams auto-link provisioning fallback to manual/.ics: ' +
+                            (provErr instanceof Error ? provErr.message : String(provErr)),
+                    );
+                }
+            }
+
             const client = new CollaborationClient(this.graphQLExecutor);
             const res = await client.CreateSpaceMeeting({
                 SpaceID: spaceId,
@@ -5595,7 +6776,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 TimeZone: draft.TimeZone,
                 LocationType: draft.LocationType,
                 Location: draft.Location || null,
-                VideoJoinURL: draft.VideoJoinURL || null,
+                VideoJoinURL: resolvedJoinUrl,
                 Visibility: draft.Visibility,
             });
             if (!res.Success) {
@@ -5740,6 +6921,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public onItemSelected(item: ItemCardModel | ItemRowModel): void {
         const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, item.id));
+        if (matchedRow && isMarkdownArtifactRow(matchedRow)) {
+            void this.openSpaceDocEditor(matchedRow);
+            void this.recordSpaceItemOpen(item.id);
+            return;
+        }
         const artifactId = item.artifactId || matchedRow?.artifactId;
         if (artifactId) {
             this.openArtifactSlideover({ artifactId, title: item.title || matchedRow?.name });
@@ -5757,6 +6943,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onRowSelected(row: LibraryRowModel): void {
+        if (isMarkdownArtifactRow(row)) {
+            void this.openSpaceDocEditor(row);
+            void this.recordSpaceItemOpen(row.id);
+            return;
+        }
         if (row.artifactId) {
             this.openArtifactSlideover({ artifactId: row.artifactId, title: row.name });
             void this.recordSpaceItemOpen(row.id);
@@ -5819,6 +7010,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         );
         if (!targetItem) {
             SharedService.Instance.CreateSimpleNotification('File not found in this space library.', 'error', 5000);
+            return;
+        }
+        if (isMarkdownArtifactRow(targetItem)) {
+            void this.openSpaceDocEditor(targetItem);
+            void this.recordSpaceItemOpen(targetItem.id);
             return;
         }
         if (targetItem.artifactId) {
@@ -5890,7 +7086,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onShareRequested(item?: ItemCardModel | ItemRowModel | LibraryRowModel): void {
-        if (!this.canShareItems) {
+        if (!this.effectiveCanShareItems) {
             SharedService.Instance.CreateSimpleNotification('Your role in this space can not share items.', 'warning', 3000);
             return;
         }
@@ -5929,44 +7125,176 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.shareRecipientCount = this.shareRecipients.length;
         this.shareAuthorName = this.currentUser?.FirstLast || this.currentUser?.Name || 'Current User';
         this.shareTimestamp = formatDateTime(new Date());
-        this.shareReviewHeader = 'Policy review';
-        this.shareReviewSub = 'A check on what is being shared';
+        this.shareReviewHeader = 'AI Share Check';
+        this.shareReviewSub = 'Scanning document for internal notes, pricing, and confidential details…';
         this.shareFindings = [];
+        this.shareScanFindingsRaw = [];
+        this.shareAppliedFindingIds = new Set<string>();
+        this.isScanningShareCheck = true;
         this.isShareDialogOpen = true;
+        this.RefreshView();
+        void this.scanItemForShareCheck(this.shareDialogItemId);
+    }
+
+    private async scanItemForShareCheck(spaceItemId: string | null): Promise<void> {
+        if (!spaceItemId || !this.currentUser) {
+            this.isScanningShareCheck = false;
+            this.shareReviewSub = 'Ready to share';
+            this.RefreshView();
+            return;
+        }
+        const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, spaceItemId));
+        if (!matchedRow?.artifactId) {
+            this.isScanningShareCheck = false;
+            this.shareScanFindingsRaw = [];
+            this.shareFindings = [];
+            this.shareReviewHeader = 'Share Check';
+            this.shareReviewSub =
+                'Policy review complete — non-document files share without automated text redaction. Review recipients before sharing.';
+            this.RefreshView();
+            return;
+        }
+        try {
+            const scanResult = await invokeCollaborationShareCheckOperation<
+                ScanSpaceItemForShareCheckInput,
+                ShareCheckScanResult
+            >(
+                SCAN_SHARE_CHECK_OPERATION_KEY,
+                {
+                    SpaceItemID: spaceItemId,
+                    SpaceID: this.activeSpaceId || null,
+                },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (!this.isShareDialogOpen || !UUIDsEqual(this.shareDialogItemId ?? '', spaceItemId)) {
+                return;
+            }
+            this.shareScanFindingsRaw = scanResult.findings ?? [];
+            this.shareFindings = mapShareCheckFindingsToDialogModels(this.shareScanFindingsRaw);
+            this.shareReviewHeader =
+                scanResult.scannerMode === 'ai-assisted' ? 'AI Share Check' : 'Share Check';
+            this.shareReviewSub =
+                this.shareFindings.length > 0
+                    ? `${this.shareFindings.length} ${this.shareFindings.length === 1 ? 'item flagged' : 'items flagged'} before sharing (${scanResult.recipientSummary.label})`
+                    : `No sensitive internal content detected (${scanResult.recipientSummary.label})`;
+        } catch (err) {
+            LogError(
+                'Share Check scan failed: ' + (err instanceof Error ? err.message : String(err)),
+            );
+            if (this.isShareDialogOpen && UUIDsEqual(this.shareDialogItemId ?? '', spaceItemId)) {
+                this.shareReviewSub = 'Could not scan automatically — review before sharing.';
+            }
+        } finally {
+            if (UUIDsEqual(this.shareDialogItemId ?? '', spaceItemId)) {
+                this.isScanningShareCheck = false;
+                this.RefreshView();
+            }
+        }
+    }
+
+    public onShareApplyFixRequested(finding: FindingModel): void {
+        if (!finding?.id) return;
+        this.shareAppliedFindingIds.add(finding.id);
+        this.shareFindings = this.shareFindings.map((f) =>
+            f.id === finding.id ? { ...f, status: 'Applied' } : f,
+        );
         this.RefreshView();
     }
 
     public onShareDialogCancel(): void {
         this.isShareDialogOpen = false;
+        this.isScanningShareCheck = false;
         this.RefreshView();
     }
 
-    public async onShareCompleted(_result: { applyFixes: boolean; notify: boolean }): Promise<void> {
+    public async onShareCompleted(result: { applyFixes: boolean; notify: boolean }): Promise<void> {
         this.isShareDialogOpen = false;
         const targetItemId = this.shareDialogItemId;
         if (!targetItemId) {
             this.RefreshView();
             return;
         }
+        const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, targetItemId));
+        const isArtifactDoc = Boolean(matchedRow?.artifactId);
         try {
-            const md = this.ProviderToUse;
-            const spaceItem = await md.GetEntityObject<mjBizAppsCollaborationSpaceItemEntity>('MJ_BizApps_Collaboration: Space Items', this.currentUser || undefined);
-            if (await spaceItem.Load(targetItemId)) {
-                spaceItem.Band = 'Shared';
-                spaceItem.PromotedAt = new Date();
-                spaceItem.PromotedByUserID = md.CurrentUser?.ID || null;
-                const saved = await spaceItem.Save();
-                if (!saved) {
-                    const err = spaceItem.LatestResult?.CompleteMessage || 'Failed to promote item to shared';
-                    LogError('Failed to promote space item: ' + err);
+            if (isArtifactDoc && this.currentUser) {
+                const instructions = buildShareCheckRedactionInstructions(
+                    this.shareScanFindingsRaw,
+                    result.applyFixes,
+                    this.shareAppliedFindingIds,
+                );
+                const applied = await invokeCollaborationShareCheckOperation<
+                    ApplyShareCheckAndPromoteInput,
+                    ApplyShareCheckAndPromoteResult
+                >(
+                    APPLY_SHARE_CHECK_OPERATION_KEY,
+                    {
+                        SpaceItemID: targetItemId,
+                        Findings: instructions,
+                        ChangeNote:
+                            result.applyFixes && instructions.some((i) => i.apply)
+                                ? 'Applied Share Check redactions and shared with space'
+                                : 'Shared with space via Share Check',
+                    },
+                    this.ProviderToUse,
+                    this.currentUser,
+                );
+                if (!applied?.Success) {
+                    const err = 'Failed to apply Share Check and promote document.';
+                    LogError(err);
                     SharedService.Instance.CreateSimpleNotification(err, 'error', 5000);
                     return;
                 }
+                const summary =
+                    applied.RedactionsApplied > 0
+                        ? `Shared with ${applied.RedactionsApplied} redaction${applied.RedactionsApplied === 1 ? '' : 's'} applied (v${applied.VersionNumber})${result.notify ? ' and participants notified.' : ' without notifying participants.'}`
+                        : result.notify
+                          ? 'Document shared and participants notified.'
+                          : 'Document shared without notifying participants.';
+                SharedService.Instance.CreateSimpleNotification(summary, 'success', 4000);
             } else {
-                const err = 'Failed to load space item to promote to shared';
-                LogError(err);
-                SharedService.Instance.CreateSimpleNotification(err, 'error', 5000);
-                return;
+                const md = this.ProviderToUse;
+                const spaceItem = await md.GetEntityObject<mjBizAppsCollaborationSpaceItemEntity>('MJ_BizApps_Collaboration: Space Items', this.currentUser || undefined);
+                if (await spaceItem.Load(targetItemId)) {
+                    spaceItem.Band = 'Shared';
+                    spaceItem.PromotedAt = new Date();
+                    spaceItem.PromotedByUserID = md.CurrentUser?.ID || null;
+                    const saved = await spaceItem.Save();
+                    if (!saved) {
+                        const err = spaceItem.LatestResult?.CompleteMessage || 'Failed to promote item to shared';
+                        LogError('Failed to promote space item: ' + err);
+                        SharedService.Instance.CreateSimpleNotification(err, 'error', 5000);
+                        return;
+                    }
+                    const summary = result.notify
+                        ? 'Shared item with space and notified participants.'
+                        : 'Shared item with space without notifying participants.';
+                    SharedService.Instance.CreateSimpleNotification(summary, 'success', 4000);
+                } else {
+                    const err = 'Failed to load space item to promote to shared';
+                    LogError(err);
+                    SharedService.Instance.CreateSimpleNotification(err, 'error', 5000);
+                    return;
+                }
+            }
+            if (result.notify && this.activeSpaceId && this.currentUser) {
+                void invokeCollaborationRemoteOperation<PublishSpaceNoticeEventInput, PublishSpaceNoticeEventResult>(
+                    PUBLISH_SPACE_NOTICE_EVENT_OPERATION_KEY,
+                    {
+                        SpaceID: this.activeSpaceId,
+                        EventKind: 'Share',
+                        Band: 'Shared',
+                        Title: `Shared "${matchedRow?.name || 'item'}"`,
+                        Body: 'Available in Shared band',
+                        TargetEntityID: this.spaceItemsEntityId() || null,
+                        TargetRecordID: targetItemId,
+                    },
+                    this.ProviderToUse,
+                    this.currentUser,
+                ).catch((noticeErr: unknown) => {
+                    LogError('Failed to publish share notice: ' + (noticeErr instanceof Error ? noticeErr.message : String(noticeErr)));
+                });
             }
         } catch (err) {
             const errMsg = err instanceof Error ? err.message : String(err);
@@ -5981,6 +7309,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             item.flagCount = undefined;
         }
         await this.loadSpaceItems(this.activeSpaceId, this.currentSelection());
+        if (this.isDocEditorOpen && this.activeDocSpaceItemId && UUIDsEqual(this.activeDocSpaceItemId, targetItemId)) {
+            const updatedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, targetItemId));
+            if (updatedRow) {
+                await this.openSpaceDocEditor(updatedRow);
+            }
+        }
         this.RefreshView();
     }
 
@@ -6880,17 +8214,27 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public handleAgentTurn: AgentTurnHandler = async (request: AgentTurnRequest): Promise<AgentTurnResult> => {
+    public handleAgentTurn = async (
+        request: AgentTurnRequest,
+        options?: { spaceIdOverride?: string; clientSafe?: boolean; planMode?: boolean },
+    ): Promise<SpaceTurnResult> => {
         try {
+            const targetSpaceId = options?.spaceIdOverride || this.activeSpaceId;
             const client = new CollaborationClient(this.graphQLExecutor);
-            const result = spaceTurnResult(await client.ExecuteSpaceChatTurn(spaceTurnInput(this.activeSpaceId, request, this.chatRetrievalScope)));
-            this.chatCitations = result.Citations ?? [];
-            if (result.SourceReceiptsJSON && result.ReplyDetailIds?.[0]) {
-                this.streamedTurnReceipts.push({
-                    detailId: result.ReplyDetailIds[0],
-                    rawJson: result.SourceReceiptsJSON,
-                });
-                this.refreshVisibleSourceReceipts(this.activeSpaceId);
+            const input = spaceTurnInput(targetSpaceId, request, this.chatRetrievalScope, {
+                clientSafe: options?.clientSafe,
+                planMode: options?.planMode,
+            });
+            const result = spaceTurnResult(await client.ExecuteSpaceChatTurn(input));
+            if (UUIDsEqual(targetSpaceId, this.activeSpaceId)) {
+                this.chatCitations = result.Citations ?? [];
+                if (result.SourceReceiptsJSON && result.ReplyDetailIds?.[0]) {
+                    this.streamedTurnReceipts.push({
+                        detailId: result.ReplyDetailIds[0],
+                        rawJson: result.SourceReceiptsJSON,
+                    });
+                    this.refreshVisibleSourceReceipts(targetSpaceId);
+                }
             }
             this.RefreshView();
             return result;
@@ -6964,7 +8308,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public async onTaskToggled(task: TaskItemModel): Promise<void> {
-        if (this.isSpaceClosed || !this.canContribute) {
+        if (this.isSpaceClosed || !this.effectiveCanContribute) {
             SharedService.Instance.CreateSimpleNotification(
                 this.isSpaceClosed ? 'Cannot change task status in a closed space.' : 'You do not have permission to update tasks in this space.',
                 'warning', 3000);
@@ -7042,7 +8386,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public async onCreateTask(payload: { name: string; band: SpaceBand; priority: string }): Promise<void> {
+    public async onCreateTask(
+        payload: { name: string; band: SpaceBand; priority: string },
+        options?: { skipOpenEditor?: boolean },
+    ): Promise<string | null> {
         try {
             const client = new CollaborationClient(this.graphQLExecutor);
             const res = await client.CreateSpaceTask({
@@ -7054,7 +8401,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 const msg = res.ErrorMessage || 'Failed to create task';
                 LogError('Failed to create space task: ' + msg);
                 SharedService.Instance.CreateSimpleNotification(msg, 'error', 5000);
-                return;
+                return null;
             }
 
             if (res.TaskID && payload.priority) {
@@ -7082,11 +8429,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             await this.loadSpaceTasks(this.activeSpaceId, this.currentSelection());
             SharedService.Instance.CreateSimpleNotification('Task created successfully.', 'info', 3000);
             this.RefreshView();
-            if (res.TaskID) await this.openTaskEditor(res.TaskID, payload.band);
+            if (res.TaskID && !options?.skipOpenEditor) await this.openTaskEditor(res.TaskID, payload.band);
+            return res.TaskID ?? null;
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             LogError('Error creating task: ' + msg);
             SharedService.Instance.CreateSimpleNotification('Error creating task: ' + msg, 'error', 5000);
+            return null;
         }
     }
 
@@ -7469,6 +8818,2359 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.isSavingSettings = false;
             this.RefreshView();
         }
+    }
+
+    // ── Dec 11 Consolidated Shell UX State & Backend RPC Wiring ────────────────────────────
+
+    public isStandaloneMode = false;
+    public isClientPreview = false;
+    public isQuickJumpOpen = false;
+    public isAssistantPanelOpen = false;
+    public isPhoneMoreMenuOpen = false;
+    public isDocEditorOpen = false;
+    public isSavingDocVersion = false;
+    public isCreatingDoc = false;
+    public activeDocModel: CollabMjDocModel | null = null;
+    public activeDocSpaceItemId: string | null = null;
+    private readonly activeDocVersionIdsByNumber = new Map<number, string>();
+
+    public profileActiveTab: CollabProfileTab = 'privacy';
+    private viewBeforeProfile = 'space';
+    private profileEmailOverride: string | null = null;
+    public contactPrivacyPrefs: ContactPrivacyPreferences = createDefaultContactPrivacyPreferences();
+    public contactPrivacyMode: ContactPrivacyMode | null = null;
+    public notificationPrefs: CollaborationUserNotificationPreferences = createDefaultCollaborationNotificationPreferences();
+    public calendarPrefs: CalendarConnectionPreferences = createDefaultCalendarConnectionPreferences();
+    public spaceNotices: SpaceNoticeEventDTO[] = [];
+    public bellAllMarkedRead = false;
+    private acknowledgedBellKeys = new Set<string>();
+    private readonly cachedOptedInTasksById = new UUIDMap<{
+        taskTitle: string;
+        spaceId: string;
+        spaceName: string;
+        dueLabel?: string;
+    }>();
+    private readonly deliverableStatusOverrides = new Map<string, 'SignedOff' | 'ChangesRequested'>();
+    private readonly activeAssistantConversationIdBySpace = new UUIDMap<string>();
+
+    public isScanningShareCheck = false;
+    private shareScanFindingsRaw: ShareCheckFinding[] = [];
+    private shareAppliedFindingIds = new Set<string>();
+
+    public workSubMode: 'tasks' | 'priorities' = 'tasks';
+    public prioritiesPayload: SpacePrioritiesPayload = createEmptySpacePrioritiesPayload();
+    private loadedPrioritiesForSpace: string | null = null;
+
+    public isChatFilesScopeOpen = false;
+    public isChatBranchDialogOpen = false;
+    public chatBranchSourceMessageId = '';
+    public chatBranchSourceAuthorName = '';
+    public chatBranchSourceMessageText = '';
+    public chatBranchInitialTitle = '';
+    public isSubmittingChatBranch = false;
+
+    public isMeetingRailOpen = true;
+    public meetingRailFilter: CollabMeetingFilter = 'all';
+    public meetingRailSearch = '';
+    public meetingDrawerItems: CollabMeetingDrawerItem[] = [];
+    public activeMeetingDrawerItem: CollabMeetingDrawerItem | null = null;
+
+    public assistantSpaceId: string | null = null;
+    public assistantScopeMode: CollabAssistantScopeMode = 'this-space';
+    public assistantClientSafeMode = false;
+    public assistantPlanFirst = false;
+    public isAssistantSending = false;
+    public assistantMessages: CollabAssistantMessage[] = [];
+
+    public get effectiveAudience(): EffectiveAudienceState {
+        return resolveEffectiveAudienceForPreview({
+            canSeeTeamSide: this.canSeeTeamSide,
+            canAddHere: this.canAddHere,
+            canContribute: this.canContribute,
+            canInviteHere: this.canInviteHere,
+            canShareItems: this.canShareItems,
+            isClientPreview: this.isClientPreview,
+        });
+    }
+
+    public get effectiveCanSeeTeamSide(): boolean {
+        return this.effectiveAudience.canSeeTeamSide;
+    }
+
+    public get effectiveCanAddHere(): boolean {
+        return this.effectiveAudience.canAddHere;
+    }
+
+    public get effectiveCanContribute(): boolean {
+        return this.effectiveAudience.canContribute;
+    }
+
+    public get effectiveCanInviteHere(): boolean {
+        return this.effectiveAudience.canInviteHere;
+    }
+
+    public get effectiveCanShareItems(): boolean {
+        return this.effectiveAudience.canShareItems;
+    }
+
+    public get visibleTabs(): TabItem[] {
+        return filterTabsForClientPreview(this.tabs, this.isClientPreview);
+    }
+
+    public get visibleLibraryRows(): LibraryRowModel[] {
+        return filterLibraryRowsForAudience(this.libraryRows, this.effectiveCanSeeTeamSide);
+    }
+
+    public get visibleSpaceConversations(): SpaceConversationItem[] {
+        return filterConversationsForAudience(this.spaceConversations, this.effectiveCanSeeTeamSide);
+    }
+
+    public get effectiveChatAudienceBand(): SpaceBand {
+        if (!this.effectiveCanSeeTeamSide) {
+            return 'Shared';
+        }
+        return this.chatAudienceBand;
+    }
+
+    private isStaffOnlySpaceRecord(raw: RawSpaceRecord | undefined): boolean {
+        if (!raw) {
+            return false;
+        }
+        const config = this.configurationOf(raw.ID);
+        if (config?.Audience === 'StaffOnly') {
+            return true;
+        }
+        const type = CollaborationEngineBase.Instance.SpaceTypeById(raw.SpaceTypeID);
+        if (type?.Configuration) {
+            try {
+                const parsed = JSON.parse(type.Configuration) as { Seats?: { Audience?: string } };
+                if (parsed?.Seats?.Audience === 'StaffOnly') {
+                    return true;
+                }
+            } catch {
+                // ignore malformed type Configuration
+            }
+        }
+        return false;
+    }
+
+    public get switcherSpaces(): CollabSpaceSwitcherItem[] {
+        const allowTeamSpaces = this.effectiveCanSeeTeamSide && !this.isClientPreview;
+        const visibleNotices = allowTeamSpaces
+            ? this.spaceNotices
+            : this.spaceNotices.filter((n) => n.Band !== 'Team');
+        const unreadBySpace = new Map<string, number>();
+        for (const notice of visibleNotices) {
+            if (notice.IsUnread) {
+                const key = NormalizeUUID(notice.SpaceID);
+                unreadBySpace.set(key, (unreadBySpace.get(key) ?? 0) + 1);
+            }
+        }
+        return this.spaces
+            .filter((node) => {
+                if (allowTeamSpaces) {
+                    return true;
+                }
+                const raw = this.rawSpaces.find((s) => UUIDsEqual(s.ID, node.id));
+                return !this.isStaffOnlySpaceRecord(raw);
+            })
+            .map((node) => {
+                const raw = this.rawSpaces.find((s) => UUIDsEqual(s.ID, node.id));
+                const status = raw ? this.effectiveStatusOf(raw)?.Name : undefined;
+                const typeDef = raw ? this.spaceTypeMap.get(raw.SpaceTypeID) : undefined;
+                const unreadCount = unreadBySpace.get(NormalizeUUID(node.id)) ?? 0;
+                return {
+                    id: node.id,
+                    name: node.name,
+                    parentId: raw?.ParentID ?? null,
+                    level: node.level ?? 0,
+                    iconClass: node.iconClass,
+                    color: node.color,
+                    imageUrl: node.imageUrl ?? null,
+                    isStarred: node.isStarred,
+                    hasActivity: node.unread || unreadCount > 0,
+                    unreadCount,
+                    isSealed: node.isLocked,
+                    status: status ?? (raw?.ClosedAt ? 'Closed' : 'Active'),
+                    spaceType: raw?.SpaceType ?? typeDef?.name,
+                };
+            });
+    }
+
+    public get quickJumpResults(): CollabQuickJumpResult[] {
+        return buildQuickJumpResults({
+            spaces: this.rawSpaces.map((s) => {
+                const typeDef = this.spaceTypeMap.get(s.SpaceTypeID);
+                return {
+                    id: s.ID,
+                    name: s.Name,
+                    description: s.Description ?? undefined,
+                    spaceType: s.SpaceType ?? typeDef?.name,
+                    iconClass: s.IconClass || typeDef?.icon || 'fa-solid fa-compass',
+                    isSealed: s.InheritsMembership === false,
+                    isClosed: Boolean(s.ClosedAt),
+                };
+            }),
+            libraryRows: this.libraryRows,
+            conversations: this.spaceConversations,
+            effectiveCanSeeTeamSide: this.effectiveCanSeeTeamSide,
+            activeSpaceId: this.activeSpaceId,
+            activeSpaceName: this.spaceTitle,
+        });
+    }
+
+    public get bellNotificationItems(): CollabBellNotificationItem[] {
+        const spacesById = new Map<string, string>();
+        for (const s of this.rawSpaces) {
+            spacesById.set(s.ID, s.Name);
+            spacesById.set(NormalizeUUID(s.ID), s.Name);
+        }
+        return buildBellNotifications({
+            overviewNeedsYou: this.overviewNeedsYou,
+            homeTasks: this.homeOpenTaskList,
+            homeInvitations: this.homeInvitations,
+            spaceNotices: this.spaceNotices,
+            spaceTitle: this.spaceTitle,
+            activeSpaceId: this.activeSpaceId,
+            spacesById,
+            includeTeam: this.effectiveCanSeeTeamSide && !this.isClientPreview,
+            acknowledgedKeys: this.acknowledgedBellKeys,
+        });
+    }
+
+    public get bellUnreadCount(): number {
+        if (this.bellAllMarkedRead) {
+            return 0;
+        }
+        return this.bellNotificationItems.filter((item) => item.isUnread).length;
+    }
+
+    public get bellStatusSummary(): CollabBellStatusSummary {
+        return buildBellStatusSummary(this.notificationPrefs, this.rawSpaces.length);
+    }
+
+    public get userProfileState(): CollabUserProfileState {
+        return buildUserProfileState({
+            displayName: this.currentUser?.FirstLast || this.currentUser?.Name || 'Your Profile',
+            email: this.profileEmailOverride ?? this.currentUser?.Email ?? '',
+            roleLabel: this.callerSeat?.role.isOwnerRole
+                ? 'Space Owner'
+                : this.canSeeTeamSide
+                  ? 'Internal Team Member'
+                  : 'Collaboration Participant',
+            privacy: this.contactPrivacyPrefs,
+            contactPrivacyMode: this.contactPrivacyMode,
+            notifications: this.notificationPrefs,
+            calendar: this.calendarPrefs,
+        });
+    }
+
+    public get profileSpaceNotifyOptions(): CollabSpaceNotifyOption[] {
+        const mutedSet = new Set(this.notificationPrefs.MutedSpaceIDs.map((id) => NormalizeUUID(id)));
+        return this.rawSpaces.map((s) => {
+            const typeDef = this.spaceTypeMap.get(s.SpaceTypeID);
+            return {
+                spaceId: s.ID,
+                spaceName: s.Name,
+                spaceType: s.SpaceType ?? typeDef?.name,
+                iconClass: s.IconClass || typeDef?.icon || 'fa-solid fa-compass',
+                optedIn: !mutedSet.has(NormalizeUUID(s.ID)),
+            };
+        });
+    }
+
+    public get profileOptedInTasks(): CollabTaskNotifyOption[] {
+        const optedIds = [...new Set((this.notificationPrefs.optedInTaskIds ?? []).map((id) => NormalizeUUID(id)).filter(Boolean))];
+        if (optedIds.length === 0) {
+            return [];
+        }
+        const rows: CollabTaskNotifyOption[] = [];
+        const resolved = new Set<string>();
+
+        for (const t of this.homeOpenTaskList) {
+            const norm = NormalizeUUID(t.TaskID);
+            if (optedIds.includes(norm) && !resolved.has(norm)) {
+                resolved.add(norm);
+                rows.push({
+                    taskId: t.TaskID,
+                    taskTitle: t.Name,
+                    spaceId: t.SpaceID,
+                    spaceName: t.SpaceName,
+                    dueLabel: t.DueAt ? formatDateLocale(t.DueAt) : undefined,
+                });
+            }
+        }
+        for (const t of this.spaceTasks) {
+            const norm = NormalizeUUID(t.id);
+            if (optedIds.includes(norm) && !resolved.has(norm)) {
+                resolved.add(norm);
+                rows.push({
+                    taskId: t.id,
+                    taskTitle: t.name,
+                    spaceId: this.activeSpaceId,
+                    spaceName: this.spaceTitle || 'Space',
+                    dueLabel: t.dueDate,
+                });
+            }
+        }
+        for (const taskId of optedIds) {
+            if (resolved.has(taskId)) {
+                continue;
+            }
+            const cached = this.cachedOptedInTasksById.Get(taskId);
+            if (cached) {
+                resolved.add(taskId);
+                rows.push({
+                    taskId,
+                    taskTitle: cached.taskTitle,
+                    spaceId: cached.spaceId,
+                    spaceName: cached.spaceName,
+                    dueLabel: cached.dueLabel,
+                });
+            }
+        }
+        return rows;
+    }
+
+    public get prioritiesWidgetModel(): MappedPrioritiesViewModel {
+        const optedIds = new Set((this.notificationPrefs.optedInTaskIds ?? []).map((id) => NormalizeUUID(id)));
+        return mapSpacePrioritiesToWidgetModels(
+            this.prioritiesPayload,
+            this.spaceTasks,
+            this.effectiveCanSeeTeamSide,
+            this.currentUser?.FirstLast || this.currentUser?.Name || null,
+            optedIds,
+        );
+    }
+
+    public get chatScopedFiles(): CollabScopedFileItem[] {
+        return mapLibraryRowsToScopedFiles(
+            this.libraryRows,
+            this.spaceTitle,
+            this.effectiveCanSeeTeamSide,
+        );
+    }
+
+    public get chatReadonlyBarState(): CollabChatReadonlyState | null {
+        if (this.isClientPreview) {
+            return 'preview';
+        }
+        if (this.isSpaceClosed) {
+            const status = this.effectiveStatusOf(this.activeSpaceRecord);
+            return !this.activeSpaceRecord?.ClosedAt && status?.ReadOnly && !status?.IsTerminal
+                ? 'paused'
+                : 'closed';
+        }
+        if (this.chatStateNow.kind === 'noSeat' || this.chatStateNow.kind === 'seatUnknown') {
+            return 'viewer';
+        }
+        return null;
+    }
+
+    public get isAssistantDisabled(): boolean {
+        return (
+            this.spaceSettings.agentRetrieval === 'Off' ||
+            this.spaceSettings.agentRetrieval === 'ExcludedEntirely' ||
+            !this.chatDefaultAgentId
+        );
+    }
+
+    public get assistantDisabledTooltip(): string | null {
+        if (
+            this.spaceSettings.agentRetrieval === 'Off' ||
+            this.spaceSettings.agentRetrieval === 'ExcludedEntirely'
+        ) {
+            return 'Space Assistant is turned off for this space in Settings.';
+        }
+        if (!this.chatDefaultAgentId) {
+            return 'No AI assistant is configured for this space.';
+        }
+        return null;
+    }
+
+    public get assistantSpaceOptions(): CollabAssistantSpaceOption[] {
+        const allowTeamSpaces = this.effectiveCanSeeTeamSide && !this.isClientPreview;
+        return this.rawSpaces
+            .filter((s) => !s.ClosedAt && (allowTeamSpaces || !this.isStaffOnlySpaceRecord(s)))
+            .map((s) => {
+                const subSpaces = this.rawSpaces.filter((c) => c.ParentID && UUIDsEqual(c.ParentID, s.ID));
+                const excludedNames = subSpaces
+                    .filter((c) => c.AgentRetrieval === 'ExcludedFromParentScope' || c.AgentRetrieval === 'ExcludedEntirely')
+                    .map((c) => c.Name);
+                return {
+                    Id: s.ID,
+                    Name: s.Name,
+                    Subtitle: s.SpaceType || undefined,
+                    SubSpaceCount: subSpaces.length,
+                    ClientLabel: this.clientOrgName || 'Client',
+                    IsMixedSpace: this.overviewHasSharedBand,
+                    ExcludedSubSpaceNames: excludedNames,
+                };
+            });
+    }
+
+    public get assistantExcludedSubSpaceNames(): string[] {
+        if (!this.activeSpaceId) {
+            return [];
+        }
+        return this.rawSpaces
+            .filter(
+                (s) =>
+                    s.ParentID &&
+                    UUIDsEqual(s.ParentID, this.activeSpaceId) &&
+                    (s.AgentRetrieval === 'ExcludedFromParentScope' || s.AgentRetrieval === 'ExcludedEntirely'),
+            )
+            .map((s) => s.Name);
+    }
+
+    @HostListener('document:keydown', ['$event'])
+    public onGlobalKeydown(event: KeyboardEvent): void {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+            event.preventDefault();
+            if (this.isQuickJumpOpen) {
+                this.closeQuickJump();
+            } else {
+                this.openQuickJump();
+            }
+            return;
+        }
+        if (event.key === 'Escape') {
+            let changed = false;
+            if (this.isPhoneMoreMenuOpen) {
+                this.isPhoneMoreMenuOpen = false;
+                changed = true;
+            }
+            if (this.activeMeetingDrawerItem) {
+                this.activeMeetingDrawerItem = null;
+                changed = true;
+            }
+            if (changed) {
+                this.RefreshView();
+            }
+        }
+    }
+
+    @HostListener('document:click', ['$event'])
+    public onGlobalDocumentClick(event: MouseEvent): void {
+        if (!this.isPhoneMoreMenuOpen) {
+            return;
+        }
+        const target = event.target as HTMLElement | null;
+        if (!target || (!target.closest('.phone-more-menu') && !target.closest('[data-testid="phone-nav-more-btn"]'))) {
+            this.isPhoneMoreMenuOpen = false;
+            this.RefreshView();
+        }
+    }
+
+    public openQuickJump(): void {
+        this.isQuickJumpOpen = true;
+        this.RefreshView();
+    }
+
+    public closeQuickJump(): void {
+        this.isQuickJumpOpen = false;
+        this.RefreshView();
+    }
+
+    public onQuickJumpSelected(result: CollabQuickJumpResult): void {
+        this.isQuickJumpOpen = false;
+        if (result.category === 'space') {
+            this.onSpaceOpenRequested(result.spaceId);
+            return;
+        }
+        if (result.category === 'file') {
+            const rawItemId = result.id.startsWith('file:') ? result.id.slice(5) : result.id;
+            const row = this.visibleLibraryRows.find((r) => UUIDsEqual(r.id, rawItemId));
+            if (row) {
+                this.onRowSelected(row);
+            } else if (result.spaceId) {
+                this.onSpaceOpenRequested(result.spaceId);
+                this.onTabSelectRequested('Library');
+            }
+            return;
+        }
+        if (result.category === 'conversation') {
+            const rawConvId = result.id.startsWith('conv:') ? result.id.slice(5) : result.id;
+            this.onSpaceConversationSelected(rawConvId);
+        }
+    }
+
+    public toggleStandaloneMode(): void {
+        this.isStandaloneMode = !this.isStandaloneMode;
+        writeStandaloneModePreference(this.isStandaloneMode, UserInfoEngine.Instance);
+        this.RefreshView();
+    }
+
+    private applyClientPreviewTransition(): void {
+        this.assistantMessages = [];
+        this.chatCitations = [];
+        this.clearConversationSourceReceipts();
+        this.reprojectSpaceMembers();
+
+        if (this.isClientPreview) {
+            if (this.activeTab === 'Settings') {
+                this.activeTab = 'Overview';
+                this.UpdateQueryParams({ tab: 'overview' });
+            }
+            if (this.activeDocModel?.band === 'Team') {
+                this.closeDocEditor();
+            }
+            if (this.isDrawerOpen && this.selectedItemId) {
+                const openRow = this.libraryRows.find((r) => UUIDsEqual(r.id, this.selectedItemId!));
+                if (!openRow || openRow.band === 'Team') {
+                    this.isDrawerOpen = false;
+                    this.selectedItemId = null;
+                }
+            }
+            if (this.isArtifactSlideoverOpen && this.activeArtifactSlideoverId) {
+                const matchingRows = this.libraryRows.filter((r) =>
+                    UUIDsEqual(r.artifactId ?? '', this.activeArtifactSlideoverId!),
+                );
+                const hasVisibleSharedRow = matchingRows.some((r) => r.band !== 'Team');
+                if (!hasVisibleSharedRow) {
+                    this.closeArtifactSlideover();
+                }
+            }
+            if (this.activeMeetingDrawerItem?.Band === 'Team') {
+                this.activeMeetingDrawerItem = null;
+            }
+            const visibleConvs = this.visibleSpaceConversations;
+            const currentVisible = this.activeConversationId
+                ? visibleConvs.some((c) => UUIDsEqual(c.id, this.activeConversationId))
+                : false;
+            if (!currentVisible) {
+                this.activeConversationId = visibleConvs[0]?.id ?? '';
+                this.chatAudienceBand = 'Shared';
+            }
+            this.overviewRoomMessages = [];
+            this.cachedOverviewDetails = null;
+            this.assistantClientSafeMode = true;
+            if (this.activeConversationId && this.activeSpaceId) {
+                void this.loadOverviewMessages(this.activeConversationId, this.currentSelection());
+                void this.loadSpaceChatHostRules(this.activeSpaceId, this.activeConversationId);
+                void this.loadConversationSourceReceipts(this.activeSpaceId, this.activeConversationId, this.currentSelection());
+            }
+        } else if (this.activeConversationId && this.activeSpaceId) {
+            void this.loadOverviewMessages(this.activeConversationId, this.currentSelection());
+            void this.loadSpaceChatHostRules(this.activeSpaceId, this.activeConversationId);
+            void this.loadConversationSourceReceipts(this.activeSpaceId, this.activeConversationId, this.currentSelection());
+        }
+    }
+
+    public toggleClientPreview(): void {
+        if (!this.canSeeTeamSide) {
+            this.isClientPreview = false;
+            this.RefreshView();
+            return;
+        }
+        this.isClientPreview = !this.isClientPreview;
+        this.applyClientPreviewTransition();
+        this.RefreshView();
+    }
+
+    public exitClientPreview(): void {
+        if (!this.isClientPreview) {
+            return;
+        }
+        this.isClientPreview = false;
+        this.applyClientPreviewTransition();
+        this.RefreshView();
+    }
+
+    public openUserProfile(tab: CollabProfileTab = 'privacy'): void {
+        if (this.activeView !== 'profile') {
+            this.viewBeforeProfile = this.activeView || 'space';
+        }
+        this.profileActiveTab = tab;
+        this.activeView = 'profile';
+        void this.loadDec11UserPreferencesAndNotices();
+        this.RefreshView();
+    }
+
+    public closeUserProfile(): void {
+        this.activeView = this.viewBeforeProfile || (this.activeSpaceId ? 'space' : 'home');
+        this.RefreshView();
+    }
+
+    public onProfileTabChanged(tab: CollabProfileTab): void {
+        this.profileActiveTab = tab;
+        this.RefreshView();
+    }
+
+    private async loadSpaceNoticesForCurrentUser(): Promise<void> {
+        const user = this.currentUser;
+        if (!user) {
+            return;
+        }
+        try {
+            const res = await invokeCollaborationRemoteOperation<GetSpaceNoticesInput, GetSpaceNoticesResult>(
+                GET_SPACE_NOTICES_OPERATION_KEY,
+                { Limit: 25 },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success && Array.isArray(res.Notices)) {
+                this.spaceNotices = res.Notices;
+                if (this.bellNotificationItems.some((item) => item.isUnread)) {
+                    this.bellAllMarkedRead = false;
+                }
+                this.RefreshView();
+            }
+        } catch (err) {
+            LogError('Failed to load space notices: ' + (err instanceof Error ? err.message : String(err)));
+        }
+    }
+
+    private async loadMissingOptedInTaskMetadata(): Promise<void> {
+        const optedIds = [...new Set((this.notificationPrefs.optedInTaskIds ?? []).map((id) => NormalizeUUID(id)).filter(Boolean))];
+        if (optedIds.length === 0) {
+            return;
+        }
+        const alreadyKnown = new Set<string>();
+        for (const t of this.homeOpenTaskList) alreadyKnown.add(NormalizeUUID(t.TaskID));
+        for (const t of this.spaceTasks) alreadyKnown.add(NormalizeUUID(t.id));
+        for (const key of this.cachedOptedInTasksById.Keys()) alreadyKnown.add(key);
+
+        const missing = optedIds.filter((id) => isValidUuid(id) && !alreadyKnown.has(id));
+        if (missing.length === 0) {
+            return;
+        }
+
+        const spaceNameById = new UUIDMap<string>();
+        for (const s of this.rawSpaces) {
+            spaceNameById.Set(s.ID, s.Name);
+        }
+        const quotedIds = missing.map((id) => `'${id}'`).join(',');
+        try {
+            const rv = new RunView(this.RunViewToUse);
+            const [tasksRes, itemsRes] = await rv.RunViews([
+                {
+                    EntityName: 'MJ_BizApps_Tasks: Tasks',
+                    ExtraFilter: `ID IN (${quotedIds})`,
+                    Fields: ['ID', 'Name', 'DueAt'],
+                    ResultType: 'simple',
+                    MaxRows: missing.length,
+                },
+                {
+                    EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                    ExtraFilter: `RecordID IN (${quotedIds})`,
+                    Fields: ['SpaceID', 'RecordID'],
+                    ResultType: 'simple',
+                    // row-cap-ok: bounded by distinct opted-in task IDs
+                    MaxRows: missing.length * 4,
+                },
+            ]);
+            const taskRows = (tasksRes?.Success && Array.isArray(tasksRes.Results)
+                ? (tasksRes.Results as Array<{ ID: string; Name: string; DueAt?: string | null }>)
+                : []);
+            const spaceByTask = new UUIDMap<string>();
+            if (itemsRes?.Success && Array.isArray(itemsRes.Results)) {
+                for (const row of itemsRes.Results as Array<{ SpaceID: string; RecordID: string }>) {
+                    const cleanRecordId = bareRecordId(row.RecordID);
+                    if (isValidUuid(cleanRecordId) && isValidUuid(row.SpaceID) && !spaceByTask.Has(cleanRecordId)) {
+                        spaceByTask.Set(cleanRecordId, row.SpaceID);
+                    }
+                }
+            }
+            for (const t of taskRows) {
+                const sid = spaceByTask.Get(t.ID) ?? this.activeSpaceId ?? '';
+                const sName = (sid && spaceNameById.Get(sid)) || this.spaceTitle || 'Space';
+                this.cachedOptedInTasksById.Set(t.ID, {
+                    taskTitle: t.Name,
+                    spaceId: sid,
+                    spaceName: sName,
+                    dueLabel: t.DueAt ? formatDateLocale(t.DueAt) : undefined,
+                });
+            }
+            if (taskRows.length > 0) {
+                this.RefreshView();
+            }
+        } catch (err) {
+            LogError('Failed to load cross-space opted-in task titles: ' + (err instanceof Error ? err.message : String(err)));
+        }
+    }
+
+    private async loadDec11UserPreferencesAndNotices(): Promise<void> {
+        const user = this.currentUser;
+        if (!user) {
+            return;
+        }
+        this.acknowledgedBellKeys = new Set(readBellAckKeys(UserInfoEngine.Instance));
+        const provider = this.ProviderToUse;
+        const spaceId = this.activeSpaceId || null;
+
+        await Promise.all([
+            invokeCollaborationContactPrivacyOperation<GetContactPrivacyInput, GetContactPrivacyResult>(
+                GET_CONTACT_PRIVACY_OPERATION_KEY,
+                { SpaceID: spaceId },
+                provider,
+                user,
+            )
+                .then((res) => {
+                    if (res?.Success && res.Preferences) {
+                        this.contactPrivacyPrefs = res.Preferences;
+                        this.contactPrivacyMode = res.SpaceMemberContactPrivacyMode ?? null;
+                        this.reprojectSpaceMembers();
+                    }
+                })
+                .catch((err: unknown) => {
+                    LogError('Failed to load contact privacy preferences: ' + (err instanceof Error ? err.message : String(err)));
+                }),
+            invokeCollaborationNotificationOperation<
+                GetUserNotificationPreferencesInput,
+                GetUserNotificationPreferencesResult
+            >(
+                GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+                {},
+                provider,
+                user,
+            )
+                .then((res) => {
+                    if (res?.Success && res.Preferences) {
+                        this.notificationPrefs = res.Preferences;
+                        void this.loadMissingOptedInTaskMetadata();
+                    }
+                })
+                .catch((err: unknown) => {
+                    LogError('Failed to load notification preferences: ' + (err instanceof Error ? err.message : String(err)));
+                }),
+            invokeCollaborationCalendarOperation<GetCalendarConnectionInput, GetCalendarConnectionResult>(
+                GET_CALENDAR_CONNECTION_OPERATION_KEY,
+                { SpaceID: spaceId },
+                provider,
+                user,
+            )
+                .then((res) => {
+                    if (res?.Success && res.Preferences) {
+                        this.calendarPrefs = res.Preferences;
+                    }
+                })
+                .catch((err: unknown) => {
+                    LogError('Failed to load calendar connection preferences: ' + (err instanceof Error ? err.message : String(err)));
+                }),
+            this.loadSpaceNoticesForCurrentUser(),
+        ]);
+
+        this.RefreshView();
+    }
+
+    public async onUserProfileChanged(next: CollabUserProfileState): Promise<void> {
+        const user = this.currentUser;
+        if (!user) {
+            return;
+        }
+        const provider = this.ProviderToUse;
+        try {
+            const privacyRes = await invokeCollaborationContactPrivacyOperation<
+                UpdateContactPrivacyInput,
+                UpdateContactPrivacyResult
+            >(
+                UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+                {
+                    Patch: {
+                        shareEmail: next.showEmail,
+                        sharePhone: next.showPhone,
+                        hideContactOnMagicLink: next.hideContactOnMagicLink ?? true,
+                    },
+                    SpaceID: this.activeSpaceId || null,
+                    HideContactEmailFromParticipants: !next.showEmail,
+                    ...(next.contactPrivacyMode ? { ContactPrivacyMode: next.contactPrivacyMode } : {}),
+                    ApplyToAllSpaces: true,
+                },
+                provider,
+                user,
+            );
+            if (privacyRes?.Success && privacyRes.Preferences) {
+                this.contactPrivacyPrefs = privacyRes.Preferences;
+                this.contactPrivacyMode = privacyRes.SpaceMemberContactPrivacyMode ?? null;
+                this.reprojectSpaceMembers();
+            }
+
+            const trimmedEmail = (next.email ?? '').trim();
+            const currentEmail = (this.profileEmailOverride ?? user.Email ?? '').trim();
+            if (trimmedEmail && trimmedEmail !== currentEmail) {
+                const userEntity = await provider.GetEntityObject<MJUserEntity>('MJ: Users', user);
+                if (await userEntity.Load(user.ID)) {
+                    userEntity.Email = trimmedEmail;
+                    if (await userEntity.Save()) {
+                        this.profileEmailOverride = trimmedEmail;
+                        if (this.lastSpaceMembersSnapshot) {
+                            const updatedUsers = this.lastSpaceMembersSnapshot.userRows.map((u) =>
+                                UUIDsEqual(u.ID, user.ID) ? { ...u, Email: trimmedEmail } : u,
+                            );
+                            this.lastSpaceMembersSnapshot = {
+                                ...this.lastSpaceMembersSnapshot,
+                                userRows: updatedUsers,
+                            };
+                            this.reprojectSpaceMembers();
+                        }
+                    } else {
+                        LogError('Failed to save profile email: ' + (userEntity.LatestResult?.CompleteMessage ?? ''));
+                    }
+                }
+            }
+
+            const notifRes = await invokeCollaborationNotificationOperation<
+                UpdateUserNotificationPreferencesInput,
+                UpdateUserNotificationPreferencesResult
+            >(
+                UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+                {
+                    Patch: {
+                        Enabled: next.globalNotify,
+                        Channels: {
+                            Email: next.emailEnabled && next.emailCadence !== 'off',
+                        },
+                        emailCadence: next.emailCadence,
+                        pushNotify: next.mobilePushEnabled,
+                        notifyScope: next.notificationScope === 'all' ? 'all' : 'opted',
+                    },
+                },
+                provider,
+                user,
+            );
+            if (notifRes?.Success && notifRes.Preferences) {
+                this.notificationPrefs = notifRes.Preferences;
+            }
+        } catch (err) {
+            LogError('Failed to save profile preferences: ' + (err instanceof Error ? err.message : String(err)));
+            SharedService.Instance.CreateSimpleNotification('Could not save profile settings.', 'error', 4000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onProfileSpaceNotifyToggled(event: CollabSpaceNotifyToggleEvent): Promise<void> {
+        const user = this.currentUser;
+        if (!user || !event.spaceId) {
+            return;
+        }
+        try {
+            const res = await invokeCollaborationNotificationOperation<
+                UpdateUserNotificationPreferencesInput,
+                UpdateUserNotificationPreferencesResult
+            >(
+                UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+                {
+                    Patch: event.optedIn
+                        ? { MuteSpaceIDsToRemove: [event.spaceId] }
+                        : { MuteSpaceIDsToAdd: [event.spaceId] },
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success && res.Preferences) {
+                this.notificationPrefs = res.Preferences;
+            }
+        } catch (err) {
+            LogError('Failed to update per-space notification opt-in: ' + (err instanceof Error ? err.message : String(err)));
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onProfileTaskNotifyMuted(taskId: string): Promise<void> {
+        const user = this.currentUser;
+        if (!user || !taskId) {
+            return;
+        }
+        const remaining = (this.notificationPrefs.optedInTaskIds ?? []).filter(
+            (id) => !UUIDsEqual(id, taskId),
+        );
+        try {
+            const res = await invokeCollaborationNotificationOperation<
+                UpdateUserNotificationPreferencesInput,
+                UpdateUserNotificationPreferencesResult
+            >(
+                UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+                {
+                    Patch: { optedInTaskIds: remaining },
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success && res.Preferences) {
+                this.notificationPrefs = res.Preferences;
+            }
+        } catch (err) {
+            LogError('Failed to mute task notifications: ' + (err instanceof Error ? err.message : String(err)));
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onProfileCalendarPrefsChanged(event: CollabCalendarPrefsChangeEvent): Promise<void> {
+        const user = this.currentUser;
+        if (!user) {
+            return;
+        }
+        try {
+            const res = await invokeCollaborationCalendarOperation<
+                UpdateCalendarConnectionInput,
+                UpdateCalendarConnectionResult
+            >(
+                UPDATE_CALENDAR_CONNECTION_OPERATION_KEY,
+                {
+                    Patch: {
+                        outlookConnected: event.outlookSyncEnabled,
+                        teamsAutoLink: event.autoCreateTeamsLinks,
+                        provider: event.outlookSyncEnabled ? 'Outlook' : 'None',
+                        accountEmail: user.Email || null,
+                    },
+                    SpaceID: this.activeSpaceId || null,
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success && res.Preferences) {
+                this.calendarPrefs = res.Preferences;
+                SharedService.Instance.CreateSimpleNotification(
+                    event.outlookSyncEnabled
+                        ? 'Outlook & Teams preferences saved.'
+                        : 'Outlook calendar sync disconnected.',
+                    'info',
+                    3000,
+                );
+            }
+        } catch (err) {
+            LogError('Failed to update calendar connection: ' + (err instanceof Error ? err.message : String(err)));
+            SharedService.Instance.CreateSimpleNotification('Could not update calendar settings.', 'error', 4000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public onBellItemSelected(selection: CollabBellItemSelection): void {
+        if (!selection.spaceId) {
+            return;
+        }
+        if (!UUIDsEqual(selection.spaceId, this.activeSpaceId) || this.activeView !== 'space') {
+            this.openSpaceOnTab(selection.spaceId, selection.view || 'Overview');
+            return;
+        }
+        if (selection.view) {
+            this.onTabSelectRequested(selection.view);
+        }
+    }
+
+    public async onBellMarkAllRead(): Promise<void> {
+        const ackAdditions = this.bellNotificationItems
+            .filter((item) => item.id.startsWith('need:') || item.id.startsWith('invite:'))
+            .map((item) => item.id);
+        if (ackAdditions.length > 0) {
+            this.acknowledgedBellKeys = mergeBellAckKeySet(this.acknowledgedBellKeys, ackAdditions);
+            writeBellAckKeys(this.acknowledgedBellKeys, UserInfoEngine.Instance);
+        }
+
+        this.bellAllMarkedRead = true;
+        this.spaceNotices = this.spaceNotices.map((n) => ({ ...n, IsUnread: false }));
+        this.RefreshView();
+
+        const user = this.currentUser;
+        if (!user) {
+            return;
+        }
+        const spaceIds = new Set<string>();
+        if (this.activeSpaceId && isValidUuid(this.activeSpaceId)) {
+            spaceIds.add(NormalizeUUID(this.activeSpaceId));
+        }
+        for (const sp of this.rawSpaces) {
+            if (isValidUuid(sp.ID)) {
+                spaceIds.add(NormalizeUUID(sp.ID));
+            }
+        }
+        for (const notice of this.spaceNotices) {
+            if (isValidUuid(notice.SpaceID)) {
+                spaceIds.add(NormalizeUUID(notice.SpaceID));
+            }
+        }
+        await Promise.all(
+            [...spaceIds].map((sid) =>
+                invokeCollaborationRemoteOperation<
+                    AdvanceSpaceNoticeWatermarkInput,
+                    AdvanceSpaceNoticeWatermarkResult
+                >(
+                    ADVANCE_SPACE_NOTICE_WATERMARK_OPERATION_KEY,
+                    { SpaceID: sid },
+                    this.ProviderToUse,
+                    user,
+                ).catch((err: unknown) => {
+                    LogError(
+                        `Failed to advance notice watermark for space ${sid}: ${err instanceof Error ? err.message : String(err)}`,
+                    );
+                }),
+            ),
+        );
+        this.RefreshView();
+    }
+
+    // ── Full-Page MJ Docs Editor & Version Control ─────────────────────────────────────────
+
+    public async onCreateNewDocClicked(): Promise<void> {
+        if (!this.effectiveCanAddHere || !this.activeSpaceId || !this.currentUser || this.isCreatingDoc) {
+            return;
+        }
+        this.isCreatingDoc = true;
+        this.RefreshView();
+        const spaceId = this.activeSpaceId;
+        const defaultBand: SpaceBand =
+            this.bandChoice?.start ?? this.typeDefaultBand ?? (this.effectiveCanSeeTeamSide ? 'Team' : 'Shared');
+        try {
+            const created = await invokeCollaborationShareCheckOperation<
+                CreateSpaceDocInput,
+                CreateSpaceDocResult
+            >(
+                CREATE_SPACE_DOC_OPERATION_KEY,
+                {
+                    SpaceID: spaceId,
+                    Title: 'Untitled Document',
+                    Content: '# Untitled Document\n\nStart writing here…\n',
+                    Folder: 'Documents',
+                    Band: defaultBand,
+                },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (!created?.Success) {
+                throw new Error('Could not create document.');
+            }
+            const nowLabel = formatDateTime(new Date());
+            const authorName = this.currentUser.FirstLast || this.currentUser.Name || 'You';
+            this.activeDocSpaceItemId = created.SpaceItemID;
+            this.activeDocVersionIdsByNumber.clear();
+            this.activeDocVersionIdsByNumber.set(created.VersionNumber, created.VersionID);
+            this.activeDocModel = {
+                id: created.SpaceItemID,
+                artifactId: created.ArtifactID,
+                title: created.Title,
+                folder: created.Folder ?? 'Documents',
+                band: created.Band,
+                clientOrgName: this.clientOrgName || undefined,
+                content: '# Untitled Document\n\nStart writing here…\n',
+                lastSavedBy: authorName,
+                lastSavedWhen: nowLabel,
+                activeAiVersionNumber: created.VersionNumber,
+                versions: [
+                    {
+                        versionNumber: created.VersionNumber,
+                        authorName,
+                        timestamp: nowLabel,
+                        changeNote: 'Initial draft',
+                        content: '# Untitled Document\n\nStart writing here…\n',
+                        isLatest: true,
+                    },
+                ],
+            };
+            this.isDocEditorOpen = true;
+            await this.loadSpaceItems(spaceId, this.currentSelection());
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to create space doc: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not create document: ' + msg, 'error', 5000);
+        } finally {
+            this.isCreatingDoc = false;
+            this.RefreshView();
+        }
+    }
+
+    public async openSpaceDocEditor(row: LibraryRowModel): Promise<void> {
+        if (!row.artifactId) {
+            return;
+        }
+        const rv = new RunView(this.RunViewToUse);
+        try {
+            const [itemRes, versionsRes] = await rv.RunViews([
+                {
+                    EntityName: 'MJ_BizApps_Collaboration: Space Items',
+                    ExtraFilter: `ID = '${row.id}'`,
+                    Fields: ['ID', 'Band', 'Folder', 'ArtifactVersionID'],
+                    ResultType: 'simple',
+                    MaxRows: 1,
+                },
+                {
+                    EntityName: 'MJ: Artifact Versions',
+                    ExtraFilter: `ArtifactID = '${row.artifactId}'`,
+                    Fields: ['ID', 'ArtifactID', 'VersionNumber', 'Name', 'Content', 'Description', 'UserID', '__mj_CreatedAt'],
+                    OrderBy: 'VersionNumber DESC',
+                    ResultType: 'simple',
+                    // row-cap-ok: bounded version history display for a single MJ Docs artifact
+                    MaxRows: 100,
+                },
+            ]);
+
+            const itemRow = (itemRes?.Results as Array<{
+                ID: string;
+                Band: SpaceBand;
+                Folder?: string | null;
+                ArtifactVersionID?: string | null;
+            }> | undefined)?.[0];
+
+            const versionRows = (versionsRes?.Results as Array<{
+                ID: string;
+                ArtifactID: string;
+                VersionNumber: number;
+                Name?: string | null;
+                Content?: string | null;
+                Description?: string | null;
+                UserID?: string | null;
+                __mj_CreatedAt?: string | Date | null;
+            }> | undefined) ?? [];
+
+            const userNameById = new UUIDMap<string>();
+            if (this.currentUser?.ID) {
+                userNameById.Set(
+                    this.currentUser.ID,
+                    this.currentUser.FirstLast || this.currentUser.Name || 'You',
+                );
+            }
+            for (const member of this.spaceMembers) {
+                if (member.userId && member.name) {
+                    userNameById.Set(member.userId, member.name);
+                }
+            }
+            const missingAuthorIds = [
+                ...new Set(
+                    versionRows
+                        .map((v) => v.UserID ?? '')
+                        .filter((uid) => isValidUuid(uid) && !userNameById.Has(uid)),
+                ),
+            ];
+            if (missingAuthorIds.length > 0) {
+                try {
+                    const usersRes = await rv.RunView<{ ID: string; FirstLast?: string | null; Name?: string | null }>({
+                        EntityName: 'MJ: Users',
+                        ExtraFilter: `ID IN ('${missingAuthorIds.join("','")}')`,
+                        Fields: ['ID', 'Name', 'FirstLast'],
+                        ResultType: 'simple',
+                        MaxRows: missingAuthorIds.length,
+                    });
+                    if (usersRes?.Success && Array.isArray(usersRes.Results)) {
+                        for (const u of usersRes.Results) {
+                            const label = (u.FirstLast || u.Name || '').trim();
+                            if (label) {
+                                userNameById.Set(u.ID, label);
+                            }
+                        }
+                    }
+                } catch (userLookupErr) {
+                    LogError('Could not load doc version author names: ' + (userLookupErr instanceof Error ? userLookupErr.message : String(userLookupErr)));
+                }
+            }
+
+            this.activeDocVersionIdsByNumber.clear();
+            const versions: CollabMjDocVersion[] = versionRows.map((v, idx) => {
+                this.activeDocVersionIdsByNumber.set(v.VersionNumber, v.ID);
+                const ts = v.__mj_CreatedAt
+                    ? formatDateTime(v.__mj_CreatedAt instanceof Date ? v.__mj_CreatedAt.toISOString() : v.__mj_CreatedAt)
+                    : row.when;
+                const resolvedAuthor = v.UserID ? userNameById.Get(v.UserID) : undefined;
+                return {
+                    versionNumber: v.VersionNumber,
+                    authorName: resolvedAuthor || row.who || 'Team member',
+                    timestamp: ts,
+                    changeNote: (v.Description ?? '').trim() || (idx === versionRows.length - 1 ? 'Initial version' : 'Updated document'),
+                    content: v.Content ?? '',
+                    isLatest: idx === 0,
+                };
+            });
+
+            const latestVersion = versions[0];
+            const pinnedVersionRow = itemRow?.ArtifactVersionID
+                ? versionRows.find((v) => UUIDsEqual(v.ID, itemRow.ArtifactVersionID ?? ''))
+                : undefined;
+            const activeAiVersionNumber = pinnedVersionRow?.VersionNumber ?? latestVersion?.versionNumber ?? 1;
+
+            this.activeDocSpaceItemId = row.id;
+            this.activeDocModel = {
+                id: row.id,
+                artifactId: row.artifactId,
+                title: row.name,
+                folder: itemRow?.Folder ?? row.folder ?? 'Documents',
+                band: itemRow?.Band ?? row.band,
+                clientOrgName: this.clientOrgName || undefined,
+                content: latestVersion?.content ?? '',
+                lastSavedBy: latestVersion?.authorName ?? row.who ?? 'Team member',
+                lastSavedWhen: latestVersion?.timestamp ?? row.when,
+                activeAiVersionNumber,
+                versions,
+            };
+            this.isDocEditorOpen = true;
+            this.RefreshView();
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to open MJ Docs editor: ' + msg);
+            this.openArtifactSlideover({ artifactId: row.artifactId, title: row.name });
+        }
+    }
+
+    public closeDocEditor(): void {
+        this.isDocEditorOpen = false;
+        this.activeDocModel = null;
+        this.activeDocSpaceItemId = null;
+        this.activeDocVersionIdsByNumber.clear();
+        this.RefreshView();
+    }
+
+    public async onSaveDocNewVersion(event: CollabMjDocSaveEvent): Promise<void> {
+        const doc = this.activeDocModel;
+        const spaceItemId = this.activeDocSpaceItemId;
+        const user = this.currentUser;
+        if (!doc?.artifactId || !spaceItemId || !user || !this.activeSpaceId || this.isSavingDocVersion || !this.effectiveCanContribute) {
+            return;
+        }
+        this.isSavingDocVersion = true;
+        this.RefreshView();
+        try {
+            const updated: UpdateSpaceDocResult = await invokeCollaborationUpdateSpaceDocOperation(
+                {
+                    SpaceID: this.activeSpaceId,
+                    SpaceItemID: spaceItemId,
+                    Content: event.content,
+                    Title: event.title || doc.title,
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (!updated?.Success || !updated.ArtifactVersionID) {
+                throw new Error('Server refused or failed to save document version.');
+            }
+
+            const savedVersionNumber = updated.VersionNumber;
+            const savedTitle = updated.Title || event.title || doc.title;
+            const nowLabel = formatDateTime(new Date());
+            const authorName = user.FirstLast || user.Name || 'You';
+            this.activeDocVersionIdsByNumber.set(savedVersionNumber, updated.ArtifactVersionID);
+            const updatedVersions: CollabMjDocVersion[] = [
+                {
+                    versionNumber: savedVersionNumber,
+                    authorName,
+                    timestamp: nowLabel,
+                    changeNote: event.changeNote || `Saved v${savedVersionNumber}`,
+                    content: event.content,
+                    isLatest: true,
+                },
+                ...doc.versions.map((v) => ({ ...v, isLatest: false })),
+            ];
+            this.activeDocModel = {
+                ...doc,
+                title: savedTitle,
+                content: event.content,
+                lastSavedBy: authorName,
+                lastSavedWhen: nowLabel,
+                activeAiVersionNumber: savedVersionNumber,
+                versions: updatedVersions,
+            };
+            SharedService.Instance.CreateSimpleNotification(`Saved v${savedVersionNumber}.`, 'success', 3000);
+            await this.loadSpaceItems(this.activeSpaceId, this.currentSelection());
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to save MJ Docs version: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not save version: ' + msg, 'error', 5000);
+        } finally {
+            this.isSavingDocVersion = false;
+            this.RefreshView();
+        }
+    }
+
+    public async onSetActiveAiDocVersion(versionNumber: number): Promise<void> {
+        const doc = this.activeDocModel;
+        const spaceItemId = this.activeDocSpaceItemId;
+        const user = this.currentUser;
+        const versionId = this.activeDocVersionIdsByNumber.get(versionNumber);
+        if (!doc || !spaceItemId || !user || !versionId) {
+            return;
+        }
+        try {
+            const res = await invokeCollaborationShareCheckOperation<
+                SetActiveArtifactVersionForAIInput,
+                SetActiveArtifactVersionForAIResult
+            >(
+                SET_ACTIVE_AI_VERSION_OPERATION_KEY,
+                {
+                    SpaceItemID: spaceItemId,
+                    ArtifactVersionID: versionId,
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success) {
+                this.activeDocModel = {
+                    ...doc,
+                    activeAiVersionNumber: res.VersionNumber,
+                };
+                SharedService.Instance.CreateSimpleNotification(
+                    `Space Assistant will cite v${res.VersionNumber}.`,
+                    'info',
+                    3000,
+                );
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to set active AI version: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not update AI version: ' + msg, 'error', 4000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onRollbackDocVersion(versionNumber: number): Promise<void> {
+        const doc = this.activeDocModel;
+        const spaceItemId = this.activeDocSpaceItemId;
+        const user = this.currentUser;
+        const targetVersionId = this.activeDocVersionIdsByNumber.get(versionNumber);
+        if (!doc || !spaceItemId || !user || !targetVersionId || !this.effectiveCanContribute) {
+            return;
+        }
+        this.isSavingDocVersion = true;
+        this.RefreshView();
+        try {
+            const res = await invokeCollaborationShareCheckOperation<
+                RollbackSpaceDocVersionInput,
+                RollbackSpaceDocVersionResult
+            >(
+                ROLLBACK_SPACE_DOC_VERSION_OPERATION_KEY,
+                {
+                    SpaceItemID: spaceItemId,
+                    TargetVersionID: targetVersionId,
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success) {
+                SharedService.Instance.CreateSimpleNotification(
+                    `Rolled back to v${res.RolledBackFromVersionNumber} as new v${res.NewVersionNumber}.`,
+                    'success',
+                    4000,
+                );
+                const row = this.libraryRows.find((r) => UUIDsEqual(r.id, spaceItemId));
+                if (row) {
+                    await this.openSpaceDocEditor(row);
+                }
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to roll back MJ Docs version: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not roll back version: ' + msg, 'error', 5000);
+        } finally {
+            this.isSavingDocVersion = false;
+            this.RefreshView();
+        }
+    }
+
+    public onDocEditorShareRequested(): void {
+        if (!this.activeDocSpaceItemId) {
+            return;
+        }
+        const row = this.libraryRows.find((r) => UUIDsEqual(r.id, this.activeDocSpaceItemId ?? ''));
+        if (row) {
+            this.onShareRequested(row);
+        }
+    }
+
+    public async onDocEditorUnshareRequested(): Promise<void> {
+        const doc = this.activeDocModel;
+        const spaceItemId = this.activeDocSpaceItemId;
+        const user = this.currentUser;
+        if (!doc || !spaceItemId || !user || !this.effectiveCanShareItems) {
+            return;
+        }
+        try {
+            const res = await invokeCollaborationShareCheckOperation<
+                UnshareSpaceItemInput,
+                UnshareSpaceItemResult
+            >(
+                UNSHARE_SPACE_ITEM_OPERATION_KEY,
+                {
+                    SpaceItemID: spaceItemId,
+                    Reason: 'Unshared from MJ Docs editor',
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success) {
+                this.activeDocModel = { ...doc, band: 'Team' };
+                SharedService.Instance.CreateSimpleNotification('Document moved back to Team only.', 'info', 3000);
+                await this.loadSpaceItems(this.activeSpaceId, this.currentSelection());
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to unshare space doc: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not unshare document: ' + msg, 'error', 5000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    // ── Work Tab — Priorities & OKRs + KPI Scorecard ───────────────────────────────────────
+
+    public setWorkSubMode(mode: 'tasks' | 'priorities'): void {
+        this.workSubMode = mode;
+        if (mode === 'priorities' && this.activeSpaceId && !UUIDsEqual(this.loadedPrioritiesForSpace ?? '', this.activeSpaceId)) {
+            void this.loadSpacePriorities(this.activeSpaceId);
+        }
+        this.RefreshView();
+    }
+
+    private async loadSpacePriorities(spaceId: string): Promise<void> {
+        if (!isValidUuid(spaceId) || !this.currentUser) {
+            return;
+        }
+        this.loadedPrioritiesForSpace = spaceId;
+        try {
+            const res = await invokeCollaborationPrioritiesOperation<
+                GetSpacePrioritiesAndKpisInput,
+                GetSpacePrioritiesAndKpisResult
+            >(
+                GET_SPACE_PRIORITIES_OPERATION_KEY,
+                { SpaceID: spaceId },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (res?.Success && UUIDsEqual(this.activeSpaceId, spaceId)) {
+                this.prioritiesPayload = res.Payload ?? createEmptySpacePrioritiesPayload();
+                this.RefreshView();
+            }
+        } catch (err) {
+            LogError('Failed to load space priorities & KPIs: ' + (err instanceof Error ? err.message : String(err)));
+        }
+    }
+
+    public get spaceDeliverablesForOkrs(): CollabDeliverableSignOffItem[] {
+        const allowTeam = this.effectiveCanSeeTeamSide;
+        const priorityByTaskId = new UUIDMap<string>();
+        for (const pri of this.prioritiesPayload.priorities) {
+            for (const tid of pri.linkedTaskIds) {
+                priorityByTaskId.Set(tid, pri.id);
+            }
+        }
+        const deliverableTasks = this.spaceTasks.filter((t) => {
+            if (!allowTeam && t.band === 'Team') {
+                return false;
+            }
+            const kind = (t.kindLabel ?? '').toLowerCase();
+            return (
+                kind.includes('approval') ||
+                kind.includes('deliverable') ||
+                kind.includes('sign-off') ||
+                kind.includes('signoff') ||
+                kind.includes('review')
+            );
+        });
+        const items: CollabDeliverableSignOffItem[] = deliverableTasks.map((t) => {
+            const override = this.deliverableStatusOverrides.get(t.id);
+            const derivedStatus: CollabDeliverableSignOffItem['Status'] = override
+                ? override
+                : t.status === 'Completed'
+                  ? 'SignedOff'
+                  : t.status === 'Blocked'
+                    ? 'ChangesRequested'
+                    : 'Pending';
+            return {
+                Id: t.id,
+                Title: t.name,
+                Description: t.description,
+                PriorityId: priorityByTaskId.Get(t.id) ?? null,
+                Band: t.band,
+                Status: derivedStatus,
+                OwnerName: t.assigneeName,
+                DueDate: t.dueDate ?? null,
+            };
+        });
+        for (const row of this.visibleLibraryRows) {
+            const folderLower = (row.folder ?? '').toLowerCase();
+            if (!folderLower.includes('deliverable') && !folderLower.includes('sign-off')) {
+                continue;
+            }
+            if (items.some((d) => UUIDsEqual(d.Id, row.id))) {
+                continue;
+            }
+            items.push({
+                Id: row.id,
+                Title: row.name,
+                Band: row.band,
+                Status: this.deliverableStatusOverrides.get(row.id) ?? 'Pending',
+                OwnerName: row.who || undefined,
+                DueDate: null,
+            });
+        }
+        return items;
+    }
+
+    public async onDeliverableSignOffAction(event: CollabDeliverableSignOffEvent): Promise<void> {
+        if (this.isSpaceClosed || !this.effectiveCanContribute || !this.activeSpaceId) {
+            SharedService.Instance.CreateSimpleNotification(
+                this.isSpaceClosed
+                    ? 'Cannot update deliverables in a closed space.'
+                    : 'You do not have permission to sign off deliverables here.',
+                'warning',
+                3000,
+            );
+            return;
+        }
+        const nextStatus: CollabDeliverableSignOffItem['Status'] =
+            event.Action === 'sign-off' ? 'SignedOff' : 'ChangesRequested';
+        const prevOverride = this.deliverableStatusOverrides.get(event.DeliverableId);
+        this.deliverableStatusOverrides.set(event.DeliverableId, nextStatus);
+        this.RefreshView();
+
+        try {
+            const matchedTask = this.spaceTasks.find((t) => UUIDsEqual(t.id, event.DeliverableId));
+            if (matchedTask) {
+                const taskEntity = await this.ProviderToUse.GetEntityObject<TaskEntity>(
+                    'MJ_BizApps_Tasks: Tasks',
+                    this.currentUser || undefined,
+                );
+                if (!(await taskEntity.Load(matchedTask.id))) {
+                    throw new Error('Could not load deliverable task record.');
+                }
+                taskEntity.Status = event.Action === 'sign-off' ? 'Completed' : 'Blocked';
+                if (event.Action === 'sign-off') {
+                    taskEntity.PercentComplete = 100;
+                }
+                if (!(await taskEntity.Save())) {
+                    throw new Error(taskEntity.LatestResult?.CompleteMessage || 'Failed to save deliverable decision.');
+                }
+                await this.loadSpaceTasks(this.activeSpaceId, this.currentSelection());
+            }
+            if (this.currentUser) {
+                void invokeCollaborationRemoteOperation<PublishSpaceNoticeEventInput, PublishSpaceNoticeEventResult>(
+                    PUBLISH_SPACE_NOTICE_EVENT_OPERATION_KEY,
+                    {
+                        SpaceID: this.activeSpaceId,
+                        EventKind: 'Approval',
+                        Band: event.Deliverable.Band === 'Team' && this.effectiveCanSeeTeamSide ? 'Team' : 'Shared',
+                        Title:
+                            event.Action === 'sign-off'
+                                ? `Signed off: ${event.Deliverable.Title}`
+                                : `Changes requested: ${event.Deliverable.Title}`,
+                        Body: event.Action === 'sign-off' ? 'Deliverable approved' : 'Updates requested',
+                        TargetRecordID: event.DeliverableId,
+                    },
+                    this.ProviderToUse,
+                    this.currentUser,
+                ).catch((noticeErr: unknown) => {
+                    LogError('Failed to publish deliverable sign-off notice: ' + (noticeErr instanceof Error ? noticeErr.message : String(noticeErr)));
+                });
+            }
+            SharedService.Instance.CreateSimpleNotification(
+                event.Action === 'sign-off'
+                    ? `Signed off "${event.Deliverable.Title}".`
+                    : `Requested changes for "${event.Deliverable.Title}".`,
+                'success',
+                3500,
+            );
+        } catch (err) {
+            if (prevOverride) {
+                this.deliverableStatusOverrides.set(event.DeliverableId, prevOverride);
+            } else {
+                this.deliverableStatusOverrides.delete(event.DeliverableId);
+            }
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to persist deliverable sign-off: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not update deliverable: ' + msg, 'error', 5000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public onPrioritiesViewModeChanged(mode: CollabWorkViewMode): void {
+        if (mode === 'list') {
+            this.onWorkViewModeChanged('list');
+            this.setWorkSubMode('tasks');
+        } else if (mode === 'board') {
+            this.onWorkViewModeChanged('kanban');
+            this.setWorkSubMode('tasks');
+        } else if (mode === 'timeline') {
+            this.onWorkViewModeChanged('gantt');
+            this.setWorkSubMode('tasks');
+        } else {
+            this.setWorkSubMode('priorities');
+        }
+    }
+
+    public async onPriorityKpiCreated(event: CollabKpiCreateEvent): Promise<void> {
+        if (!this.activeSpaceId || !this.currentUser || !this.effectiveCanContribute) {
+            return;
+        }
+        const safeBand: SpaceBand = this.effectiveCanSeeTeamSide ? event.Band : 'Shared';
+        const metricId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                ? crypto.randomUUID()
+                : `kpi-${Date.now()}`;
+        try {
+            const res = await invokeCollaborationPrioritiesOperation<
+                SaveSpacePriorityOrKpiInput,
+                SaveSpacePriorityOrKpiResult
+            >(
+                SAVE_SPACE_PRIORITY_OPERATION_KEY,
+                {
+                    SpaceID: this.activeSpaceId,
+                    Action: 'upsert-metric',
+                    Metric: {
+                        id: metricId,
+                        title: event.Title,
+                        group: event.Group,
+                        current: event.Current,
+                        target: event.Target,
+                        prefix: event.Prefix,
+                        metricPrefix: event.Prefix || undefined,
+                        suffix: event.Suffix,
+                        band: safeBand,
+                        updatedAtIso: new Date().toISOString(),
+                    },
+                },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (res?.Success && res.Payload) {
+                this.prioritiesPayload = res.Payload;
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to save KPI metric: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not save KPI metric: ' + msg, 'error', 4000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onPriorityKpiUpdated(event: { Id: string; Current: number }): Promise<void> {
+        if (!this.activeSpaceId || !this.currentUser || !this.effectiveCanContribute) {
+            return;
+        }
+        const existing = this.prioritiesPayload.metrics.find((m) => m.id === event.Id);
+        if (!existing) {
+            return;
+        }
+        try {
+            const res = await invokeCollaborationPrioritiesOperation<
+                SaveSpacePriorityOrKpiInput,
+                SaveSpacePriorityOrKpiResult
+            >(
+                SAVE_SPACE_PRIORITY_OPERATION_KEY,
+                {
+                    SpaceID: this.activeSpaceId,
+                    Action: 'upsert-metric',
+                    Metric: {
+                        ...existing,
+                        current: event.Current,
+                        updatedAtIso: new Date().toISOString(),
+                    },
+                },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (res?.Success && res.Payload) {
+                this.prioritiesPayload = res.Payload;
+            }
+        } catch (err) {
+            LogError('Failed to update KPI metric: ' + (err instanceof Error ? err.message : String(err)));
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onPriorityCreated(event: CollabPriorityCreateEvent): Promise<void> {
+        if (!this.activeSpaceId || !this.currentUser || !this.effectiveCanContribute) {
+            return;
+        }
+        const safeBand: SpaceBand = this.effectiveCanSeeTeamSide ? event.Band : 'Shared';
+        const priorityId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                ? crypto.randomUUID()
+                : `pri-${Date.now()}`;
+        try {
+            const res = await invokeCollaborationPrioritiesOperation<
+                SaveSpacePriorityOrKpiInput,
+                SaveSpacePriorityOrKpiResult
+            >(
+                SAVE_SPACE_PRIORITY_OPERATION_KEY,
+                {
+                    SpaceID: this.activeSpaceId,
+                    Action: 'upsert-priority',
+                    Priority: {
+                        id: priorityId,
+                        title: event.Title,
+                        description: event.Description || undefined,
+                        group: event.Group,
+                        band: safeBand,
+                        rollupMode: event.RollupMode,
+                        current: event.MetricCurrent ?? 0,
+                        target: event.MetricTarget ?? 100,
+                        metricPrefix: event.MetricPrefix || undefined,
+                        unit: event.MetricSuffix || '',
+                        ownerName: event.OwnerName || undefined,
+                        dueDate: event.DueDate ?? undefined,
+                        linkedTaskIds: [],
+                    },
+                },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (res?.Success && res.Payload) {
+                this.prioritiesPayload = res.Payload;
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to save priority: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not save priority: ' + msg, 'error', 4000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onAddTaskForPriority(event: {
+        PriorityId: string;
+        PriorityTitle: string;
+        Band: SpaceBand;
+    }): Promise<void> {
+        if (!this.activeSpaceId || !this.effectiveCanContribute) {
+            return;
+        }
+        const safeBand: SpaceBand = this.effectiveCanSeeTeamSide ? event.Band : 'Shared';
+        const createdTaskId = await this.onCreateTask(
+            {
+                name: `Action for ${event.PriorityTitle}`,
+                band: safeBand,
+                priority: 'Medium',
+            },
+            { skipOpenEditor: true },
+        );
+        if (!createdTaskId || !this.currentUser) {
+            return;
+        }
+        const priority = this.prioritiesPayload.priorities.find((p) => UUIDsEqual(p.id, event.PriorityId));
+        if (!priority) {
+            return;
+        }
+        const linkedSet = new Set(priority.linkedTaskIds.map((id) => NormalizeUUID(id)));
+        const normTaskId = NormalizeUUID(createdTaskId);
+        const updatedLinkedIds = linkedSet.has(normTaskId)
+            ? priority.linkedTaskIds
+            : [...priority.linkedTaskIds, createdTaskId];
+        try {
+            const res = await invokeCollaborationPrioritiesOperation<
+                SaveSpacePriorityOrKpiInput,
+                SaveSpacePriorityOrKpiResult
+            >(
+                SAVE_SPACE_PRIORITY_OPERATION_KEY,
+                {
+                    SpaceID: this.activeSpaceId,
+                    Action: 'upsert-priority',
+                    Priority: {
+                        ...priority,
+                        linkedTaskIds: updatedLinkedIds,
+                    },
+                },
+                this.ProviderToUse,
+                this.currentUser,
+            );
+            if (res?.Success && res.Payload) {
+                this.prioritiesPayload = res.Payload;
+            }
+        } catch (err) {
+            LogError('Failed to link created task to priority: ' + (err instanceof Error ? err.message : String(err)));
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public async onPriorityTaskToggled(task: CollabPriorityTaskItem): Promise<void> {
+        const matched = this.spaceTasks.find((t) => UUIDsEqual(t.id, task.Id));
+        if (matched) {
+            await this.onTaskToggled(matched);
+        }
+    }
+
+    public async onPriorityTaskNotifyToggled(event: {
+        TaskId: string;
+        NotifyEnabled: boolean;
+        Task: CollabPriorityTaskItem;
+    }): Promise<void> {
+        const user = this.currentUser;
+        if (!user) {
+            return;
+        }
+        const current = new Set((this.notificationPrefs.optedInTaskIds ?? []).map((id) => NormalizeUUID(id)));
+        const norm = NormalizeUUID(event.TaskId);
+        if (event.NotifyEnabled) {
+            current.add(norm);
+        } else {
+            current.delete(norm);
+        }
+        try {
+            const res = await invokeCollaborationNotificationOperation<
+                UpdateUserNotificationPreferencesInput,
+                UpdateUserNotificationPreferencesResult
+            >(
+                UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+                {
+                    Patch: { optedInTaskIds: [...current] },
+                },
+                this.ProviderToUse,
+                user,
+            );
+            if (res?.Success && res.Preferences) {
+                this.notificationPrefs = res.Preferences;
+            }
+        } catch (err) {
+            LogError('Failed to toggle task notification opt-in: ' + (err instanceof Error ? err.message : String(err)));
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public onPriorityTaskSelected(task: CollabPriorityTaskItem): void {
+        if (!task?.Id) {
+            return;
+        }
+        this.onTaskDoubleClicked(task.Id);
+    }
+
+    // ── Chat Tab Enhancements (Branching + Files in Scope) ─────────────────────────────────
+
+    public openChatBranchDialog(req?: SpaceChatBranchRequest): void {
+        const sourceConvId = req?.conversationId || this.activeConversationId;
+        if (!sourceConvId || !this.effectiveCanContribute || this.isSpaceClosed || this.isClientPreview) {
+            return;
+        }
+        const latestMsg = this.overviewRoomMessages[this.overviewRoomMessages.length - 1];
+        const excerpt = (req?.excerpt ?? latestMsg?.text ?? '').trim();
+        this.chatBranchSourceMessageId = req?.messageId || latestMsg?.id || sourceConvId;
+        this.chatBranchSourceAuthorName = req?.authorName ?? latestMsg?.senderName ?? '';
+        this.chatBranchSourceMessageText = excerpt || `Continuing from ${this.activeConversationName || 'General'}`;
+        this.chatBranchInitialTitle = excerpt
+            ? `Follow up: ${excerpt.slice(0, 48)}`
+            : `Follow up: ${this.activeConversationName || 'General'}`;
+        this.isChatBranchDialogOpen = true;
+        this.RefreshView();
+    }
+
+    public async onChatBranchSubmitted(event: CollabChatBranchSubmitEvent): Promise<void> {
+        const spaceId = this.activeSpaceId;
+        if (!spaceId || !this.effectiveCanContribute || this.isSubmittingChatBranch) {
+            return;
+        }
+        const enforcedBand = resolveEffectiveBranchBand(
+            event.SourceBand,
+            event.TargetBand,
+            this.effectiveCanSeeTeamSide,
+        );
+        const kind: 'Private' | 'Topic' = enforcedBand === 'Team' ? 'Private' : 'Topic';
+        const isCurrent = this.currentSelection();
+        this.isSubmittingChatBranch = true;
+        this.RefreshView();
+        try {
+            const client = new CollaborationClient(this.graphQLExecutor);
+            const res = await client.CreateSpaceConversation({
+                SpaceID: spaceId,
+                Name: event.Title,
+                Kind: kind,
+            });
+            if (!res.Success || !res.ConversationID) {
+                const msg = res.ErrorMessage || 'Could not start follow-up conversation.';
+                LogError('Failed to branch conversation: ' + msg);
+                SharedService.Instance.CreateSimpleNotification(msg, 'error', 5000);
+                return;
+            }
+
+            // Persist branch Subject on Space Chats row & post quoted source excerpt into the new thread
+            try {
+                const rv = new RunView(this.RunViewToUse);
+                const chatLookup = await rv.RunView<{ ID: string }>({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                    ExtraFilter: `ConversationID = '${res.ConversationID}'`,
+                    Fields: ['ID'],
+                    ResultType: 'simple',
+                    MaxRows: 1,
+                });
+                const spaceChatId = chatLookup?.Success ? chatLookup.Results?.[0]?.ID : undefined;
+                if (spaceChatId) {
+                    const spaceChatEntity = await this.ProviderToUse.GetEntityObject<mjBizAppsCollaborationSpaceChatEntity>(
+                        'MJ_BizApps_Collaboration: Space Chats',
+                        this.currentUser || undefined,
+                    );
+                    if (await spaceChatEntity.Load(spaceChatId)) {
+                        const sourceLabel = event.SourceThreadTitle || this.activeConversationName || 'Conversation';
+                        const quoteSnippet = this.chatBranchSourceMessageText
+                            ? ` — "${this.chatBranchSourceMessageText.slice(0, 140)}"`
+                            : '';
+                        spaceChatEntity.Subject = `Branched from ${sourceLabel}${quoteSnippet}`.slice(0, 250);
+                        await spaceChatEntity.Save();
+                    }
+                }
+                if (this.chatBranchSourceMessageText.trim()) {
+                    const authorPrefix = this.chatBranchSourceAuthorName
+                        ? `**${this.chatBranchSourceAuthorName}:** `
+                        : '';
+                    await client.PostSpaceMessage({
+                        SpaceID: spaceId,
+                        ConversationID: res.ConversationID,
+                        Text: `> ${authorPrefix}${this.chatBranchSourceMessageText.trim()}`,
+                    });
+                }
+            } catch (branchContextErr) {
+                LogError('Could not attach source context to branched thread: ' + (branchContextErr instanceof Error ? branchContextErr.message : String(branchContextErr)));
+            }
+
+            this.isChatBranchDialogOpen = false;
+            if (!isCurrent()) {
+                return;
+            }
+            await this.loadSpaceConversations(spaceId, isCurrent, res.ConversationID);
+            if (!isCurrent()) {
+                return;
+            }
+            this.onSpaceConversationSelected(res.ConversationID);
+            SharedService.Instance.CreateSimpleNotification(`Started follow-up "${event.Title}".`, 'info', 3000);
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Error branching conversation: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Failed to branch conversation: ' + msg, 'error', 5000);
+        } finally {
+            this.isSubmittingChatBranch = false;
+            this.RefreshView();
+        }
+    }
+
+    public toggleChatFilesScopePanel(): void {
+        this.isChatFilesScopeOpen = !this.isChatFilesScopeOpen;
+        this.RefreshView();
+    }
+
+    public onScopedFileSelected(file: CollabScopedFileItem): void {
+        const row = this.visibleLibraryRows.find((r) => UUIDsEqual(r.id, file.Id));
+        if (row) {
+            this.onRowSelected(row);
+        }
+    }
+
+    // ── Meetings Drawer Handlers ───────────────────────────────────────────────────────────
+
+    public onTabMeetingsChanged(items: CollabMeetingDrawerItem[]): void {
+        this.meetingDrawerItems = items;
+        if (this.activeMeetingDrawerItem) {
+            const refreshed = items.find((m) => UUIDsEqual(m.Id, this.activeMeetingDrawerItem!.Id));
+            this.activeMeetingDrawerItem = refreshed ?? null;
+        }
+        this.RefreshView();
+    }
+
+    public onTabMeetingDrawerRequested(item: CollabMeetingDrawerItem): void {
+        this.activeMeetingDrawerItem = item;
+        this.RefreshView();
+    }
+
+    public async onMeetingDrawerAgendaToggled(event: CollabMeetingAgendaToggleEvent): Promise<void> {
+        if (!this.activeMeetingDrawerItem || !UUIDsEqual(this.activeMeetingDrawerItem.Id, event.MeetingId)) {
+            return;
+        }
+        if (this.isSpaceClosed || !this.effectiveCanContribute) {
+            SharedService.Instance.CreateSimpleNotification(
+                'You do not have permission to update meeting agenda items here.',
+                'warning',
+                3000,
+            );
+            return;
+        }
+        const existingItem = this.activeMeetingDrawerItem.Agenda.find((a) => UUIDsEqual(a.Id, event.AgendaItemId));
+        const previousCompleted = existingItem ? existingItem.Completed : !event.Completed;
+
+        const applyCompletedState = (completed: boolean): void => {
+            if (this.activeMeetingDrawerItem && UUIDsEqual(this.activeMeetingDrawerItem.Id, event.MeetingId)) {
+                this.activeMeetingDrawerItem = {
+                    ...this.activeMeetingDrawerItem,
+                    Agenda: this.activeMeetingDrawerItem.Agenda.map((item) =>
+                        UUIDsEqual(item.Id, event.AgendaItemId) ? { ...item, Completed: completed } : item,
+                    ),
+                };
+            }
+            this.meetingDrawerItems = this.meetingDrawerItems.map((m) =>
+                UUIDsEqual(m.Id, event.MeetingId)
+                    ? {
+                          ...m,
+                          Agenda: m.Agenda.map((item) =>
+                              UUIDsEqual(item.Id, event.AgendaItemId) ? { ...item, Completed: completed } : item,
+                          ),
+                      }
+                    : m,
+            );
+        };
+
+        applyCompletedState(event.Completed);
+        this.RefreshView();
+
+        try {
+            const agendaEntity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksMeetingAgendaItemEntity>(
+                'MJ_BizApps_Tasks: Meeting Agenda Items',
+                this.currentUser || undefined,
+            );
+            if (!(await agendaEntity.Load(event.AgendaItemId))) {
+                throw new Error('Could not load agenda item.');
+            }
+            agendaEntity.Status = event.Completed ? 'Done' : 'Planned';
+            agendaEntity.EndedAt = event.Completed ? new Date() : null;
+            if (!(await agendaEntity.Save())) {
+                throw new Error(agendaEntity.LatestResult?.CompleteMessage || 'Failed to save agenda item status.');
+            }
+        } catch (err) {
+            applyCompletedState(previousCompleted);
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Failed to persist meeting agenda item state: ' + msg);
+            SharedService.Instance.CreateSimpleNotification('Could not update agenda item: ' + msg, 'error', 5000);
+        } finally {
+            this.RefreshView();
+        }
+    }
+
+    public onMeetingDrawerDocumentClicked(doc: CollabMeetingLinkedDocument): void {
+        const row = this.visibleLibraryRows.find(
+            (r) => UUIDsEqual(r.id, doc.Id) || (doc.FileId ? UUIDsEqual(r.artifactId ?? '', doc.FileId) : false),
+        );
+        if (row) {
+            this.onRowSelected(row);
+        }
+    }
+
+    public onMeetingDrawerDiscussRequested(_meeting: CollabMeetingDrawerItem): void {
+        this.activeMeetingDrawerItem = null;
+        this.onOpenChatRequested();
+    }
+
+    // ── Private 1:1 Space Assistant Push Panel ─────────────────────────────────────────────
+
+    public toggleAssistantPanel(): void {
+        if (this.isAssistantDisabled) {
+            return;
+        }
+        this.isAssistantPanelOpen = !this.isAssistantPanelOpen;
+        if (this.isAssistantPanelOpen) {
+            this.assistantSpaceId = this.activeView === 'space' && this.activeSpaceId ? this.activeSpaceId : this.assistantSpaceId;
+            if (!this.effectiveCanSeeTeamSide) {
+                this.assistantClientSafeMode = true;
+            }
+        }
+        this.RefreshView();
+    }
+
+    public onAssistantSpaceSelected(option: CollabAssistantSpaceOption): void {
+        this.assistantSpaceId = option.Id;
+        this.assistantMessages = [];
+        this.RefreshView();
+    }
+
+    public onAssistantPlanApproved(messageId: string): void {
+        const approvedMsg = this.assistantMessages.find((m) => m.Id === messageId);
+        this.assistantMessages = this.assistantMessages.map((m) =>
+            m.Id === messageId ? { ...m, PlanStatus: 'approved' } : m,
+        );
+        this.RefreshView();
+        const planSummary = approvedMsg?.PlanSteps?.map((s) => s.Title).join('; ') ?? '';
+        void this.onAssistantMessageSent({
+            Text: planSummary
+                ? `Approved plan — please execute these steps: ${planSummary}`
+                : 'Approved plan — please execute the approved steps now.',
+            SpaceId: this.assistantSpaceId || this.activeSpaceId,
+            ScopeMode: this.assistantScopeMode,
+            ClientSafeMode: this.assistantClientSafeMode,
+            PlanFirst: false,
+        });
+    }
+
+    public onAssistantPlanAdjusted(messageId: string): void {
+        const adjustedMsg = this.assistantMessages.find((m) => m.Id === messageId);
+        this.assistantMessages = this.assistantMessages.map((m) =>
+            m.Id === messageId ? { ...m, PlanStatus: 'adjusted' } : m,
+        );
+        this.RefreshView();
+        const planSummary = adjustedMsg?.PlanSteps?.map((s) => s.Title).join('; ') ?? '';
+        void this.onAssistantMessageSent({
+            Text: planSummary
+                ? `Adjusted plan — please revise and proceed from: ${planSummary}`
+                : 'Please refine and execute the adjusted plan.',
+            SpaceId: this.assistantSpaceId || this.activeSpaceId,
+            ScopeMode: this.assistantScopeMode,
+            ClientSafeMode: this.assistantClientSafeMode,
+            PlanFirst: false,
+        });
+    }
+
+    public onAssistantSourceClicked(receipt: CollabAssistantSourceReceipt): void {
+        if (receipt.Band === 'Team' && (!this.effectiveCanSeeTeamSide || this.assistantClientSafeMode)) {
+            return;
+        }
+        const matchedRow = this.visibleLibraryRows.find(
+            (r) => UUIDsEqual(r.id, receipt.Id) || (receipt.FileId ? UUIDsEqual(r.artifactId ?? '', receipt.FileId) : false),
+        );
+        if (matchedRow) {
+            this.onRowSelected(matchedRow);
+            return;
+        }
+        if (receipt.FileId) {
+            this.openArtifactSlideover({ artifactId: receipt.FileId, title: receipt.Title });
+        }
+    }
+
+    private extractPlanStepsFromReply(replyText: string): CollabAssistantPlanStep[] {
+        const steps: CollabAssistantPlanStep[] = [];
+        for (const rawLine of replyText.split('\n')) {
+            const match = rawLine.match(/^\s*(?:\d+[.)]|[-*])\s+(.+)$/);
+            if (match && match[1]) {
+                const title = match[1].trim();
+                if (title) {
+                    steps.push({
+                        Id: `plan-step-${steps.length + 1}`,
+                        Title: title,
+                    });
+                }
+            }
+        }
+        return steps;
+    }
+
+    private async loadAssistantReplyDetail(
+        conversationId: string,
+        replyDetailId?: string,
+    ): Promise<{ ID: string; Message?: string | null; Status?: string | null } | null> {
+        const rv = new RunView(this.RunViewToUse);
+        const filter = replyDetailId && isValidUuid(replyDetailId)
+            ? `ID = '${replyDetailId}'`
+            : `ConversationID = '${conversationId}' AND Role <> 'User'`;
+        const maxPolls = 12;
+        for (let attempt = 0; attempt < maxPolls; attempt++) {
+            const res = await rv.RunView<{ ID: string; Message?: string | null; Status?: string | null }>({
+                EntityName: 'MJ: Conversation Details',
+                ExtraFilter: filter,
+                OrderBy: '__mj_CreatedAt DESC',
+                Fields: ['ID', 'Message', 'Status'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+            const row = res?.Success && Array.isArray(res.Results) ? res.Results[0] : undefined;
+            if (!row) {
+                return null;
+            }
+            const msg = (row.Message ?? '').trim();
+            const stillInProgress = row.Status === 'In-Progress' && (!msg || msg.startsWith('⏳'));
+            if (!stillInProgress || attempt === maxPolls - 1) {
+                return row;
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 400));
+        }
+        return null;
+    }
+
+    public async onAssistantMessageSent(event: CollabAssistantSendEvent): Promise<void> {
+        const targetSpaceId = event.SpaceId || this.activeSpaceId;
+        if (!targetSpaceId || !this.currentUser || this.isAssistantSending) {
+            return;
+        }
+        const effectiveClientSafe = !this.effectiveCanSeeTeamSide || event.ClientSafeMode;
+        const effectivePlanFirst = this.effectiveCanSeeTeamSide && event.PlanFirst;
+        const nowLabel = formatDateTime(new Date());
+        this.isAssistantSending = true;
+        this.RefreshView();
+        try {
+            const client = new CollaborationClient(this.graphQLExecutor);
+
+            // 1. Ensure a real Assistant conversation exists in targetSpaceId
+            let convId = this.activeAssistantConversationIdBySpace.Get(targetSpaceId);
+            if (!convId && UUIDsEqual(targetSpaceId, this.activeSpaceId)) {
+                convId = this.spaceConversations.find((c) => c.kind === 'Assistant')?.id;
+            }
+            if (!convId) {
+                const rv = new RunView(this.RunViewToUse);
+                const chatRes = await rv.RunView<{ ConversationID: string }>({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                    ExtraFilter: `SpaceID = '${targetSpaceId}' AND Kind = 'Assistant' AND Status = 'Active'`,
+                    OrderBy: '__mj_UpdatedAt DESC',
+                    Fields: ['ConversationID'],
+                    ResultType: 'simple',
+                    MaxRows: 1,
+                });
+                if (chatRes?.Success && chatRes.Results?.[0]?.ConversationID) {
+                    convId = chatRes.Results[0].ConversationID;
+                }
+            }
+            let createdAssistantConv = false;
+            if (!convId) {
+                const created = await client.CreateSpaceConversation({
+                    SpaceID: targetSpaceId,
+                    Name: 'Space Assistant',
+                    Kind: 'Assistant',
+                });
+                if (!created.Success || !created.ConversationID) {
+                    throw new Error(created.ErrorMessage || 'Could not create Space Assistant conversation.');
+                }
+                convId = created.ConversationID;
+                createdAssistantConv = true;
+            }
+            this.activeAssistantConversationIdBySpace.Set(targetSpaceId, convId);
+            if (createdAssistantConv && UUIDsEqual(targetSpaceId, this.activeSpaceId)) {
+                await this.loadSpaceConversations(targetSpaceId, this.currentSelection(), this.activeConversationId || undefined);
+            }
+
+            // 2. Resolve AgentID for targetSpaceId
+            let agentId = UUIDsEqual(targetSpaceId, this.activeSpaceId) ? this.chatDefaultAgentId : null;
+            if (!agentId) {
+                const rulesRes = await client.GetSpaceChatHostRules(targetSpaceId, convId);
+                agentId = rulesRes?.DefaultAgentID ?? this.chatDefaultAgentId;
+            }
+            if (!agentId) {
+                throw new Error('No AI assistant is configured for this space.');
+            }
+
+            // 3. Persist real user MJ: Conversation Details row to obtain a real server UUID
+            const userDetail = await this.ProviderToUse.GetEntityObject<MJConversationDetailEntity>(
+                'MJ: Conversation Details',
+                this.currentUser,
+            );
+            userDetail.NewRecord();
+            userDetail.ConversationID = convId;
+            userDetail.Role = 'User';
+            userDetail.Message = event.Text;
+            userDetail.UserID = this.currentUser.ID;
+            const savedUserDetail = await userDetail.Save();
+            if (!savedUserDetail || !userDetail.ID) {
+                throw new Error(
+                    userDetail.LatestResult?.CompleteMessage || 'Failed to persist assistant user message.',
+                );
+            }
+            const userMsgId = userDetail.ID;
+            this.assistantMessages = [
+                ...this.assistantMessages,
+                {
+                    Id: userMsgId,
+                    Role: 'user',
+                    Text: event.Text,
+                    Timestamp: nowLabel,
+                },
+            ];
+            this.RefreshView();
+
+            // 4. Execute turn against targetSpaceId with ClientSafe & PlanMode enforced
+            const previousScope = this.chatRetrievalScope;
+            this.chatRetrievalScope = event.ScopeMode === 'sub-spaces' ? 'Subtree' : 'ThisSpace';
+            let turnResult: SpaceTurnResult;
+            try {
+                turnResult = await this.handleAgentTurn(
+                    {
+                        ConversationId: convId,
+                        BranchID: null,
+                        UserMessageId: userMsgId,
+                        MessageText: event.Text,
+                        AgentId: agentId,
+                        AgentName: this.chatDefaultAgentName,
+                        Route: 'HostDefault',
+                        ApplicationId: null,
+                        AppContext: null,
+                        AgentHistoryFrom: this.chatAgentHistoryFrom,
+                        ConfigurationPresetId: null,
+                        RequestedSkillIDs: [],
+                        PlanMode: effectivePlanFirst,
+                        TargetArtifactVersionId: null,
+                    },
+                    {
+                        spaceIdOverride: targetSpaceId,
+                        clientSafe: effectiveClientSafe,
+                        planMode: effectivePlanFirst,
+                    },
+                );
+            } finally {
+                this.chatRetrievalScope = previousScope;
+            }
+
+            const allowTeamSources = this.effectiveCanSeeTeamSide && !effectiveClientSafe;
+            const turnCitations = turnResult.Citations ?? (UUIDsEqual(targetSpaceId, this.activeSpaceId) ? this.chatCitations : []);
+            const receipts: CollabAssistantSourceReceipt[] = (turnCitations ?? [])
+                .filter((c) => allowTeamSources || c.Band !== 'Team')
+                .map((c) => ({
+                    Id: c.SpaceItemID,
+                    Title: c.Name,
+                    Band: c.Band,
+                    SpaceName:
+                        this.rawSpaces.find((s) => UUIDsEqual(s.ID, targetSpaceId))?.Name ||
+                        this.spaceTitle ||
+                        undefined,
+                    FileId: c.RecordID || null,
+                }));
+
+            if (!turnResult.Success) {
+                this.assistantMessages = [
+                    ...this.assistantMessages,
+                    {
+                        Id: `asst-refused-${Date.now()}`,
+                        Role: 'assistant',
+                        Text: turnResult.ErrorMessage || 'Space Assistant could not complete that turn.',
+                        Timestamp: formatDateTime(new Date()),
+                        Sources: receipts,
+                    },
+                ];
+                return;
+            }
+
+            // 5. Load real assistant response row from MJ: Conversation Details
+            const replyDetail = await this.loadAssistantReplyDetail(convId, turnResult.ReplyDetailIds?.[0]);
+            const rawReplyMsg = (replyDetail?.Message ?? '').trim();
+            let replyText: string;
+            if (replyDetail?.Status === 'Error') {
+                replyText = rawReplyMsg || 'Space Assistant encountered an error while generating a response.';
+            } else if (rawReplyMsg && !rawReplyMsg.startsWith('⏳')) {
+                replyText = rawReplyMsg;
+            } else if (replyDetail?.Status === 'In-Progress') {
+                replyText = 'Space Assistant is still running this request in the background.';
+            } else {
+                replyText = turnResult.ErrorMessage || 'No assistant response returned.';
+            }
+
+            const parsedPlanSteps =
+                effectivePlanFirst && replyDetail?.Status !== 'Error'
+                    ? this.extractPlanStepsFromReply(replyText)
+                    : [];
+
+            this.assistantMessages = [
+                ...this.assistantMessages,
+                {
+                    Id: replyDetail?.ID || turnResult.ReplyDetailIds?.[0] || `asst-a-${Date.now()}`,
+                    Role: 'assistant',
+                    Text: replyText,
+                    Timestamp: formatDateTime(new Date()),
+                    Sources: receipts,
+                    ...(parsedPlanSteps.length > 0
+                        ? {
+                              PlanSteps: parsedPlanSteps,
+                              PlanStatus: 'pending' as const,
+                          }
+                        : {}),
+                },
+            ];
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError('Space Assistant panel turn failed: ' + msg);
+            this.assistantMessages = [
+                ...this.assistantMessages,
+                {
+                    Id: `asst-err-${Date.now()}`,
+                    Role: 'assistant',
+                    Text: 'Space Assistant encountered an error: ' + msg,
+                    Timestamp: formatDateTime(new Date()),
+                },
+            ];
+        } finally {
+            this.isAssistantSending = false;
+            this.RefreshView();
+        }
+    }
+
+    // ── Mobile Bottom Nav Helper ───────────────────────────────────────────────────────────
+
+    public onPhoneNavSelect(tabId: string): void {
+        this.isPhoneMoreMenuOpen = false;
+        if (!this.activeSpaceId && this.rawSpaces[0]?.ID) {
+            this.openSpaceOnTab(this.rawSpaces[0].ID, tabId);
+            return;
+        }
+        this.onTabSelectRequested(tabId);
     }
 
     private syncStateWithAgent(): void {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { seedAppSettings } from './app-settings.test-support.ts';
 import { defaultConfiguration, stubConfigurationFor } from './configuration.test-support.ts';
-import { BaseEntity, WellKnownUserSource, type UserInfo, type UserRoleInfo } from '@memberjunction/core';
+import { BaseEntity, ServerOperationScopeManager, WellKnownUserSource, type UserInfo, type UserRoleInfo } from '@memberjunction/core';
 import { grantAdministerTo, grantAdministerToDefaultRoles } from './administer.test-support.ts';
 import { SpaceEntityServer } from '../dist/SpaceEntityServer.js';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
@@ -1138,3 +1138,212 @@ describe('SpaceEntityServer type change', () => {
         });
     });
 }
+
+describe('SpaceEntityServer B-P0-1 scoped operations and B-P0-5 SpaceType defaults', () => {
+    const SYSTEM_USER_ID = '00000000-0000-0000-0000-000000000000';
+    const STAFF_ID = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEE9';
+    const SPACE_ID = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEE2';
+    const TYPE_ID = 'C76A0ACA-CBF8-43AD-A996-9296CDA681BE';
+    const OWNER_ROLE_ID = '69090145-C214-4C16-83C5-9D0F1F3B6DE4';
+
+    const engine = CollaborationEngine.Instance;
+    const registry = ServerDriverRegistry.Instance;
+    const held = {
+        system: WellKnownUserSource.Instance.GetSystemUser,
+        type: engine.SpaceTypeById,
+        lifecycle: engine.UserHoldsLifecycleAuthorization,
+        canConfig: engine.UserCanConfigureSpaces,
+        driver: registry.GetDriverForType,
+        space: registry.ResolveSpaceAndType,
+    };
+
+    let mockSpaceType: Partial<mjBizAppsCollaborationSpaceTypeEntity> = {
+        ID: TYPE_ID,
+        Name: 'Standard',
+        Code: 'standard',
+        Configuration: JSON.stringify({ SpaceOverridable: ['Labels.Tabs'] }),
+        DefaultAllowParentAssignees: true,
+        DefaultAgentRetrieval: 'Included',
+        DefaultAssistantIndexingPolicy: 'self',
+        DefaultContactPrivacyLevel: 'TeamOnly',
+    };
+
+    before(() => {
+        WellKnownUserSource.Instance.GetSystemUser = async () => ({ ID: SYSTEM_USER_ID, Name: 'System' } as UserInfo);
+        engine.SpaceTypeById = ((id: string | null | undefined) =>
+            id && id.toLowerCase() === TYPE_ID.toLowerCase()
+                ? (mockSpaceType as mjBizAppsCollaborationSpaceTypeEntity)
+                : undefined) as typeof engine.SpaceTypeById;
+        engine.UserHoldsLifecycleAuthorization = () => true;
+        engine.UserCanConfigureSpaces = async () => false;
+        const baseDriver = new BaseSpaceTypeServerDriver();
+        registry.GetDriverForType = () => baseDriver;
+        registry.ResolveSpaceAndType = (async () => ({
+            driver: baseDriver,
+            space: {},
+            spaceType: mockSpaceType,
+        })) as unknown as typeof registry.ResolveSpaceAndType;
+    });
+
+    after(() => {
+        WellKnownUserSource.Instance.GetSystemUser = held.system;
+        engine.SpaceTypeById = held.type;
+        engine.UserHoldsLifecycleAuthorization = held.lifecycle;
+        engine.UserCanConfigureSpaces = held.canConfig;
+        registry.GetDriverForType = held.driver;
+        registry.ResolveSpaceAndType = held.space;
+    });
+
+    function makeGraphProvider() {
+        const rows: Record<string, unknown[]> = {
+            'Space Members': [{ SpaceID: SPACE_ID, UserID: STAFF_ID, Status: 'Active', Band: 'Team', SpaceRoleTypeID: OWNER_ROLE_ID }],
+            'Space Role Types': [{ ID: OWNER_ROLE_ID, Level: 40, MaxGrantableLevel: 40, CanInvite: true, CanPromoteBand: true, CanSeeTeamBand: true, IsOwnerRole: true, CanContribute: true }],
+            'Space Types': [mockSpaceType],
+            Spaces: [{ ID: SPACE_ID, ParentID: null, InheritsMembership: true, OwnerID: STAFF_ID, SpaceTypeID: TYPE_ID }],
+        };
+        const read = (entityName: string) => ({ Success: true, Results: rows[entityName.split(': ')[1]] ?? [] });
+        return {
+            async RunView(p: { EntityName: string }) { return read(p.EntityName); },
+            async RunViews(ps: { EntityName: string }[]) { return ps.map((p) => read(p.EntityName)); },
+            GetEntityObject() { return undefined; },
+            EntityByID() { return { Name: 'x' }; },
+        };
+    }
+
+    it('propagates SpaceType DefaultAssistantIndexingPolicy and DefaultContactPrivacyLevel on new Space creation', async () => {
+        const gp = makeGraphProvider();
+        const staff = { ID: STAFF_ID, Name: 'Staff', UserRoles: [{ Role: 'UI' }] } as unknown as UserInfo;
+        const space = Object.create(SpaceEntityServer.prototype) as SpaceEntityServer;
+        Object.defineProperties(space, {
+            ContextCurrentUser: { value: staff, writable: true },
+            IsSaved: { value: false, writable: true },
+            ID: { value: '33333333-3333-4333-8333-333333333399', writable: true },
+            OwnerID: { value: STAFF_ID, writable: true },
+            ParentID: { value: null, writable: true },
+            SpaceTypeID: { value: TYPE_ID, writable: true },
+            AllowParentAssignees: { value: true, writable: true },
+            AgentRetrieval: { value: 'Included', writable: true },
+            AssistantIndexingPolicy: { value: 'in', writable: true },
+            ContactPrivacyLevel: { value: 'Standard', writable: true },
+            _newRecordAssistantIndexingPolicy: { value: 'in', writable: true },
+            _newRecordContactPrivacyLevel: { value: 'Standard', writable: true },
+            Fields: {
+                value: [
+                    { Name: 'OwnerID', Dirty: false, Value: STAFF_ID },
+                    { Name: 'AssistantIndexingPolicy', Dirty: false, Value: 'in' },
+                    { Name: 'ContactPrivacyLevel', Dirty: false, Value: 'Standard' },
+                ],
+                writable: true,
+            },
+            ProviderToUse: { value: gp, writable: true },
+            RunViewProviderToUse: { value: gp, writable: true },
+        });
+
+        const res = await SpaceEntityServer.prototype.ValidateAsync.call(space);
+        assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
+        assert.equal(space.AssistantIndexingPolicy, 'self');
+        assert.equal(space.ContactPrivacyLevel, 'TeamOnly');
+    });
+
+    it('permits UpdateCalendarConnection and SaveSpacePriorityOrKpi inside ServerOperationScopeManager while enforcing ValidateCollaborationSettings', async () => {
+        const gp = makeGraphProvider();
+        const systemUser = { ID: SYSTEM_USER_ID, Name: 'System', UserRoles: [] } as unknown as UserInfo;
+
+        const makeSavedUpdateSpace = (
+            fields: Array<{ Name: string; Dirty: boolean; Value: unknown; OldValue: unknown }>,
+        ) => {
+            const space = Object.create(SpaceEntityServer.prototype) as SpaceEntityServer;
+            const byName = Object.fromEntries(fields.map((f) => [f.Name, f.Value]));
+            Object.defineProperties(space, {
+                ContextCurrentUser: { value: systemUser, writable: true },
+                IsSaved: { value: true, writable: true },
+                ID: { value: SPACE_ID, writable: true },
+                OwnerID: { value: STAFF_ID, writable: true },
+                ParentID: { value: null, writable: true },
+                SpaceTypeID: { value: TYPE_ID, writable: true },
+                Configuration: { value: byName['Configuration'] ?? null, writable: true },
+                Fields: {
+                    value: [
+                        { Name: 'OwnerID', Dirty: false, Value: STAFF_ID, OldValue: STAFF_ID },
+                        { Name: 'SpaceTypeID', Dirty: false, Value: TYPE_ID, OldValue: TYPE_ID },
+                        { Name: 'ParentID', Dirty: false, Value: null, OldValue: null },
+                        ...fields,
+                    ],
+                    writable: true,
+                },
+                ProviderToUse: { value: gp, writable: true },
+                RunViewProviderToUse: { value: gp, writable: true },
+            });
+            return space;
+        };
+
+        // 1. Calendar sync update under System succeeds inside Collaboration.UpdateCalendarConnection scope
+        const calSpace = makeSavedUpdateSpace([
+            { Name: 'CalendarSyncProvider', Dirty: true, Value: 'Teams', OldValue: 'None' },
+            { Name: 'CalendarSyncBindingID', Dirty: true, Value: 'binding-1', OldValue: null },
+        ]);
+        const calRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateCalendarConnection',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Spaces'],
+                userId: STAFF_ID,
+            },
+            () => SpaceEntityServer.prototype.ValidateAsync.call(calSpace),
+        );
+        assert.equal(calRes.Success, true, calRes.Errors.map((e) => e.Message).join('; '));
+
+        // 2. Shared prioritiesOkrs update under System succeeds inside Collaboration.SaveSpacePriorityOrKpi scope
+        const okConfig = JSON.stringify({
+            Labels: { Tabs: { Tasks: 'Action Items' } },
+            prioritiesOkrs: {
+                metrics: [],
+                priorities: [
+                    { id: 'okr-1', title: 'Ship launch', group: 'Q1', band: 'Shared', rollupMode: 'metric', current: 80, target: 100, unit: '%', linkedTaskIds: [] },
+                ],
+            },
+        });
+        const oldConfig = JSON.stringify({ Labels: { Tabs: { Tasks: 'Action Items' } } });
+        const okPrioSpace = makeSavedUpdateSpace([
+            { Name: 'PriorityLevel', Dirty: true, Value: 'High', OldValue: 'Normal' },
+            { Name: 'ObjectiveSummary', Dirty: true, Value: 'Ship launch', OldValue: null },
+            { Name: 'KpiTargetSummary', Dirty: true, Value: null, OldValue: null },
+            { Name: 'Configuration', Dirty: true, Value: okConfig, OldValue: oldConfig },
+        ]);
+        const prioRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.SaveSpacePriorityOrKpi',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Spaces'],
+                userId: STAFF_ID,
+            },
+            () => SpaceEntityServer.prototype.ValidateAsync.call(okPrioSpace),
+        );
+        assert.equal(prioRes.Success, true, prioRes.Errors.map((e) => e.Message).join('; '));
+
+        // 3. Even inside SaveSpacePriorityOrKpi scope, ValidateCollaborationSettings still rejects Team-band entries inside Configuration.prioritiesOkrs
+        const badConfig = JSON.stringify({
+            Labels: { Tabs: { Tasks: 'Action Items' } },
+            prioritiesOkrs: {
+                metrics: [],
+                priorities: [
+                    { id: 'okr-team', title: 'Secret', group: 'Ops', band: 'Team', rollupMode: 'metric', current: 1, target: 2, unit: 'x', linkedTaskIds: [] },
+                ],
+            },
+        });
+        const badPrioSpace = makeSavedUpdateSpace([
+            { Name: 'Configuration', Dirty: true, Value: badConfig, OldValue: oldConfig },
+        ]);
+        const badPrioRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.SaveSpacePriorityOrKpi',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Spaces'],
+                userId: STAFF_ID,
+            },
+            () => SpaceEntityServer.prototype.ValidateAsync.call(badPrioSpace),
+        );
+        assert.equal(badPrioRes.Success, false);
+        assert.match(badPrioRes.Errors.map((e) => e.Message).join('; '), /cannot be Team/);
+    });
+});

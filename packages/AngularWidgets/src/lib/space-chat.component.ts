@@ -210,6 +210,14 @@ export interface SpaceChatCitationModel {
   Band: SpaceBand;
 }
 
+/** Event payload emitted when a participant triggers branching from a specific chat message. */
+export interface SpaceChatBranchRequest {
+  conversationId: string;
+  messageId: string;
+  authorName: string;
+  excerpt: string;
+}
+
 @Component({
   selector: 'mjc-chat-scope-bar',
   standalone: true,
@@ -742,6 +750,17 @@ export class CollabChatScopeBarComponent {
                       title="Reply">
                       <i class="fa-solid fa-reply" aria-hidden="true"></i>
                       <span>Reply</span>
+                    </button>
+                  }
+                  @if (!IsReadOnly && CanBranch && message.ID) {
+                    <button
+                      type="button"
+                      class="msg-branch-btn"
+                      data-testid="message-branch-btn"
+                      (click)="onBranchFromMessage(message)"
+                      title="Branch into a follow-up conversation">
+                      <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
+                      <span>Branch</span>
                     </button>
                   }
                 </div>
@@ -1474,7 +1493,8 @@ export class CollabChatScopeBarComponent {
         font-size: 9.5px;
       }
 
-      .msg-reply-btn {
+      .msg-reply-btn,
+      .msg-branch-btn {
         display: inline-flex;
         align-items: center;
         gap: var(--mj-space-1);
@@ -1489,7 +1509,8 @@ export class CollabChatScopeBarComponent {
         transition: all var(--mj-transition-fast);
       }
       .msg-reply-btn:hover,
-      .msg-reply-btn.active {
+      .msg-reply-btn.active,
+      .msg-branch-btn:hover {
         border-color: var(--mj-brand-primary);
         color: var(--mj-brand-primary);
         background: color-mix(in srgb, var(--mj-brand-primary) 8%, var(--mj-bg-surface));
@@ -2090,6 +2111,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Input() public AllowedAgentIDs: readonly string[] = [];
   @Input() public EnableDecisionRouting = false;
   @Input() public CanStartConversation = false;
+  @Input() public CanBranch = true;
   @Input() public HasConversations = false;
   @Input() public Conversations: readonly SpaceConversationItem[] = [];
   @Input() public ActiveConversationId = '';
@@ -2114,6 +2136,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Output() public SourceReceiptOpenRequested = new EventEmitter<SpaceChatAnswerSourceReceipt>();
   @Output() public ArtifactOpenRequested = new EventEmitter<SpaceArtifactOpenRequest>();
   @Output() public AfterAgentTurnCompleted = new EventEmitter<void>();
+  @Output() public BranchFromMessage = new EventEmitter<SpaceChatBranchRequest>();
 
   public IsActiveConversation(conversationId: string): boolean {
     const activeId = this.ActiveConversationId || this.ConversationId || '';
@@ -2305,6 +2328,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
       const member = opts.member ?? this.getMemberForUser(rawId, rawName);
       const displayName = rawName || member?.name || 'Team Member';
+      const emailSubtitle = member?.hideContactEmail ? '' : (opts.email ?? member?.email ?? '').trim();
       list.push({
         id: rawId || member?.userId || member?.id || `person-${nameKey}`,
         name: displayName,
@@ -2313,7 +2337,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
         iconClass: member?.iconClass ?? '',
         colorClass: member?.colorClass ?? '',
         role: opts.role ?? '',
-        subtitle: (opts.email ?? member?.email ?? '').trim(),
+        subtitle: emailSubtitle,
         isAi: false,
         isOutside: member?.band === 'Shared',
       });
@@ -2342,7 +2366,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
       addPerson({
         id: member.userId || member.id,
         name: member.name,
-        email: member.email,
+        email: member.hideContactEmail ? '' : member.email,
         member,
       });
     }
@@ -2738,6 +2762,19 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.pendingAgentPrompt = null;
     this.syncParentMessageIdToComposer(message.ID);
     this.cdr?.markForCheck();
+  }
+
+  public onBranchFromMessage(message: ChatThreadMessageLike): void {
+    if (this.IsReadOnly || !this.CanBranch || !message?.ID) {
+      return;
+    }
+    const conversationId = (this.ActiveConversationId || this.ConversationId || '').trim();
+    this.BranchFromMessage.emit({
+      conversationId,
+      messageId: message.ID,
+      authorName: this.getSpeakerName(message),
+      excerpt: this.getMessageExcerpt(message, 160),
+    });
   }
 
   public clearReplyTo(): void {

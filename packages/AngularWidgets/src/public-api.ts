@@ -86,11 +86,14 @@ export {
     CollabSpaceChatComponent,
     CollabChatScopeBarComponent,
     type SpaceChatCitationModel,
+    type SpaceChatBranchRequest,
     type WorkstreamLinkedItem,
     type ChatThreadMessageLike,
     type ChatRecordLink,
     type ChatMessagePart,
     type PendingAgentPromptState,
+    type CachedAiAgentMetadata,
+    type ChatParticipantListItem,
 } from './lib/space-chat.component';
 export {
     CollabAnswerSourceReceiptsComponent,
@@ -138,7 +141,14 @@ export {
     loadSpaceMeetingDetail,
     loadSpaceMeetingsWithRollup,
     meetingVisibilityToSpaceBand,
+    resolveViewerPersonId,
+    saveAgendaItemDraft,
+    saveAttendeeResponse,
+    saveMeetingFollowUpDraft,
+    saveMeetingNoteDraft,
+    saveMeetingStatusTransition,
     toMeetingRow,
+    updateAgendaItemLiveState,
     validateNewSpaceMeetingDraft,
     type MeetingDrawerSection,
     type NewSpaceMeetingDraft,
@@ -146,11 +156,107 @@ export {
     type SpaceMeetingCardItem,
     type SpaceMeetingDetailBundle,
     type SpaceMeetingsBandFilter,
+    type SpaceMeetingsExternalFilter,
     type SpaceMeetingsFilterMode,
+    type SpaceMeetingsLoadOptions,
+    type SpaceMeetingsLoadResult,
 } from './lib/space-meetings-tab.component';
 export {
     SpaceComingUpCardComponent,
     SpaceMeetingsWidgetAgendaProvider,
     collectSpaceAgendaItems,
 } from './lib/space-coming-up-card.component';
+export {
+    CollabNotificationsBellPopoverComponent,
+    type CollabBellNotificationItem,
+    type CollabBellStatusSummary,
+    type CollabBellItemSelection,
+    type CollabBellEmailCadence,
+} from './lib/notifications-bell-popover.component';
+export {
+    CollabUserProfileComponent,
+    type CollabUserProfileState,
+    type CollabProfileTab,
+    type CollabProfileEmailCadence,
+    type CollabProfileNotificationScope,
+    type CollabSpaceNotifyOption,
+    type CollabTaskNotifyOption,
+    type CollabSpaceNotifyToggleEvent,
+    type CollabCalendarPrefsChangeEvent,
+} from './lib/user-profile.component';
+export {
+    CollabMjDocsEditorComponent,
+    parseMjDocInlineSegments,
+    type CollabMjDocModel,
+    type CollabMjDocVersion,
+    type CollabMjDocSaveEvent,
+    type CollabMjDocFormatCommand,
+    type CollabMjDocInlineSegment,
+} from './lib/mj-docs-editor.component';
+export {
+    CollabSpaceSwitcherPopoverComponent,
+    type CollabSpaceSwitcherItem,
+} from './lib/space-switcher-popover.component';
+export {
+    CollabQuickJumpDialogComponent,
+    type CollabQuickJumpResult,
+    type CollabQuickJumpCategory,
+} from './lib/quick-jump-dialog.component';
+export {
+    CollabSpacePrioritiesOkrsComponent,
+    computeProgressPercent,
+    getProgressTone,
+    filterAudienceVisible,
+    computePriorityRollupPercent,
+    type CollabKpiMetricItem,
+    type CollabPriorityOkrItem,
+    type CollabPriorityTaskItem,
+    type CollabDeliverableSignOffItem,
+    type CollabKpiCreateEvent,
+    type CollabKpiUpdateEvent,
+    type CollabPriorityCreateEvent,
+    type CollabDeliverableSignOffEvent,
+    type CollabAddTaskForPriorityEvent,
+    type CollabTaskNotifyToggleEvent,
+    type CollabWorkViewMode,
+    type CollabWorkStatFilter,
+    type CollabProgressTone,
+    type CollabPriorityRollupMode,
+} from './lib/space-priorities-okrs.component';
+export {
+    CollabSpaceAssistantPanelComponent,
+    filterAssistantReceiptsForViewer,
+    formatExcludedSubSpacesNotice,
+    type CollabAssistantMessage,
+    type CollabAssistantSourceReceipt,
+    type CollabAssistantPlanStep,
+    type CollabAssistantSpaceOption,
+    type CollabAssistantSendEvent,
+    type CollabAssistantScopeMode,
+} from './lib/space-assistant-panel.component';
+export {
+    CollabChatBranchDialogComponent,
+    resolveAllowedBranchBands,
+    resolveEffectiveBranchBand,
+    type CollabChatBranchSubmitEvent,
+} from './lib/chat-branch-dialog.component';
+export {
+    CollabChatFilesScopePanelComponent,
+    CollabChatReadonlyBarComponent,
+    filterScopedFilesForThread,
+    type CollabScopedFileItem,
+    type CollabChatReadonlyState,
+} from './lib/chat-files-scope-panel.component';
+export {
+    CollabSpaceMeetingDrawerComponent,
+    CollabMeetingRailComponent,
+    filterVisibleMeetings,
+    getVisibleMeetingDocuments,
+    type CollabMeetingDrawerItem,
+    type CollabMeetingAgendaItem,
+    type CollabMeetingLinkedDocument,
+    type CollabMeetingLocationKind,
+    type CollabMeetingFilter,
+    type CollabMeetingAgendaToggleEvent,
+} from './lib/space-meeting-drawer.component';
 

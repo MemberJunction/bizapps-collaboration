@@ -181,6 +181,7 @@ export interface DigestIncludedItem {
     EventTimestampIso: string;
     TargetEntityID: string | null;
     TargetRecordID: string | null;
+    DeepLinkUrl?: string | null;
 }
 
 export interface AssembleDigestForRecipientInput {
@@ -189,6 +190,9 @@ export interface AssembleDigestForRecipientInput {
     Cadence: SpaceDigestCadence;
     TargetSpaceID?: string | null;
     TargetSpaceIDs?: ReadonlySet<string> | null;
+    SpaceBaseUrl?: string | null;
+    AppBaseUrl?: string | null;
+    DeepLinkUrl?: string | null;
     DigestNotificationTypeDefault?: MJNotificationTypeDefaultSnapshot | null;
     VerificationSnapshot?: DigestItemReachVerificationSnapshot;
     AllowedChannels?: Partial<Record<CollaborationChannelPreferences extends never ? never : CollaborationNotificationChannel, boolean>>;
@@ -651,6 +655,7 @@ export function verifyDigestItemReachForRecipient(input: {
             EventTimestampIso: parsedTs.iso,
             TargetEntityID: normalizeNoticeUuid(event.TargetEntityID),
             TargetRecordID: event.TargetRecordID ?? null,
+            DeepLinkUrl: parsedMeta.DeepLinkUrl,
         },
     };
 }
@@ -687,6 +692,35 @@ function buildDigestSummaryText(
     }
     const message = lines.join(' | ');
     return { title, subject, message, spaceCount };
+}
+
+function resolveDigestDeepLinkUrl(
+    primarySpaceId: string | null,
+    spaceCount: number,
+    input: AssembleDigestForRecipientInput,
+    fallbackItemDeepLinkUrl: string | null,
+): string | null {
+    const explicit = input.DeepLinkUrl?.trim();
+    if (explicit) return explicit;
+
+    const spaceBase = input.SpaceBaseUrl?.trim().replace(/\/+$/, '');
+    if (spaceBase) {
+        if (primarySpaceId && spaceCount <= 1) {
+            return spaceBase.toLowerCase().includes(primarySpaceId.toLowerCase())
+                ? spaceBase
+                : `${spaceBase}/${primarySpaceId}`;
+        }
+        return spaceBase;
+    }
+
+    const appBase = input.AppBaseUrl?.trim().replace(/\/+$/, '');
+    if (appBase) {
+        return primarySpaceId && spaceCount <= 1
+            ? `${appBase}/spaces/${primarySpaceId}`
+            : `${appBase}/spaces`;
+    }
+
+    return fallbackItemDeepLinkUrl;
 }
 
 /**
@@ -958,6 +992,16 @@ export function assembleScopedDigestForRecipient(
     const recipientChatHandle = recipient.ChatHandle?.trim() || recipientEmail;
     const nowIso = nowUtc.toISOString();
 
+    const fallbackItemDeepLinkUrl =
+        includedItems.find((item) => typeof item.DeepLinkUrl === 'string' && item.DeepLinkUrl.trim().length > 0)?.DeepLinkUrl?.trim() ??
+        null;
+    const deepLinkUrl = resolveDigestDeepLinkUrl(
+        primarySpaceId,
+        summary.spaceCount,
+        input,
+        fallbackItemDeepLinkUrl,
+    );
+
     const defaultDigestTypeName =
         input.Cadence === 'Weekly'
             ? COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME
@@ -989,6 +1033,7 @@ export function assembleScopedDigestForRecipient(
         ResourceConfiguration: {
             SpaceID: primarySpaceId,
             EventType: 'Digest',
+            ...(deepLinkUrl ? { DeepLinkUrl: deepLinkUrl } : {}),
         },
         TemplateData: {
             EventType: 'Digest',
@@ -1002,6 +1047,7 @@ export function assembleScopedDigestForRecipient(
             RecipientName: recipient.Name?.trim() || null,
             Title: summary.title,
             Body: summary.message,
+            DeepLinkUrl: deepLinkUrl,
             OccurredAtIso: nowIso,
             CursorTimestamp: highestIncludedCursor?.EventTimestamp
                 ? String(highestIncludedCursor.EventTimestamp)

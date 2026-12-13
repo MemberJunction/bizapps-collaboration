@@ -81,6 +81,12 @@ describe('resolveSpaceChatHostRules', () => {
         conversationNotFound?: boolean;
         spaceAgents?: ReadonlyArray<{ AgentID: string; IsDefault: boolean }>;
         spaceConfiguration?: string;
+        spaceContactPrivacyLevel?: 'Standard' | 'TeamOnly' | 'Private';
+        otherHideContactEmail?: boolean;
+        otherContactPrivacyMode?: 'Inherit' | 'TeamOnly' | 'Private';
+        callerHideContactEmail?: boolean;
+        userSettingsRows?: ReadonlyArray<{ UserID: string; Value: string }>;
+        userSettingsFail?: boolean;
     }
 
     /** The agents table: a filter returns only the rows it names, as a database would. */
@@ -134,6 +140,7 @@ describe('resolveSpaceChatHostRules', () => {
                             ClosedAt: closedAt,
                             SpaceTypeID: TYPE_ID,
                             Configuration: spaceConfiguration,
+                            ContactPrivacyLevel: options.spaceContactPrivacyLevel ?? 'Standard',
                         },
                     ]);
                 }
@@ -150,6 +157,8 @@ describe('resolveSpaceChatHostRules', () => {
                             User: 'Caller User',
                             SpaceRoleTypeID: callerCanSeeTeam ? ROLE_TEAM_ID : ROLE_SHARED_ID,
                             Band: callerCanSeeTeam ? 'Team' : 'Shared',
+                            HideContactEmailFromParticipants: options.callerHideContactEmail ?? false,
+                            ContactPrivacyMode: 'Inherit',
                             Status: 'Active',
                             __mj_CreatedAt: new Date().toISOString(),
                         },
@@ -160,6 +169,8 @@ describe('resolveSpaceChatHostRules', () => {
                             User: 'Other Team User',
                             SpaceRoleTypeID: ROLE_TEAM_ID,
                             Band: 'Team',
+                            HideContactEmailFromParticipants: options.otherHideContactEmail ?? false,
+                            ContactPrivacyMode: options.otherContactPrivacyMode ?? 'Inherit',
                             Status: 'Active',
                             __mj_CreatedAt: new Date().toISOString(),
                         },
@@ -233,6 +244,20 @@ describe('resolveSpaceChatHostRules', () => {
 
                 if (EntityName === 'MJ: Application Settings') {
                     return mockResult<T>([]);
+                }
+
+                if (EntityName === 'MJ: User Settings') {
+                    if (options.userSettingsFail) {
+                        return {
+                            Success: false,
+                            Results: [] as T[],
+                            RowCount: 0,
+                            TotalRowCount: 0,
+                            ExecutionTime: 0,
+                            ErrorMessage: 'User settings query failed',
+                        };
+                    }
+                    return mockResult<T>(options.userSettingsRows ?? []);
                 }
 
                 if (EntityName === 'MJ: Users') {
@@ -351,5 +376,62 @@ describe('resolveSpaceChatHostRules', () => {
         assert.equal(result.ok, true);
         assert.equal(result.message, 'The conversation is archived.');
         assert.equal(result.canStartConversation, false);
+    });
+
+    it('enforces ContactPrivacy (HideContactEmailFromParticipants, ContactPrivacyMode, Space.ContactPrivacyLevel, and User Settings) on mentionPeople (B-P0-5)', async () => {
+        // 1. Member HideContactEmailFromParticipants hides email from Shared-band viewer, preserves for Team viewer
+        const hiddenForShared = await resolveSpaceChatHostRules(
+            createMockProvider({ callerCanSeeTeam: false, otherHideContactEmail: true }),
+            callerUser,
+            SPACE_ID,
+        );
+        assert.equal(hiddenForShared.ok, true);
+        const otherForShared = hiddenForShared.mentionPeople.find((p) => p.ID === OTHER_USER_ID);
+        const selfForShared = hiddenForShared.mentionPeople.find((p) => p.ID === CALLER_ID);
+        assert.equal(otherForShared?.Email, null);
+        assert.equal(selfForShared?.Email, 'caller@example.com');
+
+        const visibleForTeam = await resolveSpaceChatHostRules(
+            createMockProvider({ callerCanSeeTeam: true, otherHideContactEmail: true }),
+            callerUser,
+            SPACE_ID,
+        );
+        assert.equal(visibleForTeam.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, 'other@example.com');
+
+        // 2. ContactPrivacyMode = 'Private' hides email even from Team viewer
+        const privateMode = await resolveSpaceChatHostRules(
+            createMockProvider({ callerCanSeeTeam: true, otherContactPrivacyMode: 'Private' }),
+            callerUser,
+            SPACE_ID,
+        );
+        assert.equal(privateMode.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
+
+        // 3. Space.ContactPrivacyLevel = 'TeamOnly' hides non-self emails from Shared-band viewer
+        const spaceTeamOnly = await resolveSpaceChatHostRules(
+            createMockProvider({ callerCanSeeTeam: false, spaceContactPrivacyLevel: 'TeamOnly' }),
+            callerUser,
+            SPACE_ID,
+        );
+        assert.equal(spaceTeamOnly.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
+        assert.equal(spaceTeamOnly.mentionPeople.find((p) => p.ID === CALLER_ID)?.Email, 'caller@example.com');
+
+        // 4. User setting shareEmail: false hides email from Team viewer; failed settings read fails closed for non-self
+        const userOptOut = await resolveSpaceChatHostRules(
+            createMockProvider({
+                callerCanSeeTeam: true,
+                userSettingsRows: [{ UserID: OTHER_USER_ID, Value: JSON.stringify({ shareEmail: false }) }],
+            }),
+            callerUser,
+            SPACE_ID,
+        );
+        assert.equal(userOptOut.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
+
+        const settingsReadFailed = await resolveSpaceChatHostRules(
+            createMockProvider({ callerCanSeeTeam: true, userSettingsFail: true }),
+            callerUser,
+            SPACE_ID,
+        );
+        assert.equal(settingsReadFailed.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
+        assert.equal(settingsReadFailed.mentionPeople.find((p) => p.ID === CALLER_ID)?.Email, 'caller@example.com');
     });
 });

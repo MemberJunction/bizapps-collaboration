@@ -26,6 +26,10 @@
             "IsArray": false,
             "IsRequired": true,
             "Description": "The granted query or view to run, by the name the turn lists."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:51.932Z",
+            "checksum": "35b4f1be13cbbdd6198621aa29fed7e5bc5aa8e9a62dbfe36d2089301e8d7aeb"
           }
         },
         {
@@ -40,6 +44,10 @@
             "IsArray": false,
             "IsRequired": false,
             "Description": "The target's own parameters, by name. A parameter the grant binds is refused here: the server fixes it."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:51.947Z",
+            "checksum": "ac8f1489e5a1e9ad2ddde4035c8f359f8b942a8868f9009c52e5a83a554e585b"
           }
         },
         {
@@ -54,6 +62,10 @@
             "IsArray": true,
             "IsRequired": false,
             "Description": "The rows the query or view returned."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:51.961Z",
+            "checksum": "535258c0ea03748678650008266914aea65d6d9fd809cf0f0099c75006834c0d"
           }
         },
         {
@@ -68,9 +80,17 @@
             "IsArray": false,
             "IsRequired": false,
             "Description": "How many rows came back."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:51.977Z",
+            "checksum": "c842c0faf9024cf1a8994151333b73413cef3db512d1087b3b9fb059b872818d"
           }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:51.799Z",
+      "checksum": "904bb8c79528e1fa865595900ba87b20e4d10c8d271edd8d34656fcfc5deeaf7"
     }
   },
   {
@@ -89,22 +109,82 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040511" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040511"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:51.991Z",
+            "checksum": "4af47ad5e32102617aa75d0f337993fd3691553e839a11fc0da256fe2199f353"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040512" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Title", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Title for the proposed audience output draft." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040512"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Title for the proposed audience output draft."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.005Z",
+            "checksum": "91aa23c6f3121bf12605089629a5e77e78d43bc417a9bda496a4097bfc033b5a"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040513" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Content", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Markdown body of the proposed audience output." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040513"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Content",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Markdown body of the proposed audience output."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.020Z",
+            "checksum": "701587d74f1225de7b73c1620e525b6e7d6d2ef266f76f9edb19306189134743"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040514" },
-          "fields": { "ActionID": "@parent:ID", "Name": "TaskID", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Created approval Task ID." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040514"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "TaskID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Created approval Task ID."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.036Z",
+            "checksum": "7c7f2f6cb394bb1521a2a980bc616d10a1689691da0e7fcb08fa2b0a36366b64"
+          }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:51.814Z",
+      "checksum": "b50d3ee8c478ad6591108cb350b2ecd3b437ff2b6017904d21d7b98e2d4c7f89"
     }
   },
   {
@@ -123,22 +203,82 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040521" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040521"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.047Z",
+            "checksum": "4af47ad5e32102617aa75d0f337993fd3691553e839a11fc0da256fe2199f353"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040522" },
-          "fields": { "ActionID": "@parent:ID", "Name": "DeliveryPrincipalID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040522"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DeliveryPrincipalID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.062Z",
+            "checksum": "18691e31b696b93b5da05a5405cd35e3d0285b8f23a5a6ef08805005741cecf1"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040523" },
-          "fields": { "ActionID": "@parent:ID", "Name": "TaskID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Approval Task ID to approve or reject." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040523"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "TaskID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Approval Task ID to approve or reject."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.073Z",
+            "checksum": "7e1a549d32b772307c8994f73dbd4f3e4b6ca0ba353cb58a72d4881913d1bfb1"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040524" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Decision", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Approved or Rejected." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040524"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Decision",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Approved or Rejected."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.089Z",
+            "checksum": "42d56b1824befa3f641912fabad6f1083611da42d70c5560568e5e03a811f3d4"
+          }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:51.832Z",
+      "checksum": "01bbb2eb91f876e1f8130ecce6ae174e8a1e5537edcaebc274090376769f9ebc"
     }
   },
   {
@@ -157,18 +297,64 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040531" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040531"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.101Z",
+            "checksum": "4af47ad5e32102617aa75d0f337993fd3691553e839a11fc0da256fe2199f353"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040532" },
-          "fields": { "ActionID": "@parent:ID", "Name": "DeliveryPrincipalID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040532"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DeliveryPrincipalID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.113Z",
+            "checksum": "18691e31b696b93b5da05a5405cd35e3d0285b8f23a5a6ef08805005741cecf1"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040533" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Message", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Shared update message content." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040533"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Message",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Shared update message content."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.127Z",
+            "checksum": "990a769a69efa5c1f0c02b10d169e39ff33f825c8a9142fcecfe94059d3b2372"
+          }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:51.847Z",
+      "checksum": "b4d131d792be4a1fdd649244aec58b83e90f500ea3e665c2d5b0df51826a5c0a"
     }
   },
   {
@@ -187,31 +373,105 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040541" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040541"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.140Z",
+            "checksum": "4af47ad5e32102617aa75d0f337993fd3691553e839a11fc0da256fe2199f353"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040542" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Band", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Server-bound document band (Team or Shared, hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040542"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Band",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Server-bound document band (Team or Shared, hidden from space agents)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.154Z",
+            "checksum": "f3823eeff3c369820b9d49ff9e79dea3fe08cb2a6906990f3bc77954ee59b353"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040543" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Operation", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Document operation: create, list, get, update, or promote." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040543"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Operation",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Document operation: create, list, get, update, or promote."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.168Z",
+            "checksum": "1ba6bbf43a2e0b72714b1adffdd7382a87ce632bc4efb799a2467e84371ba1df"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040544" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Title", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Document title." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040544"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Document title."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.179Z",
+            "checksum": "797bccfbe26aff04d8a6d65ac6615dc404764df1b0b14192b63f5e890e269599"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040545" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Content", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Markdown document body." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040545"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Content",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Markdown document body."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.193Z",
+            "checksum": "3b3403e22a3b411577042aa62be62b11570fae7e0e52fddf23c10a36163975f9"
+          }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:51.861Z",
+      "checksum": "0b30496dd7954f7f33c0c9b21256dfbefce741d95e58b9cfa002d70c90005a71"
     }
   },
   {
     "primaryKey": {
-      "ID": "A4F2C819-3D10-4E85-9B44-110203040505"
+      "ID": "9E00C080-95EA-4322-8FE2-C9419A710224"
     },
     "fields": {
       "Name": "Collaboration: Run Scoped Space Digests",
@@ -225,34 +485,198 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040551" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Cadence", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Digest cadence to execute: Daily, Weekly, Immediate, or Custom (defaults to Daily)." }
+          "primaryKey": {
+            "ID": "207A48C9-229A-4A47-8DBF-35CBE9FB16B2"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Cadence",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Digest cadence to execute: Daily, Weekly, Immediate, or Custom (defaults to Daily)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.207Z",
+            "checksum": "eb680ecf3d41de128a63cbbee0785b4ad255a426903f8858060b2b835d762859"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040552" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Optional Space ID filter limiting digest evaluation to a single space." }
+          "primaryKey": {
+            "ID": "1FEA443B-731F-442F-8E2D-9B3219716518"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional Space ID filter limiting digest evaluation to a single space."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.219Z",
+            "checksum": "8e6b2724854c0844e689f6060da87d748957c470e3987975bc081e3dbd24b3de"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040553" },
-          "fields": { "ActionID": "@parent:ID", "Name": "DryRun", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "When true, evaluates digests without dispatching notifications or advancing checkpoints." }
+          "primaryKey": {
+            "ID": "F055FEF8-7688-4BD1-954C-99DA3DB2777E"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DryRun",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, evaluates digests without dispatching notifications or advancing checkpoints."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.233Z",
+            "checksum": "842c9c7ff4e3e3d958bcf995ad1dd660a7eea2f526caaf19e0ef6061870b614a"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040557" },
-          "fields": { "ActionID": "@parent:ID", "Name": "ForceWindow", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "When true, runs digest evaluation even if the cadence schedule window is not yet due." }
+          "primaryKey": {
+            "ID": "BFC165D5-4F6B-4FC4-AA9D-F42003C55E19"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ForceWindow",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, runs digest evaluation even if the cadence schedule window is not yet due."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.248Z",
+            "checksum": "4795255ff0796f534591432c8d0db1acf4d9e89b2f6376c3143d43d50b277e44"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040554" },
-          "fields": { "ActionID": "@parent:ID", "Name": "DeliveredCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of non-empty digests dispatched." }
+          "primaryKey": {
+            "ID": "0169F5F1-4F9D-4E58-8832-4C5BC1C5ABB8"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DeliveredCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Number of non-empty digests dispatched."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.262Z",
+            "checksum": "96189e236c6842903a192d858f775e1594fc5769ce2ed43eae18c722c8b3010c"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040555" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SkippedCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of candidates suppressed (empty, muted, opted-out, quiet hours, or window not due)." }
+          "primaryKey": {
+            "ID": "C13B77FB-0633-41AE-B74F-68B01A796EB9"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SkippedCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Number of candidates suppressed (empty, muted, opted-out, quiet hours, or window not due)."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.276Z",
+            "checksum": "d93b3ad881febd789383e4aed5616454cfd178d4d873b9d0afc7557e822270c3"
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040556" },
-          "fields": { "ActionID": "@parent:ID", "Name": "CheckpointsAdvancedCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of monotonic digest checkpoints persisted." }
+          "primaryKey": {
+            "ID": "56380BE2-AA0D-4711-BAF4-D500F9A42A6A"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "CheckpointsAdvancedCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Number of monotonic digest checkpoints persisted."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.290Z",
+            "checksum": "b059a9839c50253910ff577350c5a1e0f0cd99e81db7452a919e093ab58eaa33"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "primaryKey": {
+            "ID": "99DBD4EA-9E56-4A16-800F-4609594E047D"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Scoped space digest evaluation and dispatch completed."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.338Z",
+            "checksum": "690b63fe20a81ad1964b9c5665805fd2c39ae45c046dfe336ab1e38e9af12886"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "3DBE529A-9D40-4D2E-806A-2ECED503FCBD"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "FAILED",
+            "IsSuccess": false,
+            "Description": "Digest evaluation or dispatch failed."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.345Z",
+            "checksum": "4dcd135cf2777c47c31ee856b675e331ae20e440e92db32c0ed49bba3b0d2071"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "13D0C718-8A44-4E41-825C-C778DB86D9C4"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "One or more input parameters failed validation."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.351Z",
+            "checksum": "263e899fd49b31229eadca152c6e27298678358e5a1acc179cb2103b0f3e9bde"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "25F2CBAC-64FF-4104-BEF2-79874BEA6DE8"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "UNAUTHORIZED",
+            "IsSuccess": false,
+            "Description": "Missing ContextUser or insufficient permissions to run scoped space digests."
+          },
+          "sync": {
+            "lastModified": "2026-12-13T21:08:52.358Z",
+            "checksum": "3b498b1eee754d642dd9c93a9b8ffb51f0cdc002d05f5936dcceed6f949613d5"
+          }
         }
       ]
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:51.877Z",
+      "checksum": "7cff8b6601d7ce641007777b16d391ef3159eeba35b5b5462d2c1b9d9210fd61"
     }
   }
 ]

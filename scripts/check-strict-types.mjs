@@ -112,6 +112,15 @@ export const S9_STRICT_TYPE_FILES = [
     'packages/CoreEntitiesServer/src/RunScopedSpaceDigestsAction.ts',
     'packages/IntegrationTests/src/checks/dual-dialect-metadata.checks.ts',
     'packages/IntegrationTests/src/__tests__/slice1-1-dual-dialect-and-metadata.integration.spec.ts',
+    // Stage 11+ Contact Privacy, Calendar Sync, Share Check & Priorities/OKRs Core + EngineBase
+    'packages/Core/src/contact-privacy.ts',
+    'packages/Core/src/calendar-sync.ts',
+    'packages/Core/src/share-check.ts',
+    'packages/Core/src/priorities-okrs.ts',
+    'packages/EngineBase/src/contact-privacy.ts',
+    'packages/EngineBase/src/calendar-sync.ts',
+    'packages/EngineBase/src/share-check.ts',
+    'packages/EngineBase/src/priorities-okrs.ts',
 ];
 
 const STRICT_RULES = [

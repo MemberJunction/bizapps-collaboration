@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { ConversationEngine } from '@memberjunction/core-entities';
-import { WellKnownUserSource, type EntityInfo, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, UserInfo } from '@memberjunction/core';
+import { BaseEntity, WellKnownUserSource, type EntityInfo, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, UserInfo } from '@memberjunction/core';
 import { AgentRunner } from '@memberjunction/ai-agents';
 import type { ExecuteAgentParams, ExecuteAgentResult, MJAIAgentRunEntityExtended } from '@memberjunction/ai-core-plus';
 import {
@@ -1895,7 +1895,19 @@ describe('executeSpaceChatTurn', () => {
             const wrapped: Partial<IMetadataProvider & IRunViewProvider> = {
                 EntityByName: base.EntityByName.bind(base),
                 EntityByID: base.EntityByID.bind(base),
-                GetEntityObject: base.GetEntityObject.bind(base),
+                async GetEntityObject<T extends BaseEntity>(entityName: string): Promise<T> {
+                if (entityName === 'MJ_BizApps_Collaboration: Space Agent Source Receipts') {
+                    const receipt = {
+                        ID: 'receipt-mock-id',
+                        NewRecord() {
+                            receipt.ID = 'receipt-mock-id';
+                        },
+                        async Save() { return true; },
+                    };
+                    return stubOf<T>(receipt);
+                }
+                return base.GetEntityObject<T>(entityName);
+            },
                 async RunView<T>(params: RunViewParams, userArg?: UserInfo): Promise<RunViewResult<T>> {
                     if (params.EntityName === 'MJ: AI Models') {
                         modelLookupCount++;
@@ -1963,6 +1975,136 @@ describe('executeSpaceChatTurn', () => {
             else process.env['COLLABORATION_SPACE_CHAT_MODEL'] = prevModel;
             if (prevEffort === undefined) delete process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'];
             else process.env['COLLABORATION_SPACE_CHAT_EFFORT_LEVEL'] = prevEffort;
+        }
+    });
+
+    it('enforces clientSafe=true (Shared-only audience and retrieval) and planMode=true in Assistant conversations (F-P0-1)', async () => {
+        const ARTIFACT_ENTITY_ID = '88888888-0000-4000-8000-000000000001';
+        const SHARED_REC_ID = '88888888-0000-4000-8000-000000000002';
+        const TEAM_REC_ID = '88888888-0000-4000-8000-000000000003';
+        const base = createMockProvider();
+        const baseRv = base as unknown as IRunViewProvider;
+
+        const clientSafeProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            EntityByName: base.EntityByName.bind(base),
+            EntityByID(id: string) {
+                if (id.toLowerCase() === ARTIFACT_ENTITY_ID.toLowerCase()) {
+                    return stubOf<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                }
+                return base.EntityByID(id);
+            },
+            async GetEntityObject<T extends BaseEntity>(entityName: string): Promise<T> {
+                if (entityName === 'MJ_BizApps_Collaboration: Space Agent Source Receipts') {
+                    const receipt = {
+                        ID: 'receipt-mock-id',
+                        NewRecord() {
+                            receipt.ID = 'receipt-mock-id';
+                        },
+                        async Save() { return true; },
+                    };
+                    return stubOf<T>(receipt);
+                }
+                return base.GetEntityObject<T>(entityName);
+            },
+            async RunView<T>(params: RunViewParams, userArg?: UserInfo): Promise<RunViewResult<T>> {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Chats') {
+                    return mockResult<T>([
+                        {
+                            ID: SPACE_CHAT_1,
+                            ConversationID: CONVERSATION_ID,
+                            Kind: 'Assistant',
+                            OwnerUserID: CALLER_ID,
+                            Status: 'Active',
+                        },
+                    ]);
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    const filter = String(params.ExtraFilter ?? '');
+                    const allItems = [
+                        {
+                            ID: '99999999-0000-4000-8000-000000000001',
+                            SpaceID: SPACE_ID,
+                            EntityID: ARTIFACT_ENTITY_ID,
+                            RecordID: `ID|${SHARED_REC_ID}`,
+                            Band: 'Shared',
+                        },
+                        {
+                            ID: '99999999-0000-4000-8000-000000000002',
+                            SpaceID: SPACE_ID,
+                            EntityID: ARTIFACT_ENTITY_ID,
+                            RecordID: `ID|${TEAM_REC_ID}`,
+                            Band: 'Team',
+                        },
+                    ];
+                    const filtered = filter.includes("Band = 'Shared'")
+                        ? allItems.filter((item) => item.Band === 'Shared')
+                        : allItems;
+                    return mockResult<T>(filtered);
+                }
+                if (params.EntityName === 'MJ: Artifacts') {
+                    return mockResult<T>([
+                        { ID: SHARED_REC_ID, Name: 'Shared Client Brief.md', Description: 'Shared brief' },
+                        { ID: TEAM_REC_ID, Name: 'Internal Staffing Margin.md', Description: 'Team secret' },
+                    ]);
+                }
+                return baseRv.RunView<T>(params, userArg);
+            },
+            async RunViews<T>(paramsList: RunViewParams[], userArg?: UserInfo): Promise<RunViewResult<T>[]> {
+                return Promise.all(paramsList.map((p) => clientSafeProvider.RunView!<T>(p, userArg)));
+            },
+        };
+
+        const captured: Array<{
+            planMode?: boolean;
+            data?: Record<string, unknown>;
+            conversationMessages?: Array<{ role: string; content: string }>;
+        }> = [];
+        const prevRunAgent = AgentRunner.prototype.RunAgent;
+        AgentRunner.prototype.RunAgent = stubOf<typeof AgentRunner.prototype.RunAgent>(async (params: ExecuteAgentParams) => {
+            captured.push({
+                planMode: params.planMode,
+                data: params.data as Record<string, unknown>,
+                conversationMessages: params.conversationMessages as Array<{ role: string; content: string }>,
+            });
+            return prevRunAgent.call(new AgentRunner(createMockProvider()), params);
+        });
+
+        try {
+            // Staff caller with clientSafe=true + planMode=true in Assistant conversation
+            const safeRes = await executeSpaceChatTurn(
+                stubOf<IMetadataProvider>(clientSafeProvider),
+                callerUser,
+                {
+                    ...defaultInput,
+                    clientSafe: true,
+                    planMode: true,
+                },
+            );
+            assert.equal(safeRes.ok, true, safeRes.ok ? '' : safeRes.message);
+            assert.equal(safeRes.tools?.audience, 'Shared', 'clientSafe=true must force Shared audience even for Team staff');
+            assert.deepEqual(safeRes.allowedItemNames, ['Shared Client Brief.md']);
+            assert.equal(captured[0]?.planMode, true, 'planMode=true must pass through to AgentRunner ExecuteAgentParams');
+            assert.equal(captured[0]?.data?.['clientSafe'], true);
+            assert.equal(captured[0]?.data?.['planMode'], true);
+            assert.equal(captured[0]?.data?.['audience'], 'Shared');
+            assert.ok(
+                captured[0]?.conversationMessages?.some(
+                    (m) => m.role === 'system' && m.content.includes('PLAN MODE ENABLED'),
+                ),
+                'planMode=true must prepend planning instructions to conversationMessages',
+            );
+
+            // Without clientSafe, same staff caller in Assistant sees both Team and Shared items
+            const unsafeRes = await executeSpaceChatTurn(
+                stubOf<IMetadataProvider>(clientSafeProvider),
+                callerUser,
+                defaultInput,
+            );
+            assert.equal(unsafeRes.ok, true, unsafeRes.ok ? '' : unsafeRes.message);
+            assert.equal(unsafeRes.tools?.audience, 'Team');
+            assert.ok(unsafeRes.allowedItemNames?.includes('Internal Staffing Margin.md'));
+        } finally {
+            AgentRunner.prototype.RunAgent = prevRunAgent;
         }
     });
 });

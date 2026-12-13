@@ -27,6 +27,7 @@ import type {
     ProposedTaskModel,
     ResponseStatus,
 } from '@mj-biz-apps/tasks-ng-widgets';
+import type { CollabMeetingAgendaItem } from './space-meeting-drawer.component';
 
 export const COLLABORATION_SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
 export const TASKS_MEETINGS_ENTITY_ID = 'D8B37817-4EB1-414C-9273-5977AB80DB63';
@@ -67,6 +68,9 @@ export interface SpaceMeetingCardItem {
     MyAttendeeID?: string | null;
     MyResponse?: ResponseStatus | null;
     IsMine?: boolean;
+    IsStarred?: boolean;
+    HasRecording?: boolean;
+    AgendaItems?: readonly CollabMeetingAgendaItem[];
 }
 
 export interface SpaceMeetingDetailBundle {

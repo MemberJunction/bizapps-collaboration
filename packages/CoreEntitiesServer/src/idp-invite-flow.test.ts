@@ -1267,7 +1267,7 @@ describe('External IdP invite flow when magicLink.enabled = false (CX-7 & CX-6)'
         }
     });
 
-    it('passes SpaceName, ApplicationName, SignInUrl, InviteUrl, and RecipientEmail in templateData for Space Invite notifications (CR-3)', async () => {
+    it('passes SpaceName, ApplicationName, SignInUrl, and RecipientEmail (omitting InviteUrl) in templateData for Space Invite notifications (CR-3 / B-P1-1)', async () => {
         const state = createStatefulIdpProvider();
         const caller = new UserInfo(state.provider, { ID: OWNER_USER_ID, Type: 'Owner' });
         const sentNotifications: IdpSignInNotification[] = [];
@@ -1302,7 +1302,7 @@ describe('External IdP invite flow when magicLink.enabled = false (CX-7 & CX-6)'
             assert.equal(call.templateData?.SpaceName, 'Acme Supplier Portal');
             assert.equal(call.templateData?.ApplicationName, 'Vendor Portal');
             assert.equal(call.templateData?.SignInUrl, 'https://portal.acme.example/app/vendor-portal');
-            assert.equal(call.templateData?.InviteUrl, 'https://portal.acme.example/app/vendor-portal');
+            assert.equal(call.templateData?.InviteUrl, undefined);
             assert.equal(call.templateData?.RecipientEmail, 'invite.template@vendor.test');
             assert.ok(typeof call.templateData?.Title === 'string' && call.templateData.Title.includes('Vendor Portal'));
             assert.ok(typeof call.templateData?.Body === 'string' && call.templateData.Body.includes('Acme Supplier Portal'));

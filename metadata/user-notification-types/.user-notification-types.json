@@ -14,6 +14,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.352Z",
+      "checksum": "dc50d47cd4185306fb14df491f69dee29da2c31df0c5b27071c12b8a6b257d28"
     }
   },
   {
@@ -31,6 +35,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.363Z",
+      "checksum": "c0416858f574625734e5d9f6ce3b821772e647de90864cf49b3dc5018169cb90"
     }
   },
   {
@@ -48,6 +56,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Space Invite - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.379Z",
+      "checksum": "21f3d281dd11a1926146e5f35e447e3d5d1ad60aa42e42f145125e58cf924c68"
     }
   },
   {
@@ -55,7 +67,7 @@
       "NT-1 notification when a member is @mentioned in a space conversation, note, or item."
     ],
     "primaryKey": {
-      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B01"
+      "ID": "9803448D-205D-487A-AB07-41A3A4F49D7C"
     },
     "fields": {
       "Name": "Collaboration: Mention",
@@ -65,6 +77,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.390Z",
+      "checksum": "4e473b38869b640652366f11bbcb7d9b0be58bcb09b678a4880903f5020a3759"
     }
   },
   {
@@ -72,7 +88,7 @@
       "NT-1 notification when a reply is posted to a thread or comment in a space."
     ],
     "primaryKey": {
-      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B02"
+      "ID": "1ADCA98E-3BE9-4F7A-91F0-FB29664E7F8D"
     },
     "fields": {
       "Name": "Collaboration: Reply",
@@ -82,6 +98,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.401Z",
+      "checksum": "40d01a7c4af9a0795fd933b0f72fd2fb381362166ed66a63732f708909923c14"
     }
   },
   {
@@ -89,7 +109,7 @@
       "NT-1 notification when a space task is assigned, updated, or completed."
     ],
     "primaryKey": {
-      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B03"
+      "ID": "B7EAE24A-AE93-4D95-9A5E-AF08387AD00B"
     },
     "fields": {
       "Name": "Collaboration: Task",
@@ -99,6 +119,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.414Z",
+      "checksum": "a754d199e93e97c5afe3367625c8b71d90cb86524a3c1b75247b5976293fe7b6"
     }
   },
   {
@@ -106,7 +130,7 @@
       "NT-1 notification when a space approval request or decision requires attention or completes."
     ],
     "primaryKey": {
-      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B04"
+      "ID": "FD62FE16-2572-4641-83D2-405731A75703"
     },
     "fields": {
       "Name": "Collaboration: Approval",
@@ -116,6 +140,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.426Z",
+      "checksum": "71405b77f23029a5624bca3dd19f2156fd663402e6b56fc81ba8c892010cd317"
     }
   },
   {
@@ -123,7 +151,7 @@
       "NT-2 scheduled daily scoped digest summarizing reach-verified space activity for a member."
     ],
     "primaryKey": {
-      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B05"
+      "ID": "EDC4F842-F356-4519-BA4E-BFA73D0BFA62"
     },
     "fields": {
       "Name": "Collaboration: Digest",
@@ -133,6 +161,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Daily Digest - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.441Z",
+      "checksum": "78fe2878dba4c70d1ad0d2711466abcd0ced130f379e075253f09b5ce7aeff8a"
     }
   },
   {
@@ -140,7 +172,7 @@
       "NT-2 scheduled weekly scoped digest summarizing reach-verified space activity for a member."
     ],
     "primaryKey": {
-      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B06"
+      "ID": "9452C246-E7AA-4770-A9E2-8FF515135F57"
     },
     "fields": {
       "Name": "Collaboration: Weekly Digest",
@@ -150,6 +182,10 @@
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Weekly Digest - Email"
+    },
+    "sync": {
+      "lastModified": "2026-12-13T21:08:40.457Z",
+      "checksum": "8d8ecf3b9e851ee8e764b735e48eb99f101ba18d2e965b11365777513acde463"
     }
   }
 ]

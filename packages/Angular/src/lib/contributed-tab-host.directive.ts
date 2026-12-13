@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import {
     normalizeArtifactOpenRequest,
+    type CollabMeetingDrawerItem,
     type NewSpaceMeetingDraft,
     type SpaceArtifactOpenRequest,
     type SpaceMeetingCardItem,
@@ -49,6 +50,8 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
     @Output() OpenMeetingRequested = new EventEmitter<SpaceMeetingCardItem>();
     @Output() OpenArtifactRequested = new EventEmitter<SpaceArtifactOpenRequest>();
     @Output() OpenTaskRequested = new EventEmitter<string>();
+    @Output() MeetingsChanged = new EventEmitter<CollabMeetingDrawerItem[]>();
+    @Output() MeetingDrawerRequested = new EventEmitter<CollabMeetingDrawerItem>();
 
     private componentRef: ComponentRef<unknown> | null = null;
     private currentType: Type<unknown> | null = null;
@@ -143,6 +146,28 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
                 taskEmitter.subscribe((taskId: unknown) => {
                     if (typeof taskId === 'string' && taskId.trim()) {
                         this.OpenTaskRequested.emit(taskId.trim());
+                    }
+                }),
+            );
+        }
+
+        const meetingsChangedEmitter = findEmitter('MeetingsChanged');
+        if (meetingsChangedEmitter) {
+            this.outputSubs.push(
+                meetingsChangedEmitter.subscribe((items: unknown) => {
+                    if (Array.isArray(items)) {
+                        this.MeetingsChanged.emit(items as CollabMeetingDrawerItem[]);
+                    }
+                }),
+            );
+        }
+
+        const meetingDrawerEmitter = findEmitter('MeetingDrawerRequested');
+        if (meetingDrawerEmitter) {
+            this.outputSubs.push(
+                meetingDrawerEmitter.subscribe((item: unknown) => {
+                    if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+                        this.MeetingDrawerRequested.emit(item as CollabMeetingDrawerItem);
                     }
                 }),
             );

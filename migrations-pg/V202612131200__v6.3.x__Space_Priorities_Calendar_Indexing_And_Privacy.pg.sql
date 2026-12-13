@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql source-sha256=90013d2d9b61d7902d34fb9a32e21aca3fe466a56a250d7f1a79ecc26c20e52a mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql source-sha256=720fd7b6a5c2bd358b4c129d12a304dc2666db054356fd8aae35118455cbd742 mode=baked
 -- =============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Counterpart of migrations/V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql
@@ -150,7 +150,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = 'd4bfa1dd-6acf-4244-8020-56257758731d'
+        WHERE "ID" = 'D4BFA1DD-6ACF-4244-8020-56257758731D'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'PriorityLevel')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -163,7 +163,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            'd4bfa1dd-6acf-4244-8020-56257758731d',
+            'D4BFA1DD-6ACF-4244-8020-56257758731D',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'PriorityLevel', 'Priority Level',
@@ -180,7 +180,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = 'af226004-fcc7-4ce3-a3e4-3a27fff95521'
+        WHERE "ID" = 'AF226004-FCC7-4CE3-A3E4-3A27FFF95521'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'ObjectiveSummary')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -193,7 +193,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            'af226004-fcc7-4ce3-a3e4-3a27fff95521',
+            'AF226004-FCC7-4CE3-A3E4-3A27FFF95521',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'ObjectiveSummary', 'Objective Summary',
@@ -210,7 +210,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = '60b8e113-95f5-466d-8608-1934bb325465'
+        WHERE "ID" = '60B8E113-95F5-466D-8608-1934BB325465'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'KpiTargetSummary')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -223,7 +223,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            '60b8e113-95f5-466d-8608-1934bb325465',
+            '60B8E113-95F5-466D-8608-1934BB325465',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'KpiTargetSummary', 'KPI Target Summary',
@@ -240,7 +240,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = 'a801a037-eb6b-4bf9-acc4-84e8e686ed84'
+        WHERE "ID" = 'A801A037-EB6B-4BF9-ACC4-84E8E686ED84'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'CalendarSyncProvider')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -253,7 +253,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            'a801a037-eb6b-4bf9-acc4-84e8e686ed84',
+            'A801A037-EB6B-4BF9-ACC4-84E8E686ED84',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'CalendarSyncProvider', 'Calendar Sync Provider',
@@ -270,7 +270,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = 'd3b4e464-bdc8-4c09-9a17-4f5dcd7cc970'
+        WHERE "ID" = 'D3B4E464-BDC8-4C09-9A17-4F5DCD7CC970'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'CalendarSyncBindingID')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -283,7 +283,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            'd3b4e464-bdc8-4c09-9a17-4f5dcd7cc970',
+            'D3B4E464-BDC8-4C09-9A17-4F5DCD7CC970',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'CalendarSyncBindingID', 'Calendar Sync Binding ID',
@@ -300,7 +300,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = '99af4b49-7226-4157-bbfd-7273a8ab033d'
+        WHERE "ID" = '99AF4B49-7226-4157-BBFD-7273A8AB033D'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'AssistantIndexingPolicy')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -313,7 +313,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            '99af4b49-7226-4157-bbfd-7273a8ab033d',
+            '99AF4B49-7226-4157-BBFD-7273A8AB033D',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'AssistantIndexingPolicy', 'Assistant Indexing Policy',
@@ -330,7 +330,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = '5232240b-88e0-4d5e-9dad-64a0832aaa00'
+        WHERE "ID" = '5232240B-88E0-4D5E-9DAD-64A0832AAA00'
            OR ("EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB' AND "Name" = 'ContactPrivacyLevel')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -343,7 +343,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            '5232240b-88e0-4d5e-9dad-64a0832aaa00',
+            '5232240B-88E0-4D5E-9DAD-64A0832AAA00',
             '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'),
             'ContactPrivacyLevel', 'Contact Privacy Level',
@@ -360,7 +360,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = '9fe29b88-6883-495a-9246-a32e6667f649'
+        WHERE "ID" = '9FE29B88-6883-495A-9246-A32E6667F649'
            OR ("EntityID" = '01596359-EC4B-449C-BA16-316DE4B92A4E' AND "Name" = 'DefaultAssistantIndexingPolicy')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -373,7 +373,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            '9fe29b88-6883-495a-9246-a32e6667f649',
+            '9FE29B88-6883-495A-9246-A32E6667F649',
             '01596359-EC4B-449C-BA16-316DE4B92A4E',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '01596359-EC4B-449C-BA16-316DE4B92A4E'),
             'DefaultAssistantIndexingPolicy', 'Default Assistant Indexing Policy',
@@ -390,7 +390,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = '4f0507e1-a819-4a26-80f3-2d1d07711083'
+        WHERE "ID" = '4F0507E1-A819-4A26-80F3-2D1D07711083'
            OR ("EntityID" = '01596359-EC4B-449C-BA16-316DE4B92A4E' AND "Name" = 'DefaultContactPrivacyLevel')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -403,7 +403,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            '4f0507e1-a819-4a26-80f3-2d1d07711083',
+            '4F0507E1-A819-4A26-80F3-2D1D07711083',
             '01596359-EC4B-449C-BA16-316DE4B92A4E',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '01596359-EC4B-449C-BA16-316DE4B92A4E'),
             'DefaultContactPrivacyLevel', 'Default Contact Privacy Level',
@@ -420,7 +420,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = 'b4aaa5d1-555e-4467-a125-05583595d958'
+        WHERE "ID" = 'B4AAA5D1-555E-4467-A125-05583595D958'
            OR ("EntityID" = 'BFEB0850-AB22-4DCC-B13C-B82DC998E23C' AND "Name" = 'ContactPrivacyMode')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -433,7 +433,7 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            'b4aaa5d1-555e-4467-a125-05583595d958',
+            'B4AAA5D1-555E-4467-A125-05583595D958',
             'BFEB0850-AB22-4DCC-B13C-B82DC998E23C',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'BFEB0850-AB22-4DCC-B13C-B82DC998E23C'),
             'ContactPrivacyMode', 'Contact Privacy Mode',
@@ -450,7 +450,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM ${mjSchema}."EntityField"
-        WHERE "ID" = '4e249cc1-b2e1-4af6-9cf4-3bddaa723dc9'
+        WHERE "ID" = '4E249CC1-B2E1-4AF6-9CF4-3BDDAA723DC9'
            OR ("EntityID" = 'BFEB0850-AB22-4DCC-B13C-B82DC998E23C' AND "Name" = 'HideContactEmailFromParticipants')
     ) THEN
         INSERT INTO ${mjSchema}."EntityField" (
@@ -463,12 +463,12 @@ BEGIN
             "__mj_CreatedAt", "__mj_UpdatedAt"
         )
         VALUES (
-            '4e249cc1-b2e1-4af6-9cf4-3bddaa723dc9',
+            '4E249CC1-B2E1-4AF6-9CF4-3BDDAA723DC9',
             'BFEB0850-AB22-4DCC-B13C-B82DC998E23C',
             (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'BFEB0850-AB22-4DCC-B13C-B82DC998E23C'),
             'HideContactEmailFromParticipants', 'Hide Contact Email From Participants',
             'When 1, suppresses this member''s email and direct contact metadata from Shared-band Space Participants.',
-            'BOOLEAN', 1, 1, 0, FALSE, '((0))',
+            'BOOLEAN', 1, 1, 0, FALSE, 'false',
             FALSE, 'None', TRUE, FALSE, FALSE,
             NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search',
             NOW(), NOW()
@@ -477,103 +477,103 @@ BEGIN
 END $$;
 
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6ff92b45-164f-4c10-bd2a-df74f3ac3735') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6FF92B45-164F-4C10-BD2A-DF74F3AC3735') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('6ff92b45-164f-4c10-bd2a-df74f3ac3735', 'd4bfa1dd-6acf-4244-8020-56257758731d', 1, 'Low', 'Low', NULL, NOW(), NOW());
+        VALUES ('6FF92B45-164F-4C10-BD2A-DF74F3AC3735', 'D4BFA1DD-6ACF-4244-8020-56257758731D', 1, 'Low', 'Low', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '50fe3d32-f998-4943-b67a-09f6f9c3a121') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '50FE3D32-F998-4943-B67A-09F6F9C3A121') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('50fe3d32-f998-4943-b67a-09f6f9c3a121', 'd4bfa1dd-6acf-4244-8020-56257758731d', 2, 'Normal', 'Normal', NULL, NOW(), NOW());
+        VALUES ('50FE3D32-F998-4943-B67A-09F6F9C3A121', 'D4BFA1DD-6ACF-4244-8020-56257758731D', 2, 'Normal', 'Normal', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'ed9e41e5-2893-417b-9a1b-6ac2f93aa6b5') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'ED9E41E5-2893-417B-9A1B-6AC2F93AA6B5') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('ed9e41e5-2893-417b-9a1b-6ac2f93aa6b5', 'd4bfa1dd-6acf-4244-8020-56257758731d', 3, 'High', 'High', NULL, NOW(), NOW());
+        VALUES ('ED9E41E5-2893-417B-9A1B-6AC2F93AA6B5', 'D4BFA1DD-6ACF-4244-8020-56257758731D', 3, 'High', 'High', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '232ce269-90cb-4bcd-a2f4-2c38821bcc37') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '232CE269-90CB-4BCD-A2F4-2C38821BCC37') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('232ce269-90cb-4bcd-a2f4-2c38821bcc37', 'd4bfa1dd-6acf-4244-8020-56257758731d', 4, 'Critical', 'Critical', NULL, NOW(), NOW());
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '4b38d49f-87e4-4923-a0d1-f9bbcfe2e507') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('4b38d49f-87e4-4923-a0d1-f9bbcfe2e507', 'a801a037-eb6b-4bf9-acc4-84e8e686ed84', 1, 'None', 'None', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'a37e7be1-e850-4471-b23b-223cf1c56e1d') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('a37e7be1-e850-4471-b23b-223cf1c56e1d', 'a801a037-eb6b-4bf9-acc4-84e8e686ed84', 2, 'Outlook', 'Outlook', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'becfee17-b9ef-4006-9566-3debd9cdbb91') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('becfee17-b9ef-4006-9566-3debd9cdbb91', 'a801a037-eb6b-4bf9-acc4-84e8e686ed84', 3, 'Teams', 'Teams', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'bdd97a7c-e0c0-441e-86ec-f1e508b14096') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('bdd97a7c-e0c0-441e-86ec-f1e508b14096', 'a801a037-eb6b-4bf9-acc4-84e8e686ed84', 4, 'Google', 'Google', NULL, NOW(), NOW());
+        VALUES ('232CE269-90CB-4BCD-A2F4-2C38821BCC37', 'D4BFA1DD-6ACF-4244-8020-56257758731D', 4, 'Critical', 'Critical', NULL, NOW(), NOW());
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6c9cfec8-5f7c-409c-a467-fe7a7692bb15') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '4B38D49F-87E4-4923-A0D1-F9BBCFE2E507') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('6c9cfec8-5f7c-409c-a467-fe7a7692bb15', '99af4b49-7226-4157-bbfd-7273a8ab033d', 1, 'in', 'in', NULL, NOW(), NOW());
+        VALUES ('4B38D49F-87E4-4923-A0D1-F9BBCFE2E507', 'A801A037-EB6B-4BF9-ACC4-84E8E686ED84', 1, 'None', 'None', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '8d7f0583-ba20-481e-8892-674f1ba1a245') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'A37E7BE1-E850-4471-B23B-223CF1C56E1D') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('8d7f0583-ba20-481e-8892-674f1ba1a245', '99af4b49-7226-4157-bbfd-7273a8ab033d', 2, 'self', 'self', NULL, NOW(), NOW());
+        VALUES ('A37E7BE1-E850-4471-B23B-223CF1C56E1D', 'A801A037-EB6B-4BF9-ACC4-84E8E686ED84', 2, 'Outlook', 'Outlook', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'd692094e-2b3b-4857-aeab-a228477638f9') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'BECFEE17-B9EF-4006-9566-3DEBD9CDBB91') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('d692094e-2b3b-4857-aeab-a228477638f9', '99af4b49-7226-4157-bbfd-7273a8ab033d', 3, 'off', 'off', NULL, NOW(), NOW());
+        VALUES ('BECFEE17-B9EF-4006-9566-3DEBD9CDBB91', 'A801A037-EB6B-4BF9-ACC4-84E8E686ED84', 3, 'Teams', 'Teams', NULL, NOW(), NOW());
     END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'a5708439-f6d8-4661-9223-f73005c445bf') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'BDD97A7C-E0C0-441E-86EC-F1E508B14096') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('a5708439-f6d8-4661-9223-f73005c445bf', '5232240b-88e0-4d5e-9dad-64a0832aaa00', 1, 'Standard', 'Standard', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '2136d3be-9a20-4a50-a300-2a95accb7322') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('2136d3be-9a20-4a50-a300-2a95accb7322', '5232240b-88e0-4d5e-9dad-64a0832aaa00', 2, 'TeamOnly', 'TeamOnly', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6fe139f0-9ef9-4241-9420-e9e7c7c8e971') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('6fe139f0-9ef9-4241-9420-e9e7c7c8e971', '5232240b-88e0-4d5e-9dad-64a0832aaa00', 3, 'Private', 'Private', NULL, NOW(), NOW());
+        VALUES ('BDD97A7C-E0C0-441E-86EC-F1E508B14096', 'A801A037-EB6B-4BF9-ACC4-84E8E686ED84', 4, 'Google', 'Google', NULL, NOW(), NOW());
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '44378599-eee0-46c0-8db3-5c83e26db80d') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6C9CFEC8-5F7C-409C-A467-FE7A7692BB15') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('44378599-eee0-46c0-8db3-5c83e26db80d', '9fe29b88-6883-495a-9246-a32e6667f649', 1, 'in', 'in', NULL, NOW(), NOW());
+        VALUES ('6C9CFEC8-5F7C-409C-A467-FE7A7692BB15', '99AF4B49-7226-4157-BBFD-7273A8AB033D', 1, 'in', 'in', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '1ff600be-f628-4089-a39c-92082fb72da6') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '8D7F0583-BA20-481E-8892-674F1BA1A245') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('1ff600be-f628-4089-a39c-92082fb72da6', '9fe29b88-6883-495a-9246-a32e6667f649', 2, 'self', 'self', NULL, NOW(), NOW());
+        VALUES ('8D7F0583-BA20-481E-8892-674F1BA1A245', '99AF4B49-7226-4157-BBFD-7273A8AB033D', 2, 'self', 'self', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '550c0f69-32d4-4b4f-8f87-d596adc0fd3e') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'D692094E-2B3B-4857-AEAB-A228477638F9') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('550c0f69-32d4-4b4f-8f87-d596adc0fd3e', '9fe29b88-6883-495a-9246-a32e6667f649', 3, 'off', 'off', NULL, NOW(), NOW());
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '97fa725c-d1a3-4c4b-b24d-4778b060a44a') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('97fa725c-d1a3-4c4b-b24d-4778b060a44a', '4f0507e1-a819-4a26-80f3-2d1d07711083', 1, 'Standard', 'Standard', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6ed49846-b08b-4d31-a827-37606b4fa1c7') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('6ed49846-b08b-4d31-a827-37606b4fa1c7', '4f0507e1-a819-4a26-80f3-2d1d07711083', 2, 'TeamOnly', 'TeamOnly', NULL, NOW(), NOW());
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '231a9af3-cbf4-4493-ab25-c83d951dcb18') THEN
-        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('231a9af3-cbf4-4493-ab25-c83d951dcb18', '4f0507e1-a819-4a26-80f3-2d1d07711083', 3, 'Private', 'Private', NULL, NOW(), NOW());
+        VALUES ('D692094E-2B3B-4857-AEAB-A228477638F9', '99AF4B49-7226-4157-BBFD-7273A8AB033D', 3, 'off', 'off', NULL, NOW(), NOW());
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '2917d0d0-1cd7-4487-ab47-c799e583f7af') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'A5708439-F6D8-4661-9223-F73005C445BF') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('2917d0d0-1cd7-4487-ab47-c799e583f7af', 'b4aaa5d1-555e-4467-a125-05583595d958', 1, 'Inherit', 'Inherit', NULL, NOW(), NOW());
+        VALUES ('A5708439-F6D8-4661-9223-F73005C445BF', '5232240B-88E0-4D5E-9DAD-64A0832AAA00', 1, 'Standard', 'Standard', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '36674016-8a2a-4d47-83c4-1d899c5cfa09') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '2136D3BE-9A20-4A50-A300-2A95ACCB7322') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('36674016-8a2a-4d47-83c4-1d899c5cfa09', 'b4aaa5d1-555e-4467-a125-05583595d958', 2, 'TeamOnly', 'TeamOnly', NULL, NOW(), NOW());
+        VALUES ('2136D3BE-9A20-4A50-A300-2A95ACCB7322', '5232240B-88E0-4D5E-9DAD-64A0832AAA00', 2, 'TeamOnly', 'TeamOnly', NULL, NOW(), NOW());
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'ca005787-a20a-4f0b-a20e-907826073694') THEN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6FE139F0-9EF9-4241-9420-E9E7C7C8E971') THEN
         INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('ca005787-a20a-4f0b-a20e-907826073694', 'b4aaa5d1-555e-4467-a125-05583595d958', 3, 'Private', 'Private', NULL, NOW(), NOW());
+        VALUES ('6FE139F0-9EF9-4241-9420-E9E7C7C8E971', '5232240B-88E0-4D5E-9DAD-64A0832AAA00', 3, 'Private', 'Private', NULL, NOW(), NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '44378599-EEE0-46C0-8DB3-5C83E26DB80D') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('44378599-EEE0-46C0-8DB3-5C83E26DB80D', '9FE29B88-6883-495A-9246-A32E6667F649', 1, 'in', 'in', NULL, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '1FF600BE-F628-4089-A39C-92082FB72DA6') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('1FF600BE-F628-4089-A39C-92082FB72DA6', '9FE29B88-6883-495A-9246-A32E6667F649', 2, 'self', 'self', NULL, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '550C0F69-32D4-4B4F-8F87-D596ADC0FD3E') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('550C0F69-32D4-4B4F-8F87-D596ADC0FD3E', '9FE29B88-6883-495A-9246-A32E6667F649', 3, 'off', 'off', NULL, NOW(), NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '97FA725C-D1A3-4C4B-B24D-4778B060A44A') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('97FA725C-D1A3-4C4B-B24D-4778B060A44A', '4F0507E1-A819-4A26-80F3-2D1D07711083', 1, 'Standard', 'Standard', NULL, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '6ED49846-B08B-4D31-A827-37606B4FA1C7') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('6ED49846-B08B-4D31-A827-37606B4FA1C7', '4F0507E1-A819-4A26-80F3-2D1D07711083', 2, 'TeamOnly', 'TeamOnly', NULL, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '231A9AF3-CBF4-4493-AB25-C83D951DCB18') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('231A9AF3-CBF4-4493-AB25-C83D951DCB18', '4F0507E1-A819-4A26-80F3-2D1D07711083', 3, 'Private', 'Private', NULL, NOW(), NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '2917D0D0-1CD7-4487-AB47-C799E583F7AF') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('2917D0D0-1CD7-4487-AB47-C799E583F7AF', 'B4AAA5D1-555E-4467-A125-05583595D958', 1, 'Inherit', 'Inherit', NULL, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '36674016-8A2A-4D47-83C4-1D899C5CFA09') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('36674016-8A2A-4D47-83C4-1D899C5CFA09', 'B4AAA5D1-555E-4467-A125-05583595D958', 2, 'TeamOnly', 'TeamOnly', NULL, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = 'CA005787-A20A-4F0B-A20E-907826073694') THEN
+        INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Description", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('CA005787-A20A-4F0B-A20E-907826073694', 'B4AAA5D1-555E-4467-A125-05583595D958', 3, 'Private', 'Private', NULL, NOW(), NOW());
     END IF;
 END $$;
 

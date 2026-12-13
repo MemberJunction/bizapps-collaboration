@@ -18,6 +18,19 @@ export const COLLAB_TOKENS_CSS = `
         --mjc-ai-to: var(--mj-brand-accent, #6366f1);
         --mjc-warn-bg: var(--mj-status-warning-bg, #fffbeb);
         --mjc-warn-text: var(--mj-status-warning-text, #b45309);
+        --mjc-private: var(--mj-brand-accent);
+        --mjc-private-strong: var(--mj-brand-accent-hover, var(--mj-brand-accent));
+        --mjc-private-ink: var(--mj-brand-primary-hover);
+        --mjc-on-private: var(--mj-brand-on-accent);
+        --mjc-private-bg: color-mix(in srgb, var(--mj-brand-accent) 11%, transparent);
+        --mjc-private-border: color-mix(in srgb, var(--mj-brand-accent) 32%, transparent);
+        --mjc-ok: var(--mj-status-success);
+        --mjc-ok-bg: var(--mj-status-success-bg);
+        --mjc-ok-border: var(--mj-status-success-border);
+        --mjc-danger: var(--mj-status-error);
+        --mjc-danger-bg: var(--mj-status-error-bg);
+        --mjc-danger-border: var(--mj-status-error-border);
+        --mjc-surface-quote: var(--mj-bg-surface-sunken);
         --mjc-font-feature-settings: 'cv11', 'ss01';
         --mjc-line-height: 1.45;
     }

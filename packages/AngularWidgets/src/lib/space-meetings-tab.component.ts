@@ -14,7 +14,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { type IMetadataProvider, type IRunViewProvider, Metadata } from '@memberjunction/core';
-import { RegisterClassEx } from '@memberjunction/global';
+import { NormalizeUUID, RegisterClassEx } from '@memberjunction/global';
 import {
     MJButtonDirective,
     MJDialogActionsComponent,
@@ -50,6 +50,11 @@ import {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { CollabBandChipComponent } from './band-chip.component';
 import { BaseSpaceTab } from './base-space-tab';
+import type {
+    CollabMeetingAgendaItem,
+    CollabMeetingDrawerItem,
+    CollabMeetingLocationKind,
+} from './space-meeting-drawer.component';
 import {
     buildMeetingIcsContent,
     computeMeetingPermissions,
@@ -82,6 +87,8 @@ export type {
     SpaceMeetingDetailBundle,
     SpaceMeetingsBandFilter,
     SpaceMeetingsFilterMode,
+    SpaceMeetingsLoadOptions,
+    SpaceMeetingsLoadResult,
 } from './space-meetings-data';
 export {
     buildMeetingIcsContent,
@@ -91,10 +98,19 @@ export {
     loadSpaceChildSpaces,
     loadSpaceMeetingDetail,
     loadSpaceMeetingsWithRollup,
+    resolveViewerPersonId,
+    saveAgendaItemDraft,
+    saveAttendeeResponse,
+    saveMeetingFollowUpDraft,
+    saveMeetingNoteDraft,
+    saveMeetingStatusTransition,
     toMeetingRow,
+    updateAgendaItemLiveState,
 } from './space-meetings-data';
 
 export type MeetingDrawerSection = 'all' | 'agenda' | 'people' | 'notes' | 'followups';
+
+export type SpaceMeetingsExternalFilter = 'all' | 'upcoming' | 'past' | 'starred' | 'recording' | '';
 
 export interface NewSpaceMeetingDraft {
     Name: string;
@@ -365,7 +381,7 @@ export async function loadSpaceMeetingCards(
                     [SelectedID]="SelectedMeeting?.ID ?? null"
                     [ShowResponse]="true"
                     [ResponseBusyID]="RsvpBusyMeetingId"
-                    [Order]="FilterMode === 'past' ? 'desc' : 'asc'"
+                    [Order]="EffectiveOrder"
                     [EmptyTitle]="EmptyStateTitle"
                     [EmptyMessage]="EmptyStateMessage"
                     (Selected)="onMeetingRowSelected($event)"
@@ -573,7 +589,7 @@ export async function loadSpaceMeetingCards(
                 </mj-dialog>
             }
 
-            @if (SelectedMeeting; as selected) {
+            @if (!UseExternalDrawer && SelectedMeeting; as selected) {
                 <div
                     class="mjc-meeting-backdrop"
                     data-testid="meeting-drawer-backdrop"
@@ -1336,12 +1352,17 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
     @Input() public AllowedBands: readonly ('Shared' | 'Team')[] = ['Shared', 'Team'];
     @Input() public IsLoading = false;
     @Input() public Meetings: SpaceMeetingCardItem[] = [];
+    @Input() public ExternalFilter: SpaceMeetingsExternalFilter = '';
+    @Input() public ExternalSearchQuery = '';
+    @Input() public UseExternalDrawer = false;
 
     @Output() public ScheduleMeetingRequested = new EventEmitter<string>();
     @Output() public CreateMeetingRequested = new EventEmitter<NewSpaceMeetingDraft>();
     @Output() public OpenMeetingRequested = new EventEmitter<SpaceMeetingCardItem>();
     @Output() public OpenMeetingChatRequested = new EventEmitter<SpaceMeetingCardItem>();
     @Output() public OpenTaskRequested = new EventEmitter<string>();
+    @Output() public MeetingsChanged = new EventEmitter<CollabMeetingDrawerItem[]>();
+    @Output() public MeetingDrawerRequested = new EventEmitter<CollabMeetingDrawerItem>();
 
     public FilterMode: SpaceMeetingsFilterMode = 'upcoming';
     public BandFilter: SpaceMeetingsBandFilter = 'all';
@@ -1374,6 +1395,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
     private hasExplicitMeetings = false;
     private loadToken = 0;
     private detailToken = 0;
+    private detailCache = new Map<string, SpaceMeetingDetailBundle>();
 
     constructor(@Optional() @Inject(ChangeDetectorRef) private readonly cdr?: ChangeDetectorRef) {
         super();
@@ -1424,14 +1446,48 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         return this.CanSeeTeamSide && this.VisibleMeetings.some((m) => m.Visibility === 'Private');
     }
 
+    public get EffectiveOrder(): 'asc' | 'desc' {
+        return this.ExternalFilter === 'past' || (!this.ExternalFilter && this.FilterMode === 'past')
+            ? 'desc'
+            : 'asc';
+    }
+
     public get FilteredMeetings(): SpaceMeetingCardItem[] {
-        return filterSpaceMeetings(this.Meetings, {
+        const ext = this.ExternalFilter;
+        const effectiveMode: SpaceMeetingsFilterMode =
+            ext === 'upcoming' || ext === 'past' || ext === 'all'
+                ? ext
+                : ext === 'starred' || ext === 'recording'
+                  ? 'all'
+                  : this.FilterMode;
+        const externalSearch = (this.ExternalSearchQuery ?? '').trim();
+        const internalSearch = (this.SearchQuery ?? '').trim();
+        let filtered = filterSpaceMeetings(this.Meetings, {
             CanSeeTeamSide: this.CanSeeTeamSide,
-            FilterMode: this.FilterMode,
+            FilterMode: effectiveMode,
             BandFilter: this.CanSeeTeamSide ? this.BandFilter : 'all',
-            SearchQuery: this.SearchQuery,
+            SearchQuery: externalSearch || internalSearch,
             SpaceFilterId: this.ActiveRoomFilterId,
         });
+        if (
+            externalSearch &&
+            internalSearch &&
+            externalSearch.toLowerCase() !== internalSearch.toLowerCase()
+        ) {
+            filtered = filterSpaceMeetings(filtered, {
+                CanSeeTeamSide: this.CanSeeTeamSide,
+                FilterMode: effectiveMode,
+                BandFilter: this.CanSeeTeamSide ? this.BandFilter : 'all',
+                SearchQuery: internalSearch,
+                SpaceFilterId: this.ActiveRoomFilterId,
+            });
+        }
+        if (ext === 'starred') {
+            filtered = filtered.filter((m) => Boolean(m.IsStarred));
+        } else if (ext === 'recording') {
+            filtered = filtered.filter((m) => Boolean(m.HasRecording));
+        }
+        return filtered;
     }
 
     public get FilteredMeetingRows(): MeetingRow[] {
@@ -1462,14 +1518,22 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
     }
 
     public get EmptyStateTitle(): string {
-        if (this.SearchQuery.trim()) return 'No matching meetings';
-        if (this.FilterMode === 'upcoming') return 'No upcoming meetings';
-        if (this.FilterMode === 'past') return 'No past meetings';
+        if (this.ExternalSearchQuery.trim() || this.SearchQuery.trim()) return 'No matching meetings';
+        if (this.ExternalFilter === 'recording') return 'No recorded meetings';
+        if (this.ExternalFilter === 'starred') return 'No starred meetings';
+        const effectiveMode =
+            this.ExternalFilter === 'upcoming' ||
+            this.ExternalFilter === 'past' ||
+            this.ExternalFilter === 'all'
+                ? this.ExternalFilter
+                : this.FilterMode;
+        if (effectiveMode === 'upcoming') return 'No upcoming meetings';
+        if (effectiveMode === 'past') return 'No past meetings';
         return 'No meetings scheduled';
     }
 
     public get EmptyStateMessage(): string {
-        if (this.SearchQuery.trim()) {
+        if (this.ExternalSearchQuery.trim() || this.SearchQuery.trim()) {
             return 'Try clearing your search or switching the timeframe filter.';
         }
         return 'Meetings linked to this space will appear here with their agendas, notes, and discussions.';
@@ -1618,20 +1682,32 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
     public ngOnChanges(changes: SimpleChanges): void {
         if (changes['Meetings'] && changes['Meetings'].currentValue !== undefined) {
             this.hasExplicitMeetings = true;
+            const liveIds = new Set(this.Meetings.map((m) => NormalizeUUID(m.ID)));
+            for (const key of this.detailCache.keys()) {
+                if (!liveIds.has(key)) {
+                    this.detailCache.delete(key);
+                }
+            }
             this.autoSelectInitialFilterMode();
+            this.emitMeetingsChanged();
         }
         if ((changes['SpaceId'] || changes['IncludeSubSpaces']) && !this.hasExplicitMeetings) {
             this.ActiveRoomFilterId = null;
             this.closeMeetingDrawer();
             void this.loadForSpace(this.SpaceId);
         }
-        if (changes['CanSeeTeamSide'] && !this.CanSeeTeamSide) {
-            this.BandFilter = 'all';
-            if (this.SelectedMeeting?.Visibility === 'Private') {
-                this.closeMeetingDrawer();
+        if (changes['CanSeeTeamSide']) {
+            if (!this.CanSeeTeamSide) {
+                this.BandFilter = 'all';
+                if (this.SelectedMeeting?.Visibility === 'Private') {
+                    this.closeMeetingDrawer();
+                }
+                if (this.IsLiveMode) {
+                    this.IsLiveMode = false;
+                }
             }
-            if (this.IsLiveMode) {
-                this.IsLiveMode = false;
+            if (!changes['Meetings'] && (this.Meetings.length > 0 || !changes['CanSeeTeamSide'].firstChange)) {
+                this.emitMeetingsChanged();
             }
         }
     }
@@ -1641,6 +1717,8 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         if (!cleanId) {
             this.Meetings = [];
             this.ChildSpaces = [];
+            this.detailCache.clear();
+            this.emitMeetingsChanged();
             this.cdr?.markForCheck();
             return;
         }
@@ -1656,9 +1734,11 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
                 RootSpaceName: this.SpaceName,
             });
             if (token !== this.loadToken) return;
+            this.detailCache.clear();
             this.Meetings = loaded.Meetings;
             this.ChildSpaces = loaded.ChildSpaces;
             this.autoSelectInitialFilterMode();
+            this.emitMeetingsChanged();
         } finally {
             if (token === this.loadToken) {
                 this.IsLoading = false;
@@ -1694,6 +1774,17 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
 
     public openMeetingDrawer(meeting: SpaceMeetingCardItem): void {
         if (!this.CanSeeTeamSide && meeting.Visibility === 'Private') {
+            return;
+        }
+        if (this.UseExternalDrawer) {
+            this.MeetingDrawerRequested.emit(this.toDrawerItem(meeting));
+            if (
+                !this.hasExplicitMeetings &&
+                !this.detailCache.has(NormalizeUUID(meeting.ID)) &&
+                (meeting.AgendaCount ?? 0) > 0
+            ) {
+                void this.refreshMeetingDetail(meeting, true);
+            }
             return;
         }
         this.SelectedMeeting = meeting;
@@ -1784,10 +1875,12 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         this.LiveError = '';
     }
 
-    public async refreshMeetingDetail(meeting: SpaceMeetingCardItem): Promise<void> {
+    public async refreshMeetingDetail(meeting: SpaceMeetingCardItem, externalOnly = false): Promise<void> {
         const token = ++this.detailToken;
-        this.IsDetailLoading = true;
-        this.cdr?.markForCheck();
+        if (!externalOnly && !this.UseExternalDrawer) {
+            this.IsDetailLoading = true;
+            this.cdr?.markForCheck();
+        }
         try {
             const bundle = await loadSpaceMeetingDetail(meeting, this.RunViewToUse, {
                 CurrentUserId: this.effectiveUserId(),
@@ -1795,15 +1888,21 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
                 RootSpaceId: this.SpaceId,
             });
             if (token !== this.detailToken) return;
-            this.DetailBundle = bundle;
-            this.SelectedMeeting = bundle.Meeting;
+            this.detailCache.set(NormalizeUUID(bundle.Meeting.ID), bundle);
             this.patchLocalMeeting(bundle.Meeting);
+            if (!externalOnly && !this.UseExternalDrawer) {
+                this.DetailBundle = bundle;
+                this.SelectedMeeting = bundle.Meeting;
+            }
+            this.emitMeetingsChanged();
         } catch (err) {
             if (token !== this.detailToken) return;
-            this.DetailError =
-                err instanceof Error ? err.message : 'Unable to load meeting details.';
+            if (!externalOnly && !this.UseExternalDrawer) {
+                this.DetailError =
+                    err instanceof Error ? err.message : 'Unable to load meeting details.';
+            }
         } finally {
-            if (token === this.detailToken) {
+            if (token === this.detailToken && !externalOnly && !this.UseExternalDrawer) {
                 this.IsDetailLoading = false;
                 this.cdr?.markForCheck();
             }
@@ -1811,9 +1910,90 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
     }
 
     private patchLocalMeeting(updated: SpaceMeetingCardItem): void {
+        const updatedKey = NormalizeUUID(updated.ID);
         this.Meetings = this.Meetings.map((m) =>
-            m.ID.toLowerCase() === updated.ID.toLowerCase() ? { ...m, ...updated } : m,
+            NormalizeUUID(m.ID) === updatedKey ? { ...m, ...updated } : m,
         );
+    }
+
+    private emitMeetingsChanged(): void {
+        this.MeetingsChanged.emit(this.VisibleMeetings.map((m) => this.toDrawerItem(m)));
+    }
+
+    private toDrawerItem(meeting: SpaceMeetingCardItem): CollabMeetingDrawerItem {
+        const detail = this.detailCache.get(NormalizeUUID(meeting.ID));
+        const agenda: CollabMeetingAgendaItem[] = detail
+            ? detail.AgendaItems.map((item) => ({
+                  Id: item.id,
+                  Title: item.name,
+                  DurationMinutes: item.durationMinutes ?? null,
+                  OwnerName: item.presenterName ?? undefined,
+                  Completed: item.status === 'Done',
+              }))
+            : meeting.AgendaItems
+              ? [...meeting.AgendaItems]
+              : [];
+        const prepNotes =
+            detail?.Notes.find((n) => n.kind === 'Notes')?.body ?? meeting.Description ?? null;
+        const summary = detail?.Notes.find((n) => n.kind === 'Summary')?.body ?? null;
+
+        return {
+            Id: meeting.ID,
+            Title: meeting.Name,
+            IsUpcoming: isUpcomingMeeting(meeting),
+            IsStarred: Boolean(meeting.IsStarred),
+            LocationKind: this.resolveDrawerLocationKind(meeting),
+            LocationDetail: meeting.Location?.trim() || undefined,
+            JoinUrl: meeting.VideoJoinURL ?? null,
+            Band: this.bandOf(meeting),
+            WhenLabel: this.formatDrawerWhenLabel(meeting),
+            HostName: meeting.OrganizerName?.trim() || 'Organizer',
+            Agenda: agenda,
+            PrepNotes: prepNotes,
+            Summary: summary,
+        };
+    }
+
+    private resolveDrawerLocationKind(meeting: SpaceMeetingCardItem): CollabMeetingLocationKind {
+        const url = (meeting.VideoJoinURL ?? '').toLowerCase();
+        const loc = (meeting.Location ?? '').toLowerCase();
+        if (url.includes('zoom') || loc.includes('zoom')) {
+            return 'Zoom';
+        }
+        if (meeting.LocationType === 'InPerson') {
+            return 'On site';
+        }
+        if (meeting.LocationType === 'Phone') {
+            return 'Phone';
+        }
+        if (meeting.LocationType === 'Hybrid') {
+            return 'Hybrid';
+        }
+        return 'Microsoft Teams';
+    }
+
+    private formatDrawerWhenLabel(meeting: SpaceMeetingCardItem): string {
+        const start = new Date(meeting.StartsAt);
+        const end = new Date(meeting.EndsAt);
+        if (!Number.isFinite(start.getTime())) {
+            return meeting.StartsAt || '';
+        }
+        const datePart = start.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+        });
+        const startTime = start.toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+        });
+        if (!Number.isFinite(end.getTime())) {
+            return `${datePart} · ${startTime}`;
+        }
+        const endTime = end.toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+        });
+        return `${datePart} · ${startTime} – ${endTime}`;
     }
 
     public async onListResponseChanged(change: MeetingResponseChange): Promise<void> {

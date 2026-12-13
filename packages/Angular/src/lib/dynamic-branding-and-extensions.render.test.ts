@@ -1090,7 +1090,7 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
         expect(railTagMatch![0]).not.toContain('[Tabs]');
         expect(railTagMatch![0]).not.toContain('[Mode]');
         expect(collabSource).toContain('[HasSharedBand]="overviewHasSharedBand"');
-        expect(collabSource).toContain('[Conversations]="spaceConversations"');
+        expect(collabSource).toContain('[Conversations]="visibleSpaceConversations"');
 
         configureProductionSectionTestBed({});
         const fixture = TestBed.createComponent(CollaborationSectionResource);

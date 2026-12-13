@@ -151,7 +151,47 @@ import { COLLAB_TOKENS_CSS } from './tokens';
                   />
                   <div class="person-details">
                     <span class="person-name">{{ m.name }}</span>
-                    <span class="person-email">{{ m.email }}</span>
+                    @if (!m.hideContactEmail && m.email) {
+                      <span class="person-email">{{ m.email }}</span>
+                    }
+                    @if (!m.hideContactPhone && m.phone) {
+                      <span class="person-phone" [attr.data-testid]="'member-phone-' + m.id">
+                        <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                        <span>{{ m.phone }}</span>
+                      </span>
+                    }
+                    @if (m.hideContactEmail || m.hideContactPhone) {
+                      <div class="person-contact-actions">
+                        @if (m.hideContactEmail) {
+                          <button
+                            type="button"
+                            class="contact-privacy-btn"
+                            disabled
+                            aria-disabled="true"
+                            [attr.data-testid]="'member-email-hidden-' + m.id"
+                            [title]="m.contactPrivacyTooltip || 'Contact email hidden by member preference'"
+                            [attr.aria-label]="m.contactPrivacyTooltip || 'Contact email hidden by member preference'"
+                          >
+                            <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                            <span>Email hidden</span>
+                          </button>
+                        }
+                        @if (m.hideContactPhone) {
+                          <button
+                            type="button"
+                            class="contact-privacy-btn"
+                            disabled
+                            aria-disabled="true"
+                            [attr.data-testid]="'member-phone-hidden-' + m.id"
+                            [title]="m.contactPrivacyTooltip || 'Phone hidden by member preference'"
+                            [attr.aria-label]="m.contactPrivacyTooltip || 'Phone hidden by member preference'"
+                          >
+                            <i class="fa-solid fa-phone-slash" aria-hidden="true"></i>
+                            <span>Phone hidden</span>
+                          </button>
+                        }
+                      </div>
+                    }
                     @if (m.inherited && m.source) {
                       <span class="person-source">from {{ m.source }}</span>
                     }
@@ -403,6 +443,34 @@ import { COLLAB_TOKENS_CSS } from './tokens';
         font-size: 12px;
         color: var(--mj-text-secondary, #64748b);
       }
+      .person-phone {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        color: var(--mj-text-secondary);
+      }
+      .person-contact-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .contact-privacy-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 7px;
+        border-radius: var(--mj-radius-sm);
+        border: 1px solid var(--mj-border-subtle);
+        background: var(--mj-bg-surface-sunken);
+        color: var(--mj-text-disabled);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: not-allowed;
+      }
       .role-chip {
         display: inline-block;
         font-size: 11px;
@@ -599,8 +667,9 @@ export class CollabSpacePeopleComponent {
       if (this.SearchQuery.trim()) {
         const q = this.SearchQuery.toLowerCase();
         const matchesName = m.name.toLowerCase().includes(q);
-        const matchesEmail = m.email.toLowerCase().includes(q);
-        if (!matchesName && !matchesEmail) return false;
+        const matchesEmail = !m.hideContactEmail && (m.email ?? '').toLowerCase().includes(q);
+        const matchesPhone = !m.hideContactPhone && (m.phone ?? '').toLowerCase().includes(q);
+        if (!matchesName && !matchesEmail && !matchesPhone) return false;
       }
 
       if (this.audienceFilter !== 'all' && m.band !== this.audienceFilter) {

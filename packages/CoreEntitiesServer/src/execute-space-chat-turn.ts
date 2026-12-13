@@ -204,6 +204,10 @@ export interface ExecuteSpaceChatTurnInput {
     itemsPageSize?: number;
     /** Optional CX-3 override enabling server-bound action grants on this turn even if space config omits Agents.EnableBoundActionGrants. */
     enableBoundActionGrants?: boolean;
+    /** When true (client preview / ClientSafe mode), restrict retrieval and chat audience strictly to Shared band. */
+    clientSafe?: boolean;
+    /** When true, instruct the agent to run in planning mode before executing edits. */
+    planMode?: boolean;
 }
 
 /** Candidate item in retrieval scope for the turn (sources-in-scope chip). */
@@ -572,9 +576,13 @@ async function runClaimedTurn(
     }
 
     // 7b. The turn's tools (B20 / CX-3) and authorized knowledge scopes (CT-3):
-    const audience = isOneToOneAssistant
-        ? (reach.role.canSeeTeamBand ? 'Team' : 'Shared')
-        : audienceOfConversationKind(foundChat.Kind);
+    const clientSafeMode = input.clientSafe === true;
+    const planModeRequested = input.planMode === true;
+    const audience = clientSafeMode
+        ? 'Shared'
+        : isOneToOneAssistant
+            ? (reach.role.canSeeTeamBand ? 'Team' : 'Shared')
+            : audienceOfConversationKind(foundChat.Kind);
     const enableBoundActions =
         input.enableBoundActionGrants === true ||
         loaded.configuration.Settings.Agents?.EnableBoundActionGrants === true;
@@ -624,11 +632,11 @@ async function runClaimedTurn(
         }, system, input.rosterPageSize);
         const viewerBands: Record<string, 'Team' | 'Shared'> = {};
         if (isOneToOneAssistant) {
-            viewerBands[callerId.toUpperCase()] = reach.role.canSeeTeamBand ? 'Team' : 'Shared';
+            viewerBands[callerId.toUpperCase()] = !clientSafeMode && reach.role.canSeeTeamBand ? 'Team' : 'Shared';
         } else {
             for (const seat of seats) {
                 const seatUserId = parseUuid(seat.UserID) ?? seat.UserID;
-                viewerBands[seatUserId.toUpperCase()] = seat.Band === 'Team' ? 'Team' : 'Shared';
+                viewerBands[seatUserId.toUpperCase()] = !clientSafeMode && seat.Band === 'Team' ? 'Team' : 'Shared';
                 if (seat.User?.trim()) {
                     speakerLabels.set(seatUserId, seat.User.trim());
                 }
@@ -650,7 +658,14 @@ async function runClaimedTurn(
             LogError(`executeSpaceChatTurn: scoped prompt parts resolution failed for space ${spaceId}: ${scopedPromptErr instanceof Error ? scopedPromptErr.message : String(scopedPromptErr)}`);
         }
         typeContext = {
-            instructions: [...scopedInstructions, ...(built?.instructions ?? []), ...(meetingsContext.instructions ?? [])],
+            instructions: [
+                ...(planModeRequested
+                    ? ['PLAN MODE: Present a concise, step-by-step execution plan for user review and approval before invoking state-changing edits.']
+                    : []),
+                ...scopedInstructions,
+                ...(built?.instructions ?? []),
+                ...(meetingsContext.instructions ?? []),
+            ],
             contextData: { ...(built?.contextData ?? {}), ...(meetingsContext.contextData ?? {}) },
         };
     } catch (contextError) {
@@ -681,6 +696,7 @@ async function runClaimedTurn(
             vectorSearch: input.vectorSearch,
             rosterPageSize: input.rosterPageSize,
             itemsPageSize: input.itemsPageSize,
+            clientSafe: clientSafeMode,
         });
     } catch (retrievalError) {
         const reason = retrievalError instanceof Error ? retrievalError.message : String(retrievalError);
@@ -955,6 +971,12 @@ async function runClaimedTurn(
                 const effectiveEffortLevel = envEffortLevel !== undefined ? envEffortLevel : turnTools.runSettings.effortLevel;
 
                 const turnMessages = [...assembledMessages];
+                if (planModeRequested) {
+                    turnMessages.unshift({
+                        role: 'system',
+                        content: 'PLAN MODE ENABLED: Present a structured step-by-step plan of proposed actions for approval before applying edits.',
+                    });
+                }
                 if (!isShippedCollaborationSpaceAgent(agentEntity.Name, targetAgentId)) {
                     const spaceContextSystemMessage = buildSpaceAgentContextSystemMessage({
                         audience,
@@ -972,6 +994,7 @@ async function runClaimedTurn(
                     }
                 }
 
+                const effectivePlanMode = planModeRequested ? true : turnTools.runSettings.planMode;
                 const runner = new AgentRunner(provider);
                 type SpaceExecuteAgentParams = ExecuteAgentParams & {
                     Audience?: { Mode: 'Intersection'; UserIDs: string[] };
@@ -996,6 +1019,8 @@ async function runClaimedTurn(
                         spaceId,
                         conversationId,
                         audience,
+                        ...(clientSafeMode ? { clientSafe: true } : {}),
+                        ...(planModeRequested ? { planMode: true } : {}),
                         allowedItems: audienceQuoted,
                         suppliedSources: (retrieval.suppliedSources ?? []).filter(
                             (src) => !isPrivateWorkSurfaceEntity(src.entityName)
@@ -1021,7 +1046,7 @@ async function runClaimedTurn(
                         ? { boundActionParams: turnTools.boundActionParams }
                         : {}),
                     ...(turnTools.actionChanges.length ? { actionChanges: turnTools.actionChanges } : {}),
-                    ...(turnTools.runSettings.planMode !== undefined ? { planMode: turnTools.runSettings.planMode } : {}),
+                    ...(effectivePlanMode !== undefined ? { planMode: effectivePlanMode } : {}),
                     ...(effectiveEffortLevel !== undefined ? { effortLevel: effectiveEffortLevel } : {}),
                     ...(turnTools.runSettings.requestedSkillIDs.length ? { requestedSkillIDs: turnTools.runSettings.requestedSkillIDs } : {}),
                     ...(turnTools.runSettings.absoluteMaxIterations !== undefined ? { absoluteMaxIterations: turnTools.runSettings.absoluteMaxIterations } : {}),

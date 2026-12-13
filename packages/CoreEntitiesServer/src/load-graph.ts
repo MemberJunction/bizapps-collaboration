@@ -1,6 +1,12 @@
 import { type IMetadataProvider, Metadata, RunView, WellKnownUserSource, type UserInfo } from '@memberjunction/core';
 import type { BaseEntity } from '@memberjunction/core';
-import { membershipReaches, type MemberSnapshot, type RoleFlags, type SpaceNode } from '@mj-biz-apps/collaboration-core';
+import {
+    membershipReaches,
+    normalizeAssistantIndexingPolicy,
+    type MemberSnapshot,
+    type RoleFlags,
+    type SpaceNode,
+} from '@mj-biz-apps/collaboration-core';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
@@ -37,6 +43,7 @@ export interface SpaceRow {
     InheritsMembership: boolean;
     OwnerID: string;
     AgentRetrieval: SpaceNode['agentRetrieval'];
+    AssistantIndexingPolicy?: string | null;
     SpaceTypeID: string;
     AllowParentAssignees?: boolean;
     ClosedAt?: string | Date | null;
@@ -50,6 +57,7 @@ export function toNode(row: SpaceRow): SpaceNode {
         inheritsMembership: !!row.InheritsMembership,
         ownerId: parseUuid(row.OwnerID) ?? row.OwnerID,
         agentRetrieval: row.AgentRetrieval,
+        assistantIndexingPolicy: normalizeAssistantIndexingPolicy(row.AssistantIndexingPolicy),
         allowParentAssignees: row.AllowParentAssignees !== undefined ? !!row.AllowParentAssignees : true,
         closedAt: row.ClosedAt ? String(row.ClosedAt) : null,
         // The space's effective status, from the engine's statuses; null for a type with none, which the rules read from ClosedAt alone

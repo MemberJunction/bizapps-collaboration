@@ -345,7 +345,7 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
             Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000091' })],
             Cadence: 'Weekly',
             DigestNotificationTypeDefault: {
-                ID: '4a6d8b1e-2c3f-4e5a-9b7c-1d2e3f4a5b05',
+                ID: 'EDC4F842-F356-4519-BA4E-BFA73D0BFA62',
                 Name: COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
                 DefaultInApp: true,
                 DefaultEmail: true,
@@ -355,5 +355,54 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
         });
         assert.equal(weeklyFallback.ShouldDeliver, true);
         assert.equal(weeklyFallback.Payload?.NotificationTypeName, COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME);
+    });
+
+    it('populates TemplateData.DeepLinkUrl from SpaceBaseUrl, AppBaseUrl, or MetadataJSON fallback and handles absence cleanly', () => {
+        const fromSpaceBase = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000092' })],
+            Cadence: 'Daily',
+            TargetSpaceID: SPACE_A,
+            SpaceBaseUrl: 'https://portal.example.com/spaces/',
+        });
+        assert.equal(fromSpaceBase.ShouldDeliver, true);
+        assert.equal(fromSpaceBase.Payload?.TemplateData.DeepLinkUrl, `https://portal.example.com/spaces/${SPACE_A}`);
+        assert.equal(fromSpaceBase.Payload?.ResourceConfiguration?.DeepLinkUrl, `https://portal.example.com/spaces/${SPACE_A}`);
+
+        const fromAppBase = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient({
+                Preferences: {
+                    ...createDefaultCollaborationNotificationPreferences(),
+                    Digest: { Enabled: true, Cadence: 'Weekly' },
+                },
+            }),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000093' })],
+            Cadence: 'Weekly',
+            TargetSpaceID: SPACE_A,
+            AppBaseUrl: 'https://app.example.com/',
+        });
+        assert.equal(fromAppBase.ShouldDeliver, true);
+        assert.equal(fromAppBase.Payload?.TemplateData.DeepLinkUrl, `https://app.example.com/spaces/${SPACE_A}`);
+
+        const fromMetadata = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [
+                makeEvent({
+                    ID: 'aaaaaaaa-0000-4000-8000-000000000094',
+                    MetadataJSON: JSON.stringify({ DeepLinkUrl: 'https://custom.example.com/thread/42' }),
+                }),
+            ],
+            Cadence: 'Daily',
+        });
+        assert.equal(fromMetadata.ShouldDeliver, true);
+        assert.equal(fromMetadata.Payload?.TemplateData.DeepLinkUrl, 'https://custom.example.com/thread/42');
+
+        const withoutBase = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000095' })],
+            Cadence: 'Daily',
+        });
+        assert.equal(withoutBase.ShouldDeliver, true);
+        assert.equal(withoutBase.Payload?.TemplateData.DeepLinkUrl, null);
     });
 });
