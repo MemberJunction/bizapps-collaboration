@@ -32,8 +32,10 @@ Each check registers on MJ's `IntegrationCheckRegistry`, and each bundle registe
 | `adversarial-persona` | 7 | 6 | Adversarial disclosure probes across personas, AI run lockdown, and multi-role confinement |
 | `cross-stack-enterprise` | 6 | 4 | Full `MJ Core` → `bizapps-common` → `bizapps-tasks` → `bizapps-collaboration` real-world multi-org enterprise lifecycle, `EnsureSpaceForRecord` subtyped concurrency/idempotency, dual-band `Docs` + `APPROVAL_REQUEST` `Task`/`TaskLink`/`TaskDecision` promotion, sealed subspace revocation, and adversarial multi-org isolation (`CE1`–`CE6` / `CEC1`–`CEC4`) |
 | `round2-substrate` | 6 | 3 | Live SQL Server & GraphQL verification of Round-2 Collaboration v1 Substrate: `CollaborationChatWritePermissionProvider` (`Chats.WhoCanWrite` + `Paused` lockdown), live `fnCollaborationChatScope` TVF (`StructuralChatScope`), hierarchical `SpaceType -> Root -> Space` Scoped Prompt Parts, `SupportsAudience` bound action grants & anti-spoofing, O(1) fan-out-on-read `Space Notices` + per-persona watermarks, Comms v2 notification routing, and reach-verified idempotent scoped digests (`R2_1`–`R2_6` / `R2C1`–`R2C3`) |
+| `space-note-to-artifact-doc` | 3 | none | Promotion of `SpaceNote` records to native `MJ: Artifacts` Markdown Documents with `DelegateEntityID`/`DelegateRecordID` permission delegation |
+| `dual-dialect-metadata` | 3 | none | Dual-dialect SQL Server & split-baked PostgreSQL migration parity, declarative email templates & disabled scheduled digest jobs, application `DefaultNavItems` parity, and `RunScopedSpaceDigestsAction` Band isolation (`DD1`–`DD3`) |
 
-- **Server bundles** (`src/checks/`, entry `src/index.ts`, **138 checks across 19 bundles**) run in-process over `SQLServerDataProvider` with Collaboration's server classes and Round-2 substrate providers loaded.
+- **Server bundles** (`src/checks/`, entry `src/index.ts`, **144 checks across 21 bundles**) run in-process over `SQLServerDataProvider` with Collaboration's server classes and substrate providers loaded.
 - **Client bundles** (`src/checks/client/`, entry `src/client-index.ts`, exported as `./client`, **114 checks across 19 bundles**) run over GraphQL without loading any `*Server` package. `src/persona-provider.ts` signs in as each persona using minted per-persona user API keys.
 - `src/expected-bundles.ts` holds the single source of truth for expected bundle check counts, enforced by `scripts/assert-check-count.mjs`, `registry-parity.test.ts`, and `client-parity.test.ts`.
 - `src/agents/` registers **Space Chat Test Stub** so agent turn checks require no external LLM key.
@@ -87,7 +89,7 @@ Both harnesses require an isolated database bootstrapped with MJ Core, `bizapps-
 pnpm --filter @mj-biz-apps/collaboration-integration-tests run purge
 pnpm --filter @mj-biz-apps/collaboration-integration-tests run load
 
-# Run every server bundle + check-count assertion (138 checks across 19 bundles)
+# Run every server bundle + check-count assertion (144 checks across 21 bundles)
 pnpm run test:integration:server
 
 # Run a single server bundle (e.g., cross-stack or Round-2 substrate)

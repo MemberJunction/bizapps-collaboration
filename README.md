@@ -139,6 +139,7 @@ flowchart TB
 - **Database-enforced reach (`fnCollaborationAccess`):** An active seat reaches its space and every descendant with `InheritsMembership = 1`. A sealed sub-space (`InheritsMembership = 0`) is reachable only by its own explicit seats. The same reach graph runs in pure TypeScript rules, server write gates, and SQL row-level security.
 - **Fail-closed MJ Docs delegation:** Native `MJ: Artifacts` Markdown documents bind `DelegateEntityID` and `DelegateRecordID` to `MJ_BizApps_Collaboration: Space Items`, so `ArtifactPermissionEngine` enforces `Team` vs. `Shared` band boundaries automatically.
 - **Role-flag authorization (zero role-name checks):** Administrative capabilities flow through MemberJunction Authorizations (`Administer Spaces`, `Configure Spaces`, `Configure Space Types`, `Close and Reopen Spaces`), while space seats evaluate capability flags on `Space Role Types`.
+- **Dual-dialect schema & declarative metadata:** Every SQL Server migration (`migrations/*.sql`) has a split-baked PostgreSQL counterpart (`migrations-pg/*.pg.sql`), paired with declarative email templates (`metadata/templates/`), notification types (`metadata/user-notification-types/`), disabled-by-default scheduled digest jobs (`metadata/scheduled-jobs/`), and consolidated application navigation (`metadata/applications/`).
 - **Extensible Space Types:** Space types (`Workspace`, `Team`, `Project`, `Working Group`, `Event`, `Community`, `Cohort`) are pure metadata with pluggable server drivers, Angular UI drivers, overview cards, and IS-A subtype support.
 
 ---
@@ -148,7 +149,7 @@ flowchart TB
 ### Install on a MemberJunction Host
 
 **Requirements** (from [`mj-app.json`](mj-app.json)):
-- MemberJunction `>=6.2.1 <7.0.0` on SQL Server
+- MemberJunction `>=6.3.0-edge.1 <7.0.0` on SQL Server (`migrations/*.sql`) or PostgreSQL (`migrations-pg/*.pg.sql`)
 - [BizApps Common](https://github.com/MemberJunction/bizapps-common) and [BizApps Tasks](https://github.com/MemberJunction/bizapps-tasks)
 
 ```bash
