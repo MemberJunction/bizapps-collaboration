@@ -152,6 +152,7 @@ DECLARE
   v_target_schema CONSTANT TEXT := '__mj_bizappscollaboration';
   v_target_name CONSTANT TEXT := 'vwSpaces';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_bizappscollaboration."vwSpaces"
+WITH (security_invoker = true)
 AS SELECT
     s.*,
     "mjBizAppsCollaborationSpaceType_SpaceTypeID"."Name" AS "SpaceType",
@@ -219,7 +220,7 @@ EXCEPTION WHEN invalid_table_definition THEN
   IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
     FOR v_n IN 1..array_length(v_captured, 1) LOOP
       BEGIN
-        EXECUTE format('CREATE VIEW %I.%I AS %s',
+        EXECUTE format('CREATE VIEW %I.%I WITH (security_invoker = true) AS %s',
           v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
       EXCEPTION WHEN others THEN
         RAISE WARNING 'Could not restore dependent view %.%: %',
@@ -242,7 +243,7 @@ BEGIN
              WHERE proname = 'spCreateSpace'
                AND pronamespace = '__mj_bizappscollaboration'::regnamespace
     LOOP
-        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig::text || ' CASCADE';
     END LOOP;
 END
 $do$;
@@ -341,7 +342,7 @@ BEGIN
              WHERE proname = 'spUpdateSpace'
                AND pronamespace = '__mj_bizappscollaboration'::regnamespace
     LOOP
-        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig::text || ' CASCADE';
     END LOOP;
 END
 $do$;
@@ -415,3 +416,58 @@ END;
 $$ LANGUAGE plpgsql;
 
 DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spUpdateSpace" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- ===================== UpdatedAt Trigger (Space) =====================
+
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."fn_trg_update_space"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" := NOW();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS "trg_update_space" ON __mj_bizappscollaboration."Space";
+CREATE TRIGGER "trg_update_space"
+    BEFORE UPDATE ON __mj_bizappscollaboration."Space"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_bizappscollaboration."fn_trg_update_space"();
+
+-- ===================== Delete Procedure (spDeleteSpace) =====================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteSpace'
+               AND pronamespace = '__mj_bizappscollaboration'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig::text || ' CASCADE';
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION __mj_bizappscollaboration."spDeleteSpace"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+    DELETE FROM __mj_bizappscollaboration."Space"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_bizappscollaboration."spDeleteSpace" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
