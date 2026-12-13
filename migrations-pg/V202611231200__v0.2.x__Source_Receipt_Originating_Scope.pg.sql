@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202611231200__v0.2.x__Source_Receipt_Originating_Scope.sql source-sha256=0862b7fad542eb0062777d48311c9e3ab6a6dbc4469ed12f87c36a327e5581ee mode=baked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Migration: V202611231200__v0.2.x__Source_Receipt_Originating_Scope.pg.sql

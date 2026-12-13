@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202612080930__v6.3.x__RecordAccess_Collaboration_Closures_Projections_And_Retire_TVFs.sql source-sha256=9f7dcaed215f0313af964b3665d91d47cad79d72b131e139d8ad80d967174da0 mode=needs-hand-rebaked
 -- =============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Counterpart of V202612080930__v6.3.x__RecordAccess_Collaboration_Closures_Projections_And_Retire_TVFs.sql

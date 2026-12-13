@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202611051200__v0.1.x__Collaboration_Meeting_Access.sql source-sha256=a0d536307d2fcf805476302055f66d58c6fc7c704e04fd2a691976db62f80153 mode=needs-hand-rebaked
 -- ============================================================================
 -- PostgreSQL counterpart of migrations/V202611051200__v0.1.x__Collaboration_Meeting_Access.sql
 -- BizApps Collaboration: B23 One-walk SQL access function for Space Meetings

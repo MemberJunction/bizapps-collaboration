@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202611230415__v0.2.x__Structural_Chat_Scope.sql source-sha256=6f8952b3bd717b84a0775e6821cf90d701a62fbf80b880e401224f4962f5cdd9 mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Migration: V202611230415__v0.2.x__Structural_Chat_Scope.pg.sql
