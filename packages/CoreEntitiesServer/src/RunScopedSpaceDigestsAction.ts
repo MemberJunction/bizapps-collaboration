@@ -37,14 +37,20 @@ function extractOptionalString(params: readonly ActionParam[], name: string): st
     return str === '' ? null : str;
 }
 
-function extractOptionalBoolean(params: readonly ActionParam[], name: string): boolean | undefined {
+type ParsedOptionalBoolean =
+    | { ok: true; value: boolean | undefined }
+    | { ok: false; raw: string };
+
+function parseOptionalBoolean(params: readonly ActionParam[], name: string): ParsedOptionalBoolean {
     const raw = findInputParam(params, name)?.Value;
-    if (raw === null || raw === undefined || raw === '') return undefined;
-    if (typeof raw === 'boolean') return raw;
-    const normalized = String(raw).trim().toLowerCase();
-    if (normalized === 'true' || normalized === '1') return true;
-    if (normalized === 'false' || normalized === '0') return false;
-    return undefined;
+    if (raw === null || raw === undefined) return { ok: true, value: undefined };
+    if (typeof raw === 'boolean') return { ok: true, value: raw };
+    const trimmed = String(raw).trim();
+    if (trimmed === '') return { ok: true, value: undefined };
+    const normalized = trimmed.toLowerCase();
+    if (normalized === 'true' || normalized === '1') return { ok: true, value: true };
+    if (normalized === 'false' || normalized === '0') return { ok: true, value: false };
+    return { ok: false, raw: trimmed };
 }
 
 function setOutputParam(params: ActionParam[], name: string, value: number): void {
@@ -99,20 +105,46 @@ export class RunScopedSpaceDigestsAction extends BaseAction {
             spaceId = normalized;
         }
 
-        const dryRun = extractOptionalBoolean(params.Params, 'DryRun');
-        const forceWindow = extractOptionalBoolean(params.Params, 'ForceWindow');
+        const parsedDryRun = parseOptionalBoolean(params.Params, 'DryRun');
+        if (!parsedDryRun.ok) {
+            return {
+                Success: false,
+                ResultCode: 'VALIDATION_ERROR',
+                Message: `Invalid DryRun '${parsedDryRun.raw}'. Expected a boolean value.`,
+            };
+        }
+
+        const parsedForceWindow = parseOptionalBoolean(params.Params, 'ForceWindow');
+        if (!parsedForceWindow.ok) {
+            return {
+                Success: false,
+                ResultCode: 'VALIDATION_ERROR',
+                Message: `Invalid ForceWindow '${parsedForceWindow.raw}'. Expected a boolean value.`,
+            };
+        }
+
         const provider: IMetadataProvider = params.Provider ?? Metadata.Provider;
 
-        const outcome = await CollaborationEngine.Instance.RunScopedSpaceDigests(
-            {
-                Cadence: cadence,
-                ...(spaceId ? { SpaceID: spaceId } : {}),
-                ...(dryRun !== undefined ? { DryRun: dryRun } : {}),
-                ...(forceWindow !== undefined ? { ForceWindow: forceWindow } : {}),
-            },
-            params.ContextUser,
-            provider,
-        );
+        let outcome;
+        try {
+            outcome = await CollaborationEngine.Instance.RunScopedSpaceDigests(
+                {
+                    Cadence: cadence,
+                    ...(spaceId ? { SpaceID: spaceId } : {}),
+                    ...(parsedDryRun.value !== undefined ? { DryRun: parsedDryRun.value } : {}),
+                    ...(parsedForceWindow.value !== undefined ? { ForceWindow: parsedForceWindow.value } : {}),
+                },
+                params.ContextUser,
+                provider,
+            );
+        } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+            return {
+                Success: false,
+                ResultCode: 'FAILED',
+                Message: detail || 'Scoped space digest run failed.',
+            };
+        }
 
         const skippedCount = outcome.SuppressedCount + outcome.EmptySuppressedCount;
         setOutputParam(params.Params, 'DeliveredCount', outcome.DeliveredCount);

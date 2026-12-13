@@ -107,6 +107,11 @@ export const S9_STRICT_TYPE_FILES = [
     'packages/Angular/src/lib/logic/note-to-document.test.ts',
     'packages/Angular/src/__tests__/space-notes-turn-into-doc.spec.ts',
     'packages/Angular/src/__tests__/openapp-registration-and-tokens.spec.ts',
+    'packages/Angular/src/__tests__/collaboration-nav-parity.dom.spec.ts',
+    // Dual-dialect PG parity, declarative metadata, and digest action
+    'packages/CoreEntitiesServer/src/RunScopedSpaceDigestsAction.ts',
+    'packages/IntegrationTests/src/checks/dual-dialect-metadata.checks.ts',
+    'packages/IntegrationTests/src/__tests__/slice1-1-dual-dialect-and-metadata.integration.spec.ts',
 ];
 
 const STRICT_RULES = [

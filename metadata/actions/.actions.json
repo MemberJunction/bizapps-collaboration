@@ -237,6 +237,10 @@
           "fields": { "ActionID": "@parent:ID", "Name": "DryRun", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "When true, evaluates digests without dispatching notifications or advancing checkpoints." }
         },
         {
+          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040557" },
+          "fields": { "ActionID": "@parent:ID", "Name": "ForceWindow", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "When true, runs digest evaluation even if the cadence schedule window is not yet due." }
+        },
+        {
           "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040554" },
           "fields": { "ActionID": "@parent:ID", "Name": "DeliveredCount", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Number of non-empty digests dispatched." }
         },

@@ -417,12 +417,38 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
         assert.equal(badSpaceRes.Success, false);
         assert.equal(badSpaceRes.ResultCode, 'VALIDATION_ERROR');
 
+        const badDryRunRes = await action.Run({
+            Params: [
+                { Name: 'Cadence', Type: 'Input', Value: 'Daily' },
+                { Name: 'DryRun', Type: 'Input', Value: 'maybe' },
+            ],
+            Filters: [],
+            ContextUser: admin,
+            Action: actionMeta,
+        });
+        assert.equal(badDryRunRes.Success, false);
+        assert.equal(badDryRunRes.ResultCode, 'VALIDATION_ERROR');
+
+        const badForceWindowRes = await action.Run({
+            Params: [
+                { Name: 'Cadence', Type: 'Input', Value: 'Daily' },
+                { Name: 'ForceWindow', Type: 'Input', Value: 'yes' },
+            ],
+            Filters: [],
+            ContextUser: admin,
+            Action: actionMeta,
+        });
+        assert.equal(badForceWindowRes.Success, false);
+        assert.equal(badForceWindowRes.ResultCode, 'VALIDATION_ERROR');
+
         const origRun = CollaborationEngine.Instance.RunScopedSpaceDigests.bind(CollaborationEngine.Instance);
         let capturedCadence: string | undefined;
         let capturedDryRun: boolean | undefined;
+        let capturedForceWindow: boolean | undefined;
         CollaborationEngine.Instance.RunScopedSpaceDigests = async (input) => {
             capturedCadence = input?.Cadence;
             capturedDryRun = input?.DryRun;
+            capturedForceWindow = input?.ForceWindow;
             return {
                 Success: true,
                 Cadence: input?.Cadence ?? 'Daily',
@@ -444,6 +470,7 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
             const actionParams: ActionParam[] = [
                 { Name: 'Cadence', Type: 'Input', Value: 'Weekly' },
                 { Name: 'DryRun', Type: 'Input', Value: 'false' },
+                { Name: 'ForceWindow', Type: 'Input', Value: 'true' },
             ];
             const okRes = await action.Run({
                 Params: actionParams,
@@ -455,9 +482,23 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
             assert.equal(okRes.ResultCode, 'SUCCESS');
             assert.equal(capturedCadence, 'Weekly');
             assert.equal(capturedDryRun, false);
+            assert.equal(capturedForceWindow, true);
             assert.equal(actionParams.find((p) => p.Name === 'DeliveredCount')?.Value, 2);
             assert.equal(actionParams.find((p) => p.Name === 'SkippedCount')?.Value, 1);
             assert.equal(actionParams.find((p) => p.Name === 'CheckpointsAdvancedCount')?.Value, 2);
+
+            CollaborationEngine.Instance.RunScopedSpaceDigests = async () => {
+                throw new Error('Synthetic provider failure');
+            };
+            const throwRes = await action.Run({
+                Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+                Filters: [],
+                ContextUser: admin,
+                Action: actionMeta,
+            });
+            assert.equal(throwRes.Success, false);
+            assert.equal(throwRes.ResultCode, 'FAILED');
+            assert.match(throwRes.Message ?? '', /Synthetic provider failure/);
         } finally {
             CollaborationEngine.Instance.RunScopedSpaceDigests = origRun;
         }
