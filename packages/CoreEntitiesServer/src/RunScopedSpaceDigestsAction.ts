@@ -21,6 +21,7 @@ import {
 } from '@mj-biz-apps/collaboration-core';
 import { CollaborationEngine } from './CollaborationEngine.js';
 
+/** Registered `MJ: Actions` name for the Collaboration scoped space digest action. */
 export const RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME = 'Collaboration: Run Scoped Space Digests';
 
 function findInputParam(params: readonly ActionParam[], name: string): ActionParam | undefined {

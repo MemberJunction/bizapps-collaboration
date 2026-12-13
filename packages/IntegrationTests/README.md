@@ -35,8 +35,8 @@ Each check registers on MJ's `IntegrationCheckRegistry`, and each bundle registe
 | `space-note-to-artifact-doc` | 3 | none | Promotion of `SpaceNote` records to native `MJ: Artifacts` Markdown Documents with `DelegateEntityID`/`DelegateRecordID` permission delegation |
 | `dual-dialect-metadata` | 3 | none | Dual-dialect SQL Server & split-baked PostgreSQL migration parity, declarative email templates & disabled scheduled digest jobs, application `DefaultNavItems` parity, and `RunScopedSpaceDigestsAction` Band isolation (`DD1`–`DD3`) |
 
-- **Server bundles** (`src/checks/`, entry `src/index.ts`, **144 checks across 21 bundles**) run in-process over `SQLServerDataProvider` with Collaboration's server classes and substrate providers loaded.
-- **Client bundles** (`src/checks/client/`, entry `src/client-index.ts`, exported as `./client`, **114 checks across 19 bundles**) run over GraphQL without loading any `*Server` package. `src/persona-provider.ts` signs in as each persona using minted per-persona user API keys.
+- **Server bundles** (`src/checks/`, entry `src/index.ts`, **145 checks across 21 bundles**) run in-process over `SQLServerDataProvider` with Collaboration's server classes and substrate providers loaded.
+- **Client bundles** (`src/checks/client/`, entry `src/client-index.ts`, exported as `./client`, **105 checks across 19 bundles**) run over GraphQL without loading any `*Server` package. `src/persona-provider.ts` signs in as each persona using minted per-persona user API keys.
 - `src/expected-bundles.ts` holds the single source of truth for expected bundle check counts, enforced by `scripts/assert-check-count.mjs`, `registry-parity.test.ts`, and `client-parity.test.ts`.
 - `src/agents/` registers **Space Chat Test Stub** so agent turn checks require no external LLM key.
 
@@ -89,14 +89,14 @@ Both harnesses require an isolated database bootstrapped with MJ Core, `bizapps-
 pnpm --filter @mj-biz-apps/collaboration-integration-tests run purge
 pnpm --filter @mj-biz-apps/collaboration-integration-tests run load
 
-# Run every server bundle + check-count assertion (144 checks across 21 bundles)
+# Run every server bundle + check-count assertion (145 checks across 21 bundles)
 pnpm run test:integration:server
 
 # Run a single server bundle (e.g., cross-stack or Round-2 substrate)
 node test-harnesses/integration.mjs cross-stack-enterprise
 node test-harnesses/integration.mjs round2-substrate
 
-# Run every client bundle over GraphQL + check-count assertion (114 checks across 19 bundles)
+# Run every client bundle over GraphQL + check-count assertion (105 checks across 19 bundles)
 # Requires a running MJAPI pointed at the same isolated database with MJ_API_KEY and MJAPI_URL
 pnpm run test:integration:client
 
