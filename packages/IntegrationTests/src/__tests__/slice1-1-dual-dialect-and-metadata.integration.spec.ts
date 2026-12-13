@@ -725,3 +725,16 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         expect(Number(checkpointsParam?.Value)).toBeGreaterThanOrEqual(2);
     });
 });
+
+describe('Weekly digest template wiring', () => {
+    it('binds Collaboration Weekly Digest - Email to a live MJ: User Notification Types row used for Weekly cadence digests', () => {
+        const root = resolve(here, '../../../..');
+        const types = JSON.parse(
+            readFileSync(resolve(root, 'metadata/user-notification-types/.user-notification-types.json'), 'utf8'),
+        ) as Array<{ fields: { Name: string; EmailTemplateID?: string } }>;
+        const weeklyType = types.find(
+            (t) => t.fields.EmailTemplateID === '@lookup:MJ: Templates.Name=Collaboration Weekly Digest - Email',
+        );
+        expect(weeklyType).toBeDefined();
+    });
+});
