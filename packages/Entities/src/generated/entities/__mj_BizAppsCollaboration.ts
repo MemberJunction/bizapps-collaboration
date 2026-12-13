@@ -1062,6 +1062,23 @@ export const mjBizAppsCollaborationSpaceMemberSchema = z.object({
         * * Display Name: Person ID
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)`),
+    ContactPrivacyMode: z.union([z.literal('Inherit'), z.literal('TeamOnly'), z.literal('Private')]).describe(`
+        * * Field Name: ContactPrivacyMode
+        * * Display Name: Contact Privacy Mode
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Inherit
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Inherit
+    *   * TeamOnly
+    *   * Private
+        * * Description: Member-level contact privacy override within the space (Inherit, TeamOnly, or Private).`),
+    HideContactEmailFromParticipants: z.boolean().describe(`
+        * * Field Name: HideContactEmailFromParticipants
+        * * Display Name: Hide Contact Email From Participants
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: When 1, suppresses this member's email and direct contact metadata from Shared-band Space Participants.`),
     Space: z.string().describe(`
         * * Field Name: Space
         * * Display Name: Space
@@ -1493,6 +1510,28 @@ export const mjBizAppsCollaborationSpaceTypeSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Applications (vwApplications.ID)
         * * Description: Optional target MJ Application ID that invited users land in for spaces of this type. NULL defaults to the Collaboration application.`),
+    DefaultAssistantIndexingPolicy: z.union([z.literal('in'), z.literal('self'), z.literal('off')]).describe(`
+        * * Field Name: DefaultAssistantIndexingPolicy
+        * * Display Name: Default Assistant Indexing Policy
+        * * SQL Data Type: nvarchar(10)
+        * * Default Value: in
+    * * Value List Type: List
+    * * Possible Values 
+    *   * in
+    *   * self
+    *   * off
+        * * Description: Default AssistantIndexingPolicy applied when creating new spaces of this type (in, self, or off).`),
+    DefaultContactPrivacyLevel: z.union([z.literal('Standard'), z.literal('TeamOnly'), z.literal('Private')]).describe(`
+        * * Field Name: DefaultContactPrivacyLevel
+        * * Display Name: Default Contact Privacy Level
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Standard
+    *   * TeamOnly
+    *   * Private
+        * * Description: Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, TeamOnly, or Private).`),
     TargetApplication: z.string().nullable().describe(`
         * * Field Name: TargetApplication
         * * Display Name: Target Application
@@ -1615,6 +1654,67 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Collaboration: Space Type Status (vwSpaceTypeStatus.ID)
         * * Description: The status the space is in, one of its type's (SpaceTypeStatus). NULL until the server stamps it: then the type's default while ClosedAt is null, and the type's first terminal status once ClosedAt is set, as fnCollaborationSpaceStatuses derives it.`),
+    PriorityLevel: z.union([z.literal('Low'), z.literal('Normal'), z.literal('High'), z.literal('Critical')]).describe(`
+        * * Field Name: PriorityLevel
+        * * Display Name: Priority Level
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Normal
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Low
+    *   * Normal
+    *   * High
+    *   * Critical
+        * * Description: Execution priority tier for the space (Low, Normal, High, or Critical).`),
+    ObjectiveSummary: z.string().nullable().describe(`
+        * * Field Name: ObjectiveSummary
+        * * Display Name: Objective Summary
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Summary of top-level objectives and OKRs / Key Results anchored to this space.`),
+    KpiTargetSummary: z.string().nullable().describe(`
+        * * Field Name: KpiTargetSummary
+        * * Display Name: KPI Target Summary
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Summary of KPI targets and measurable outcomes tracked for this space.`),
+    CalendarSyncProvider: z.union([z.literal('None'), z.literal('Outlook'), z.literal('Teams'), z.literal('Google')]).describe(`
+        * * Field Name: CalendarSyncProvider
+        * * Display Name: Calendar Sync Provider
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: None
+    * * Value List Type: List
+    * * Possible Values 
+    *   * None
+    *   * Outlook
+    *   * Teams
+    *   * Google
+        * * Description: External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google).`),
+    CalendarSyncBindingID: z.string().nullable().describe(`
+        * * Field Name: CalendarSyncBindingID
+        * * Display Name: Calendar Sync Binding ID
+        * * SQL Data Type: nvarchar(450)
+        * * Description: External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled.`),
+    AssistantIndexingPolicy: z.union([z.literal('in'), z.literal('self'), z.literal('off')]).describe(`
+        * * Field Name: AssistantIndexingPolicy
+        * * Display Name: Assistant Indexing Policy
+        * * SQL Data Type: nvarchar(10)
+        * * Default Value: in
+    * * Value List Type: List
+    * * Possible Values 
+    *   * in
+    *   * self
+    *   * off
+        * * Description: Assistant indexing policy governing vector/search scope: in (included across ancestor/peer retrieval), self (indexed only when querying this space directly), or off (excluded from assistant indexing).`),
+    ContactPrivacyLevel: z.union([z.literal('Standard'), z.literal('TeamOnly'), z.literal('Private')]).describe(`
+        * * Field Name: ContactPrivacyLevel
+        * * Display Name: Contact Privacy Level
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Standard
+    *   * TeamOnly
+    *   * Private
+        * * Description: Contact privacy visibility policy for members in this space (Standard, TeamOnly, or Private).`),
     SpaceType: z.string().describe(`
         * * Field Name: SpaceType
         * * Display Name: Space Type
@@ -3584,6 +3684,39 @@ export class mjBizAppsCollaborationSpaceMemberEntity extends BaseEntity<mjBizApp
     }
 
     /**
+    * * Field Name: ContactPrivacyMode
+    * * Display Name: Contact Privacy Mode
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Inherit
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Inherit
+    *   * TeamOnly
+    *   * Private
+    * * Description: Member-level contact privacy override within the space (Inherit, TeamOnly, or Private).
+    */
+    get ContactPrivacyMode(): 'Inherit' | 'TeamOnly' | 'Private' {
+        return this.Get('ContactPrivacyMode');
+    }
+    set ContactPrivacyMode(value: 'Inherit' | 'TeamOnly' | 'Private') {
+        this.Set('ContactPrivacyMode', value);
+    }
+
+    /**
+    * * Field Name: HideContactEmailFromParticipants
+    * * Display Name: Hide Contact Email From Participants
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: When 1, suppresses this member's email and direct contact metadata from Shared-band Space Participants.
+    */
+    get HideContactEmailFromParticipants(): boolean {
+        return this.Get('HideContactEmailFromParticipants');
+    }
+    set HideContactEmailFromParticipants(value: boolean) {
+        this.Set('HideContactEmailFromParticipants', value);
+    }
+
+    /**
     * * Field Name: Space
     * * Display Name: Space
     * * SQL Data Type: nvarchar(200)
@@ -4727,6 +4860,44 @@ export class mjBizAppsCollaborationSpaceTypeEntity extends BaseEntity<mjBizAppsC
     }
 
     /**
+    * * Field Name: DefaultAssistantIndexingPolicy
+    * * Display Name: Default Assistant Indexing Policy
+    * * SQL Data Type: nvarchar(10)
+    * * Default Value: in
+    * * Value List Type: List
+    * * Possible Values 
+    *   * in
+    *   * self
+    *   * off
+    * * Description: Default AssistantIndexingPolicy applied when creating new spaces of this type (in, self, or off).
+    */
+    get DefaultAssistantIndexingPolicy(): 'in' | 'self' | 'off' {
+        return this.Get('DefaultAssistantIndexingPolicy');
+    }
+    set DefaultAssistantIndexingPolicy(value: 'in' | 'self' | 'off') {
+        this.Set('DefaultAssistantIndexingPolicy', value);
+    }
+
+    /**
+    * * Field Name: DefaultContactPrivacyLevel
+    * * Display Name: Default Contact Privacy Level
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Standard
+    *   * TeamOnly
+    *   * Private
+    * * Description: Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, TeamOnly, or Private).
+    */
+    get DefaultContactPrivacyLevel(): 'Standard' | 'TeamOnly' | 'Private' {
+        return this.Get('DefaultContactPrivacyLevel');
+    }
+    set DefaultContactPrivacyLevel(value: 'Standard' | 'TeamOnly' | 'Private') {
+        this.Set('DefaultContactPrivacyLevel', value);
+    }
+
+    /**
     * * Field Name: TargetApplication
     * * Display Name: Target Application
     * * SQL Data Type: nvarchar(100)
@@ -5122,6 +5293,123 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     }
     set StatusID(value: string | null) {
         this.Set('StatusID', value);
+    }
+
+    /**
+    * * Field Name: PriorityLevel
+    * * Display Name: Priority Level
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Normal
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Low
+    *   * Normal
+    *   * High
+    *   * Critical
+    * * Description: Execution priority tier for the space (Low, Normal, High, or Critical).
+    */
+    get PriorityLevel(): 'Low' | 'Normal' | 'High' | 'Critical' {
+        return this.Get('PriorityLevel');
+    }
+    set PriorityLevel(value: 'Low' | 'Normal' | 'High' | 'Critical') {
+        this.Set('PriorityLevel', value);
+    }
+
+    /**
+    * * Field Name: ObjectiveSummary
+    * * Display Name: Objective Summary
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Summary of top-level objectives and OKRs / Key Results anchored to this space.
+    */
+    get ObjectiveSummary(): string | null {
+        return this.Get('ObjectiveSummary');
+    }
+    set ObjectiveSummary(value: string | null) {
+        this.Set('ObjectiveSummary', value);
+    }
+
+    /**
+    * * Field Name: KpiTargetSummary
+    * * Display Name: KPI Target Summary
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Summary of KPI targets and measurable outcomes tracked for this space.
+    */
+    get KpiTargetSummary(): string | null {
+        return this.Get('KpiTargetSummary');
+    }
+    set KpiTargetSummary(value: string | null) {
+        this.Set('KpiTargetSummary', value);
+    }
+
+    /**
+    * * Field Name: CalendarSyncProvider
+    * * Display Name: Calendar Sync Provider
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: None
+    * * Value List Type: List
+    * * Possible Values 
+    *   * None
+    *   * Outlook
+    *   * Teams
+    *   * Google
+    * * Description: External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google).
+    */
+    get CalendarSyncProvider(): 'None' | 'Outlook' | 'Teams' | 'Google' {
+        return this.Get('CalendarSyncProvider');
+    }
+    set CalendarSyncProvider(value: 'None' | 'Outlook' | 'Teams' | 'Google') {
+        this.Set('CalendarSyncProvider', value);
+    }
+
+    /**
+    * * Field Name: CalendarSyncBindingID
+    * * Display Name: Calendar Sync Binding ID
+    * * SQL Data Type: nvarchar(450)
+    * * Description: External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled.
+    */
+    get CalendarSyncBindingID(): string | null {
+        return this.Get('CalendarSyncBindingID');
+    }
+    set CalendarSyncBindingID(value: string | null) {
+        this.Set('CalendarSyncBindingID', value);
+    }
+
+    /**
+    * * Field Name: AssistantIndexingPolicy
+    * * Display Name: Assistant Indexing Policy
+    * * SQL Data Type: nvarchar(10)
+    * * Default Value: in
+    * * Value List Type: List
+    * * Possible Values 
+    *   * in
+    *   * self
+    *   * off
+    * * Description: Assistant indexing policy governing vector/search scope: in (included across ancestor/peer retrieval), self (indexed only when querying this space directly), or off (excluded from assistant indexing).
+    */
+    get AssistantIndexingPolicy(): 'in' | 'self' | 'off' {
+        return this.Get('AssistantIndexingPolicy');
+    }
+    set AssistantIndexingPolicy(value: 'in' | 'self' | 'off') {
+        this.Set('AssistantIndexingPolicy', value);
+    }
+
+    /**
+    * * Field Name: ContactPrivacyLevel
+    * * Display Name: Contact Privacy Level
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Standard
+    *   * TeamOnly
+    *   * Private
+    * * Description: Contact privacy visibility policy for members in this space (Standard, TeamOnly, or Private).
+    */
+    get ContactPrivacyLevel(): 'Standard' | 'TeamOnly' | 'Private' {
+        return this.Get('ContactPrivacyLevel');
+    }
+    set ContactPrivacyLevel(value: 'Standard' | 'TeamOnly' | 'Private') {
+        this.Set('ContactPrivacyLevel', value);
     }
 
     /**

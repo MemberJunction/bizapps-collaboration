@@ -410,6 +410,63 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         expect(imageUrlPg).toContain('"spDeleteSpace"');
         expect(imageUrlPg).toContain('"trg_update_space"');
         expect(imageUrlPg).toContain('p_imageurl_clear');
+
+        // Verify Phase 1 dual-dialect parity (Priorities/OKRs/KPIs, Outlook/Teams calendar sync, Assistant indexing in/self/off, contact privacy)
+        const phase1SqlName = 'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql';
+        const phase1PgName = 'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql';
+        const phase1Sql = readFileSync(resolve(sqlDir, phase1SqlName), 'utf8');
+        const phase1Pg = readFileSync(resolve(pgDir, phase1PgName), 'utf8');
+
+        for (const constraintName of [
+            'CK_Space_PriorityLevel',
+            'CK_Space_CalendarSyncProvider',
+            'CK_Space_AssistantIndexingPolicy',
+            'CK_Space_ContactPrivacyLevel',
+            'CK_SpaceType_DefaultAssistantIndexingPolicy',
+            'CK_SpaceType_DefaultContactPrivacyLevel',
+            'CK_SpaceMember_ContactPrivacyMode',
+        ]) {
+            expect(phase1Sql).toContain(constraintName);
+            expect(phase1Pg).toContain(constraintName);
+        }
+
+        for (const entityFieldId of [
+            'd4bfa1dd-6acf-4244-8020-56257758731d',
+            'af226004-fcc7-4ce3-a3e4-3a27fff95521',
+            '60b8e113-95f5-466d-8608-1934bb325465',
+            'a801a037-eb6b-4bf9-acc4-84e8e686ed84',
+            'd3b4e464-bdc8-4c09-9a17-4f5dcd7cc970',
+            '99af4b49-7226-4157-bbfd-7273a8ab033d',
+            '5232240b-88e0-4d5e-9dad-64a0832aaa00',
+            '9fe29b88-6883-495a-9246-a32e6667f649',
+            '4f0507e1-a819-4a26-80f3-2d1d07711083',
+            'b4aaa5d1-555e-4467-a125-05583595d958',
+            '4e249cc1-b2e1-4af6-9cf4-3bddaa723dc9',
+        ]) {
+            expect(phase1Sql).toContain(entityFieldId);
+            expect(phase1Pg).toContain(entityFieldId);
+        }
+
+        for (const routine of [
+            '"vwSpaces"',
+            '"vwSpaceTypes"',
+            '"vwSpaceMembers"',
+            '"spCreateSpace"',
+            '"spUpdateSpace"',
+            '"spDeleteSpace"',
+            '"spCreateSpaceType"',
+            '"spUpdateSpaceType"',
+            '"spDeleteSpaceType"',
+            '"spCreateSpaceMember"',
+            '"spUpdateSpaceMember"',
+            '"spDeleteSpaceMember"',
+            '"trg_update_space"',
+            '"trg_update_space_type"',
+            '"trg_update_space_member"',
+            'WITH (security_invoker = true)',
+        ]) {
+            expect(phase1Pg).toContain(routine);
+        }
     });
 
     it('REQ-1.1.2 & REQ-1.1.3: verifies declarative templates, disabled digest scheduled jobs, notification types, action registration, and DefaultNavItems parity', () => {

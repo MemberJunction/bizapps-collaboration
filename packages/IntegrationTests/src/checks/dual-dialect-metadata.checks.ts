@@ -132,11 +132,66 @@ const checks: NamedCheck[] = [
             Assert(imageUrlPg.includes('"spDeleteSpace"'), 'Space_ImageURL.pg.sql must define spDeleteSpace');
             Assert(imageUrlPg.includes('"trg_update_space"'), 'Space_ImageURL.pg.sql must define trg_update_space');
 
-            // Verify Space.ImageURL exists on live Space entity metadata
+            // Verify Space.ImageURL and Phase 1 fields across Space, SpaceType, and SpaceMember
+            const phase1Pg = readFileSync(
+                resolve(pgDir, 'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql'),
+                'utf8',
+            );
+            for (const marker of [
+                '"PriorityLevel"',
+                '"ObjectiveSummary"',
+                '"KpiTargetSummary"',
+                '"CalendarSyncProvider"',
+                '"CalendarSyncBindingID"',
+                '"AssistantIndexingPolicy"',
+                '"ContactPrivacyLevel"',
+                '"DefaultAssistantIndexingPolicy"',
+                '"DefaultContactPrivacyLevel"',
+                '"ContactPrivacyMode"',
+                '"HideContactEmailFromParticipants"',
+                'CK_Space_AssistantIndexingPolicy',
+                'CK_SpaceType_DefaultAssistantIndexingPolicy',
+                'CK_SpaceMember_ContactPrivacyMode',
+                'WITH (security_invoker = true)',
+            ]) {
+                Assert(phase1Pg.includes(marker), `Phase 1 PG migration missing ${marker}`);
+            }
+
             const spaceEntity = ctx.Provider.EntityByName(SPACE_ENTITY);
             Assert(!!spaceEntity, 'Space entity must be loaded in metadata');
-            const imageUrlField = spaceEntity!.Fields.find((f) => f.Name === 'ImageURL');
-            Assert(!!imageUrlField, 'Space.ImageURL EntityField must be registered on live database');
+            for (const fieldName of [
+                'ImageURL',
+                'PriorityLevel',
+                'ObjectiveSummary',
+                'KpiTargetSummary',
+                'CalendarSyncProvider',
+                'CalendarSyncBindingID',
+                'AssistantIndexingPolicy',
+                'ContactPrivacyLevel',
+            ]) {
+                Assert(
+                    !!spaceEntity!.Fields.find((f) => f.Name === fieldName),
+                    `Space.${fieldName} EntityField must be registered on live database`,
+                );
+            }
+
+            const spaceTypeEntity = ctx.Provider.EntityByName(SPACE_TYPE_ENTITY);
+            Assert(!!spaceTypeEntity, 'SpaceType entity must be loaded in metadata');
+            for (const fieldName of ['DefaultAssistantIndexingPolicy', 'DefaultContactPrivacyLevel']) {
+                Assert(
+                    !!spaceTypeEntity!.Fields.find((f) => f.Name === fieldName),
+                    `SpaceType.${fieldName} EntityField must be registered on live database`,
+                );
+            }
+
+            const spaceMemberEntity = ctx.Provider.EntityByName(SPACE_MEMBER_ENTITY);
+            Assert(!!spaceMemberEntity, 'SpaceMember entity must be loaded in metadata');
+            for (const fieldName of ['ContactPrivacyMode', 'HideContactEmailFromParticipants']) {
+                Assert(
+                    !!spaceMemberEntity!.Fields.find((f) => f.Name === fieldName),
+                    `SpaceMember.${fieldName} EntityField must be registered on live database`,
+                );
+            }
         },
     },
     {

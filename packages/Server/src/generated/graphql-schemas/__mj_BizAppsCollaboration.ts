@@ -2327,6 +2327,13 @@ export class mjBizAppsCollaborationSpaceMember_ {
     @MaxLength(36)
     PersonID?: string;
         
+    @Field({nullable: true, description: "Member-level contact privacy override within the space (Inherit, TeamOnly, or Private)."}) 
+    @MaxLength(20)
+    ContactPrivacyMode?: string;
+        
+    @Field(() => Boolean, {nullable: true, description: "When 1, suppresses this member's email and direct contact metadata from Shared-band Space Participants."}) 
+    HideContactEmailFromParticipants?: boolean;
+        
     @Field({nullable: true}) 
     @MaxLength(200)
     Space?: string;
@@ -2377,6 +2384,12 @@ export class CreatemjBizAppsCollaborationSpaceMemberInput {
     @Field({ nullable: true })
     PersonID: string | null;
 
+    @Field({ nullable: true })
+    ContactPrivacyMode?: string;
+
+    @Field(() => Boolean, { nullable: true })
+    HideContactEmailFromParticipants?: boolean;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -2410,6 +2423,12 @@ export class UpdatemjBizAppsCollaborationSpaceMemberInput {
 
     @Field({ nullable: true })
     PersonID?: string | null;
+
+    @Field({ nullable: true })
+    ContactPrivacyMode?: string;
+
+    @Field(() => Boolean, { nullable: true })
+    HideContactEmailFromParticipants?: boolean;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -3287,6 +3306,14 @@ export class mjBizAppsCollaborationSpaceType_ {
     @MaxLength(36)
     TargetApplicationID?: string;
         
+    @Field({nullable: true, description: "Default AssistantIndexingPolicy applied when creating new spaces of this type (in, self, or off)."}) 
+    @MaxLength(10)
+    DefaultAssistantIndexingPolicy?: string;
+        
+    @Field({nullable: true, description: "Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, TeamOnly, or Private)."}) 
+    @MaxLength(20)
+    DefaultContactPrivacyLevel?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(100)
     TargetApplication?: string;
@@ -3373,6 +3400,12 @@ export class CreatemjBizAppsCollaborationSpaceTypeInput {
     @Field({ nullable: true })
     TargetApplicationID: string | null;
 
+    @Field({ nullable: true })
+    DefaultAssistantIndexingPolicy?: string;
+
+    @Field({ nullable: true })
+    DefaultContactPrivacyLevel?: string;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -3454,6 +3487,12 @@ export class UpdatemjBizAppsCollaborationSpaceTypeInput {
 
     @Field({ nullable: true })
     TargetApplicationID?: string | null;
+
+    @Field({ nullable: true })
+    DefaultAssistantIndexingPolicy?: string;
+
+    @Field({ nullable: true })
+    DefaultContactPrivacyLevel?: string;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -3623,6 +3662,34 @@ export class mjBizAppsCollaborationSpace_ {
     @MaxLength(36)
     StatusID?: string;
         
+    @Field({nullable: true, description: "Execution priority tier for the space (Low, Normal, High, or Critical)."}) 
+    @MaxLength(20)
+    PriorityLevel?: string;
+        
+    @Field({nullable: true, description: "Summary of top-level objectives and OKRs / Key Results anchored to this space."}) 
+    @MaxLength(500)
+    ObjectiveSummary?: string;
+        
+    @Field({nullable: true, description: "Summary of KPI targets and measurable outcomes tracked for this space."}) 
+    @MaxLength(500)
+    KpiTargetSummary?: string;
+        
+    @Field({nullable: true, description: "External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google)."}) 
+    @MaxLength(20)
+    CalendarSyncProvider?: string;
+        
+    @Field({nullable: true, description: "External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled."}) 
+    @MaxLength(450)
+    CalendarSyncBindingID?: string;
+        
+    @Field({nullable: true, description: "Assistant indexing policy governing vector/search scope: in (included across ancestor/peer retrieval), self (indexed only when querying this space directly), or off (excluded from assistant indexing)."}) 
+    @MaxLength(10)
+    AssistantIndexingPolicy?: string;
+        
+    @Field({nullable: true, description: "Contact privacy visibility policy for members in this space (Standard, TeamOnly, or Private)."}) 
+    @MaxLength(20)
+    ContactPrivacyLevel?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(200)
     SpaceType?: string;
@@ -3703,6 +3770,27 @@ export class CreatemjBizAppsCollaborationSpaceInput {
     @Field({ nullable: true })
     StatusID: string | null;
 
+    @Field({ nullable: true })
+    PriorityLevel?: string;
+
+    @Field({ nullable: true })
+    ObjectiveSummary: string | null;
+
+    @Field({ nullable: true })
+    KpiTargetSummary: string | null;
+
+    @Field({ nullable: true })
+    CalendarSyncProvider?: string;
+
+    @Field({ nullable: true })
+    CalendarSyncBindingID: string | null;
+
+    @Field({ nullable: true })
+    AssistantIndexingPolicy?: string;
+
+    @Field({ nullable: true })
+    ContactPrivacyLevel?: string;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -3766,6 +3854,27 @@ export class UpdatemjBizAppsCollaborationSpaceInput {
 
     @Field({ nullable: true })
     StatusID?: string | null;
+
+    @Field({ nullable: true })
+    PriorityLevel?: string;
+
+    @Field({ nullable: true })
+    ObjectiveSummary?: string | null;
+
+    @Field({ nullable: true })
+    KpiTargetSummary?: string | null;
+
+    @Field({ nullable: true })
+    CalendarSyncProvider?: string;
+
+    @Field({ nullable: true })
+    CalendarSyncBindingID?: string | null;
+
+    @Field({ nullable: true })
+    AssistantIndexingPolicy?: string;
+
+    @Field({ nullable: true })
+    ContactPrivacyLevel?: string;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
