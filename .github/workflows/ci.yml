@@ -105,7 +105,7 @@ jobs:
         if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/MJ
-          ref: 3706d7eb22f21a7e6eecee2358d250e01f385d31
+          ref: 62992f3c066b89768bd97a42b083af90e040de51
           path: .ci/MJ
           # MJ's prompt templates @include files under these generated-for-prompt folders, so the push needs them too.
           sparse-checkout: |
@@ -117,7 +117,7 @@ jobs:
         if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-common
-          ref: 5f1d764a153a17cb8f9bf48fed45cce06da39157
+          ref: 8499832642b1e4fc434a95128c3804a8b01a7944
           path: .ci/bizapps-common
           sparse-checkout: |
             migrations
@@ -126,7 +126,7 @@ jobs:
         if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-tasks
-          ref: 1b3bedb237e852e4f91ceb12d4256103e88c1286
+          ref: 91966fa12f3d9ccb591ac1e0927a61516f20edea
           path: .ci/bizapps-tasks
           sparse-checkout: |
             migrations

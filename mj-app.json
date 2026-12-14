@@ -11,14 +11,15 @@
     "url": "https://memberjunction.com"
   },
   "repository": "https://github.com/MemberJunction/bizapps-collaboration",
-  "mjVersionRange": ">=6.3.0-edge.1 <7.0.0",
+  "line": "6.3",
+  "mjVersionRange": ">=6.3.0-edge.4 <6.4.0",
   "dependencies": {
     "mj-bizapps-common": {
-      "version": ">=5.65.0 <7.0.0",
+      "version": ">=7.0.0 <8.0.0",
       "repository": "https://github.com/MemberJunction/bizapps-common"
     },
     "mj-bizapps-tasks": {
-      "version": ">=1.14.0 <7.0.0",
+      "version": ">=7.0.0 <8.0.0",
       "repository": "https://github.com/MemberJunction/bizapps-tasks"
     }
   },
