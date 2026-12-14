@@ -23,6 +23,10 @@ export interface RoleFlags {
     isOwnerRole: boolean;
     /** May place and move items. Guest is false. Client members are true without the team band. */
     canContribute: boolean;
+    /** Authorized signatory right to approve governed operational flows routed to Shared/Tiered bands. */
+    canApproveGovernedFlows?: boolean;
+    /** Authorized signatory right to modify per-flow governance gates or autonomy presets. */
+    canManageGovernanceGates?: boolean;
 }
 
 export interface MemberSnapshot {

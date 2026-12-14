@@ -56,6 +56,12 @@ export { CollabSpaceDataComponent } from './lib/space-data.component';
 export { CollabItemRowComponent } from './lib/item-row.component';
 export { CollabAskBoxComponent } from './lib/ask-box.component';
 export { CollabNeedsYouCardComponent } from './lib/needs-you-card.component';
+export {
+    CollabGovernedApprovalCardComponent,
+    type GovernedApprovalCardModel,
+    type GovernedApprovalDecisionEvent,
+    type GovernedApprovalRiskClass,
+} from './lib/governed-approval-card.component';
 export { CollabItemPreviewComponent } from './lib/item-preview.component';
 export { CollabShareCheckComponent } from './lib/share-check.component';
 export { CollabSpaceOverviewComponent, RoomMiniMessage, SubSpaceSummary } from './lib/space-overview.component';
