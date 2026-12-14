@@ -428,7 +428,7 @@ export async function runUpdateContactPrivacy(
     if (input.ContactPrivacyMode !== undefined && !isContactPrivacyMode(input.ContactPrivacyMode)) {
         throw new RemoteOperationError(
             'VALIDATION_ERROR',
-            'ContactPrivacyMode must be Inherit, Visible, TeamOnly, or Hidden.',
+            'ContactPrivacyMode must be Inherit, Standard, TeamOnly, or Private.',
         );
     }
 

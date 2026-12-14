@@ -23,7 +23,7 @@ import {
     type UserInfo,
     WellKnownUserSource,
 } from '@memberjunction/core';
-import type { MJArtifactEntity, MJArtifactVersionEntity } from '@memberjunction/core-entities';
+import { ArtifactPermissionEngine, type MJArtifactEntity, type MJArtifactVersionEntity } from '@memberjunction/core-entities';
 import { BaseSingleton, MJGlobal, NormalizeUUID, RegisterClass, UUIDMap, UUIDsEqual, UUIDSet } from '@memberjunction/global';
 import {
     applyShareCheckRedactions,
@@ -292,6 +292,95 @@ interface SimpleArtifactRow {
     TypeID: string;
     Description?: string | null;
     Visibility?: string | null;
+    UserID?: string | null;
+    DelegateEntityID?: string | null;
+    DelegateRecordID?: string | null;
+}
+
+/**
+ * Verifies that `actingUser` may mutate the underlying `MJ: Artifacts` record referenced by `item`
+ * before a server RPC writes to `MJ: Artifacts` or `MJ: Artifact Versions` as `privilegedUser`.
+ *
+ * Allowed strictly when either:
+ * 1. The artifact is delegated to this exact `SpaceItem` (`DelegateEntityID = Space Items` and
+ *    `DelegateRecordID = item.ID`), in which case the caller's already-verified space contribute +
+ *    band + read-only checks govern the write; OR
+ * 2. `ArtifactPermissionEngine.Instance.ResolvePermissions(provider, artifactId, actingUser)`
+ *    explicitly grants `CanEdit: true` (e.g., artifact owner or direct/collection Edit share).
+ *
+ * Fails closed on any permission-resolution error so a contributor who merely filed a read-only
+ * artifact into a space cannot rename or overwrite it via `privilegedUser`.
+ */
+async function assertCallerCanMutateFiledArtifact(
+    provider: IMetadataProvider,
+    rv: RunView,
+    actingUser: UserInfo,
+    privilegedUser: UserInfo,
+    item: SimpleSpaceItemRow,
+    artifactId: string,
+    dialect: SqlDialect,
+): Promise<SimpleArtifactRow> {
+    const artifactRes = await rv.RunView<SimpleArtifactRow>(
+        {
+            EntityName: ARTIFACTS_ENTITY,
+            ExtraFilter: buildUuidEqualsFilter('ID', artifactId, dialect),
+            Fields: ['ID', 'Name', 'TypeID', 'Description', 'Visibility', 'UserID', 'DelegateEntityID', 'DelegateRecordID'],
+            ResultType: 'simple',
+            MaxRows: 1,
+        },
+        privilegedUser,
+    );
+    if (!artifactRes.Success) {
+        throw new RemoteOperationError(
+            'EXECUTION_ERROR',
+            `Failed to load artifact ${artifactId}: ${artifactRes.ErrorMessage ?? 'unknown error'}`,
+        );
+    }
+    const artifactRow = artifactRes.Results?.[0];
+    if (!artifactRow) {
+        throw new RemoteOperationError('NOT_FOUND', `Artifact ${artifactId} was not found.`);
+    }
+
+    const itemsEntity = provider.EntityByName(SPACE_ITEMS_ENTITY);
+    const isDelegatedToThisItem = Boolean(
+        itemsEntity &&
+        artifactRow.DelegateEntityID &&
+        artifactRow.DelegateRecordID &&
+        UUIDsEqual(artifactRow.DelegateEntityID, itemsEntity.ID) &&
+        UUIDsEqual(artifactRow.DelegateRecordID, item.ID),
+    );
+    if (isDelegatedToThisItem) {
+        return artifactRow;
+    }
+
+    const isUndelegatedAuthor = Boolean(
+        !artifactRow.DelegateEntityID &&
+        !artifactRow.DelegateRecordID &&
+        artifactRow.UserID &&
+        UUIDsEqual(artifactRow.UserID, actingUser.ID),
+    );
+    if (isUndelegatedAuthor) {
+        return artifactRow;
+    }
+
+    let canEdit = false;
+    try {
+        const resolved = await ArtifactPermissionEngine.Instance.ResolvePermissions(provider, artifactId, actingUser);
+        canEdit = resolved?.CanEdit === true;
+    } catch (err) {
+        LogError(
+            `assertCallerCanMutateFiledArtifact: ArtifactPermissionEngine.ResolvePermissions failed for artifact ${artifactId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        canEdit = false;
+    }
+
+    if (!canEdit) {
+        throw new RemoteOperationError(
+            'FORBIDDEN',
+            'Caller does not have edit permission on this artifact; only artifacts delegated to this Space Item or editable by the caller may be modified.',
+        );
+    }
+    return artifactRow;
 }
 
 interface SimpleArtifactVersionRow {
@@ -1600,6 +1689,8 @@ export async function runRollbackSpaceDocVersion(
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceItem does not reference a valid Artifact ID.');
     }
 
+    await assertCallerCanMutateFiledArtifact(provider, rv, actingUser, privilegedUser, item, itemArtifactId, dialect);
+
     const targetRes = await rv.RunView<SimpleArtifactVersionRow>(
         {
             EntityName: ARTIFACT_VERSIONS_ENTITY,
@@ -2004,26 +2095,15 @@ export async function runUpdateSpaceDoc(
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceItem does not reference a valid Artifact ID.');
     }
 
-    const artifactRes = await rv.RunView<SimpleArtifactRow>(
-        {
-            EntityName: ARTIFACTS_ENTITY,
-            ExtraFilter: buildUuidEqualsFilter('ID', artifactId, dialect),
-            Fields: ['ID', 'Name', 'TypeID', 'Description', 'Visibility'],
-            ResultType: 'simple',
-            MaxRows: 1,
-        },
+    const artifactRow = await assertCallerCanMutateFiledArtifact(
+        provider,
+        rv,
+        actingUser,
         privilegedUser,
+        item,
+        artifactId,
+        dialect,
     );
-    if (!artifactRes.Success) {
-        throw new RemoteOperationError(
-            'EXECUTION_ERROR',
-            `Failed to load artifact ${artifactId}: ${artifactRes.ErrorMessage ?? 'unknown error'}`,
-        );
-    }
-    const artifactRow = artifactRes.Results?.[0];
-    if (!artifactRow) {
-        throw new RemoteOperationError('NOT_FOUND', `Artifact ${artifactId} was not found.`);
-    }
 
     const latestVersionNumber = await resolveLatestVersionNumber(rv, artifactId, privilegedUser, dialect);
     const nextVersionNumber = latestVersionNumber + 1;

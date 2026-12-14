@@ -79,6 +79,19 @@ export class RunScopedSpaceDigestsAction extends BaseAction {
             };
         }
 
+        const provider: IMetadataProvider = params.Provider ?? Metadata.Provider;
+        const userType = (params.ContextUser.Type ?? '').trim().toLowerCase();
+        const isElevatedSystemOrOwner = userType === 'owner' || userType === 'system';
+        const isSpaceAdmin = isElevatedSystemOrOwner ||
+            CollaborationEngine.Instance.UserMayAdministerSpaces(params.ContextUser, provider);
+        if (!isSpaceAdmin) {
+            return {
+                Success: false,
+                ResultCode: 'UNAUTHORIZED',
+                Message: 'Run scoped space digests requires an Owner, System, or Administer Spaces caller.',
+            };
+        }
+
         const rawCadence = extractOptionalString(params.Params, 'Cadence');
         let cadence: SpaceDigestCadence = 'Daily';
         if (rawCadence !== null) {
@@ -123,8 +136,6 @@ export class RunScopedSpaceDigestsAction extends BaseAction {
                 Message: `Invalid ForceWindow '${parsedForceWindow.raw}'. Expected a boolean value.`,
             };
         }
-
-        const provider: IMetadataProvider = params.Provider ?? Metadata.Provider;
 
         let outcome;
         try {

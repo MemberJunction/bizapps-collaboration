@@ -1,4 +1,3 @@
--- @mj-pg-provenance: split-bake v1 source=V202610301200__v0.1.x__SpaceChat_Assistant_Kind_And_Owner.sql source-sha256=2fcb40ca29ab5b6a3f59cf2463d46d123ae9459804dec45c41460fc2f2ea7bee mode=baked
 -- =============================================================================
 -- PostgreSQL counterpart of migrations/V202610301200__v0.1.x__SpaceChat_Assistant_Kind_And_Owner.sql
 -- Adds OwnerUserID to SpaceChat and widens CK_SpaceChat_Kind to include

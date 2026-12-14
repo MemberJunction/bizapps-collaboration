@@ -404,5 +404,33 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
         });
         assert.equal(withoutBase.ShouldDeliver, true);
         assert.equal(withoutBase.Payload?.TemplateData.DeepLinkUrl, null);
+
+        // Unsafe URL schemes (javascript:, data:, protocol-relative //) are rejected fail-closed
+        const unsafeExplicit = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000096', MetadataJSON: JSON.stringify({ DeepLinkUrl: 'javascript:alert(1)' }) })],
+            Cadence: 'Daily',
+            DeepLinkUrl: 'javascript:alert(1)',
+        });
+        assert.equal(unsafeExplicit.ShouldDeliver, true);
+        assert.equal(unsafeExplicit.Payload?.TemplateData.DeepLinkUrl, null);
+
+        const unsafeProtoRel = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000097' })],
+            Cadence: 'Daily',
+            DeepLinkUrl: '//evil.example.com/phish',
+        });
+        assert.equal(unsafeProtoRel.ShouldDeliver, true);
+        assert.equal(unsafeProtoRel.Payload?.TemplateData.DeepLinkUrl, null);
+
+        const safeRelative = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000098' })],
+            Cadence: 'Daily',
+            DeepLinkUrl: `/spaces/${SPACE_A}`,
+        });
+        assert.equal(safeRelative.ShouldDeliver, true);
+        assert.equal(safeRelative.Payload?.TemplateData.DeepLinkUrl, `/spaces/${SPACE_A}`);
     });
 });

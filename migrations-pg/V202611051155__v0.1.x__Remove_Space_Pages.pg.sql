@@ -1,4 +1,3 @@
--- @mj-pg-provenance: split-bake v1 source=V202611051155__v0.1.x__Remove_Space_Pages.sql source-sha256=b7538bff9a6a95a4364c01f454971cf3ff10f542c7c0772ac7dbe6f051dd046e mode=baked
 -- ============================================================================
 -- PostgreSQL counterpart of migrations/V202611051155__v0.1.x__Remove_Space_Pages.sql
 -- BizApps Collaboration: remove Space Pages

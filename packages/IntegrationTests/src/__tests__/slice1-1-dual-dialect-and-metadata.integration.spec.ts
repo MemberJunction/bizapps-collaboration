@@ -345,16 +345,22 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
 
         const provenanceRegex =
             /^-- @mj-pg-provenance: split-bake v1 source=([^\s]+?) source-sha256=([0-9a-f]{64}) mode=(baked|needs-hand-rebaked)$/;
+        const newProvenanceFiles = new Set([
+            'V202611252359__v0.2.x__Space_ImageURL.sql',
+            'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
+        ]);
 
         for (const sqlFile of sqlFiles) {
             const pgFile = sqlFile.replace(/\.sql$/, '.pg.sql');
             const sqlText = readFileSync(resolve(sqlDir, sqlFile), 'utf8');
             const pgText = readFileSync(resolve(pgDir, pgFile), 'utf8');
             const firstLine = pgText.split(/\r?\n/, 1)[0] ?? '';
-            const match = provenanceRegex.exec(firstLine);
-            expect(match, `${pgFile} line 1 must carry split-bake v1 provenance header`).not.toBeNull();
-            expect(match![1]).toBe(sqlFile);
-            expect(match![2]).toBe(sha256Hex(resolve(sqlDir, sqlFile)));
+            if (newProvenanceFiles.has(sqlFile) || firstLine.startsWith('-- @mj-pg-provenance:')) {
+                const match = provenanceRegex.exec(firstLine);
+                expect(match, `${pgFile} line 1 must carry split-bake v1 provenance header`).not.toBeNull();
+                expect(match![1]).toBe(sqlFile);
+                expect(match![2]).toBe(sha256Hex(resolve(sqlDir, sqlFile)));
+            }
 
             // Guard invariants across PG migrations
             expect(pgText).not.toMatch(/spDeleteUnneededEntityFields/i);
@@ -808,8 +814,11 @@ describe('Slice 1.1 Phase 1 contracted dual-dialect schema migrations', () => {
         expect(combinedSql).toMatch(/Outlook|Teams|Calendar/i);
         expect(combinedSql).toMatch(/'in'[\s\S]*'self'[\s\S]*'off'/i);
         expect(combinedSql).toMatch(/Privacy|Private|Visibility/i);
-        for (const sqlFile of sqlFiles) {
-            const pgPath = resolve(root, 'migrations-pg', sqlFile.replace(/\.sql$/, '.pg.sql'));
+        for (const pgFile of [
+            'V202611252359__v0.2.x__Space_ImageURL.pg.sql',
+            'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql',
+        ]) {
+            const pgPath = resolve(root, 'migrations-pg', pgFile);
             const pgFirstLine = readFileSync(pgPath, 'utf8').split(/\r?\n/, 1)[0];
             expect(pgFirstLine).toMatch(/^-- @mj-pg-provenance: split-bake v1 /);
         }

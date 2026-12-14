@@ -694,16 +694,40 @@ function buildDigestSummaryText(
     return { title, subject, message, spaceCount };
 }
 
+/**
+ * Validates that a digest deep-link URL uses a safe scheme (`https:`, `http:`, or a single-slash
+ * relative path such as `/spaces/...`) before placing it into an email template `href`.
+ * Rejects `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control characters.
+ */
+export function sanitizeDigestDeepLinkUrl(raw: string | null | undefined): string | null {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+    if (trimmed.startsWith('/')) {
+        return trimmed.startsWith('//') ? null : trimmed;
+    }
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return trimmed;
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
 function resolveDigestDeepLinkUrl(
     primarySpaceId: string | null,
     spaceCount: number,
     input: AssembleDigestForRecipientInput,
     fallbackItemDeepLinkUrl: string | null,
 ): string | null {
-    const explicit = input.DeepLinkUrl?.trim();
+    const explicit = sanitizeDigestDeepLinkUrl(input.DeepLinkUrl);
     if (explicit) return explicit;
 
-    const spaceBase = input.SpaceBaseUrl?.trim().replace(/\/+$/, '');
+    const spaceBase = sanitizeDigestDeepLinkUrl(input.SpaceBaseUrl?.trim().replace(/\/+$/, ''));
     if (spaceBase) {
         if (primarySpaceId && spaceCount <= 1) {
             return spaceBase.toLowerCase().includes(primarySpaceId.toLowerCase())
@@ -713,14 +737,14 @@ function resolveDigestDeepLinkUrl(
         return spaceBase;
     }
 
-    const appBase = input.AppBaseUrl?.trim().replace(/\/+$/, '');
+    const appBase = sanitizeDigestDeepLinkUrl(input.AppBaseUrl?.trim().replace(/\/+$/, ''));
     if (appBase) {
         return primarySpaceId && spaceCount <= 1
             ? `${appBase}/spaces/${primarySpaceId}`
             : `${appBase}/spaces`;
     }
 
-    return fallbackItemDeepLinkUrl;
+    return sanitizeDigestDeepLinkUrl(fallbackItemDeepLinkUrl);
 }
 
 /**

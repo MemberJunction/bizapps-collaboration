@@ -395,6 +395,16 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
         assert.equal(missingUserRes.Success, false);
         assert.equal(missingUserRes.ResultCode, 'UNAUTHORIZED');
 
+        const nonAdminMember = makeUser(MEMBER_USER_ID, 'User');
+        const nonAdminRes = await action.Run({
+            Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+            Filters: [],
+            ContextUser: nonAdminMember,
+            Action: actionMeta,
+        });
+        assert.equal(nonAdminRes.Success, false);
+        assert.equal(nonAdminRes.ResultCode, 'UNAUTHORIZED');
+
         const admin = makeUser(ADMIN_USER_ID, 'Owner');
         const badCadenceRes = await action.Run({
             Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Hourly' }],

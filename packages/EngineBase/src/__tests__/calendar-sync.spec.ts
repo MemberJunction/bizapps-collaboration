@@ -343,6 +343,19 @@ describe('Calendar Sync & Teams Auto-Link BaseRemotableOperation RPCs', () => {
                 ownerBridge,
             ),
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        await expect(
+            runUpdateCalendarConnection(
+                provider,
+                makeUser(OWNER_ID),
+                {
+                    Patch: { outlookConnected: true },
+                    SpaceID: SPACE_ID,
+                    SpaceCalendarSyncBindingID: 'b'.repeat(451),
+                },
+                ownerBridge,
+            ),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
     });
 
     it('degrades cleanly to Manual + ICS fallback without live Teams hook, and invokes registered hook when present', async () => {

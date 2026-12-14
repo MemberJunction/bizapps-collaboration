@@ -296,6 +296,8 @@ function createHarness() {
                 Name: 'Q4 Advisory Brief',
                 TypeID: MARKDOWN_TYPE_ID,
                 UserID: PROMOTER_ID,
+                DelegateEntityID: SPACE_ITEMS_ENTITY_ID,
+                DelegateRecordID: SPACE_ITEM_ID,
             },
         ],
         'MJ: Artifact Versions': [
@@ -782,5 +784,186 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
                 Title: 'Archived Ancestor Blocks',
             }),
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+    });
+
+    it('blocks UpdateSpaceDoc and RollbackSpaceDocVersion on undelegated read-only artifacts owned by another user (PR #85 blocking security probe)', async () => {
+        const { tables, provider } = createHarness();
+        const participant = makeUser(PARTICIPANT_ID);
+        const externalOwnerId = '11111111-1111-4111-8111-111111111177';
+        const externalOwner = makeUser(externalOwnerId);
+        const externalArtifactId = '55555555-5555-4555-8555-555555555577';
+        const externalVersion1Id = '66666666-6666-4666-8666-666666666677';
+        const filedSharedItemId = '77777777-7777-4777-8777-777777777777';
+
+        // Artifact owned by another user, with NO delegate to this SpaceItem, filed into the space as Shared
+        tables['MJ: Artifacts'].push({
+            ID: externalArtifactId,
+            Name: 'Original Read-Only Doc',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: externalOwnerId,
+            DelegateEntityID: null,
+            DelegateRecordID: null,
+        });
+        tables['MJ: Artifact Versions'].push({
+            ID: externalVersion1Id,
+            ArtifactID: externalArtifactId,
+            VersionNumber: 1,
+            Name: 'Original Read-Only Doc',
+            ContentMode: 'Text',
+            Content: 'original content',
+            UserID: externalOwnerId,
+            __mj_CreatedAt: '2026-12-10T12:00:00.000Z',
+        });
+        tables['MJ_BizApps_Collaboration: Space Items'].push({
+            ID: filedSharedItemId,
+            SpaceID: SPACE_ID,
+            EntityID: ARTIFACTS_ENTITY_ID,
+            RecordID: `ID|${externalArtifactId}`,
+            Band: 'Shared',
+            Folder: 'Deliverables',
+            ArtifactVersionID: externalVersion1Id,
+            PromotedAt: null,
+            PromotedByUserID: null,
+        });
+
+        // Shared contributor MUST be blocked from overwriting/renaming or rolling back an undelegated artifact they cannot edit!
+        await expect(
+            runUpdateSpaceDoc(provider, participant, {
+                SpaceID: SPACE_ID,
+                SpaceItemID: filedSharedItemId,
+                Title: 'Renamed By Participant',
+                Content: 'overwritten by participant',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        await expect(
+            runRollbackSpaceDocVersion(provider, participant, {
+                SpaceItemID: filedSharedItemId,
+                TargetVersionID: externalVersion1Id,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // Verify artifact name and version list are completely untouched!
+        const untouchedArtifact = tables['MJ: Artifacts'].find((a) => a.ID === externalArtifactId)!;
+        const untouchedVersions = tables['MJ: Artifact Versions'].filter((v) => v.ArtifactID === externalArtifactId);
+        expect(untouchedArtifact.Name).toBe('Original Read-Only Doc');
+        expect(untouchedVersions.length).toBe(1);
+        expect(untouchedVersions[0].Content).toBe('original content');
+
+        // Artifact delegated to a DIFFERENT SpaceItem MUST also be rejected!
+        untouchedArtifact.DelegateEntityID = SPACE_ITEMS_ENTITY_ID;
+        untouchedArtifact.DelegateRecordID = SPACE_ITEM_ID; // different item!
+        await expect(
+            runUpdateSpaceDoc(provider, participant, {
+                SpaceID: SPACE_ID,
+                SpaceItemID: filedSharedItemId,
+                Content: 'wrong delegate attempt',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // The artifact's own author (who also has space contribute access) CAN edit via ArtifactPermissionEngine CanEdit!
+        tables['MJ_BizApps_Collaboration: Space Members'].push({
+            ID: '88888888-8888-4888-8888-888888888877',
+            SpaceID: SPACE_ID,
+            UserID: externalOwnerId,
+            SpaceRoleTypeID: ROLE_PARTICIPANT_ID,
+            Band: 'Shared',
+            Status: 'Active',
+        });
+        untouchedArtifact.DelegateEntityID = null;
+        untouchedArtifact.DelegateRecordID = null;
+        const ownerUpdated = await runUpdateSpaceDoc(provider, externalOwner, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: filedSharedItemId,
+            Title: 'Author Updated Title',
+            Content: 'author edit',
+        });
+        expect(ownerUpdated.Success).toBe(true);
+        expect(ownerUpdated.VersionNumber).toBe(2);
+
+        // Once delegated to THIS exact SpaceItem, the Shared contributor CAN update and roll back!
+        const delegatedTarget = tables['MJ: Artifacts'].find((a) => a.ID === externalArtifactId)!;
+        delegatedTarget.DelegateEntityID = SPACE_ITEMS_ENTITY_ID;
+        delegatedTarget.DelegateRecordID = filedSharedItemId;
+        const delegatedUpdate = await runUpdateSpaceDoc(provider, participant, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: filedSharedItemId,
+            Content: 'delegated contributor edit',
+        });
+        expect(delegatedUpdate.Success).toBe(true);
+        expect(delegatedUpdate.VersionNumber).toBe(3);
+
+        const delegatedRollback = await runRollbackSpaceDocVersion(provider, participant, {
+            SpaceItemID: filedSharedItemId,
+            TargetVersionID: externalVersion1Id,
+        });
+        expect(delegatedRollback.Success).toBe(true);
+        expect(delegatedRollback.NewVersionNumber).toBe(4);
+    });
+
+    it('enforces Unshare CanPromoteBand, SetActiveAI Team-band, and Rollback contribute guards (PR #85 mutation coverage)', async () => {
+        const { tables, provider } = createHarness();
+        const promoter = makeUser(PROMOTER_ID);
+        const participant = makeUser(PARTICIPANT_ID);
+        const teamNoPromote = makeUser(TEAM_NOPROMOTE_ID);
+        const guest = makeUser(GUEST_ID);
+
+        tables['MJ_BizApps_Collaboration: Space Members'].push(
+            {
+                ID: '88888888-8888-4888-8888-888888888805',
+                SpaceID: SPACE_ID,
+                UserID: TEAM_NOPROMOTE_ID,
+                SpaceRoleTypeID: ROLE_TEAM_NOPROMOTE_ID,
+                Band: 'Team',
+                Status: 'Active',
+            },
+            {
+                ID: '88888888-8888-4888-8888-888888888806',
+                SpaceID: SPACE_ID,
+                UserID: GUEST_ID,
+                SpaceRoleTypeID: ROLE_GUEST_ID,
+                Band: 'Shared',
+                Status: 'Active',
+            },
+        );
+
+        // 1. SetActiveArtifactVersionForAI Team-band guard: Shared contributor cannot pin a Team-band item
+        await expect(
+            runSetActiveArtifactVersionForAI(provider, participant, {
+                SpaceItemID: SPACE_ITEM_ID,
+                ArtifactVersionID: VERSION_1_ID,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // Promote item to Shared so we can test Unshare & Rollback contribute guards
+        const itemRow = tables['MJ_BizApps_Collaboration: Space Items'].find((i) => i.ID === SPACE_ITEM_ID)!;
+        itemRow.Band = 'Shared';
+
+        // 2. RollbackSpaceDocVersion contribute guard: read-only guest with reach cannot roll back a Shared item
+        await expect(
+            runRollbackSpaceDocVersion(provider, guest, {
+                SpaceItemID: SPACE_ITEM_ID,
+                TargetVersionID: VERSION_1_ID,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 3. UnshareSpaceItem CanPromoteBand guard: Team contributor without CanPromoteBand is FORBIDDEN; promoter succeeds
+        await expect(
+            runUnshareSpaceItem(provider, teamNoPromote, {
+                SpaceItemID: SPACE_ITEM_ID,
+                Reason: 'Unauthorized unshare',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+        expect(itemRow.Band).toBe('Shared');
+
+        const unshared = await runUnshareSpaceItem(provider, promoter, {
+            SpaceItemID: SPACE_ITEM_ID,
+            Reason: 'Pull back to Team',
+        });
+        expect(unshared.Success).toBe(true);
+        expect(unshared.Band).toBe('Team');
+        expect(
+            tables['MJ_BizApps_Collaboration: Space Items'].find((i) => i.ID === SPACE_ITEM_ID)?.Band,
+        ).toBe('Team');
     });
 });

@@ -478,6 +478,16 @@ export async function runUpdateCalendarConnection(
     const wantsSpaceUpdate =
         spaceId !== null &&
         (input.SpaceCalendarSyncProvider !== undefined || input.SpaceCalendarSyncBindingID !== undefined);
+    if (
+        input.SpaceCalendarSyncBindingID !== undefined &&
+        input.SpaceCalendarSyncBindingID !== null &&
+        input.SpaceCalendarSyncBindingID.trim().length > 450
+    ) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            'SpaceCalendarSyncBindingID must not exceed 450 characters.',
+        );
+    }
 
     if (wantsSpaceUpdate && input.SpaceCalendarSyncProvider !== undefined && !isCalendarSyncProvider(input.SpaceCalendarSyncProvider)) {
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceCalendarSyncProvider must be None, Outlook, Teams, or Google.');

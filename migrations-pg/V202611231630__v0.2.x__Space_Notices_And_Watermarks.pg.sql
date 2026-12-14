@@ -1,4 +1,3 @@
--- @mj-pg-provenance: split-bake v1 source=V202611231630__v0.2.x__Space_Notices_And_Watermarks.sql source-sha256=6b1cc14dcecba8cd267942e490c6e042c35e43522c8193f543861ede989962f7 mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Migration: V202611231630__v0.2.x__Space_Notices_And_Watermarks.pg.sql

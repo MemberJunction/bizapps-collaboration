@@ -492,6 +492,7 @@ export {
     isNoticeAtOrBeforeCursor,
     isNoticeStrictlyAfterCursor,
     parseDigestTargetMetadata,
+    sanitizeDigestDeepLinkUrl,
     sortNoticeEventsByCompositeKeyset,
     SPACE_CHATS_ENTITY_ID,
     SPACE_ITEMS_ENTITY_ID,

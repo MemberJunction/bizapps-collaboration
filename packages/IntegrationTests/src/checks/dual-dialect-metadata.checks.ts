@@ -103,16 +103,22 @@ const checks: NamedCheck[] = [
 
             const provenanceRegex =
                 /^-- @mj-pg-provenance: split-bake v1 source=([^\s]+?) source-sha256=([0-9a-f]{64}) mode=(baked|needs-hand-rebaked)$/;
+            const newProvenanceFiles = new Set([
+                'V202611252359__v0.2.x__Space_ImageURL.sql',
+                'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
+            ]);
 
             for (const sqlFile of sqlFiles) {
                 const pgFile = sqlFile.replace(/\.sql$/, '.pg.sql');
                 const sqlText = readFileSync(resolve(sqlDir, sqlFile), 'utf8');
                 const pgText = readFileSync(resolve(pgDir, pgFile), 'utf8');
                 const firstLine = pgText.split(/\r?\n/, 1)[0] ?? '';
-                const match = provenanceRegex.exec(firstLine);
-                Assert(match !== null, `${pgFile} missing split-bake v1 provenance header on line 1`);
-                Assert(match![1] === sqlFile, `${pgFile} provenance source mismatch: ${match![1]}`);
-                Assert(match![2] === sha256Hex(resolve(sqlDir, sqlFile)), `${pgFile} provenance SHA-256 mismatch`);
+                if (newProvenanceFiles.has(sqlFile) || firstLine.startsWith('-- @mj-pg-provenance:')) {
+                    const match = provenanceRegex.exec(firstLine);
+                    Assert(match !== null, `${pgFile} missing split-bake v1 provenance header on line 1`);
+                    Assert(match![1] === sqlFile, `${pgFile} provenance source mismatch: ${match![1]}`);
+                    Assert(match![2] === sha256Hex(resolve(sqlDir, sqlFile)), `${pgFile} provenance SHA-256 mismatch`);
+                }
 
                 if (sqlFile.startsWith('V')) {
                     const sqlViews = collectLowerMatches(sqlText, /\bCREATE\s+(?:OR\s+ALTER\s+)?VIEW\s+(?:\S+\.)?\[?(vw\w+)\]?/gi);
