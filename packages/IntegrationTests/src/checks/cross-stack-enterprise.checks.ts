@@ -85,7 +85,7 @@ import {
 import { CHECK_SPACE_PREFIX } from '../world/ids.js';
 import { COLLABORATION_STORAGE_ACCOUNT_ID, ensureLocalStorageAccount } from '../world/local-storage-account.js';
 import { worldStorageRoot } from '../world/seed-files.js';
-import { cleanupSpace, cleanupStep, deleteWhere, registerChecks } from './cleanup-helpers.js';
+import { cleanupSpace, cleanupStep, deleteWhere, registerChecks, withTemporaryRecordAccessGrant } from './cleanup-helpers.js';
 
 const EXAMPLE_BOARDS_ENTITY = 'MJ_BizApps_Collaboration_Examples: Example Boards';
 const MARK = 'COLLAB-CHECK cross-stack';
@@ -124,10 +124,12 @@ async function cleanupApprovalArtifacts(
     },
 ): Promise<void> {
     if (ids.taskId) {
-        await deleteWhere(ctx.Provider, ctx.User, TASK_DECISION_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task decisions');
-        await deleteWhere(ctx.Provider, ctx.User, TASK_ACTIVITY_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task activities');
-        await deleteWhere(ctx.Provider, ctx.User, TASK_LINK_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task links');
-        await deleteWhere(ctx.Provider, ctx.User, TASK_ASSIGNMENT_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task assignments');
+        await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, TASK_ENTITY, ids.taskId, async () => {
+            await deleteWhere(ctx.Provider, ctx.User, TASK_DECISION_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task decisions');
+            await deleteWhere(ctx.Provider, ctx.User, TASK_ACTIVITY_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task activities');
+            await deleteWhere(ctx.Provider, ctx.User, TASK_LINK_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task links');
+            await deleteWhere(ctx.Provider, ctx.User, TASK_ASSIGNMENT_ENTITY, `TaskID = '${ids.taskId}'`, 'approval task assignments');
+        });
     }
     if (ids.taskSpaceItemId) {
         await deleteWhere(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, `ID = '${ids.taskSpaceItemId}'`, 'approval task space item');
@@ -143,7 +145,9 @@ async function cleanupApprovalArtifacts(
         await deleteWhere(ctx.Provider, ctx.User, ARTIFACT_ENTITY, `ID = '${ids.draftArtifactId}'`, 'draft artifact');
     }
     if (ids.taskId) {
-        await deleteWhere(ctx.Provider, ctx.User, TASK_ENTITY, `ID = '${ids.taskId}'`, 'approval task');
+        await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, TASK_ENTITY, ids.taskId, async () => {
+            await deleteWhere(ctx.Provider, ctx.User, TASK_ENTITY, `ID = '${ids.taskId}'`, 'approval task');
+        });
     }
 }
 
@@ -570,7 +574,7 @@ const checks: NamedCheck[] = [
                     TASK_DECISION_ENTITY,
                     `TaskID = '${taskId}'`,
                     ['ID', 'TaskID'],
-                    undefined,
+                    dev,
                     { BypassCache: true },
                 );
                 Assert(decisions.length >= 1, 'Approval persisted a TaskDecision record in bizapps-tasks');

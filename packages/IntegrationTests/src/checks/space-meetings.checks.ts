@@ -10,7 +10,7 @@ import {
 import type { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 import { SPACE_CHAT_ENTITY, SPACE_ENTITY, SPACE_MEMBER_ENTITY, SPACE_ROLE_TYPE_ENTITY } from '../entity-names.js';
 import { FindRows, GetPersonaUser } from '../wire.js';
-import { deleteWhere, registerChecks } from './cleanup-helpers.js';
+import { deleteWhere, registerChecks, withTemporaryRecordAccessGrant } from './cleanup-helpers.js';
 
 const MEETING_ENTITY = 'MJ_BizApps_Tasks: Meetings';
 const MEETING_ATTENDEE_ENTITY = 'MJ_BizApps_Tasks: Meeting Attendees';
@@ -122,8 +122,8 @@ const checks: NamedCheck[] = [
             let privateMeetingId: string | null = null;
             let spaceChatId: string | null = null;
             try {
-                // 1. Standard meeting linked to Northwind relationship
-                const meeting = await ctx.Provider.GetEntityObject(MEETING_ENTITY, ctx.User);
+                // 1. Standard meeting linked to Northwind relationship (created as organizer Ada under Tasks: Visible Meetings RLS)
+                const meeting = await ctx.Provider.GetEntityObject(MEETING_ENTITY, ada);
                 meeting.NewRecord();
                 meeting.Set('Name', 'COLLAB-CHECK Northwind Architecture Sync');
                 meeting.Set('OrganizerPersonID', organizerPersonId);
@@ -136,7 +136,7 @@ const checks: NamedCheck[] = [
                 Assert(await meeting.Save(), `Save meeting: ${meeting.LatestResult?.CompleteMessage ?? ''}`);
                 meetingId = String(meeting.Get('ID'));
 
-                const link = await ctx.Provider.GetEntityObject(MEETING_LINK_ENTITY, ctx.User);
+                const link = await ctx.Provider.GetEntityObject(MEETING_LINK_ENTITY, ada);
                 link.NewRecord();
                 link.Set('MeetingID', meetingId);
                 link.Set('EntityID', COLLABORATION_SPACES_ENTITY_ID);
@@ -144,7 +144,7 @@ const checks: NamedCheck[] = [
                 Assert(await link.Save(), `Save MeetingLink: ${link.LatestResult?.CompleteMessage ?? ''}`);
 
                 // 2. Private meeting linked to Northwind relationship where only Ada is an attendee (Sam is on Team band but not an attendee)
-                const privMeeting = await ctx.Provider.GetEntityObject(MEETING_ENTITY, ctx.User);
+                const privMeeting = await ctx.Provider.GetEntityObject(MEETING_ENTITY, ada);
                 privMeeting.NewRecord();
                 privMeeting.Set('Name', 'COLLAB-CHECK Northwind Executive Session');
                 privMeeting.Set('OrganizerPersonID', organizerPersonId);
@@ -157,14 +157,14 @@ const checks: NamedCheck[] = [
                 Assert(await privMeeting.Save(), `Save private meeting: ${privMeeting.LatestResult?.CompleteMessage ?? ''}`);
                 privateMeetingId = String(privMeeting.Get('ID'));
 
-                const privLink = await ctx.Provider.GetEntityObject(MEETING_LINK_ENTITY, ctx.User);
+                const privLink = await ctx.Provider.GetEntityObject(MEETING_LINK_ENTITY, ada);
                 privLink.NewRecord();
                 privLink.Set('MeetingID', privateMeetingId);
                 privLink.Set('EntityID', COLLABORATION_SPACES_ENTITY_ID);
                 privLink.Set('RecordID', northwind.ID);
                 Assert(await privLink.Save(), `Save Private MeetingLink: ${privLink.LatestResult?.CompleteMessage ?? ''}`);
 
-                const adaAttendee = await ctx.Provider.GetEntityObject(MEETING_ATTENDEE_ENTITY, ctx.User);
+                const adaAttendee = await ctx.Provider.GetEntityObject(MEETING_ATTENDEE_ENTITY, ada);
                 adaAttendee.NewRecord();
                 adaAttendee.Set('MeetingID', privateMeetingId);
                 adaAttendee.Set('UserID', ada.ID);
@@ -324,9 +324,11 @@ const checks: NamedCheck[] = [
                 }
                 for (const mId of [meetingId, privateMeetingId]) {
                     if (mId) {
-                        await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${mId}'`, 'SM2 meeting link');
-                        await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${mId}'`, 'SM2 meeting attendees');
-                        await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${mId}'`, 'SM2 meeting');
+                        await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, mId, async () => {
+                            await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${mId}'`, 'SM2 meeting link');
+                            await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${mId}'`, 'SM2 meeting attendees');
+                            await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${mId}'`, 'SM2 meeting');
+                        });
                     }
                 }
             }
