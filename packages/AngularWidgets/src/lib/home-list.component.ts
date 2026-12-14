@@ -187,6 +187,27 @@ export interface HomeListRow {
         font-size: 12px;
         color: var(--mj-text-secondary);
       }
+
+      @media (max-width: 640px) {
+        .hl-head {
+          padding: 10px 12px;
+        }
+        .hl-row {
+          flex-wrap: wrap;
+          padding: 10px 12px;
+          gap: 6px 10px;
+        }
+        .hl-main {
+          flex: 1 1 calc(100% - 42px);
+        }
+        .hl-space {
+          max-width: 100%;
+          padding-left: 40px;
+        }
+        .hl-action {
+          margin-left: auto;
+        }
+      }
     `,
   ],
 })

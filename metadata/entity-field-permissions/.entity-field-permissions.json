@@ -421,6 +421,30 @@
   },
   {
     "primaryKey": {
+      "ID": "488F0FA7-F55C-459D-A674-06B862765A3B"
+    },
+    "fields": {
+      "EntityFieldID": "@lookup:MJ: Entity Fields.Name=SupervisorPersonID&Entity=MJ_BizApps_Common: People",
+      "RoleID": "@lookup:MJ: Roles.Name=Space Participant",
+      "ReadAccess": "Deny",
+      "UpdateAccess": "No Access",
+      "CreateAccess": "No Access"
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "C42B9804-20C2-4B3B-B1B1-636D9143E653"
+    },
+    "fields": {
+      "EntityFieldID": "@lookup:MJ: Entity Fields.Name=SupervisorPerson&Entity=MJ_BizApps_Common: People",
+      "RoleID": "@lookup:MJ: Roles.Name=Space Participant",
+      "ReadAccess": "Deny",
+      "UpdateAccess": "No Access",
+      "CreateAccess": "No Access"
+    }
+  },
+  {
+    "primaryKey": {
       "ID": "F657D035-D622-4DE2-A764-19E0AFB47D2D"
     },
     "fields": {

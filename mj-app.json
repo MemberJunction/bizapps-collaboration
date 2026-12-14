@@ -43,6 +43,10 @@
       {
         "name": "@mj-biz-apps/collaboration-core-entities-server",
         "role": "library"
+      },
+      {
+        "name": "@mj-biz-apps/collaboration-actions",
+        "role": "library"
       }
     ],
     "client": [
@@ -59,10 +63,6 @@
     "shared": [
       {
         "name": "@mj-biz-apps/collaboration-entities",
-        "role": "library"
-      },
-      {
-        "name": "@mj-biz-apps/collaboration-actions",
         "role": "library"
       },
       {

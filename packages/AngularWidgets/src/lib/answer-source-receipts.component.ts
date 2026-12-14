@@ -375,6 +375,21 @@ export function sortAnswerSourceReceipts(
         border-color: var(--mj-brand-primary);
         background: var(--mj-bg-surface-hover);
       }
+
+      @media (max-width: 640px) {
+        .receipt-detail-row {
+          flex-wrap: wrap;
+          gap: var(--mj-space-2);
+        }
+
+        .receipt-detail-title {
+          max-width: 100%;
+        }
+
+        .citation-chip-title {
+          max-width: 180px;
+        }
+      }
     `,
   ],
 })

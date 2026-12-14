@@ -231,18 +231,70 @@ const checks: NamedCheck[] = [
     },
     {
         Id: 'stage3.T5',
-        Name: 'T5 — fnCollaborationCommonAccess (item 28): the spaces every listed user reaches, Team only when every one can; an empty, malformed or unknown list gives nothing (fail closed)',
+        Name: 'T5 — Native RecordAccessGrant common space intersection (item 28): the spaces every listed user reaches, Team only when every one can; an empty, malformed or unknown list gives nothing (fail closed)',
         RequiresMutation: false,
         Fn: async (ctx: IntegrationCheckContext) => {
             const ada = await GetPersonaUser(ctx, 'ada');
             const bea = await GetPersonaUser(ctx, 'bea');
             const pool = ctx.Pool;
-            Assert(!!pool, 'The server harness has a SQL connection for the function');
+            Assert(!!pool, 'The server harness has a SQL connection for the query');
             if (!pool) return;
-            const common = async (list: string): Promise<Array<{ SpaceID: string; CanSeeTeam: boolean }>> =>
-                (await pool.request().input('list', list).query(`SELECT SpaceID, CanSeeTeam FROM [${COLLAB_SCHEMA}].[fnCollaborationCommonAccess](@list)`)).recordset;
-            const access = async (userId: string): Promise<Array<{ SpaceID: string; CanSeeTeam: boolean }>> =>
-                (await pool.request().input('id', userId).query(`SELECT SpaceID, CanSeeTeam FROM [${COLLAB_SCHEMA}].[fnCollaborationAccess](TRY_CAST(@id AS UNIQUEIDENTIFIER))`)).recordset;
+            const SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
+            const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            const access = async (userId: string): Promise<Array<{ SpaceID: string; CanSeeTeam: boolean }>> => {
+                if (!UUID_RE.test(userId.trim())) return [];
+                const res = await pool.request().input('id', userId.trim()).query<{ SpaceID: string; CanSeeTeam: boolean }>(`
+                    SELECT
+                        CONVERT(NVARCHAR(36), rag.[RecordUUID]) AS SpaceID,
+                        CAST(CASE WHEN MIN(uep.[MaxVisibilityTier]) <= 1 THEN 1 ELSE 0 END AS BIT) AS CanSeeTeam
+                    FROM [__mj].[RecordAccessGrant] AS rag
+                    INNER JOIN [__mj].[vwUserEffectivePrincipals] AS uep
+                        ON uep.[PrincipalType] = rag.[PrincipalType]
+                       AND uep.[PrincipalID] = rag.[PrincipalID]
+                    WHERE rag.[EntityID] = '${SPACES_ENTITY_ID}'
+                      AND rag.[RecordUUID] IS NOT NULL
+                      AND uep.[UserID] = TRY_CAST(@id AS UNIQUEIDENTIFIER)
+                      AND rag.[CanRead] = 1
+                      AND uep.[MaxVisibilityTier] <= rag.[MaxVisibilityTier]
+                      AND (rag.[InheritUpHierarchy] = 1 OR uep.[ViaHierarchy] = 0)
+                      AND (rag.[ExpiresAt] IS NULL OR rag.[ExpiresAt] > GETUTCDATE())
+                    GROUP BY rag.[RecordUUID]
+                `);
+                return res.recordset;
+            };
+            const common = async (list: string): Promise<Array<{ SpaceID: string; CanSeeTeam: boolean }>> => {
+                const rawTokens = list.split(',').map((t) => t.trim()).filter((t) => t.length > 0);
+                if (rawTokens.length === 0 || rawTokens.some((t) => !UUID_RE.test(t))) return [];
+                const uniqueIds = [...new Set(rawTokens.map((t) => t.toLowerCase()))];
+                const inList = uniqueIds.map((u) => `'${u}'`).join(', ');
+                const res = await pool.request().input('cnt', uniqueIds.length).query<{ SpaceID: string; CanSeeTeam: boolean }>(`
+                    WITH PerUser AS (
+                        SELECT
+                            uep.[UserID],
+                            rag.[RecordUUID] AS SpaceID,
+                            CASE WHEN MIN(uep.[MaxVisibilityTier]) <= 1 THEN 1 ELSE 0 END AS CanSeeTeam
+                        FROM [__mj].[RecordAccessGrant] AS rag
+                        INNER JOIN [__mj].[vwUserEffectivePrincipals] AS uep
+                            ON uep.[PrincipalType] = rag.[PrincipalType]
+                           AND uep.[PrincipalID] = rag.[PrincipalID]
+                        WHERE rag.[EntityID] = '${SPACES_ENTITY_ID}'
+                          AND rag.[RecordUUID] IS NOT NULL
+                          AND uep.[UserID] IN (${inList})
+                          AND rag.[CanRead] = 1
+                          AND uep.[MaxVisibilityTier] <= rag.[MaxVisibilityTier]
+                          AND (rag.[InheritUpHierarchy] = 1 OR uep.[ViaHierarchy] = 0)
+                          AND (rag.[ExpiresAt] IS NULL OR rag.[ExpiresAt] > GETUTCDATE())
+                        GROUP BY uep.[UserID], rag.[RecordUUID]
+                    )
+                    SELECT
+                        CONVERT(NVARCHAR(36), SpaceID) AS SpaceID,
+                        CAST(MIN(CanSeeTeam) AS BIT) AS CanSeeTeam
+                    FROM PerUser
+                    GROUP BY SpaceID
+                    HAVING COUNT(DISTINCT [UserID]) = @cnt
+                `);
+                return res.recordset;
+            };
             Assert((await common('')).length === 0, 'An empty list reaches nothing');
             Assert((await common('not-a-uuid')).length === 0, 'A malformed token reaches nothing');
             Assert((await common(`${ada.ID},not-a-uuid`)).length === 0, 'One malformed token fails the whole list closed');

@@ -353,6 +353,18 @@ export interface SpaceChatCitationModel {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      @media (max-width: 640px) {
+        .scope-bar,
+        .citations-bar {
+          padding: 6px 10px;
+        }
+        .citation-chip {
+          max-width: 100%;
+        }
+        .citation-name {
+          max-width: min(220px, 55vw);
+        }
+      }
     `,
   ],
 })
@@ -1908,6 +1920,42 @@ export class CollabChatScopeBarComponent {
         justify-content: center;
         flex: 1;
         min-height: 120px;
+      }
+      @media (max-width: 640px) {
+        .chat-convo-strip {
+          padding: 6px 10px;
+          gap: 8px;
+        }
+        .space-chat-header-slot {
+          flex-wrap: wrap;
+          padding: 8px 12px;
+          gap: 8px;
+        }
+        .linked-workstream-pill {
+          max-width: 100%;
+        }
+        .composer-reply-banner,
+        .ask-agent-prompt-bar {
+          margin: 0 8px 8px;
+          padding: 8px 10px;
+        }
+        .ask-agent-actions {
+          width: 100%;
+          justify-content: flex-end;
+        }
+        .thread-reply-box {
+          flex-wrap: wrap;
+        }
+        .msg-thread-replies-btn.slack-thread-bar {
+          flex-wrap: wrap;
+        }
+        .chat-participant-row {
+          min-width: 0;
+        }
+        .read-only-reason {
+          min-width: 0;
+          max-width: calc(100vw - 32px);
+        }
       }
     `,
   ],

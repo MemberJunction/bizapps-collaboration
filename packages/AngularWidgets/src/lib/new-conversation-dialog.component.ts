@@ -529,6 +529,15 @@ export interface NewConversationSubmitPayload {
         padding: 4px 0;
       }
 
+      @media (max-width: 640px) {
+        .new-task-row {
+          flex-direction: column;
+        }
+        .new-task-priority {
+          width: 100%;
+        }
+      }
+
     `,
   ],
 })

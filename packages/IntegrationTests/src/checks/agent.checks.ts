@@ -21,6 +21,7 @@ import {
     noteDocument,
 } from '@mj-biz-apps/collaboration-core';
 import {
+    buildStructuralChatScopeQuery,
     collaborationFileStore,
     createSpaceConversation,
     createSpaceTask,
@@ -2539,9 +2540,12 @@ const checks: NamedCheck[] = [
                 primaryId: string,
                 userId: string,
             ): Promise<{ pairs: Array<{ SpaceID: string; Band: string }>; logicalReads: number }> => {
+                const querySpec = buildStructuralChatScopeQuery('mssql', primaryId, userId);
+                Assert(!!querySpec, 'buildStructuralChatScopeQuery returns valid SQL for AG16');
+                if (!querySpec) return { pairs: [], logicalReads: 0 };
                 const req = new sql.Request(tx);
-                req.input('primaryId', sql.UniqueIdentifier, primaryId);
-                req.input('userId', sql.UniqueIdentifier, userId);
+                req.input('p0', sql.UniqueIdentifier, querySpec.parameters[0]);
+                req.input('p1', sql.UniqueIdentifier, querySpec.parameters[1]);
                 let spaceMemberReads = 0;
                 req.on('info', (info: { message?: string }) => {
                     const msg = info.message ?? '';
@@ -2552,9 +2556,7 @@ const checks: NamedCheck[] = [
                 });
                 const res = await req.query<{ SpaceID: string; Band: string }>(`
                     SET STATISTICS IO ON;
-                    SELECT CONVERT(NVARCHAR(36), [SpaceID]) AS [SpaceID], [Band]
-                    FROM [__mj_BizAppsCollaboration].[fnCollaborationChatScope](@primaryId, @userId)
-                    ORDER BY [SpaceID] ASC, [Band] ASC;
+                    ${querySpec.sql};
                     SET STATISTICS IO OFF;
                 `);
                 return { pairs: res.recordset ?? [], logicalReads: spaceMemberReads };
