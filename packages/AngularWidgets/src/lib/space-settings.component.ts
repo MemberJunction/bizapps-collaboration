@@ -641,14 +641,27 @@ import { CollabSpaceAvatarStudioComponent, type SpaceAvatarChangePayload } from 
       @media (max-width: 640px) {
         .settings-container {
           padding: 16px 14px 36px;
+          gap: 16px;
         }
-        .form-grid {
+        .settings-header {
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        .settings-card {
+          padding: 14px;
+        }
+        .form-grid,
+        .details-fields {
           grid-template-columns: 1fr;
         }
         .avatar-preview-strip {
           flex-wrap: wrap;
         }
-        .avatar-preview-strip > button[mjButton] {
+        .avatar-preview-copy {
+          flex: 1 1 180px;
+        }
+        .avatar-preview-strip > button:not(.avatar-tile-trigger) {
+          flex: 1 0 100%;
           width: 100%;
           min-height: 44px;
         }

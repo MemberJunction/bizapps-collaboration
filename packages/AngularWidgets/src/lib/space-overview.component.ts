@@ -748,6 +748,43 @@ export interface SubSpaceSummary {
       color: var(--mj-text-inverse);
       flex: none;
     }
+
+    @media (max-width: 640px) {
+      .ov {
+        padding: 12px 14px 20px;
+      }
+      .band-h {
+        flex-wrap: wrap;
+        padding: 10px 12px;
+        gap: 8px 10px;
+      }
+      .band-h .grow {
+        flex: 1 1 calc(100% - 42px);
+      }
+      .band-h .link {
+        margin-left: 0;
+      }
+      .card-h {
+        flex-wrap: wrap;
+        padding: 10px 12px 8px;
+        gap: 6px 8px;
+      }
+      .deliv-grid,
+      .attn,
+      .sub-grid,
+      .about-fields {
+        grid-template-columns: 1fr;
+      }
+      .deliv-grid {
+        padding: 12px;
+      }
+      .quick-empty-strip {
+        padding: 10px 12px;
+      }
+      .quick-empty-actions {
+        margin-left: 0;
+      }
+    }
   `],
 })
 export class CollabSpaceOverviewComponent {

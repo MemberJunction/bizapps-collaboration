@@ -361,6 +361,19 @@ function matchesSummaryStatusFilter(task: TaskWidgetItem, filterKey: string): bo
             .mjc-sww-add-select {
                 min-width: 148px;
             }
+
+            @media (max-width: 768px) {
+                .mjc-sww-add-row {
+                    padding: 10px;
+                    gap: 8px;
+                }
+                .mjc-sww-add-input,
+                .mjc-sww-add-select {
+                    flex: 1 1 100%;
+                    min-width: 0;
+                    width: 100%;
+                }
+            }
         `,
     ],
 })
