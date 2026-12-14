@@ -703,9 +703,18 @@ export async function decideAndPromoteSpaceDraft(params: {
             };
         }
 
-        task.Status = 'Cancelled';
-        task.CompletionNotes = params.decisionNotes?.trim() || 'Draft promotion rejected; draft remains on Team band.';
-        await task.Save();
+        const taskForReject = await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASKS_ENTITY, params.approverUser);
+        const taskToCancel = (await taskForReject.Load(cleanTaskId)) ? taskForReject : task;
+        taskToCancel.Status = 'Cancelled';
+        taskToCancel.CompletionNotes = params.decisionNotes?.trim() || 'Draft promotion rejected; draft remains on Team band.';
+        if (!(await taskToCancel.Save())) {
+            return {
+                ok: false,
+                code: 'FAILED',
+                message: taskToCancel.LatestResult?.CompleteMessage ?? 'Failed to cancel rejected approval Task.',
+            };
+        }
+        task.Status = taskToCancel.Status;
 
         const activity = await params.provider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(TASK_ACTIVITIES_ENTITY, system);
         activity.NewRecord();
@@ -762,15 +771,10 @@ export async function decideAndPromoteSpaceDraft(params: {
     }
 
     // Ensure the authorized space approver has an active TaskAssignment on the approval task
-    // before opening the TransactionGroup so bizapps-tasks@7.0.0's TaskDecisionAuthority and
-    // EntityAccessPolicy projection see the assignment when saving TaskDecision as approverUser.
+    // and persist the approving TaskDecision first (committed) so TaskEntityServer.ValidateAsync()
+    // sees the standing approving decision when completing the task, and CollaborationTaskEntityServer
+    // sees approverUser's space membership when updating Status.
     await ensureApproverTaskAssignment(params.provider, system, task.ID, params.approverUser, approverPersonId);
-
-    // Execute atomic promotion using TransactionGroup when supported by provider
-    const tg: TransactionGroupBase | null =
-        typeof params.provider.CreateTransactionGroup === 'function'
-            ? await params.provider.CreateTransactionGroup()
-            : null;
 
     const decisionRec = await params.provider.GetEntityObject<mjBizAppsTasksTaskDecisionEntity>(
         TASK_DECISIONS_ENTITY,
@@ -781,16 +785,35 @@ export async function decideAndPromoteSpaceDraft(params: {
     decisionRec.OutcomeID = outcomeId;
     if (approverPersonId) decisionRec.DecidedByPersonID = approverPersonId;
     decisionRec.DecisionNotes = params.decisionNotes?.trim() || 'Approved for Shared band promotion';
+    if (!(await decisionRec.Save())) {
+        return {
+            ok: false,
+            code: 'FAILED',
+            message: decisionRec.LatestResult?.CompleteMessage ?? 'Failed to save approval TaskDecision.',
+        };
+    }
 
-    task.Status = 'Completed';
-    task.CompletedAt = new Date();
-    task.CompletionNotes = `Approved by ${params.approverUser.ID}; promoted under delivery principal ${principalOutcome.principalUserId}.`;
+    // Execute atomic task completion + draft promotion using TransactionGroup when supported by provider
+    const tg: TransactionGroupBase | null =
+        typeof params.provider.CreateTransactionGroup === 'function'
+            ? await params.provider.CreateTransactionGroup()
+            : null;
+
+    const taskForComplete = await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
+        TASKS_ENTITY,
+        params.approverUser,
+    );
+    const taskToComplete = (await taskForComplete.Load(cleanTaskId)) ? taskForComplete : task;
+    taskToComplete.Status = 'Completed';
+    taskToComplete.CompletedAt = new Date();
+    taskToComplete.CompletionNotes = `Approved by ${params.approverUser.ID}; promoted under delivery principal ${principalOutcome.principalUserId}.`;
 
     const promotedItem = await params.provider.GetEntityObject<SpaceItemEntityServer>(
         ITEMS_ENTITY,
         principalOutcome.principalUser,
     );
     if (!(await promotedItem.Load(draftSpaceItemId))) {
+        await decisionRec.Delete();
         return { ok: false, code: 'NOT_FOUND', message: `Draft item ${draftSpaceItemId} could not be loaded under delivery principal.` };
     }
     vouchStoredFile(promotedItem);
@@ -805,25 +828,19 @@ export async function decideAndPromoteSpaceDraft(params: {
 
     const promotedAt = new Date();
     if (tg) {
-        decisionRec.TransactionGroup = tg;
-        task.TransactionGroup = tg;
+        taskToComplete.TransactionGroup = tg;
         promotedItem.TransactionGroup = tg;
         activity.TransactionGroup = tg;
-        if (!(await decisionRec.Save())) {
+        if (!(await taskToComplete.Save())) {
+            await decisionRec.Delete();
             return {
                 ok: false,
                 code: 'FAILED',
-                message: decisionRec.LatestResult?.CompleteMessage ?? 'Failed to queue approval TaskDecision.',
-            };
-        }
-        if (!(await task.Save())) {
-            return {
-                ok: false,
-                code: 'FAILED',
-                message: task.LatestResult?.CompleteMessage ?? 'Failed to queue approval Task completion.',
+                message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to queue approval Task completion.',
             };
         }
         if (!(await promotedItem.Save())) {
+            await decisionRec.Delete();
             return {
                 ok: false,
                 code: 'FAILED',
@@ -831,6 +848,7 @@ export async function decideAndPromoteSpaceDraft(params: {
             };
         }
         if (!(await activity.Save())) {
+            await decisionRec.Delete();
             return {
                 ok: false,
                 code: 'FAILED',
@@ -839,24 +857,21 @@ export async function decideAndPromoteSpaceDraft(params: {
         }
         const committed = await tg.Submit();
         if (!committed) {
+            await decisionRec.Delete();
             return { ok: false, code: 'FAILED', message: 'Atomic promotion transaction failed to commit.' };
         }
-        decisionRec.TransactionGroup = null;
-        task.TransactionGroup = null;
+        taskToComplete.TransactionGroup = null;
         promotedItem.TransactionGroup = null;
         activity.TransactionGroup = null;
     } else {
-        if (!(await decisionRec.Save())) {
-            return { ok: false, code: 'FAILED', message: decisionRec.LatestResult?.CompleteMessage ?? 'Failed to save approval TaskDecision.' };
-        }
-        if (!(await task.Save())) {
+        if (!(await taskToComplete.Save())) {
             await decisionRec.Delete();
-            return { ok: false, code: 'FAILED', message: task.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
+            return { ok: false, code: 'FAILED', message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
-            task.Status = 'Open';
-            task.CompletedAt = null;
-            await task.Save();
+            taskToComplete.Status = 'Open';
+            taskToComplete.CompletedAt = null;
+            await taskToComplete.Save();
             await decisionRec.Delete();
             return {
                 ok: false,
@@ -866,6 +881,7 @@ export async function decideAndPromoteSpaceDraft(params: {
         }
         await activity.Save();
     }
+    task.Status = taskToComplete.Status;
 
     // Write structured audit log recording both approver and per-root delivery principal
     const writer = params.provider as IMetadataProvider & AuditWriterProvider;
