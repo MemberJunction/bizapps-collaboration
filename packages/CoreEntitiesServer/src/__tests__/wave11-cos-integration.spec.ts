@@ -23,6 +23,12 @@ import {
     syncTranscriptOrNoteResourcePermissions,
     verifyOwnerCanShareTranscriptOrNote,
 } from '../../dist/index.js';
+import * as coreEntities from '@memberjunction/core-entities';
+import {
+    USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME,
+    USER_CONNECTED_ACCOUNT_TYPE_ENTITY_NAME,
+    WORK_SURFACE_TYPE_ENTITY_NAME,
+} from '@memberjunction/core-entities';
 
 const SPACE_A = '11111111-1111-4111-8111-111111111111';
 const SPACE_B = '22222222-2222-4222-8222-222222222222';
@@ -474,6 +480,36 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Work Surface Preferences'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Accounts'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Account Tokens'), true);
+        assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Account Bindings'), true);
+        assert.equal(isPrivateWorkSurfaceEntity('MJ: User Connected Account Binding'), true);
+        assert.equal(isPrivateWorkSurfaceEntity('UserConnectedAccountBinding'), true);
         assert.equal(isPrivateWorkSurfaceEntity('MJ: Transcripts'), false);
+    });
+});
+
+describe('isPrivateWorkSurfaceEntity follows the names MemberJunction ships', () => {
+    /** Org-wide catalogs in the same families: shared metadata, not a user's private records. */
+    const SHARED_CATALOGS: ReadonlySet<string> = new Set([USER_CONNECTED_ACCOUNT_TYPE_ENTITY_NAME, WORK_SURFACE_TYPE_ENTITY_NAME]);
+
+    it('blocks the binding entity by its canonical name, in any case and with surrounding whitespace', () => {
+        assert.equal(isPrivateWorkSurfaceEntity(USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME), true);
+        assert.equal(isPrivateWorkSurfaceEntity(USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME.toUpperCase()), true);
+        assert.equal(isPrivateWorkSurfaceEntity(`  ${USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME}\n`), true);
+    });
+
+    it('does not block the shared catalogs or near-miss names', () => {
+        for (const name of [...SHARED_CATALOGS, 'MJ: User Connected Account Binding Logs', 'User Connected Account Bindings', '', null, undefined]) {
+            assert.equal(isPrivateWorkSurfaceEntity(name), false, String(name));
+        }
+    });
+
+    // A new per-user entity in these families must be classified here: MJ#7265 added Bindings and the guard missed it
+    it('blocks every per-user connected-account and work-surface entity that @memberjunction/core-entities exports', () => {
+        const family = Object.entries(coreEntities)
+            .filter(([key, value]) => typeof value === 'string' && /^(USER_CONNECTED_ACCOUNT|USER_WORK_SURFACE|WORK_SURFACE|WORK_ACTIVITY)\w*_ENTITY_NAME$/.test(key))
+            .map(([, value]) => value as string)
+            .filter((name) => !SHARED_CATALOGS.has(name));
+        assert.ok(family.includes(USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME), `family scan found: ${family.join(', ')}`);
+        assert.deepEqual(family.filter((name) => !isPrivateWorkSurfaceEntity(name)), []);
     });
 });

@@ -12,6 +12,13 @@ import {
     type UserInfo,
     type UserRoleInfo,
 } from '@memberjunction/core';
+import {
+    USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME,
+    USER_CONNECTED_ACCOUNT_ENTITY_NAME,
+    USER_CONNECTED_ACCOUNT_TOKEN_ENTITY_NAME,
+    USER_WORK_SURFACE_PREFERENCE_ENTITY_NAME,
+    WORK_ACTIVITY_ENTITY_NAME,
+} from '@memberjunction/core-entities';
 import { BaseSpaceTypeServerDriver } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
 import { COLLABORATION_SOURCE_RECEIPT_ENTITY } from '../dist/ai-run-lockdown.js';
@@ -1001,6 +1008,108 @@ describe('SpaceItemEntityServer file ownership and validation', () => {
         } finally {
             Object.getPrototypeOf(SpaceItemEntityServer.prototype).Save = originalSave;
         }
+    });
+});
+
+describe('SpaceItemEntityServer refuses filing private work-surface records', () => {
+    const PRIVATE_REFUSAL = 'Item change refused: private followed work-surface records cannot be filed into a shared space.';
+    const signer = { ID: '11111111-1111-4111-8111-111111111111', UserRoles: [{ Role: 'UI' } as Partial<UserRoleInfo> as UserRoleInfo] } as UserInfo;
+    const SPACE_ID = '22222222-2222-4222-8222-222222222222';
+    const ROLE_ID = '44444444-4444-4444-8444-444444444444';
+    const TARGET_ENTITY_ID = '66666666-6666-4666-8666-666666666666';
+    const RECORD_ID = '77777777-7777-4777-8777-777777777777';
+
+    // The write gate counts the roster as the system user
+    let origGetSystemUser: typeof WellKnownUserSource.Instance.GetSystemUser;
+    before(() => {
+        const src = WellKnownUserSource.Instance;
+        origGetSystemUser = src.GetSystemUser.bind(src);
+        src.GetSystemUser = async () => ({ ID: '00000000-0000-0000-0000-000000000000', Name: 'System' } as UserInfo);
+    });
+    after(() => {
+        WellKnownUserSource.Instance.GetSystemUser = origGetSystemUser;
+    });
+
+    /** A space the signer owns, and one target entity the signer can read a record of. */
+    function providerFor(targetEntityName: string): IMetadataProvider {
+        const target = { ID: TARGET_ENTITY_ID, Name: targetEntityName };
+        const rows = (entityName: string): object[] => {
+            switch (entityName) {
+                case 'MJ_BizApps_Collaboration: Spaces':
+                    return [{ ID: SPACE_ID, ParentID: null, SpaceTypeID: null, AgentRetrieval: 'Inherited', AllowParentAssignees: true }];
+                case 'MJ_BizApps_Collaboration: Space Role Types':
+                    return [{ ID: ROLE_ID, Level: 100, MaxGrantableLevel: 100, CanInvite: true, CanPromoteBand: true, CanSeeTeamBand: true, IsOwnerRole: true, CanContribute: true }];
+                case 'MJ_BizApps_Collaboration: Space Members':
+                    return [{ ID: 'mem-1', SpaceID: SPACE_ID, UserID: signer.ID, Status: 'Active', Band: 'Team', SpaceRoleTypeID: ROLE_ID }];
+                default:
+                    return [];
+            }
+        };
+        return stubObject<IMetadataProvider>({
+            Entities: [target],
+            EntityByName: (name: string) => (name === targetEntityName ? target : undefined),
+            EntityByID: (id: string) => (id.toLowerCase() === TARGET_ENTITY_ID ? target : undefined),
+            RunView: async (params: { EntityName: string }) => ({ Success: true, Results: rows(params.EntityName) }),
+            RunViews: async (views: Array<{ EntityName: string }>) => views.map((v) => ({ Success: true, Results: rows(v.EntityName) })),
+            // The signer can read the record, so only the private-entity rule can refuse it
+            GetEntityObject: async () => stubObject<BaseEntity>({ async Load() { return true; }, async InnerLoad() { return true; } }),
+        });
+    }
+
+    async function validateNewItem(targetEntityName: string, entityId = TARGET_ENTITY_ID): Promise<{ ok: boolean; messages: string[] }> {
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ContextCurrentUser: { value: signer, writable: true },
+            IsSaved: { value: false, writable: true },
+            ID: { value: '99999999-9999-4999-8999-999999999999', writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            EntityID: { value: entityId, writable: true },
+            RecordID: { value: `ID|${RECORD_ID}`, writable: true },
+            Band: { value: 'Team', writable: true },
+            PromotedAt: { value: null, writable: true },
+            PromotedByUserID: { value: null, writable: true },
+            ProviderToUse: { value: providerFor(targetEntityName), writable: true },
+            Fields: {
+                value: [
+                    { Name: 'SpaceID', Dirty: true, Value: SPACE_ID },
+                    { Name: 'EntityID', Dirty: true, Value: entityId },
+                    { Name: 'RecordID', Dirty: true, Value: `ID|${RECORD_ID}` },
+                    { Name: 'Band', Dirty: true, Value: 'Team' },
+                ],
+                writable: true,
+            },
+        });
+        const base = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const originalValidateAsync = base.ValidateAsync;
+        base.ValidateAsync = async () => ({ Success: true, Errors: [] });
+        try {
+            const result = await SpaceItemEntityServer.prototype.ValidateAsync.call(item);
+            return { ok: result.Success, messages: result.Errors.map((e: { Message: string }) => e.Message) };
+        } finally {
+            base.ValidateAsync = originalValidateAsync;
+        }
+    }
+
+    it('files an ordinary record the signer can read (control: the refusals below come from the private-entity rule)', async () => {
+        const result = await validateNewItem('MJ: AI Agents');
+        assert.equal(result.ok, true, result.messages.join(' | '));
+    });
+
+    for (const entityName of [
+        USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME,
+        USER_CONNECTED_ACCOUNT_ENTITY_NAME,
+        USER_CONNECTED_ACCOUNT_TOKEN_ENTITY_NAME,
+        USER_WORK_SURFACE_PREFERENCE_ENTITY_NAME,
+        WORK_ACTIVITY_ENTITY_NAME,
+    ]) {
+        it(`refuses a ${entityName} record even though its owner can read it`, async () => {
+            assert.deepEqual((await validateNewItem(entityName)).messages, [PRIVATE_REFUSAL]);
+        });
+    }
+
+    it('refuses a binding record when the item carries the entity id in upper case', async () => {
+        const result = await validateNewItem(USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME, TARGET_ENTITY_ID.toUpperCase());
+        assert.deepEqual(result.messages, [PRIVATE_REFUSAL]);
     });
 });
 
