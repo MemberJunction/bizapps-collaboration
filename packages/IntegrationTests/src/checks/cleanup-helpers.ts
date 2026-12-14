@@ -297,3 +297,58 @@ export const cleanupConversation = (
 export const cleanupSpace = (
     ...args: Parameters<typeof cleanupSpaceUnguarded>
 ): Promise<void> => cleanupStep(() => cleanupSpaceUnguarded(...args));
+
+/**
+ * Grants `user` a short-lived `MJ: Record Access Grants` row on `entityName`/`recordId` so
+ * harness cleanup can read and delete rows filtered by `UI`-role RLS (e.g. `Tasks: Visible Meetings`
+ * when the harness `Owner` user is not the meeting's organizer), then removes the temporary grant.
+ */
+export async function withTemporaryRecordAccessGrant<T>(
+    provider: IMetadataProvider,
+    user: UserInfo,
+    entityName: string,
+    recordId: string,
+    fn: () => Promise<T>,
+): Promise<T> {
+    const entityInfo = provider.EntityByName(entityName);
+    const grantEntityInfo = provider.EntityByName('MJ: Record Access Grants');
+    if (!entityInfo?.ID || !grantEntityInfo?.ID) {
+        return fn();
+    }
+    let grant: BaseEntity | null = null;
+    try {
+        const g = await provider.GetEntityObject<BaseEntity>('MJ: Record Access Grants', user);
+        g.NewRecord();
+        g.Set('EntityID', entityInfo.ID);
+        g.Set('RecordUUID', recordId);
+        g.Set('RecordKey', recordId.toLowerCase());
+        g.Set('PrincipalType', 'User');
+        g.Set('PrincipalID', user.ID);
+        g.Set('CanRead', true);
+        g.Set('CanUpdate', true);
+        g.Set('CanDelete', true);
+        g.Set('CanShare', false);
+        g.Set('MaxVisibilityTier', 0);
+        g.Set('InheritUpHierarchy', false);
+        g.Set('PropagatesToLinked', false);
+        g.Set('SourceKind', 'Delegate');
+        g.Set('SourceEntityID', entityInfo.ID);
+        g.Set('SourceRecordKey', recordId.toLowerCase());
+        if (await g.Save()) {
+            grant = g;
+        }
+    } catch {
+        // Proceed even if grant creation is unavailable; inner cleanup will report any failure.
+    }
+    try {
+        return await fn();
+    } finally {
+        if (grant) {
+            try {
+                await grant.Delete();
+            } catch {
+                // Best-effort cleanup of temporary grant.
+            }
+        }
+    }
+}

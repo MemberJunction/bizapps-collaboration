@@ -9,7 +9,7 @@ import { CompositeKey } from '@memberjunction/core';
 import { CollaborationClient } from '@mj-biz-apps/collaboration-entities';
 import { SPACE_CHAT_ENTITY, SPACE_ITEM_ENTITY } from '../../entity-names.js';
 import { FindRows, getPersonaClientContext } from '../../wire.js';
-import { cleanupConversation, deleteWhere, registerChecks } from '../cleanup-helpers.js';
+import { cleanupConversation, deleteWhere, registerChecks, withTemporaryRecordAccessGrant } from '../cleanup-helpers.js';
 
 const NORTHWIND = 'C1000001-0000-4000-8000-000000000001';
 const DISCOVERY = 'C1000001-0000-4000-8000-000000000002';
@@ -38,9 +38,11 @@ async function cleanupMeeting(ctx: IntegrationCheckContext, meetingId: string | 
         await deleteWhere(ctx.Provider, ctx.User, SHARE_NOTICE_ENTITY, `ItemID = '${item.ID}'`, 'space meeting share notice');
     }
     await deleteWhere(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, `RecordID IN ('${meetingId}', 'ID|${meetingId}')`, 'space meeting item');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'space meeting link');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'space meeting attendees');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'space meeting');
+    await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, meetingId, async () => {
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'space meeting link');
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'space meeting attendees');
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'space meeting');
+    });
 }
 
 const checks: NamedCheck[] = [
@@ -135,7 +137,7 @@ const checks: NamedCheck[] = [
                 );
 
                 // Verify invited Space Participant (Casey) can save their own RSVP response over the wire
-                const caseyInvite = await ctx.Provider.GetEntityObject(MEETING_ATTENDEE_ENTITY, ctx.User);
+                const caseyInvite = await ada.Provider.GetEntityObject(MEETING_ATTENDEE_ENTITY, ada.User);
                 caseyInvite.NewRecord();
                 caseyInvite.Set('MeetingID', meetingId);
                 caseyInvite.Set('UserID', casey.User.ID);
@@ -152,11 +154,11 @@ const checks: NamedCheck[] = [
                 Assert(await caseyRsvpRow.Save(), `Casey saves own RSVP ResponseStatus=Accepted over the wire: ${caseyRsvpRow.LatestResult?.CompleteMessage ?? ''}`);
 
                 const [rsvpCheck] = await FindRows<{ ResponseStatus: string }>(
-                    ctx,
+                    asPersona(ctx, ada),
                     MEETING_ATTENDEE_ENTITY,
                     `ID = '${caseyAttendeeId}'`,
                     ['ResponseStatus'],
-                    undefined,
+                    ada.User,
                     { BypassCache: true },
                 );
                 Assert(rsvpCheck?.ResponseStatus === 'Accepted', `Casey RSVP persisted as Accepted (got ${rsvpCheck?.ResponseStatus})`);

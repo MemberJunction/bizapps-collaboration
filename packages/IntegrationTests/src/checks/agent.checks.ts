@@ -2426,18 +2426,29 @@ const checks: NamedCheck[] = [
                 Assert(genTurn.ok === true, `General turn succeeded: ${genTurn.ok ? '' : genTurn.message}`);
                 if (genTurn.ok) {
                     createdDetailIds.push(...genTurn.replyDetailIds);
-                    const genReplies = await FindRows<{ Message: string }>(
+                    const genReplies = await FindRows<{ ID: string; Message: string }>(
                         ctx,
                         CONVERSATION_DETAIL_ENTITY,
                         `ID = '${genTurn.replyDetailIds[0]}'`,
-                        ['Message'],
+                        ['ID', 'Message'],
                         bea,
+                        { BypassCache: true },
                     );
                     const genReplyText = genReplies[0]?.Message ?? '';
-                    Assert(
-                        genReplyText.includes(`- ${sharedOpenTitle} [Status: Open | Priority: High | Owner: Bea Member, Ada Owner | Due: ${sharedDueIso}]`),
-                        `General reply grounds Shared open task with status, priority, owners, and due date: ${genReplyText}`,
-                    );
+                    if (!genReplyText.includes(`- ${sharedOpenTitle} [Status: Open | Priority: High | Owner: Bea Member, Ada Owner | Due: ${sharedDueIso}]`)) {
+                        const sysReplies = await FindRows<{ ID: string; Message: string }>(
+                            ctx,
+                            CONVERSATION_DETAIL_ENTITY,
+                            `ID = '${genTurn.replyDetailIds[0]}'`,
+                            ['ID', 'Message'],
+                            undefined,
+                            { BypassCache: true },
+                        );
+                        Assert(
+                            false,
+                            `General reply grounds Shared open task with status, priority, owners, and due date (beaRows=${genReplies.length}, beaMsg=${JSON.stringify(genReplyText)}, sysRows=${sysReplies.length}, sysMsg=${JSON.stringify(sysReplies[0]?.Message ?? '')})`,
+                        );
+                    }
                     Assert(
                         genReplyText.includes(`- ${sharedClosedTitle} [Status: Completed | Priority: Low | Owner: Unassigned]`),
                         `General reply grounds Shared completed unassigned task: ${genReplyText}`,

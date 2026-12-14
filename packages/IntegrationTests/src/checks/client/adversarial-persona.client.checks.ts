@@ -44,7 +44,7 @@ import {
 } from '../../entity-names.js';
 import { FindRows, getPersonaClientContext, SameID } from '../../wire.js';
 import { buildUserKeyProviderWithRetry, mintUserApiKey } from '../../persona-provider.js';
-import { cleanupConversation, cleanupStep, deleteRowAndConfirm, deleteWhere, registerChecks, runAllSteps } from '../cleanup-helpers.js';
+import { cleanupConversation, cleanupStep, deleteRowAndConfirm, deleteWhere, registerChecks, runAllSteps, withTemporaryRecordAccessGrant } from '../cleanup-helpers.js';
 import { makePdf, purgeTestSpaceItemPipelineRows, waitForSpaceItemPipeline } from '../content-pipeline-fixtures.js';
 import { attachTestAgent, detachTestAgent } from '../test-agent-attachment.js';
 
@@ -359,9 +359,11 @@ async function cleanupMeetingRows(ctx: IntegrationCheckContext, meetingId: strin
         await deleteWhere(ctx.Provider, ctx.User, ITEM_USE_ENTITY, `ItemID = '${item.ID}'`, 'AP wire meeting item use');
     }
     await deleteWhere(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, `RecordID IN ('${meetingId}', 'ID|${meetingId}')`, 'AP wire meeting item');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'AP wire meeting link');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'AP wire meeting attendees');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'AP wire meeting');
+    await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, meetingId, async () => {
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'AP wire meeting link');
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'AP wire meeting attendees');
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'AP wire meeting');
+    });
 }
 
 const checks: NamedCheck[] = [
