@@ -291,7 +291,7 @@ jobs:
           (cd .. && \
             node MJ/packages/MJAPI/scripts/ensure-manifest.mjs && \
             pnpm --filter @mj-biz-apps/common-actions --filter @mj-biz-apps/common-activity-sync --filter @mj-biz-apps/common-core-entities-server --filter @mj-biz-apps/tasks-core --filter @mj-biz-apps/tasks-entities-server --filter @mj-biz-apps/tasks-actions run build && \
-            pnpm --filter @mj-biz-apps/common-server --filter @mj-biz-apps/tasks-server --filter mj_api run build)
+            pnpm --filter @mj-biz-apps/common-server --filter @mj-biz-apps/tasks-server --filter mj_api... run build)
       - name: Wait for SQL Server and create the database
         run: |
           node --input-type=module -e "
