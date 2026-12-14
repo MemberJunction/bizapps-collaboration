@@ -45,6 +45,9 @@ import { COLLAB_TOKENS_CSS } from './tokens';
     .unpin { border: 0; background: transparent; color: var(--mj-text-muted, #6b7280); cursor: pointer; padding: 2px 4px; border-radius: 999px; }
     .unpin:hover { color: var(--mj-status-error-text, #b91c1c); }
     .empty { font-size: 12px; color: var(--mj-text-muted, #6b7280); padding: 6px 0; }
+    @media (max-width: 640px) {
+      .pin { max-width: 100%; }
+    }
   `],
 })
 export class CollabPinnedStripComponent {

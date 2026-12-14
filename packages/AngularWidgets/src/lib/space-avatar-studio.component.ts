@@ -1350,8 +1350,19 @@ export async function downscaleImageToSquareWebp(
       }
 
       @media (max-width: 640px) {
+        .studio {
+          padding: 12px;
+          gap: 12px;
+        }
+
         .studio-topbar {
           gap: 8px;
+        }
+
+        .studio-status-pill {
+          max-width: 100%;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
 
         .studio-back-btn {
@@ -1372,15 +1383,26 @@ export async function downscaleImageToSquareWebp(
         }
 
         .studio-tab {
+          min-width: 0;
           min-height: 44px;
-          font-size: 12px;
-          padding: 6px 6px;
-          gap: 5px;
+          flex-direction: column;
+          font-size: 11.5px;
+          line-height: 1.2;
+          padding: 6px 4px;
+          gap: 3px;
+          white-space: normal;
+          text-align: center;
         }
 
         .preset-chip {
           min-height: 36px;
           padding: 6px 12px;
+          max-width: 100%;
+          text-align: left;
+        }
+
+        .upload-drop {
+          padding: 12px;
         }
 
         .ai-actions {
