@@ -380,8 +380,66 @@ export async function withTemporaryRecordAccessGrant<T>(
 }
 
 /**
- * Deletes a meeting's attendees, links, and meeting row over GraphQL using a persona that can
- * both see and delete the meeting (the staff organizer, or a temporarily seated `Owner` for
+ * Deletes a single `MJ_BizApps_Tasks: Meetings` row. In `bizapps-tasks@7.0.0`, `CanDelete = 0` on
+ * `MJ_BizApps_Tasks: Meetings` for all roles (`UI`, `Developer`, `Integration`, `Space Participant`).
+ * On SQL-capable providers (server harness), removes any `RecordAccessGrant` rows for the meeting
+ * and deletes the `Meeting` row directly via `ExecuteSQL`, then reads back to confirm removal.
+ * On GraphQL providers (client harness), deletes via entity API only when `CanDelete` is granted;
+ * otherwise leaves the already-unlinked meeting row for `purge-world.ts` (same pattern as
+ * `deleteInvitee` for non-deletable user/notification rows).
+ */
+export async function deleteMeetingRow(
+    provider: IMetadataProvider,
+    user: UserInfo,
+    meetingId: string,
+    what = 'meeting',
+): Promise<void> {
+    await cleanupStep(async () => {
+        const sqlProvider = provider as unknown as SqlCapableCleanupProvider;
+        const meetingEntity = provider.EntityByName('MJ_BizApps_Tasks: Meetings');
+        if (typeof sqlProvider.ExecuteSQL === 'function' && UUID_RE.test(meetingId)) {
+            requireHarnessUser(user);
+            const isPg = sqlProvider.PlatformKey === 'postgresql';
+            const q = (ident: string): string => (isPg ? `"${ident}"` : `[${ident}]`);
+            const coreSchema = q(sqlProvider.ConfigData?.MJCoreSchemaName?.trim() || '__mj');
+            const tasksSchema = q(meetingEntity?.SchemaName?.trim() || (isPg ? '__mj_bizappstasks' : '__mj_BizAppsTasks'));
+            const meetingTable = `${tasksSchema}.${q(meetingEntity?.BaseTable?.trim() || 'Meeting')}`;
+            if (meetingEntity?.ID && UUID_RE.test(meetingEntity.ID)) {
+                await sqlProvider.ExecuteSQL(
+                    `DELETE FROM ${coreSchema}.${q('RecordAccessGrant')} ` +
+                        `WHERE ${q('EntityID')} = '${meetingEntity.ID}' AND ${q('RecordUUID')} = '${meetingId}'`,
+                    undefined,
+                    { description: `harness cleanup ${what} record access grants`, isMutation: true },
+                    user,
+                );
+            }
+            await sqlProvider.ExecuteSQL(
+                `DELETE FROM ${meetingTable} WHERE ${q('ID')} = '${meetingId}'`,
+                undefined,
+                { description: `harness cleanup ${what} row`, isMutation: true },
+                user,
+            );
+            await assertNoRows(RunView.FromMetadataProvider(provider), user, 'MJ_BizApps_Tasks: Meetings', `ID = '${meetingId}'`);
+            return;
+        }
+
+        const meeting = await provider.GetEntityObject<BaseEntity>('MJ_BizApps_Tasks: Meetings', user);
+        if (!meeting.EntityInfo.GetUserPermisions(user).CanDelete) {
+            // bizapps-tasks@7.0.0 sets CanDelete=0 on Meetings for all roles; attendees, links,
+            // and SpaceItems are already deleted, and purge-world.ts removes unlinked test meetings.
+            return;
+        }
+        const loaded = await meeting.InnerLoad(CompositeKey.FromID(meetingId));
+        if (loaded) {
+            const deleted = await meeting.Delete();
+            Assert(deleted, `Delete of ${what} ${meetingId} failed: ${meeting.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+    });
+}
+
+/**
+ * Deletes a meeting's attendees, links, and (when permitted) meeting row over GraphQL using a
+ * persona that can see the meeting (the staff organizer, or a temporarily seated `Owner` for
  * Space Participant-organized Standard meetings).
  */
 export async function deleteMeetingAsActor(
@@ -392,7 +450,8 @@ export async function deleteMeetingAsActor(
     await cleanupStep(async () => {
         const rv = RunView.FromMetadataProvider(provider);
         const meeting = await provider.GetEntityObject<BaseEntity>('MJ_BizApps_Tasks: Meetings', actor);
-        const loaded = await meeting.InnerLoad(CompositeKey.FromID(meetingId));
+        const canDeleteMeeting = meeting.EntityInfo.GetUserPermisions(actor).CanDelete;
+        const loaded = canDeleteMeeting ? await meeting.InnerLoad(CompositeKey.FromID(meetingId)) : false;
 
         for (const [entityName, filter, what] of [
             ['MJ_BizApps_Tasks: Meeting Attendees', `MeetingID = '${meetingId}'`, 'meeting attendee'],
@@ -408,7 +467,7 @@ export async function deleteMeetingAsActor(
             }
         }
 
-        if (loaded) {
+        if (loaded && canDeleteMeeting) {
             const deleted = await meeting.Delete();
             Assert(deleted, `Delete of meeting ${meetingId} failed: ${meeting.LatestResult?.CompleteMessage ?? 'unknown error'}`);
         }

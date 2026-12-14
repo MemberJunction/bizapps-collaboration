@@ -10,7 +10,7 @@ import {
 import type { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 import { SPACE_CHAT_ENTITY, SPACE_ENTITY, SPACE_MEMBER_ENTITY, SPACE_ROLE_TYPE_ENTITY } from '../entity-names.js';
 import { FindRows, GetPersonaUser } from '../wire.js';
-import { deleteWhere, registerChecks, withTemporaryRecordAccessGrant } from './cleanup-helpers.js';
+import { deleteMeetingRow, deleteWhere, registerChecks, withTemporaryRecordAccessGrant } from './cleanup-helpers.js';
 
 const MEETING_ENTITY = 'MJ_BizApps_Tasks: Meetings';
 const MEETING_ATTENDEE_ENTITY = 'MJ_BizApps_Tasks: Meeting Attendees';
@@ -327,7 +327,7 @@ const checks: NamedCheck[] = [
                         await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, mId, async () => {
                             await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${mId}'`, 'SM2 meeting link');
                             await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${mId}'`, 'SM2 meeting attendees');
-                            await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${mId}'`, 'SM2 meeting');
+                            await deleteMeetingRow(ctx.Provider, ctx.User, mId, 'SM2 meeting');
                         });
                     }
                 }

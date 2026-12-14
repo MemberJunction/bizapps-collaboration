@@ -277,6 +277,35 @@ export async function purgeWorld(): Promise<void> {
                 DELETE FROM __mj_BizAppsTasks.Task WHERE ID IN (SELECT ID FROM #tasks) OR CreatedByPersonID IN (SELECT ID FROM __mj_BizAppsCommon.Person WHERE LinkedUserID IN (${userIds}));
             END
 
+            IF OBJECT_ID('__mj_BizAppsTasks.Meeting') IS NOT NULL
+            BEGIN
+                DECLARE @MeetingsEntity uniqueidentifier;
+                SELECT @MeetingsEntity = ID FROM [${core}].[Entity] WHERE Name = N'MJ_BizApps_Tasks: Meetings';
+                SELECT m.ID INTO #world_meetings
+                FROM __mj_BizAppsTasks.Meeting AS m
+                WHERE m.OrganizerPersonID IN (SELECT ID FROM __mj_BizAppsCommon.Person WHERE LinkedUserID IN (${userIds}))
+                   OR m.ID IN (
+                        SELECT TRY_CAST(CASE WHEN i.RecordID LIKE N'ID|%' THEN SUBSTRING(i.RecordID, 4, 36) ELSE i.RecordID END AS uniqueidentifier)
+                        FROM __mj_BizAppsCollaboration.SpaceItem AS i
+                        WHERE i.SpaceID IN (${spaceIds}) AND i.EntityID = @MeetingsEntity
+                   );
+                IF OBJECT_ID('__mj_BizAppsTasks.MeetingAttendee') IS NOT NULL
+                    DELETE FROM __mj_BizAppsTasks.MeetingAttendee WHERE MeetingID IN (SELECT ID FROM #world_meetings);
+                IF OBJECT_ID('__mj_BizAppsTasks.MeetingLink') IS NOT NULL
+                    DELETE FROM __mj_BizAppsTasks.MeetingLink WHERE MeetingID IN (SELECT ID FROM #world_meetings);
+                IF OBJECT_ID('__mj_BizAppsTasks.MeetingNote') IS NOT NULL
+                    DELETE FROM __mj_BizAppsTasks.MeetingNote WHERE MeetingID IN (SELECT ID FROM #world_meetings);
+                IF OBJECT_ID('__mj_BizAppsTasks.MeetingAgendaItem') IS NOT NULL
+                    DELETE FROM __mj_BizAppsTasks.MeetingAgendaItem WHERE MeetingID IN (SELECT ID FROM #world_meetings);
+                IF OBJECT_ID('__mj_BizAppsTasks.MeetingDecision') IS NOT NULL
+                    DELETE FROM __mj_BizAppsTasks.MeetingDecision WHERE MeetingID IN (SELECT ID FROM #world_meetings);
+                IF OBJECT_ID('__mj_BizAppsTasks.MeetingTranscript') IS NOT NULL
+                    DELETE FROM __mj_BizAppsTasks.MeetingTranscript WHERE MeetingID IN (SELECT ID FROM #world_meetings);
+                IF OBJECT_ID('[${core}].RecordAccessGrant') IS NOT NULL AND @MeetingsEntity IS NOT NULL
+                    DELETE FROM [${core}].RecordAccessGrant WHERE EntityID = @MeetingsEntity AND RecordUUID IN (SELECT ID FROM #world_meetings);
+                DELETE FROM __mj_BizAppsTasks.Meeting WHERE ID IN (SELECT ID FROM #world_meetings);
+            END
+
             CREATE TABLE #chatConvs (ID UNIQUEIDENTIFIER);
             IF OBJECT_ID('__mj_BizAppsCollaboration.SpaceChat') IS NOT NULL
                 INSERT INTO #chatConvs (ID)

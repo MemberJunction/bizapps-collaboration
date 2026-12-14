@@ -574,7 +574,7 @@ const checks: NamedCheck[] = [
                     TASK_DECISION_ENTITY,
                     `TaskID = '${taskId}'`,
                     ['ID', 'TaskID'],
-                    sam,
+                    dev,
                     { BypassCache: true },
                 );
                 Assert(decisions.length >= 1, 'Approval persisted a TaskDecision record in bizapps-tasks');
