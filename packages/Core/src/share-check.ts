@@ -308,14 +308,17 @@ export function scanTextForShareCheckFindings(content: string): ShareCheckFindin
     }
 
     const findings: ShareCheckFinding[] = [];
-    const seenSaysNow = new Set<string>();
+    const seenKeys = new Set<string>();
 
     const addFinding = (entry: Omit<ShareCheckFinding, 'id'>): void => {
-        const key = entry.saysNow;
-        if (!key || seenSaysNow.has(key)) {
+        if (!entry.saysNow) {
             return;
         }
-        seenSaysNow.add(key);
+        const key = `${entry.category}:${entry.saysNow}`;
+        if (seenKeys.has(key)) {
+            return;
+        }
+        seenKeys.add(key);
         findings.push({
             id: `finding-${findings.length + 1}`,
             ...entry,
@@ -344,7 +347,7 @@ export function scanTextForShareCheckFindings(content: string): ShareCheckFindin
             continue;
         }
 
-        // 2. Draft markers
+        // 2. Draft markers (continue scanning the line so co-located pricing/confidential/PII findings are still emitted)
         const draftHit = containsAnyPhrase(lower, DRAFT_MARKERS);
         if (draftHit !== null) {
             addFinding({
@@ -355,7 +358,6 @@ export function scanTextForShareCheckFindings(content: string): ShareCheckFindin
                 severity: 'medium',
                 selectedByDefault: true,
             });
-            continue;
         }
 
         // 3. Confidential cross-client references
@@ -369,7 +371,6 @@ export function scanTextForShareCheckFindings(content: string): ShareCheckFindin
                 severity: 'high',
                 selectedByDefault: true,
             });
-            continue;
         }
 
         // 4. Internal pricing / margin / rate cards
@@ -383,7 +384,6 @@ export function scanTextForShareCheckFindings(content: string): ShareCheckFindin
                 severity: 'high',
                 selectedByDefault: true,
             });
-            continue;
         }
 
         // 5. Direct PII (emails & phone numbers)
@@ -446,8 +446,19 @@ export function applyShareCheckRedactions(
     let next = content;
     let appliedCount = 0;
 
-    for (const finding of findings) {
-        if (!finding.apply || typeof finding.saysNow !== 'string' || finding.saysNow.length === 0) {
+    const orderedFindings = [...findings].sort((a, b) => {
+        const lenA = typeof a.saysNow === 'string' ? a.saysNow.length : 0;
+        const lenB = typeof b.saysNow === 'string' ? b.saysNow.length : 0;
+        return lenB - lenA;
+    });
+
+    for (const finding of orderedFindings) {
+        if (
+            !finding.apply ||
+            typeof finding.saysNow !== 'string' ||
+            finding.saysNow.length === 0 ||
+            typeof finding.becomes !== 'string'
+        ) {
             continue;
         }
         if (next.includes(finding.saysNow)) {

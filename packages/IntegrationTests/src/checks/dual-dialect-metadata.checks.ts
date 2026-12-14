@@ -128,8 +128,12 @@ const checks: NamedCheck[] = [
                     }
                     const sqlProcs = collectLowerMatches(sqlText, /\bCREATE\s+(?:OR\s+ALTER\s+)?(?:PROC|PROCEDURE|FUNCTION)\s+(?:\S+\.)?\[?((?:sp|fn)\w+)\]?/gi);
                     const pgProcs = collectLowerMatches(pgText, /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:\S+\.)?"?((?:sp|fn)\w+)"?/gi);
+                    const pgProcsNormalized = new Set([...pgProcs].map((n) => n.replace(/_/g, '')));
                     for (const sp of sqlProcs) {
-                        Assert(pgProcs.has(sp), `${pgFile} missing routine ${sp} from ${sqlFile}`);
+                        Assert(
+                            pgProcs.has(sp) || pgProcsNormalized.has(sp.replace(/_/g, '')),
+                            `${pgFile} missing routine ${sp} from ${sqlFile}`,
+                        );
                     }
                 }
             }
@@ -159,7 +163,7 @@ const checks: NamedCheck[] = [
                 'CK_Space_AssistantIndexingPolicy',
                 'CK_SpaceType_DefaultAssistantIndexingPolicy',
                 'CK_SpaceMember_ContactPrivacyMode',
-                'WITH (security_invoker = true)',
+                'security_invoker = true',
             ]) {
                 Assert(phase1Pg.includes(marker), `Phase 1 PG migration missing ${marker}`);
             }

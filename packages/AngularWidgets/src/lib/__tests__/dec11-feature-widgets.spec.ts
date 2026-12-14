@@ -676,6 +676,28 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     expect(input.disabled).toBe(true);
     expect(sendBtn.disabled).toBe(true);
   });
+
+  it('omits Team band terminology from source summary when !showStaffControls (client or Client Preview)', async () => {
+    for (const viewer of [
+      { IsStaff: false, IsClientPreview: false },
+      { IsStaff: true, IsClientPreview: true },
+    ]) {
+      TestBed.resetTestingModule();
+      const fixture = TestBed.createComponent(CollabSpaceAssistantPanelComponent);
+      fixture.componentRef.setInput('SpaceName', 'Acme Audit 2026');
+      fixture.componentRef.setInput('SelectedSpaceId', 'sp-acme');
+      fixture.componentRef.setInput('IsStaff', viewer.IsStaff);
+      fixture.componentRef.setInput('IsClientPreview', viewer.IsClientPreview);
+      fixture.componentRef.setInput('Messages', sampleMessages);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const summary = host.querySelector('[data-testid="ap-receipts-summary-m-1"]')?.textContent?.trim() ?? '';
+      expect(summary).toBe('Used 1 source · Inspect');
+      expect(summary).not.toContain('Team');
+    }
+  });
 });
 
 describe('CollabChatBranchDialogComponent', () => {
@@ -1151,5 +1173,32 @@ describe('SpaceMeetingsTabComponent external rail and drawer integration', () =>
     expect(drawerRequests).toHaveLength(1);
     expect(drawerRequests[0]).toMatchObject({ Id: 'mtg-upcoming', Title: 'Alpha Kickoff' });
     expect(host.querySelector('[data-testid="meeting-drawer-sheet"]')).toBeNull();
+  });
+
+  it('calls refreshMeetingDetail in openMeetingDrawer even when AgendaCount === 0 under UseExternalDrawer', () => {
+    const fixture = TestBed.createComponent(SpaceMeetingsTabComponent);
+    const comp = fixture.componentInstance;
+    comp.UseExternalDrawer = true;
+    comp.CanSeeTeamSide = true;
+    const meetingNoAgenda = {
+      ID: '11111111-1111-4111-8111-111111111999',
+      Name: 'Executive Prep Sync',
+      StartsAt: '2099-01-10T15:00:00.000Z',
+      EndsAt: '2099-01-10T16:00:00.000Z',
+      Status: 'Scheduled' as const,
+      LocationType: 'Virtual' as const,
+      Visibility: 'Standard' as const,
+      OrganizerName: 'Dana',
+      HasRecording: false,
+      AgendaCount: 0,
+    };
+    const refreshSpy = vi.spyOn(comp, 'refreshMeetingDetail').mockResolvedValue();
+    const drawerRequests: CollabMeetingDrawerItem[] = [];
+    comp.MeetingDrawerRequested.subscribe((item) => drawerRequests.push(item));
+
+    comp.openMeetingDrawer(meetingNoAgenda);
+
+    expect(drawerRequests).toHaveLength(1);
+    expect(refreshSpy).toHaveBeenCalledWith(meetingNoAgenda, true);
   });
 });

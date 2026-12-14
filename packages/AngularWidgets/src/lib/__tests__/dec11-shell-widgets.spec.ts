@@ -16,6 +16,7 @@ import {
 } from '../user-profile.component.ts';
 import {
   CollabMjDocsEditorComponent,
+  parseMjDocInlineSegments,
   type CollabMjDocModel,
   type CollabMjDocSaveEvent,
 } from '../mj-docs-editor.component.ts';
@@ -332,11 +333,11 @@ describe('CollabUserProfileComponent', () => {
     expect(host.querySelector('[data-testid="toggle-hide-magic-link"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="contact-privacy-mode-dropdown"]')).not.toBeNull();
     fixture.componentInstance.OnHideContactOnMagicLinkChange(false);
-    fixture.componentInstance.OnContactPrivacyModeChange('TeamOnly');
+    fixture.componentInstance.OnContactPrivacyModeChange('Team Only');
     fixture.detectChanges();
     expect(profileUpdates).toHaveLength(4);
     expect(profileUpdates[2].hideContactOnMagicLink).toBe(false);
-    expect(profileUpdates[3].contactPrivacyMode).toBe('TeamOnly');
+    expect(profileUpdates[3].contactPrivacyMode).toBe('Team Only');
 
     // Calendar toggles emit ONLY CalendarPrefsChanged and do NOT emit ProfileChanged
     fixture.componentRef.setInput('ActiveTab', 'integrations');
@@ -497,6 +498,105 @@ describe('CollabMjDocsEditorComponent', () => {
     expect(fixture.componentInstance.DraftContent).toBe('hello **world**');
     expect(focusSpy).toHaveBeenCalled();
     expect(selectionSpy).toHaveBeenCalledWith(8, 13);
+  });
+
+  it('preserves unsaved drafts on AI active version / band updates and resets only on doc or version changes', () => {
+    const fixture = TestBed.createComponent(CollabMjDocsEditorComponent);
+    const initial = sampleDoc({ activeVersionId: 'ver-id-2', activeAiVersionNumber: 2 });
+    fixture.componentRef.setInput('Document', initial);
+    fixture.componentRef.setInput('CanEdit', true);
+    fixture.componentRef.setInput('IsClientPreview', false);
+    fixture.detectChanges();
+
+    fixture.componentInstance.DraftTitle = 'Unsaved Draft Title';
+    fixture.componentInstance.DraftContent = 'Unsaved edits in progress';
+    fixture.componentInstance.DraftChangeNote = 'WIP note';
+
+    // Updating AI active version or band keeps unsaved draft intact
+    fixture.componentRef.setInput('Document', { ...initial, activeAiVersionNumber: 1, band: 'Shared' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.DraftTitle).toBe('Unsaved Draft Title');
+    expect(fixture.componentInstance.DraftContent).toBe('Unsaved edits in progress');
+    expect(fixture.componentInstance.DraftChangeNote).toBe('WIP note');
+
+    // Saving a new version (activeVersionId & versions change) resets drafts cleanly
+    fixture.componentRef.setInput('Document', {
+      ...initial,
+      activeVersionId: 'ver-id-3',
+      title: 'Saved v3',
+      content: 'Server v3 content',
+      versions: [
+        ...initial.versions,
+        {
+          versionNumber: 3,
+          authorName: 'Maya Patel',
+          timestamp: 'Just now',
+          changeNote: 'Saved v3',
+          content: 'Server v3 content',
+          isLatest: true,
+        },
+      ],
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.DraftTitle).toBe('Saved v3');
+    expect(fixture.componentInstance.DraftContent).toBe('Server v3 content');
+    expect(fixture.componentInstance.DraftChangeNote).toBe('');
+  });
+
+  it('gates AI active version dropdown and Use for AI buttons on CanEdit && !IsClientPreview', () => {
+    const fixture = TestBed.createComponent(CollabMjDocsEditorComponent);
+    const aiVersions: number[] = [];
+    fixture.componentInstance.ActiveAiVersionChanged.subscribe((v) => aiVersions.push(v));
+
+    fixture.componentRef.setInput('Document', sampleDoc());
+    fixture.componentRef.setInput('CanEdit', false);
+    fixture.componentRef.setInput('IsClientPreview', false);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="use-for-ai-1"]')).toBeNull();
+    const dropdown = host.querySelector('[data-testid="docs-ai-version-dropdown"]');
+    expect(dropdown).toBeTruthy();
+    const combobox = dropdown?.querySelector('[role="combobox"]') as HTMLElement | null;
+    expect(combobox?.getAttribute('aria-disabled')).toBe('true');
+    expect(combobox?.classList.contains('mj-dropdown--disabled')).toBe(true);
+    combobox?.click();
+    fixture.detectChanges();
+    expect(combobox?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.mj-dropdown-panel')).toBeNull();
+
+    // Programmatic handler call also respects CanEdit
+    fixture.componentInstance.OnActiveAiVersionSelected(1);
+    expect(aiVersions).toEqual([]);
+
+    // Client Preview also gates AI controls even when CanEdit is true
+    fixture.componentRef.setInput('CanEdit', true);
+    fixture.componentRef.setInput('IsClientPreview', true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="use-for-ai-1"]')).toBeNull();
+    expect(combobox?.getAttribute('aria-disabled')).toBe('true');
+    fixture.componentInstance.OnActiveAiVersionSelected(1);
+    expect(aiVersions).toEqual([]);
+
+    // When editable and not in Client Preview, AI controls become enabled
+    fixture.componentRef.setInput('IsClientPreview', false);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="use-for-ai-1"]')).not.toBeNull();
+    expect(combobox?.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('renders unclosed **foo* and ***foo** literally in parseMjDocInlineSegments without mis-matching', () => {
+    expect(parseMjDocInlineSegments('**foo*')).toEqual([{ text: '**foo*' }]);
+    expect(parseMjDocInlineSegments('***foo**')).toEqual([{ text: '***foo**' }]);
+    expect(parseMjDocInlineSegments('***both*** and **bold** and *italic* and `code`')).toEqual([
+      { text: 'both', bold: true, italic: true },
+      { text: ' and ' },
+      { text: 'bold', bold: true },
+      { text: ' and ' },
+      { text: 'italic', italic: true },
+      { text: ' and ' },
+      { text: 'code', code: true },
+    ]);
   });
 });
 

@@ -6,6 +6,7 @@ import {
     UserRoleInfo,
     type IMetadataProvider,
 } from '@memberjunction/core';
+import { UUIDsEqual } from '@memberjunction/global';
 import { UserCache } from '@memberjunction/generic-database-provider';
 import {
     ConversationEngine,
@@ -13,7 +14,7 @@ import {
     MJAIAgentRunEntity,
 } from '@memberjunction/core-entities';
 import { AgentRunner } from '@memberjunction/ai-agents';
-import type { AgentExecutionProgressCallback, AgentExecutionStreamingCallback, ExecuteAgentParams, ExecuteAgentResult, MJAIAgentEntityExtended } from '@memberjunction/ai-core-plus';
+import type { ActionChange, AgentExecutionProgressCallback, AgentExecutionStreamingCallback, ExecuteAgentParams, ExecuteAgentResult, MJAIAgentEntityExtended } from '@memberjunction/ai-core-plus';
 import { MentionParser } from '@memberjunction/conversations-runtime';
 import {
     audienceOfConversationKind,
@@ -26,7 +27,14 @@ import {
 } from '@mj-biz-apps/collaboration-core';
 import { loadWriteContext, requireSystemUser } from './load-graph.js';
 import { loadSpaceConfiguration } from './space-configuration.js';
-import { COLLABORATION_SPACE_SCOPE_ID, resolveTurnTools, type SpaceTurnContext, type TurnToolSourceHit } from './turn-tools.js';
+import {
+    COLLABORATION_SPACE_SCOPE_ID,
+    resolveTurnTools,
+    RUN_SPACE_DATA_ACTION_ID,
+    SCOPED_SEARCH_ACTION_ID,
+    type SpaceTurnContext,
+    type TurnToolSourceHit,
+} from './turn-tools.js';
 import type { AgentContextResult } from './base-space-type-server-driver.js';
 import { resolveAllowedAgents } from './resolve-allowed-agents.js';
 import { readEveryRow } from './read-every-row.js';
@@ -597,6 +605,53 @@ async function runClaimedTurn(
     } catch (toolsError) {
         return { ok: false, message: `The turn's tools could not be resolved: ${toolsError instanceof Error ? toolsError.message : String(toolsError)}` };
     }
+    const effectivePlanMode = planModeRequested ? true : turnTools.runSettings.planMode;
+    const readOnlyPlanActionIds = new Set<string>([
+        SCOPED_SEARCH_ACTION_ID.toUpperCase(),
+        RUN_SPACE_DATA_ACTION_ID.toUpperCase(),
+    ]);
+    let effectiveActionChanges: ActionChange[] = turnTools.actionChanges;
+    let effectiveActionIds: string[] = turnTools.actionIds;
+    let effectiveBoundActionParams: BoundActionParamsMap | undefined = turnTools.boundActionParams;
+    let effectiveBoundActionCatalog = turnTools.boundActionCatalog;
+    const planModeWithheld: string[] = [];
+    if (effectivePlanMode) {
+        effectiveBoundActionParams = undefined;
+        effectiveBoundActionCatalog = undefined;
+        const removeIds = new Set<string>();
+        const readOnlyAddIds: string[] = [];
+        for (const change of turnTools.actionChanges) {
+            if (change.mode === 'remove') {
+                for (const id of change.actionIds ?? []) {
+                    removeIds.add(id);
+                }
+            } else if (change.mode === 'add') {
+                for (const id of change.actionIds ?? []) {
+                    if (readOnlyPlanActionIds.has(id.trim().toUpperCase())) {
+                        readOnlyAddIds.push(id);
+                    } else {
+                        removeIds.add(id);
+                    }
+                }
+            }
+        }
+        effectiveActionIds = turnTools.actionIds.filter((id) => {
+            const keep = readOnlyPlanActionIds.has(id.trim().toUpperCase());
+            if (!keep) {
+                removeIds.add(id);
+                planModeWithheld.push(`action ${id} withheld in planMode`);
+            }
+            return keep;
+        });
+        effectiveActionChanges = [];
+        if (removeIds.size > 0) {
+            effectiveActionChanges.push({ scope: 'root', mode: 'remove', actionIds: [...removeIds] });
+        }
+        if (readOnlyAddIds.length > 0) {
+            effectiveActionChanges.push({ scope: 'root', mode: 'add', actionIds: readOnlyAddIds });
+        }
+    }
+
     const turnKnowledgeScopes = await resolveTurnKnowledgeScopes({
         provider,
         systemUser: system,
@@ -607,12 +662,12 @@ async function runClaimedTurn(
     });
     const toolsGiven: TurnToolsGiven = {
         audience,
-        actionIds: turnTools.actionIds,
+        actionIds: effectiveActionIds,
         dataGrantNames: turnTools.spaceData.map((grant) => grant.Name),
         knowledgeSourceIds: turnTools.tools.KnowledgeSourceIDs,
         searchScopeIds: turnKnowledgeScopes.searchScopeIds,
         grantedKnowledgeScopeNames: turnKnowledgeScopes.grantedScopes.map((s) => s.scopeName),
-        withheld: turnTools.withheld,
+        withheld: [...turnTools.withheld, ...planModeWithheld],
     };
     // What Run space data reads when the agent calls it; the run's id is filled in once the run exists (A2)
     const turnContext: SpaceTurnContext = { spaceId, conversationId, audience, spaceData: turnTools.spaceData, agentRunId: null, toolSourceHits: [] };
@@ -941,6 +996,10 @@ async function runClaimedTurn(
         let agentReplyText: string | null = null;
 
         try {
+            // In ClientSafe mode inside Private or 1:1 Assistant chats, omit prior Team-band history
+            // (and any earlier compaction summary) so prior internal turns cannot leak into the reply.
+            const restrictClientSafeHistory =
+                clientSafeMode && (foundChat.Kind === 'Private' || isOneToOneAssistant);
             // Load fresh window rows through ConversationEngine inside try so failures mark row Error (Item 5)
             const windowRows = await ConversationEngine.LoadWindowRowsFresh(
                 conversationId,
@@ -948,7 +1007,12 @@ async function runClaimedTurn(
                 provider,
                 conversationHistoryFrom
             );
-            const assembledMessages = ConversationEngine.AssembleContextWindow(windowRows, {
+            const effectiveWindowRows = restrictClientSafeHistory
+                ? windowRows
+                      .filter((row) => UUIDsEqual(row.ID, userMessageId))
+                      .map((row) => ({ ...row, SummaryOfEarlierConversation: null }))
+                : windowRows;
+            const assembledMessages = ConversationEngine.AssembleContextWindow(effectiveWindowRows, {
                 excludeDetailIds: [assistantDetail.ID],
                 historyFrom: conversationHistoryFrom ?? null,
                 maxTailMessages: 20,
@@ -984,7 +1048,7 @@ async function runClaimedTurn(
                         allowedItems: audienceQuoted,
                         grantedKnowledgeHits: multiScopeSearchResult.grantedKnowledgeHits,
                         spaceData: turnTools.spaceData,
-                        boundActions: turnTools.boundActionCatalog ?? [],
+                        boundActions: effectiveBoundActionCatalog ?? [],
                     });
                     if (spaceContextSystemMessage) {
                         turnMessages.unshift({
@@ -994,7 +1058,6 @@ async function runClaimedTurn(
                     }
                 }
 
-                const effectivePlanMode = planModeRequested ? true : turnTools.runSettings.planMode;
                 const runner = new AgentRunner(provider);
                 type SpaceExecuteAgentParams = ExecuteAgentParams & {
                     Audience?: { Mode: 'Intersection'; UserIDs: string[] };
@@ -1028,7 +1091,7 @@ async function runClaimedTurn(
                         retrievalStats: retrieval.stats,
                         // B20 / CT-3 / CX-3: what the model is told it may run, and the knowledge scopes + hits in force
                         spaceData: turnTools.spaceData,
-                        ...(turnTools.boundActionCatalog ? { boundActions: turnTools.boundActionCatalog } : {}),
+                        ...(effectiveBoundActionCatalog ? { boundActions: effectiveBoundActionCatalog } : {}),
                         knowledgeSourceIds: turnTools.tools.KnowledgeSourceIDs,
                         grantedKnowledgeScopes: audienceAuthorizedScopes.grantedScopes.map((s) => ({
                             scopeId: s.scopeId,
@@ -1042,10 +1105,10 @@ async function runClaimedTurn(
                     },
                     context: turnContext,
                     ...(overrideModelId ? { override: { modelId: overrideModelId } } : {}),
-                    ...(turnTools.boundActionParams && Object.keys(turnTools.boundActionParams).length > 0
-                        ? { boundActionParams: turnTools.boundActionParams }
+                    ...(effectiveBoundActionParams && Object.keys(effectiveBoundActionParams).length > 0
+                        ? { boundActionParams: effectiveBoundActionParams }
                         : {}),
-                    ...(turnTools.actionChanges.length ? { actionChanges: turnTools.actionChanges } : {}),
+                    ...(effectiveActionChanges.length ? { actionChanges: effectiveActionChanges } : {}),
                     ...(effectivePlanMode !== undefined ? { planMode: effectivePlanMode } : {}),
                     ...(effectiveEffortLevel !== undefined ? { effortLevel: effectiveEffortLevel } : {}),
                     ...(turnTools.runSettings.requestedSkillIDs.length ? { requestedSkillIDs: turnTools.runSettings.requestedSkillIDs } : {}),

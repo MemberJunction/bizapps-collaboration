@@ -28,6 +28,7 @@ export interface CollabMjDocVersion {
 export interface CollabMjDocModel {
   id: string;
   artifactId?: string;
+  activeVersionId?: string;
   title: string;
   folder: string;
   band: 'Shared' | 'Team';
@@ -69,6 +70,25 @@ interface ReadOnlyBlock {
   itemSegments?: CollabMjDocInlineSegment[][];
 }
 
+function findClosingStarRun(text: string, fromIndex: number, targetCount: number): number {
+  let j = fromIndex;
+  while (j < text.length) {
+    if (text[j] === '*') {
+      let runLen = 0;
+      while (j + runLen < text.length && text[j + runLen] === '*') {
+        runLen += 1;
+      }
+      if (runLen === targetCount && j > fromIndex) {
+        return j;
+      }
+      j += runLen;
+      continue;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
 /** Parses `**bold**`, `*italic*`, and inline `` `code` `` safely in linear time without innerHTML. */
 export function parseMjDocInlineSegments(text: string): CollabMjDocInlineSegment[] {
   if (!text) {
@@ -98,43 +118,30 @@ export function parseMjDocInlineSegments(text: string): CollabMjDocInlineSegment
       }
     }
 
-    if (text.startsWith('***', i)) {
-      const close = text.indexOf('***', i + 3);
-      if (close > i + 3) {
-        flushPlain();
-        segments.push({ text: text.slice(i + 3, close), bold: true, italic: true });
-        i = close + 3;
-        continue;
-      }
-    }
-
-    if (text.startsWith('**', i)) {
-      const close = text.indexOf('**', i + 2);
-      if (close > i + 2) {
-        flushPlain();
-        segments.push({ text: text.slice(i + 2, close), bold: true });
-        i = close + 2;
-        continue;
-      }
-    }
-
     if (ch === '*') {
-      let close = -1;
-      for (let j = i + 1; j < text.length; j += 1) {
-        if (text[j] === '*') {
-          const isDouble = text[j + 1] === '*' || (j > i + 1 && text[j - 1] === '*');
-          if (!isDouble) {
-            close = j;
-            break;
+      let starCount = 0;
+      while (i + starCount < text.length && text[i + starCount] === '*') {
+        starCount += 1;
+      }
+      if (starCount >= 1 && starCount <= 3) {
+        const close = findClosingStarRun(text, i + starCount, starCount);
+        if (close > i + starCount) {
+          flushPlain();
+          const inner = text.slice(i + starCount, close);
+          if (starCount === 3) {
+            segments.push({ text: inner, bold: true, italic: true });
+          } else if (starCount === 2) {
+            segments.push({ text: inner, bold: true });
+          } else {
+            segments.push({ text: inner, italic: true });
           }
+          i = close + starCount;
+          continue;
         }
       }
-      if (close > i + 1) {
-        flushPlain();
-        segments.push({ text: text.slice(i + 1, close), italic: true });
-        i = close + 1;
-        continue;
-      }
+      plain += text.slice(i, i + starCount);
+      i += starCount;
+      continue;
     }
 
     plain += ch;
@@ -202,7 +209,7 @@ export function parseMjDocInlineSegments(text: string): CollabMjDocInlineSegment
                   TextField="label"
                   ValueField="value"
                   [ValuePrimitive]="true"
-                  [Disabled]="IsClientPreview"
+                  [Disabled]="!IsEditable"
                   [ngModel]="Document.activeAiVersionNumber"
                   (ngModelChange)="OnActiveAiVersionSelected($event)"
                 />
@@ -445,7 +452,7 @@ export function parseMjDocInlineSegments(text: string): CollabMjDocInlineSegment
                   }
 
                   <div class="ver-actions">
-                    @if (ver.versionNumber !== Document.activeAiVersionNumber && !IsClientPreview) {
+                    @if (ver.versionNumber !== Document.activeAiVersionNumber && IsEditable) {
                       <button
                         type="button"
                         mjButton
@@ -927,15 +934,33 @@ export class CollabMjDocsEditorComponent {
 
   @Input()
   public set Document(value: CollabMjDocModel | null) {
+    const prev = this.documentModel;
     this.documentModel = value;
-    if (value) {
-      this.DraftTitle = value.title;
-      this.DraftContent = value.content;
-      this.DraftChangeNote = '';
-    } else {
+    if (!value) {
       this.DraftTitle = '';
       this.DraftContent = '';
       this.DraftChangeNote = '';
+    } else {
+      const latestVersion = (doc: CollabMjDocModel): number =>
+        doc.versions.reduce((max, v) => Math.max(max, v.versionNumber), 0);
+      const identityOrVersionChanged =
+        !prev ||
+        prev.id !== value.id ||
+        prev.activeVersionId !== value.activeVersionId ||
+        prev.versions.length !== value.versions.length ||
+        latestVersion(prev) !== latestVersion(value);
+      if (identityOrVersionChanged) {
+        this.DraftTitle = value.title;
+        this.DraftContent = value.content;
+        this.DraftChangeNote = '';
+      } else {
+        if (value.title !== prev.title && this.DraftTitle === prev.title) {
+          this.DraftTitle = value.title;
+        }
+        if (value.content !== prev.content && this.DraftContent === prev.content) {
+          this.DraftContent = value.content;
+        }
+      }
     }
     this.cdr.markForCheck();
   }
@@ -1110,7 +1135,7 @@ export class CollabMjDocsEditorComponent {
   }
 
   public OnActiveAiVersionSelected(versionNumber: number): void {
-    if (typeof versionNumber !== 'number' || Number.isNaN(versionNumber)) {
+    if (!this.IsEditable || typeof versionNumber !== 'number' || Number.isNaN(versionNumber)) {
       return;
     }
     this.ActiveAiVersionChanged.emit(versionNumber);

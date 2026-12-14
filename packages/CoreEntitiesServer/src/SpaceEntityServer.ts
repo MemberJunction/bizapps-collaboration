@@ -4,15 +4,19 @@ import {
     authorizeSpaceWrite,
     chainsForSpaceWrite,
     membershipReaches,
+    normalizeAssistantIndexingPolicy,
+    normalizeSpaceContactPrivacyLevel,
     parentCreatesCycle,
     refuseChildType,
     planSpaceWrite,
     RulesOf,
     statusChangeRefusal,
     ValidateCollaborationSettings,
+    type AssistantIndexingPolicy,
     type CollaborationSettings,
     type ISpaceConfiguration,
     type ISpaceTypeConfiguration,
+    type SpaceContactPrivacyLevel,
     type SpaceTypeStatusAttributes,
     typeSeatsAudience,
 } from '@mj-biz-apps/collaboration-core';
@@ -167,8 +171,8 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
     private _callerSpecifiedContactPrivacyLevel = false;
     private _newRecordAllowParentAssignees: boolean | null | undefined = undefined;
     private _newRecordAgentRetrieval: mjBizAppsCollaborationSpaceEntity['AgentRetrieval'] | null | undefined = undefined;
-    private _newRecordAssistantIndexingPolicy: mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy'] | null | undefined = undefined;
-    private _newRecordContactPrivacyLevel: mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel'] | null | undefined = undefined;
+    private _newRecordAssistantIndexingPolicy: AssistantIndexingPolicy | mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy'] | null | undefined = undefined;
+    private _newRecordContactPrivacyLevel: SpaceContactPrivacyLevel | mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel'] | null | undefined = undefined;
 
     public override get DefaultSkipAsyncValidation(): boolean {
         return false;
@@ -217,6 +221,14 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             const agentRetrievalChanged = this.Fields.some((field) => field.Name === 'AgentRetrieval' && field.Dirty);
             if (agentRetrievalChanged && !mayAdminister(this, user)) {
                 return fail(result, 'AgentRetrieval', 'Space change refused: only someone with the Administer Spaces authorization may change the agent retrieval setting.');
+            }
+            const assistantIndexingChanged = this.Fields.some((field) => field.Name === 'AssistantIndexingPolicy' && field.Dirty);
+            if (assistantIndexingChanged && !mayAdminister(this, user)) {
+                return fail(result, 'AssistantIndexingPolicy', 'Space change refused: only someone with the Administer Spaces authorization may change the assistant indexing policy.');
+            }
+            const contactPrivacyChanged = this.Fields.some((field) => field.Name === 'ContactPrivacyLevel' && field.Dirty);
+            if (contactPrivacyChanged && !mayAdminister(this, user)) {
+                return fail(result, 'ContactPrivacyLevel', 'Space change refused: only someone with the Administer Spaces authorization may change the contact privacy level.');
             }
         }
 
@@ -564,16 +576,20 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
                     return fail(result, 'AgentRetrieval', 'Space change refused: only someone with the Administer Spaces authorization may change the agent retrieval setting.');
                 }
 
-                const rawDefaultIndexing = spaceType.DefaultAssistantIndexingPolicy;
-                const defaultIndexing: mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy'] =
-                    rawDefaultIndexing === 'self' || rawDefaultIndexing === 'off' ? rawDefaultIndexing : 'in';
+                const defaultIndexing = normalizeAssistantIndexingPolicy(spaceType.DefaultAssistantIndexingPolicy);
                 const hasIndexingField =
                     this.Fields.some((field) => field.Name === 'AssistantIndexingPolicy') ||
                     Object.getOwnPropertyDescriptor(this, 'AssistantIndexingPolicy') !== undefined;
                 if (hasIndexingField) {
-                    const currentIndexing = getFieldVal<mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy']>(this, 'AssistantIndexingPolicy');
-                    const indexingSpecified = this._callerSpecifiedAssistantIndexingPolicy ||
-                        (this._newRecordAssistantIndexingPolicy !== undefined && currentIndexing !== this._newRecordAssistantIndexingPolicy);
+                    const currentIndexingRaw = getFieldVal<string | null>(this, 'AssistantIndexingPolicy');
+                    const currentIndexing = normalizeAssistantIndexingPolicy(currentIndexingRaw);
+                    const prevNewRecordIndexing =
+                        this._newRecordAssistantIndexingPolicy !== undefined
+                            ? normalizeAssistantIndexingPolicy(this._newRecordAssistantIndexingPolicy)
+                            : undefined;
+                    const indexingSpecified =
+                        this._callerSpecifiedAssistantIndexingPolicy ||
+                        (prevNewRecordIndexing !== undefined && currentIndexing !== prevNewRecordIndexing);
                     if (!indexingSpecified) {
                         setFieldVal(this, 'AssistantIndexingPolicy', defaultIndexing);
                     } else if (!mayAdminister(this, user) && currentIndexing !== defaultIndexing) {
@@ -581,16 +597,20 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
                     }
                 }
 
-                const rawDefaultPrivacy = spaceType.DefaultContactPrivacyLevel;
-                const defaultPrivacy: mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel'] =
-                    rawDefaultPrivacy === 'TeamOnly' || rawDefaultPrivacy === 'Private' ? rawDefaultPrivacy : 'Standard';
+                const defaultPrivacy = normalizeSpaceContactPrivacyLevel(spaceType.DefaultContactPrivacyLevel);
                 const hasPrivacyField =
                     this.Fields.some((field) => field.Name === 'ContactPrivacyLevel') ||
                     Object.getOwnPropertyDescriptor(this, 'ContactPrivacyLevel') !== undefined;
                 if (hasPrivacyField) {
-                    const currentPrivacy = getFieldVal<mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel']>(this, 'ContactPrivacyLevel');
-                    const privacySpecified = this._callerSpecifiedContactPrivacyLevel ||
-                        (this._newRecordContactPrivacyLevel !== undefined && currentPrivacy !== this._newRecordContactPrivacyLevel);
+                    const currentPrivacyRaw = getFieldVal<string | null>(this, 'ContactPrivacyLevel');
+                    const currentPrivacy = normalizeSpaceContactPrivacyLevel(currentPrivacyRaw);
+                    const prevNewRecordPrivacy =
+                        this._newRecordContactPrivacyLevel !== undefined
+                            ? normalizeSpaceContactPrivacyLevel(this._newRecordContactPrivacyLevel)
+                            : undefined;
+                    const privacySpecified =
+                        this._callerSpecifiedContactPrivacyLevel ||
+                        (prevNewRecordPrivacy !== undefined && currentPrivacy !== prevNewRecordPrivacy);
                     if (!privacySpecified) {
                         setFieldVal(this, 'ContactPrivacyLevel', defaultPrivacy);
                     } else if (!mayAdminister(this, user) && currentPrivacy !== defaultPrivacy) {

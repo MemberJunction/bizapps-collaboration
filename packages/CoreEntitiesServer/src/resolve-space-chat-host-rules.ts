@@ -557,6 +557,7 @@ export async function resolveSpaceChatHostRules(
                         memberContactPrivacyMode: memberRow?.ContactPrivacyMode,
                         spaceContactPrivacyLevel: targetSpace.ContactPrivacyLevel,
                         viewerCanSeeTeamBand,
+                        viewerIsMagicLink: Boolean(user?.IsMagicLinkAnonymous),
                     });
                     projectedEmail = projection.email;
                 }

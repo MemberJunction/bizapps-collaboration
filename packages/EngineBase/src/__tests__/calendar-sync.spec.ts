@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
     BaseRemotableOperation,
+    type EntityInfo,
+    type EntityUserPermissionInfo,
     type IMetadataProvider,
     type IRunViewProvider,
     ProviderType,
@@ -8,7 +10,7 @@ import {
     type RunViewResult,
     type UserInfo,
 } from '@memberjunction/core';
-import { MJGlobal } from '@memberjunction/global';
+import { MJGlobal, UUIDsEqual } from '@memberjunction/global';
 import { UserInfoEngine } from '@memberjunction/core-entities';
 import {
     COMPANY_INTEGRATIONS_ENTITY,
@@ -64,12 +66,12 @@ const READONLY_STATUS_ID = '77777777-7777-4777-8777-777777777799';
 const ROLE_SHARED_ID = '22222222-2222-4222-8222-222222222202';
 const ROLE_GUEST_ID = '22222222-2222-4222-8222-222222222203';
 
-function makeUser(id: string): UserInfo {
+function makeUser(id: string, type: 'User' | 'Owner' = 'User'): UserInfo {
     const u: Partial<UserInfo> = {
         ID: id,
         Name: `User-${id.slice(-4)}`,
         Email: `user-${id.slice(-4)}@meridian.com`,
-        Type: 'User',
+        Type: type,
         IsActive: true,
         IsMagicLinkAnonymous: false,
         UserRoles: [],
@@ -188,12 +190,20 @@ class MockSpaceEntity implements MockRow {
 
 function createMockProvider(
     tables: Record<string, MockRow[]>,
-    opts?: { failEntityQuery?: string; failSpaceSave?: boolean },
+    opts?: {
+        failEntityQuery?: string;
+        failSpaceSave?: boolean;
+        canReadEntity?: (entityName: string, user: UserInfo) => boolean;
+        onRunView?: (entityName: string) => void;
+    },
 ): IMetadataProvider & IRunViewProvider {
     let seq = 1;
     const nextId = () => `99999999-9999-4999-8999-${String(seq++).padStart(12, '0')}`;
 
     const runOne = <T>(params: RunViewParams): RunViewResult<T> => {
+        if (params.EntityName) {
+            opts?.onRunView?.(params.EntityName);
+        }
         if (opts?.failEntityQuery && params.EntityName === opts.failEntityQuery) {
             return {
                 Success: false,
@@ -218,10 +228,43 @@ function createMockProvider(
         };
     };
 
+    const defaultCanRead = (entityName: string, user: UserInfo): boolean => {
+        if (opts?.canReadEntity) {
+            return opts.canReadEntity(entityName, user);
+        }
+        if (entityName === COMPANY_INTEGRATIONS_ENTITY || entityName === CREDENTIALS_ENTITY) {
+            return UUIDsEqual(user.ID, OWNER_ID);
+        }
+        return true;
+    };
+
+    const buildEntityInfo = (id: string, name: string): EntityInfo =>
+        ({
+            ID: id,
+            Name: name,
+            GetUserPermisions: (user: UserInfo) =>
+                ({
+                    CanRead: defaultCanRead(name, user),
+                    CanCreate: true,
+                    CanUpdate: UUIDsEqual(user.ID, OWNER_ID),
+                    CanDelete: false,
+                }) as Partial<EntityUserPermissionInfo> as EntityUserPermissionInfo,
+        }) as Partial<EntityInfo> as EntityInfo;
+
+    const entityInfos: Record<string, EntityInfo> = {
+        [COMPANY_INTEGRATIONS_ENTITY]: buildEntityInfo('99999999-0000-4000-8000-000000000001', COMPANY_INTEGRATIONS_ENTITY),
+        [CREDENTIALS_ENTITY]: buildEntityInfo('99999999-0000-4000-8000-000000000002', CREDENTIALS_ENTITY),
+        'MJ_BizApps_Collaboration: Spaces': buildEntityInfo(
+            '99999999-0000-4000-8000-000000000003',
+            'MJ_BizApps_Collaboration: Spaces',
+        ),
+    };
+
     const provider: Partial<IMetadataProvider & IRunViewProvider> = {
         ProviderType: ProviderType.Database,
-        Entities: [],
+        Entities: Object.values(entityInfos),
         Authorizations: [],
+        EntityByName: (name: string) => entityInfos[name],
         RunView: async <T>(params: RunViewParams): Promise<RunViewResult<T>> => runOne<T>(params),
         RunViews: async (paramsList: RunViewParams[]): Promise<RunViewResult[]> => paramsList.map((p) => runOne(p)),
         GetEntityObject: async <T>(entityName: string): Promise<T> => {
@@ -551,5 +594,226 @@ describe('Calendar Sync & Teams Auto-Link BaseRemotableOperation RPCs', () => {
         } finally {
             (singletonSpy as { GetSetting: (key: string) => string | undefined }).GetSetting = originalGetSetting;
         }
+    });
+
+    it('degrades cleanly across all 3 Calendar Sync RPCs when Space Participant lacks CanRead on Company Integrations and Credentials (REQ #5)', async () => {
+        const queriedStaffEntities: string[] = [];
+        const tables: Record<string, MockRow[]> = {
+            [USER_SETTINGS_ENTITY]: [],
+            [COMPANY_INTEGRATIONS_ENTITY]: [
+                { ID: '77777777-7777-4777-8777-777777777701', Name: 'Internal Org M365 Tenant', Integration: 'Microsoft Graph', IsActive: true },
+            ],
+            [CREDENTIALS_ENTITY]: [
+                { ID: '88888888-8888-4888-8888-888888888801', Name: 'Microsoft Graph OAuth', Category: 'OAuth2', IsActive: true },
+            ],
+            'MJ_BizApps_Collaboration: Spaces': [
+                {
+                    ID: SPACE_ID,
+                    OwnerID: OWNER_ID,
+                    ParentID: null,
+                    InheritsMembership: false,
+                    StatusID: null,
+                    CalendarSyncProvider: 'None',
+                    CalendarSyncBindingID: null,
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Members': [
+                {
+                    ID: '66666666-6666-4666-8666-666666666602',
+                    SpaceID: SPACE_ID,
+                    UserID: PARTICIPANT_ID,
+                    SpaceRoleTypeID: ROLE_SHARED_ID,
+                    Band: 'Shared',
+                    Status: 'Active',
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Role Types': [
+                { ID: ROLE_SHARED_ID, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true, IsActive: true },
+            ],
+            'MJ_BizApps_Collaboration: Space Type Status': [],
+        };
+
+        // Simulate real MJ RLS/entity permissions: RunView throws/fails with Permission denied if Company Integrations or Credentials is queried!
+        const participantProvider = createMockProvider(tables, {
+            canReadEntity: (entityName, user) =>
+                entityName !== COMPANY_INTEGRATIONS_ENTITY && entityName !== CREDENTIALS_ENTITY
+                    ? true
+                    : UUIDsEqual(user.ID, OWNER_ID),
+            onRunView: (entityName) => {
+                if (entityName === COMPANY_INTEGRATIONS_ENTITY || entityName === CREDENTIALS_ENTITY) {
+                    queriedStaffEntities.push(entityName);
+                }
+            },
+        });
+        // Wrap RunView/RunViews to return Permission denied on staff entities if ever reached
+        const origRunViews = participantProvider.RunViews.bind(participantProvider);
+        participantProvider.RunViews = async (paramsList: RunViewParams[]) => {
+            const results = await origRunViews(paramsList);
+            return results.map((res, idx) => {
+                const name = paramsList[idx]?.EntityName;
+                if (name === COMPANY_INTEGRATIONS_ENTITY || name === CREDENTIALS_ENTITY) {
+                    return { ...res, Success: false, Results: [], ErrorMessage: 'Permission denied' };
+                }
+                return res;
+            });
+        };
+        const origRunView = participantProvider.RunView.bind(participantProvider);
+        participantProvider.RunView = async <T>(params: RunViewParams) => {
+            if (params.EntityName === COMPANY_INTEGRATIONS_ENTITY || params.EntityName === CREDENTIALS_ENTITY) {
+                return {
+                    Success: false,
+                    Results: [] as T[],
+                    UserViewRunID: '',
+                    RowCount: 0,
+                    TotalRowCount: 0,
+                    ExecutionTime: 1,
+                    ErrorMessage: 'Permission denied',
+                };
+            }
+            return origRunView<T>(params);
+        };
+
+        let hookCalls = 0;
+        RegisterCollaborationCalendarProvisioner({
+            Name: 'OrgTeamsProvisioner',
+            ProvisionTeamsMeeting: async () => {
+                hookCalls += 1;
+                return {
+                    joinUrl: 'https://teams.microsoft.com/l/meetup-join/should-not-run',
+                    provider: 'Teams',
+                    calendarSynced: true,
+                    icsFallbackAvailable: true,
+                    reason: 'ok',
+                };
+            },
+        });
+
+        const participant = makeUser(PARTICIPANT_ID);
+
+        // 1. GetCalendarConnection succeeds without exposing org integration name or crashing
+        const conn = await runGetCalendarConnection(participantProvider, participant, { SpaceID: SPACE_ID });
+        expect(conn.Success).toBe(true);
+        expect(conn.HasActiveM365Integration).toBe(false);
+        expect(conn.ActiveM365IntegrationName).toBeNull();
+
+        // 2. UpdateCalendarConnection (personal user prefs) succeeds cleanly without crashing on GetCalendarConnection
+        const updated = await runUpdateCalendarConnection(participantProvider, participant, {
+            Patch: { outlookConnected: true, teamsAutoLink: true, accountEmail: 'client@external.com' },
+            SpaceID: SPACE_ID,
+        });
+        expect(updated.Success).toBe(true);
+        expect(updated.EffectiveMode.canAutoCreateTeamsLink).toBe(true);
+
+        // 3. ProvisionMeetingJoinLink degrades cleanly to Manual + .ics fallback without querying Credentials or invoking org hook
+        const provisioned = await runProvisionMeetingJoinLink(participantProvider, participant, {
+            SpaceID: SPACE_ID,
+            MeetingTitle: 'Client Check-In',
+            StartsAtIso: '2026-12-14T15:00:00.000Z',
+            EndsAtIso: '2026-12-14T15:30:00.000Z',
+        });
+        expect(provisioned.joinUrl).toBeNull();
+        expect(provisioned.provider).toBe('Manual');
+        expect(provisioned.calendarSynced).toBe(false);
+        expect(provisioned.icsFallbackAvailable).toBe(true);
+        expect(queriedStaffEntities).toEqual([]);
+        expect(hookCalls).toBe(0);
+    });
+
+    it('validates ISO timestamps, rejects unsafe joinUrl schemes fail-closed, and gates SpaceID: null hook invocation on Credentials CanRead or Owner/Admin (Smaller #8)', async () => {
+        const tables: Record<string, MockRow[]> = {
+            [USER_SETTINGS_ENTITY]: [],
+            [COMPANY_INTEGRATIONS_ENTITY]: [],
+            [CREDENTIALS_ENTITY]: [
+                { ID: '88888888-8888-4888-8888-888888888801', Name: 'Microsoft Graph OAuth', Category: 'OAuth2', IsActive: true },
+            ],
+            'MJ_BizApps_Collaboration: Spaces': [],
+        };
+        const provider = createMockProvider(tables);
+        const owner = makeUser(OWNER_ID);
+        const unprivilegedCaller = makeUser(PARTICIPANT_ID);
+
+        await runUpdateCalendarConnection(provider, owner, {
+            Patch: { outlookConnected: true, teamsAutoLink: true, accountEmail: 'owner@meridian.com' },
+        });
+        await runUpdateCalendarConnection(provider, unprivilegedCaller, {
+            Patch: { outlookConnected: true, teamsAutoLink: true, accountEmail: 'client@external.com' },
+        });
+
+        // 1. Timestamp validation
+        await expect(
+            runProvisionMeetingJoinLink(provider, owner, {
+                MeetingTitle: 'Bad Start',
+                StartsAtIso: 'not-an-iso-date',
+                EndsAtIso: '2026-12-14T15:30:00.000Z',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        await expect(
+            runProvisionMeetingJoinLink(provider, owner, {
+                MeetingTitle: 'Reversed Range',
+                StartsAtIso: '2026-12-14T16:00:00.000Z',
+                EndsAtIso: '2026-12-14T15:30:00.000Z',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        await expect(
+            runProvisionMeetingJoinLink(provider, owner, {
+                MeetingTitle: 'Zero Duration',
+                StartsAtIso: '2026-12-14T15:00:00.000Z',
+                EndsAtIso: '2026-12-14T15:00:00.000Z',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        // 2. SpaceID: null without CanRead on MJ: Credentials or Owner/Admin MUST NOT invoke org hook
+        let hookCallCount = 0;
+        let nextReturnedUrl = 'https://teams.microsoft.com/l/meetup-join/valid-room';
+        RegisterCollaborationCalendarProvisioner({
+            Name: 'ConfigurableUrlHook',
+            ProvisionTeamsMeeting: async () => {
+                hookCallCount += 1;
+                return {
+                    joinUrl: nextReturnedUrl,
+                    provider: 'Teams',
+                    calendarSynced: true,
+                    icsFallbackAvailable: true,
+                    reason: 'Provisioned',
+                };
+            },
+        });
+
+        const blockedNoSpace = await runProvisionMeetingJoinLink(provider, unprivilegedCaller, {
+            SpaceID: null,
+            MeetingTitle: 'Unscoped Caller Probe',
+            StartsAtIso: '2026-12-14T15:00:00.000Z',
+            EndsAtIso: '2026-12-14T15:30:00.000Z',
+        });
+        expect(blockedNoSpace.joinUrl).toBeNull();
+        expect(blockedNoSpace.provider).toBe('Manual');
+        expect(hookCallCount).toBe(0);
+
+        // 3. Unsafe joinUrl scheme (javascript:) fails closed to joinUrl: null + Manual fallback
+        nextReturnedUrl = 'javascript:alert(1)';
+        const unsafeUrlResult = await runProvisionMeetingJoinLink(provider, owner, {
+            SpaceID: null,
+            MeetingTitle: 'XSS Link Probe',
+            StartsAtIso: '2026-12-14T15:00:00.000Z',
+            EndsAtIso: '2026-12-14T15:30:00.000Z',
+        });
+        expect(hookCallCount).toBe(1);
+        expect(unsafeUrlResult.joinUrl).toBeNull();
+        expect(unsafeUrlResult.provider).toBe('Manual');
+        expect(unsafeUrlResult.calendarSynced).toBe(false);
+        expect(unsafeUrlResult.icsFallbackAvailable).toBe(true);
+
+        // 4. Valid https: joinUrl passes cleanly for authorized caller
+        nextReturnedUrl = 'https://teams.microsoft.com/l/meetup-join/valid-room';
+        const safeUrlResult = await runProvisionMeetingJoinLink(provider, owner, {
+            SpaceID: null,
+            MeetingTitle: 'Valid Sync',
+            StartsAtIso: '2026-12-14T15:00:00.000Z',
+            EndsAtIso: '2026-12-14T15:30:00.000Z',
+        });
+        expect(safeUrlResult.joinUrl).toBe('https://teams.microsoft.com/l/meetup-join/valid-room');
+        expect(safeUrlResult.provider).toBe('Teams');
     });
 });

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
     applyShareCheckRedactions,
     scanTextForShareCheckFindings,
+    type ShareCheckRedactionInstruction,
 } from './share-check.ts';
 
 describe('Share Check linear-time detector & redaction engine', () => {
@@ -61,5 +62,38 @@ describe('Share Check linear-time detector & redaction engine', () => {
         const elapsedMs = Date.now() - startMs;
         assert.ok(Array.isArray(findings));
         assert.ok(elapsedMs < 200, `Expected linear scan < 200ms, got ${elapsedMs}ms`);
+    });
+
+    it('emits both draft-marker and pricing/PII findings when co-located on a line and applies longest-saysNow-first safely', () => {
+        const line = 'TODO: Confirm 42% margin rate card with alex@meridian-internal.com before sending.';
+        const findings = scanTextForShareCheckFindings(line);
+        const categories = new Set(findings.map((f) => f.category));
+        assert.ok(categories.has('draft-marker'), 'Expected draft-marker finding');
+        assert.ok(categories.has('pricing'), 'Expected pricing finding on TODO line');
+        assert.ok(categories.has('pii'), 'Expected pii finding on TODO line');
+
+        // Longest-saysNow-first ensures shorter PII replacement runs before/without corrupting outer match when ordered reversed
+        const pii = findings.find((f) => f.category === 'pii')!;
+        const draft = findings.find((f) => f.category === 'draft-marker')!;
+        const malformed = JSON.parse('{"saysNow":"margin","apply":true}') as ShareCheckRedactionInstruction;
+
+        const outcome = applyShareCheckRedactions(line, [
+            { saysNow: pii.saysNow, becomes: pii.becomes, apply: true },
+            malformed,
+            { saysNow: draft.saysNow, becomes: draft.becomes, apply: true },
+        ]);
+        assert.equal(outcome.redactedContent, '');
+        assert.equal(outcome.appliedCount, 1);
+
+        // If user unchecks draft marker, PII finding still redacts cleanly and malformed undefined becomes is skipped
+        const onlyPii = applyShareCheckRedactions(line, [
+            { saysNow: draft.saysNow, becomes: draft.becomes, apply: false },
+            malformed,
+            { saysNow: pii.saysNow, becomes: pii.becomes, apply: true },
+        ]);
+        assert.equal(onlyPii.redactedContent.includes('alex@meridian-internal.com'), false);
+        assert.equal(onlyPii.redactedContent.includes('[REDACTED EMAIL]'), true);
+        assert.equal(onlyPii.redactedContent.includes('undefined'), false);
+        assert.equal(onlyPii.appliedCount, 1);
     });
 });

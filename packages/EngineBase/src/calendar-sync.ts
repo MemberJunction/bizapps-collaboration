@@ -293,6 +293,56 @@ function resolveSpaceWriteUser(
     return spacesEntityInfo.GetUserPermisions(actingUser)?.CanUpdate ? actingUser : privilegedUser;
 }
 
+function canReadStaffEntity(
+    provider: IMetadataProvider,
+    entityName: string,
+    actingUser: UserInfo,
+): boolean {
+    if (typeof provider.EntityByName !== 'function') {
+        return false;
+    }
+    const entityInfo = provider.EntityByName(entityName);
+    if (!entityInfo || typeof entityInfo.GetUserPermisions !== 'function') {
+        return false;
+    }
+    return Boolean(entityInfo.GetUserPermisions(actingUser)?.CanRead);
+}
+
+function parseIsoTimestamp(raw: string | null | undefined): Date | null {
+    if (typeof raw !== 'string') {
+        return null;
+    }
+    const trimmed = raw.trim();
+    if (!/^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2})/.test(trimmed)) {
+        return null;
+    }
+    const parsedMs = Date.parse(trimmed);
+    if (!Number.isFinite(parsedMs)) {
+        return null;
+    }
+    const date = new Date(parsedMs);
+    return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function sanitizeProvisionedJoinUrl(rawUrl: string | null | undefined): string | null {
+    if (typeof rawUrl !== 'string') {
+        return null;
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+        return null;
+    }
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return trimmed;
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
 export async function runGetCalendarConnection(
     provider: IMetadataProvider,
     actingUser: UserInfo,
@@ -352,14 +402,17 @@ export async function runGetCalendarConnection(
         });
     }
 
-    const integrationQueryIndex = queries.length;
-    queries.push({
-        EntityName: COMPANY_INTEGRATIONS_ENTITY,
-        Fields: ['ID', 'Name', 'Integration', 'IsActive'],
-        ResultType: 'simple',
-        // row-cap-ok: bounded company integration registry check
-        MaxRows: 100,
-    });
+    const canReadIntegrations = canReadStaffEntity(provider, COMPANY_INTEGRATIONS_ENTITY, actingUser);
+    const integrationQueryIndex = canReadIntegrations ? queries.length : -1;
+    if (canReadIntegrations) {
+        queries.push({
+            EntityName: COMPANY_INTEGRATIONS_ENTITY,
+            Fields: ['ID', 'Name', 'Integration', 'IsActive'],
+            ResultType: 'simple',
+            // row-cap-ok: bounded company integration registry check
+            MaxRows: 100,
+        });
+    }
 
     const spaceQueryIndex = spaceId ? queries.length : -1;
     if (spaceId) {
@@ -372,7 +425,7 @@ export async function runGetCalendarConnection(
         });
     }
 
-    const batch = await rv.RunViews(queries, actingUser);
+    const batch = queries.length > 0 ? await rv.RunViews(queries, actingUser) : [];
 
     if (settingQueryIndex >= 0) {
         const settingRes = batch[settingQueryIndex];
@@ -389,24 +442,26 @@ export async function runGetCalendarConnection(
         }
     }
 
-    const integrationRes = batch[integrationQueryIndex];
-    if (!integrationRes?.Success) {
-        throw new RemoteOperationError(
-            'EXECUTION_ERROR',
-            `Failed to load company integrations: ${integrationRes?.ErrorMessage ?? 'unknown error'}`,
-        );
-    }
     let hasActiveM365Integration = false;
     let activeM365IntegrationName: string | null = null;
-    const integrationRows = (integrationRes.Results as SimpleCompanyIntegrationRow[] | undefined) ?? [];
-    const match = integrationRows.find(
-        (r) =>
-            r.IsActive !== false &&
-            (matchesMicrosoft365Label(r.Name) || matchesMicrosoft365Label(r.Integration)),
-    );
-    if (match) {
-        hasActiveM365Integration = true;
-        activeM365IntegrationName = match.Name;
+    if (integrationQueryIndex >= 0) {
+        const integrationRes = batch[integrationQueryIndex];
+        if (!integrationRes?.Success) {
+            throw new RemoteOperationError(
+                'EXECUTION_ERROR',
+                `Failed to load company integrations: ${integrationRes?.ErrorMessage ?? 'unknown error'}`,
+            );
+        }
+        const integrationRows = (integrationRes.Results as SimpleCompanyIntegrationRow[] | undefined) ?? [];
+        const match = integrationRows.find(
+            (r) =>
+                r.IsActive !== false &&
+                (matchesMicrosoft365Label(r.Name) || matchesMicrosoft365Label(r.Integration)),
+        );
+        if (match) {
+            hasActiveM365Integration = true;
+            activeM365IntegrationName = match.Name;
+        }
     }
 
     let spaceCalendarSyncProvider: CalendarSyncProvider | null = null;
@@ -652,6 +707,21 @@ export async function runProvisionMeetingJoinLink(
         throw new RemoteOperationError('VALIDATION_ERROR', 'MeetingTitle is required.');
     }
 
+    const startsAt = parseIsoTimestamp(input?.StartsAtIso);
+    const endsAt = parseIsoTimestamp(input?.EndsAtIso);
+    if (!startsAt || !endsAt) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            'StartsAtIso and EndsAtIso must be valid ISO-8601 timestamps.',
+        );
+    }
+    if (endsAt.getTime() <= startsAt.getTime()) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            'EndsAtIso must be strictly after StartsAtIso.',
+        );
+    }
+
     const rawSpaceId = input.SpaceID ?? input.spaceId ?? null;
     const spaceId = rawSpaceId ? normalizeNoticeUuid(rawSpaceId) : null;
     if (rawSpaceId && !spaceId) {
@@ -686,44 +756,82 @@ export async function runProvisionMeetingJoinLink(
         };
     }
 
-    // Look up whether an active Microsoft Graph / OAuth credential exists (never reading secret Values).
-    const rv = RunView.FromMetadataProvider(provider);
-    const credRes = await rv.RunView<SimpleCredentialRow>(
-        {
-            EntityName: CREDENTIALS_ENTITY,
-            Fields: ['ID', 'Name', 'Category', 'IsActive'],
-            ResultType: 'simple',
-            // row-cap-ok: bounded active credential metadata lookup
-            MaxRows: 100,
-        },
-        actingUser,
-    );
-    if (!credRes.Success) {
-        throw new RemoteOperationError(
-            'EXECUTION_ERROR',
-            `Failed to load OAuth credential metadata: ${credRes.ErrorMessage ?? 'unknown error'}`,
-        );
+    const canReadCredentials = canReadStaffEntity(provider, CREDENTIALS_ENTITY, actingUser);
+    const isOwnerOrAdmin =
+        actingUser.Type?.trim() === 'Owner' ||
+        CollaborationEngineBase.Instance.UserMayAdministerSpaces(actingUser, provider);
+
+    if (!canReadCredentials && !isOwnerOrAdmin) {
+        return {
+            joinUrl: null,
+            provider: 'Manual',
+            calendarSynced: false,
+            icsFallbackAvailable: true,
+            reason: 'Microsoft Graph OAuth credentials are not accessible to this caller; use manual link entry or .ics calendar download.',
+        };
     }
-    const match = (credRes.Results ?? []).find(
-        (c) =>
-            c.IsActive !== false &&
-            (matchesMicrosoft365Label(c.Name) || matchesMicrosoft365Label(c.Category)),
-    );
-    const oauthCredentialId = match?.ID ? NormalizeUUID(match.ID) : null;
+
+    // Look up whether an active Microsoft Graph / OAuth credential exists (never reading secret Values).
+    let oauthCredentialId: string | null = null;
+    if (canReadCredentials) {
+        const rv = RunView.FromMetadataProvider(provider);
+        const credRes = await rv.RunView<SimpleCredentialRow>(
+            {
+                EntityName: CREDENTIALS_ENTITY,
+                Fields: ['ID', 'Name', 'Category', 'IsActive'],
+                ResultType: 'simple',
+                // row-cap-ok: bounded active credential metadata lookup
+                MaxRows: 100,
+            },
+            actingUser,
+        );
+        if (!credRes.Success) {
+            throw new RemoteOperationError(
+                'EXECUTION_ERROR',
+                `Failed to load OAuth credential metadata: ${credRes.ErrorMessage ?? 'unknown error'}`,
+            );
+        }
+        const match = (credRes.Results ?? []).find(
+            (c) =>
+                c.IsActive !== false &&
+                (matchesMicrosoft365Label(c.Name) || matchesMicrosoft365Label(c.Category)),
+        );
+        oauthCredentialId = match?.ID ? NormalizeUUID(match.ID) : null;
+    }
 
     const hook = GetCollaborationCalendarProvisioner();
     if (hook) {
         try {
-            return await hook.ProvisionTeamsMeeting({
+            const hookResult = await hook.ProvisionTeamsMeeting({
                 User: actingUser,
                 Provider: provider,
                 SpaceID: spaceId ? NormalizeUUID(spaceId) : null,
                 MeetingTitle: title,
-                StartsAtIso: input.StartsAtIso,
-                EndsAtIso: input.EndsAtIso,
+                StartsAtIso: startsAt.toISOString(),
+                EndsAtIso: endsAt.toISOString(),
                 AccountEmail: connection.Preferences.accountEmail,
                 OAuthCredentialID: oauthCredentialId,
             });
+            if (hookResult.joinUrl != null) {
+                const safeJoinUrl = sanitizeProvisionedJoinUrl(hookResult.joinUrl);
+                if (!safeJoinUrl) {
+                    LogError(
+                        `ProvisionMeetingJoinLink hook '${hook.Name}' returned an invalid or unsafe joinUrl scheme; failing closed to Manual fallback.`,
+                    );
+                    return {
+                        joinUrl: null,
+                        provider: 'Manual',
+                        calendarSynced: false,
+                        icsFallbackAvailable: true,
+                        reason: 'Microsoft Teams link returned an unsupported URL scheme; use manual link entry or .ics calendar download.',
+                    };
+                }
+                return {
+                    ...hookResult,
+                    joinUrl: safeJoinUrl,
+                };
+            }
+            return hookResult;
         } catch (err) {
             LogError(
                 `ProvisionMeetingJoinLink hook '${hook.Name}' failed: ${err instanceof Error ? err.message : String(err)}`,

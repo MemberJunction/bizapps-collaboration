@@ -31,6 +31,7 @@ import {
     readMJPreferenceChannel,
     resolveBaseChannelEnabled,
     resolveEffectiveDigestPreferences,
+    sanitizeCollaborationDeepLinkUrl,
 } from './notifications.ts';
 import {
     compareNoticeCursors,
@@ -655,7 +656,7 @@ export function verifyDigestItemReachForRecipient(input: {
             EventTimestampIso: parsedTs.iso,
             TargetEntityID: normalizeNoticeUuid(event.TargetEntityID),
             TargetRecordID: event.TargetRecordID ?? null,
-            DeepLinkUrl: parsedMeta.DeepLinkUrl,
+            DeepLinkUrl: sanitizeDigestDeepLinkUrl(parsedMeta.DeepLinkUrl),
         },
     };
 }
@@ -697,25 +698,10 @@ function buildDigestSummaryText(
 /**
  * Validates that a digest deep-link URL uses a safe scheme (`https:`, `http:`, or a single-slash
  * relative path such as `/spaces/...`) before placing it into an email template `href`.
- * Rejects `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control characters.
+ * Rejects `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, `/\`, and control characters.
  */
 export function sanitizeDigestDeepLinkUrl(raw: string | null | undefined): string | null {
-    if (typeof raw !== 'string') return null;
-    const trimmed = raw.trim();
-    if (!trimmed) return null;
-    if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
-    if (trimmed.startsWith('/')) {
-        return trimmed.startsWith('//') ? null : trimmed;
-    }
-    try {
-        const parsed = new URL(trimmed);
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-            return trimmed;
-        }
-        return null;
-    } catch {
-        return null;
-    }
+    return sanitizeCollaborationDeepLinkUrl(raw);
 }
 
 function resolveDigestDeepLinkUrl(

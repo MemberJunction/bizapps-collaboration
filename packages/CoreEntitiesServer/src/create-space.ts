@@ -1,5 +1,11 @@
 import { type BaseEntity, type DatabaseProviderBase, LogError, WellKnownUserSource, type UserInfo } from '@memberjunction/core';
-import type { SpaceDetailsMap } from '@mj-biz-apps/collaboration-core';
+import {
+    type AssistantIndexingPolicy,
+    normalizeAssistantIndexingPolicy,
+    normalizeSpaceContactPrivacyLevel,
+    type SpaceContactPrivacyLevel,
+    type SpaceDetailsMap,
+} from '@mj-biz-apps/collaboration-core';
 import { type mjBizAppsCollaborationSpaceEntity, type mjBizAppsCollaborationSpaceMemberEntity } from '@mj-biz-apps/collaboration-entities';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { applySubtypeDetails } from './subtype-details.js';
@@ -65,14 +71,16 @@ export async function createSpace(provider: DatabaseProviderBase, user: UserInfo
         space.ParentID = input.ParentID;
     }
     space.InheritsMembership = input.InheritsMembership ?? true;
-    space.AssistantIndexingPolicy =
-        type.DefaultAssistantIndexingPolicy === 'self' || type.DefaultAssistantIndexingPolicy === 'off'
-            ? type.DefaultAssistantIndexingPolicy
-            : 'in';
-    space.ContactPrivacyLevel =
-        type.DefaultContactPrivacyLevel === 'TeamOnly' || type.DefaultContactPrivacyLevel === 'Private'
-            ? type.DefaultContactPrivacyLevel
-            : 'Standard';
+    type SpaceIndexingColumn = mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy'];
+    type SpaceIndexingCompat = SpaceIndexingColumn | AssistantIndexingPolicy;
+    type SpacePrivacyColumn = mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel'];
+    type SpacePrivacyCompat = SpacePrivacyColumn | SpaceContactPrivacyLevel;
+    space.AssistantIndexingPolicy = normalizeAssistantIndexingPolicy(
+        type.DefaultAssistantIndexingPolicy,
+    ) as SpaceIndexingCompat as SpaceIndexingColumn;
+    space.ContactPrivacyLevel = normalizeSpaceContactPrivacyLevel(
+        type.DefaultContactPrivacyLevel,
+    ) as SpacePrivacyCompat as SpacePrivacyColumn;
     space.Name = name;
     space.Description = input.Description?.trim() || null;
     if (input.IconClass !== undefined) {

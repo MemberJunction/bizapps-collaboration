@@ -9,10 +9,10 @@ import { normalizeNoticeUuid } from './space-notices.ts';
 
 export const COLLABORATION_CONTACT_PRIVACY_SETTING_KEY = 'Collaboration.ContactPrivacy.v1';
 
-export const CONTACT_PRIVACY_MODES = ['Inherit', 'TeamOnly', 'Private'] as const;
+export const CONTACT_PRIVACY_MODES = ['Inherit', 'Team Only', 'Private'] as const;
 export type ContactPrivacyMode = (typeof CONTACT_PRIVACY_MODES)[number];
 
-export const SPACE_CONTACT_PRIVACY_LEVELS = ['Standard', 'TeamOnly', 'Private'] as const;
+export const SPACE_CONTACT_PRIVACY_LEVELS = ['Standard', 'Team Only', 'Private'] as const;
 export type SpaceContactPrivacyLevel = (typeof SPACE_CONTACT_PRIVACY_LEVELS)[number];
 
 export interface ContactPrivacyPreferences {
@@ -43,8 +43,8 @@ export interface ProjectParticipantContactInput {
     viewerIsMagicLink?: boolean;
     targetPreferences?: Partial<ContactPrivacyPreferences> | null;
     memberHideContactEmailFromParticipants?: boolean | null;
-    memberContactPrivacyMode?: ContactPrivacyMode | null;
-    spaceContactPrivacyLevel?: SpaceContactPrivacyLevel | null;
+    memberContactPrivacyMode?: ContactPrivacyMode | 'TeamOnly' | null;
+    spaceContactPrivacyLevel?: SpaceContactPrivacyLevel | 'TeamOnly' | null;
 }
 
 type JsonPrimitive = string | number | boolean | null;
@@ -65,6 +65,34 @@ export function isSpaceContactPrivacyLevel(value: string | null | undefined): va
         return false;
     }
     return (SPACE_CONTACT_PRIVACY_LEVELS as readonly string[]).includes(value);
+}
+
+export function normalizeContactPrivacyMode(value: string | null | undefined): ContactPrivacyMode {
+    if (typeof value !== 'string') {
+        return 'Inherit';
+    }
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'teamonly' || normalized === 'team only') {
+        return 'Team Only';
+    }
+    if (normalized === 'private') {
+        return 'Private';
+    }
+    return 'Inherit';
+}
+
+export function normalizeSpaceContactPrivacyLevel(value: string | null | undefined): SpaceContactPrivacyLevel {
+    if (typeof value !== 'string') {
+        return 'Standard';
+    }
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'teamonly' || normalized === 'team only') {
+        return 'Team Only';
+    }
+    if (normalized === 'private') {
+        return 'Private';
+    }
+    return 'Standard';
 }
 
 export function createDefaultContactPrivacyPreferences(): ContactPrivacyPreferences {
@@ -195,18 +223,14 @@ export function projectParticipantContactForViewer(
         phoneHidden = true;
     }
 
-    const memberMode: ContactPrivacyMode = isContactPrivacyMode(input.memberContactPrivacyMode)
-        ? input.memberContactPrivacyMode
-        : 'Inherit';
-    const spaceLevel: SpaceContactPrivacyLevel = isSpaceContactPrivacyLevel(input.spaceContactPrivacyLevel)
-        ? input.spaceContactPrivacyLevel
-        : 'Standard';
+    const memberMode: ContactPrivacyMode = normalizeContactPrivacyMode(input.memberContactPrivacyMode);
+    const spaceLevel: SpaceContactPrivacyLevel = normalizeSpaceContactPrivacyLevel(input.spaceContactPrivacyLevel);
 
     if (memberMode === 'Private' || spaceLevel === 'Private') {
         emailHidden = true;
         phoneHidden = true;
     } else if (
-        (memberMode === 'TeamOnly' || spaceLevel === 'TeamOnly') &&
+        (memberMode === 'Team Only' || spaceLevel === 'Team Only') &&
         !input.viewerCanSeeTeamBand
     ) {
         emailHidden = true;

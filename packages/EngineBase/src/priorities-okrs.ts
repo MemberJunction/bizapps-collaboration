@@ -15,6 +15,7 @@ import {
     BaseRemotableOperation,
     type IMetadataProvider,
     type IRemoteOperationProvider,
+    LogError,
     type RemoteOpServerContext,
     RemoteOperationError,
     RunView,
@@ -68,6 +69,9 @@ export const SAVE_SPACE_PRIORITY_OPERATION_KEY = 'Collaboration.SaveSpacePriorit
 export type SpacePriorityLevel = mjBizAppsCollaborationSpaceEntityType['PriorityLevel'];
 
 export interface CollaborationSpaceKpiMetric extends SpaceKpiMetric {
+    description?: string;
+    ownerName?: string;
+    dueDate?: string;
     metricPrefix?: string;
 }
 
@@ -185,6 +189,25 @@ async function resolvePrivilegedContextUser(
     }
 }
 
+async function requireSystemUserForTeamPriorities(provider: IMetadataProvider): Promise<UserInfo> {
+    let system: UserInfo | null = null;
+    try {
+        system = await WellKnownUserSource.Instance.GetSystemUser(provider);
+    } catch (err) {
+        throw new RemoteOperationError(
+            'EXECUTION_ERROR',
+            `System user context unavailable for Team priorities storage: ${err instanceof Error ? err.message : String(err)}`,
+        );
+    }
+    if (!system || !normalizeNoticeUuid(system.ID)) {
+        throw new RemoteOperationError(
+            'EXECUTION_ERROR',
+            'System user context is required to read or write Team-band priorities in MJ: User Settings.',
+        );
+    }
+    return system;
+}
+
 function isValidPriorityLevel(value: string | undefined): value is SpacePriorityLevel {
     return value === 'Low' || value === 'Normal' || value === 'High' || value === 'Critical';
 }
@@ -218,6 +241,18 @@ function normalizeMetricWithExtras(input: Partial<CollaborationSpaceKpiMetric>):
         return null;
     }
     const result: CollaborationSpaceKpiMetric = { ...base };
+    const description = normalizeOptionalString(input.description);
+    if (description !== undefined) {
+        result.description = description;
+    }
+    const ownerName = normalizeOptionalString(input.ownerName);
+    if (ownerName !== undefined) {
+        result.ownerName = ownerName;
+    }
+    const dueDate = normalizeOptionalString(input.dueDate);
+    if (dueDate !== undefined) {
+        result.dueDate = dueDate;
+    }
     const metricPrefix = normalizeOptionalString(input.metricPrefix);
     if (metricPrefix !== undefined) {
         result.metricPrefix = metricPrefix;
@@ -268,6 +303,15 @@ function metricToJsonObject(m: CollaborationSpaceKpiMetric): JsonObject {
         band: m.band,
         updatedAtIso: m.updatedAtIso,
     };
+    if (m.description !== undefined) {
+        obj.description = m.description;
+    }
+    if (m.ownerName !== undefined) {
+        obj.ownerName = m.ownerName;
+    }
+    if (m.dueDate !== undefined) {
+        obj.dueDate = m.dueDate;
+    }
     if (m.metricPrefix !== undefined) {
         obj.metricPrefix = m.metricPrefix;
     }
@@ -355,37 +399,89 @@ function parseRawPrioritiesSection(
     return { payload: { metrics, priorities }, hadOtherBand };
 }
 
-function parseSharedPayloadFromConfiguration(rawConfig: string | null | undefined): {
-    payload: CollaborationSpacePrioritiesPayload;
+function extractBandsFromConfiguration(rawConfig: string | null | undefined): {
+    sharedPayload: CollaborationSpacePrioritiesPayload;
+    legacyTeamPayload: CollaborationSpacePrioritiesPayload;
     hadLegacyTeamItems: boolean;
 } {
     const configObj = parseConfigurationObject(rawConfig);
     const section = configObj[PRIORITIES_OKRS_CONFIG_KEY];
-    const parsedFromJson = parseRawPrioritiesSection(section, 'Shared');
+    const parsedFromJson = parseRawPrioritiesSection(section);
     // Also cross-check Collaboration Core's canonical parser for backwards-compatible shapes.
     const coreParsed = parseSpacePrioritiesFromConfiguration(rawConfig);
-    const hadCoreTeam =
-        coreParsed.metrics.some((m) => m.band === 'Team') ||
-        coreParsed.priorities.some((p) => p.band === 'Team');
 
-    if (parsedFromJson.payload.metrics.length === 0 && parsedFromJson.payload.priorities.length === 0) {
-        return {
-            payload: {
-                metrics: coreParsed.metrics
-                    .filter((m) => m.band === 'Shared')
-                    .map((m) => ({ ...m })),
-                priorities: coreParsed.priorities
-                    .filter((p) => p.band === 'Shared')
-                    .map((p) => ({ ...p, linkedTaskIds: [...p.linkedTaskIds] })),
-            },
-            hadLegacyTeamItems: parsedFromJson.hadOtherBand || hadCoreTeam,
-        };
-    }
+    const sourcePayload: CollaborationSpacePrioritiesPayload =
+        parsedFromJson.payload.metrics.length > 0 || parsedFromJson.payload.priorities.length > 0
+            ? parsedFromJson.payload
+            : {
+                  metrics: coreParsed.metrics.map((m) => ({ ...m })),
+                  priorities: coreParsed.priorities.map((p) => ({
+                      ...p,
+                      linkedTaskIds: [...p.linkedTaskIds],
+                  })),
+              };
 
-    return {
-        payload: parsedFromJson.payload,
-        hadLegacyTeamItems: parsedFromJson.hadOtherBand || hadCoreTeam,
+    const sharedPayload: CollaborationSpacePrioritiesPayload = {
+        metrics: sourcePayload.metrics.filter((m) => m.band === 'Shared'),
+        priorities: sourcePayload.priorities.filter((p) => p.band === 'Shared'),
     };
+    const legacyTeamPayload: CollaborationSpacePrioritiesPayload = {
+        metrics: sourcePayload.metrics.filter((m) => m.band === 'Team'),
+        priorities: sourcePayload.priorities.filter((p) => p.band === 'Team'),
+    };
+    const hadLegacyTeamItems =
+        legacyTeamPayload.metrics.length > 0 || legacyTeamPayload.priorities.length > 0;
+
+    return { sharedPayload, legacyTeamPayload, hadLegacyTeamItems };
+}
+
+function mergeTeamPayloadWithLegacy(
+    teamPayload: CollaborationSpacePrioritiesPayload,
+    legacyTeamPayload: CollaborationSpacePrioritiesPayload,
+): { merged: CollaborationSpacePrioritiesPayload; migratedAny: boolean } {
+    const metrics = teamPayload.metrics.map((m) => ({ ...m }));
+    const priorities = teamPayload.priorities.map((p) => ({
+        ...p,
+        linkedTaskIds: [...p.linkedTaskIds],
+    }));
+    const metricIds = new Set(metrics.map((m) => m.id));
+    const priorityIds = new Set(priorities.map((p) => p.id));
+    let migratedAny = false;
+
+    for (const metric of legacyTeamPayload.metrics) {
+        if (!metricIds.has(metric.id)) {
+            metricIds.add(metric.id);
+            metrics.push({ ...metric });
+            migratedAny = true;
+        }
+    }
+    for (const priority of legacyTeamPayload.priorities) {
+        if (!priorityIds.has(priority.id)) {
+            priorityIds.add(priority.id);
+            priorities.push({ ...priority, linkedTaskIds: [...priority.linkedTaskIds] });
+            migratedAny = true;
+        }
+    }
+    return { merged: { metrics, priorities }, migratedAny };
+}
+
+function stripTeamTaskIdsFromSharedPriorities(
+    priorities: readonly CollaborationSpacePriorityOkr[],
+    teamTaskIds: UUIDSet,
+): CollaborationSpacePriorityOkr[] {
+    if (teamTaskIds.Size === 0) {
+        return priorities.map((p) => ({ ...p, linkedTaskIds: [...p.linkedTaskIds] }));
+    }
+    return priorities.map((p) => ({
+        ...p,
+        linkedTaskIds: p.linkedTaskIds.filter((rawId) => {
+            const extracted = extractRecordUuid(rawId);
+            if (extracted && teamTaskIds.Has(extracted)) {
+                return false;
+            }
+            return !teamTaskIds.Has(rawId);
+        }),
+    }));
 }
 
 function parseTeamPayloadFromSettingValue(rawValue: string | null | undefined): CollaborationSpacePrioritiesPayload {
@@ -403,19 +499,19 @@ function parseTeamPayloadFromSettingValue(rawValue: string | null | undefined): 
 async function loadTeamPrioritiesSetting(
     rv: RunView,
     spaceId: string,
-    privilegedUser: UserInfo,
+    teamSystemUser: UserInfo,
     dialect: SqlDialect,
 ): Promise<{ settingId: string | null; payload: CollaborationSpacePrioritiesPayload }> {
     const settingKey = buildSpaceTeamPrioritiesSettingKey(spaceId);
     const res = await rv.RunView<SimpleUserSettingRow>(
         {
             EntityName: USER_SETTINGS_ENTITY,
-            ExtraFilter: `${buildUuidEqualsFilter('UserID', privilegedUser.ID, dialect)} AND ${buildStringEqualsFilter('Setting', settingKey, dialect)}`,
+            ExtraFilter: `${buildUuidEqualsFilter('UserID', teamSystemUser.ID, dialect)} AND ${buildStringEqualsFilter('Setting', settingKey, dialect)}`,
             Fields: ['ID', 'UserID', 'Setting', 'Value'],
             ResultType: 'simple',
             MaxRows: 1,
         },
-        privilegedUser,
+        teamSystemUser,
     );
     if (!res.Success) {
         throw new RemoteOperationError(
@@ -437,36 +533,86 @@ async function saveTeamPrioritiesSetting(
     provider: IMetadataProvider,
     spaceId: string,
     existingSettingId: string | null,
-    privilegedUser: UserInfo,
+    teamSystemUser: UserInfo,
     teamPayload: CollaborationSpacePrioritiesPayload,
-): Promise<void> {
+): Promise<string | null> {
     const settingKey = buildSpaceTeamPrioritiesSettingKey(spaceId);
-    const entity = await provider.GetEntityObject<MJUserSettingEntity>(USER_SETTINGS_ENTITY, privilegedUser);
-    if (existingSettingId) {
-        const loaded = await entity.Load(existingSettingId);
-        if (!loaded) {
-            entity.NewRecord();
-            entity.UserID = privilegedUser.ID;
-            entity.Setting = settingKey;
-        }
-    } else {
-        entity.NewRecord();
-        entity.UserID = privilegedUser.ID;
-        entity.Setting = settingKey;
-    }
-    entity.Value = JSON.stringify(
-        payloadToJsonObject(
-            {
-                metrics: teamPayload.metrics.filter((m) => m.band === 'Team'),
-                priorities: teamPayload.priorities.filter((p) => p.band === 'Team'),
-            },
-            1,
-        ),
+    return ServerOperationScopeManager.Instance.RunWithAuthority(
+        {
+            operationKey: SAVE_SPACE_PRIORITY_OPERATION_KEY,
+            source: 'ServerEngine',
+            allowedEntities: [USER_SETTINGS_ENTITY],
+            userId: teamSystemUser.ID,
+        },
+        async () => {
+            const entity = await provider.GetEntityObject<MJUserSettingEntity>(USER_SETTINGS_ENTITY, teamSystemUser);
+            if (existingSettingId) {
+                const loaded = await entity.Load(existingSettingId);
+                if (!loaded) {
+                    entity.NewRecord();
+                    entity.UserID = teamSystemUser.ID;
+                    entity.Setting = settingKey;
+                }
+            } else {
+                entity.NewRecord();
+                entity.UserID = teamSystemUser.ID;
+                entity.Setting = settingKey;
+            }
+            entity.Value = JSON.stringify(
+                payloadToJsonObject(
+                    {
+                        metrics: teamPayload.metrics.filter((m) => m.band === 'Team'),
+                        priorities: teamPayload.priorities.filter((p) => p.band === 'Team'),
+                    },
+                    1,
+                ),
+            );
+            const saved = await entity.Save();
+            if (!saved) {
+                const detail = entity.LatestResult?.CompleteMessage || entity.LatestResult?.Message || 'Save failed';
+                throw new RemoteOperationError('EXECUTION_ERROR', `Failed to persist Team priorities setting: ${detail}`);
+            }
+            return entity.ID || existingSettingId || null;
+        },
     );
-    const saved = await entity.Save();
-    if (!saved) {
-        const detail = entity.LatestResult?.CompleteMessage || entity.LatestResult?.Message || 'Save failed';
-        throw new RemoteOperationError('EXECUTION_ERROR', `Failed to persist Team priorities setting: ${detail}`);
+}
+
+async function rollbackTeamPrioritiesSettingBestEffort(
+    provider: IMetadataProvider,
+    spaceId: string,
+    previousSettingId: string | null,
+    previousPayload: CollaborationSpacePrioritiesPayload,
+    savedSettingId: string | null,
+    teamSystemUser: UserInfo,
+): Promise<void> {
+    try {
+        if (previousSettingId) {
+            await saveTeamPrioritiesSetting(provider, spaceId, previousSettingId, teamSystemUser, previousPayload);
+            return;
+        }
+        if (savedSettingId) {
+            await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: SAVE_SPACE_PRIORITY_OPERATION_KEY,
+                    source: 'ServerEngine',
+                    allowedEntities: [USER_SETTINGS_ENTITY],
+                    userId: teamSystemUser.ID,
+                },
+                async () => {
+                    const entity = await provider.GetEntityObject<MJUserSettingEntity>(
+                        USER_SETTINGS_ENTITY,
+                        teamSystemUser,
+                    );
+                    if ((await entity.Load(savedSettingId)) && typeof entity.Delete === 'function') {
+                        await entity.Delete();
+                    }
+                },
+            );
+        }
+    } catch (rollbackErr) {
+        LogError(
+            `Failed to compensate Team priorities setting after Space save error: ${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`,
+        );
     }
 }
 
@@ -478,7 +624,7 @@ async function loadTeamTaskIdsForSpace(
     rv: RunView,
     spaceId: string,
     privilegedUser: UserInfo,
-    dialect: 'mssql' | 'postgresql',
+    dialect: SqlDialect,
 ): Promise<UUIDSet> {
     const teamTaskIds = new UUIDSet();
     const res = await readEverySimpleRow<SimpleTeamItemRow>(
@@ -552,7 +698,7 @@ export async function runGetSpacePrioritiesAndKpis(
         throw new RemoteOperationError('NOT_FOUND', `Space ${spaceId} was not found.`);
     }
 
-    const { payload: sharedPayload } = parseSharedPayloadFromConfiguration(spaceRow.Configuration);
+    const { sharedPayload, legacyTeamPayload, hadLegacyTeamItems } = extractBandsFromConfiguration(spaceRow.Configuration);
     const sharedSummaries = summarizeSharedPrioritiesAndKpis(sharedPayload);
 
     if (!canSeeTeamBand) {
@@ -573,10 +719,14 @@ export async function runGetSpacePrioritiesAndKpis(
         };
     }
 
-    const teamSetting = await loadTeamPrioritiesSetting(rv, spaceId, privilegedUser, dialect);
+    const teamSystemUser = await requireSystemUserForTeamPriorities(provider);
+    const teamSetting = await loadTeamPrioritiesSetting(rv, spaceId, teamSystemUser, dialect);
+    const effectiveTeamPayload = hadLegacyTeamItems
+        ? mergeTeamPayloadWithLegacy(teamSetting.payload, legacyTeamPayload).merged
+        : teamSetting.payload;
     const mergedPayload: CollaborationSpacePrioritiesPayload = {
-        metrics: [...sharedPayload.metrics, ...teamSetting.payload.metrics],
-        priorities: [...sharedPayload.priorities, ...teamSetting.payload.priorities],
+        metrics: [...sharedPayload.metrics, ...effectiveTeamPayload.metrics],
+        priorities: [...sharedPayload.priorities, ...effectiveTeamPayload.priorities],
     };
 
     return {
@@ -659,23 +809,41 @@ export async function runSaveSpacePriorityOrKpi(
         throw new RemoteOperationError('NOT_FOUND', `Space ${spaceId} was not found.`);
     }
 
-    const { payload: currentShared, hadLegacyTeamItems } = parseSharedPayloadFromConfiguration(spaceRow.Configuration);
-    const teamSetting = canWriteTeam
-        ? await loadTeamPrioritiesSetting(rv, spaceId, privilegedUser, dialect)
-        : { settingId: null, payload: { metrics: [], priorities: [] } };
+    const {
+        sharedPayload: currentShared,
+        legacyTeamPayload,
+        hadLegacyTeamItems,
+    } = extractBandsFromConfiguration(spaceRow.Configuration);
+
+    const needsTeamSettingAccess = canWriteTeam || hadLegacyTeamItems;
+    const teamSystemUser = needsTeamSettingAccess ? await requireSystemUserForTeamPriorities(provider) : null;
+    const teamSetting =
+        needsTeamSettingAccess && teamSystemUser
+            ? await loadTeamPrioritiesSetting(rv, spaceId, teamSystemUser, dialect)
+            : { settingId: null, payload: { metrics: [], priorities: [] } };
 
     const nextSharedMetrics = currentShared.metrics.map((m) => ({ ...m }));
     const nextSharedPriorities = currentShared.priorities.map((p) => ({
         ...p,
         linkedTaskIds: [...p.linkedTaskIds],
     }));
-    const nextTeamMetrics = teamSetting.payload.metrics.map((m) => ({ ...m }));
-    const nextTeamPriorities = teamSetting.payload.priorities.map((p) => ({
-        ...p,
-        linkedTaskIds: [...p.linkedTaskIds],
-    }));
 
-    let teamChanged = false;
+    const initialTeamMerge = hadLegacyTeamItems
+        ? mergeTeamPayloadWithLegacy(teamSetting.payload, legacyTeamPayload)
+        : {
+              merged: {
+                  metrics: teamSetting.payload.metrics.map((m) => ({ ...m })),
+                  priorities: teamSetting.payload.priorities.map((p) => ({
+                      ...p,
+                      linkedTaskIds: [...p.linkedTaskIds],
+                  })),
+              },
+              migratedAny: false,
+          };
+    const nextTeamMetrics = initialTeamMerge.merged.metrics;
+    const nextTeamPriorities = initialTeamMerge.merged.priorities;
+
+    let teamChanged = initialTeamMerge.migratedAny;
     let sharedChanged = false;
 
     switch (input.Action) {
@@ -840,8 +1008,14 @@ export async function runSaveSpacePriorityOrKpi(
             break;
         }
         case 'replace-all': {
-            if (!input.Payload) {
+            if (!input.Payload || typeof input.Payload !== 'object' || Array.isArray(input.Payload)) {
                 throw new RemoteOperationError('VALIDATION_ERROR', 'Payload is required for replace-all.');
+            }
+            if (!Array.isArray(input.Payload.metrics) || !Array.isArray(input.Payload.priorities)) {
+                throw new RemoteOperationError(
+                    'VALIDATION_ERROR',
+                    'Payload.metrics and Payload.priorities must both be arrays for replace-all.',
+                );
             }
             if (!canWriteShared && !canWriteTeam) {
                 throw new RemoteOperationError('FORBIDDEN', 'Caller lacks permission to modify space priorities or KPIs.');
@@ -889,9 +1063,19 @@ export async function runSaveSpacePriorityOrKpi(
         }
     }
 
+    const shouldSaveSpace = sharedChanged || input.PriorityLevel !== undefined || hadLegacyTeamItems;
+    const teamTaskIds =
+        shouldSaveSpace || !canSeeTeamBand
+            ? await loadTeamTaskIdsForSpace(rv, spaceId, privilegedUser, dialect)
+            : new UUIDSet();
+
+    // CRITICAL BAND ISOLATION (REQ #6): NEVER persist Team-band linkedTaskIds into Space.Configuration.
+    const sanitizedSharedPriorities = shouldSaveSpace
+        ? stripTeamTaskIdsFromSharedPriorities(nextSharedPriorities, teamTaskIds)
+        : nextSharedPriorities;
     const updatedSharedPayload: CollaborationSpacePrioritiesPayload = {
         metrics: nextSharedMetrics,
-        priorities: nextSharedPriorities,
+        priorities: sanitizedSharedPriorities,
     };
     const updatedTeamPayload: CollaborationSpacePrioritiesPayload = {
         metrics: nextTeamMetrics,
@@ -899,7 +1083,6 @@ export async function runSaveSpacePriorityOrKpi(
     };
 
     const summaries = summarizeSharedPrioritiesAndKpis(updatedSharedPayload);
-    const shouldSaveSpace = sharedChanged || input.PriorityLevel !== undefined || hadLegacyTeamItems;
 
     let resultPriorityLevel: SpacePriorityLevel = isValidPriorityLevel(spaceRow.PriorityLevel)
         ? spaceRow.PriorityLevel
@@ -907,64 +1090,82 @@ export async function runSaveSpacePriorityOrKpi(
     let resultObjectiveSummary: string | null = spaceRow.ObjectiveSummary ?? summaries.objectiveSummary;
     let resultKpiTargetSummary: string | null = spaceRow.KpiTargetSummary ?? summaries.kpiTargetSummary;
 
-    if (shouldSaveSpace) {
-        const nextConfigObj = parseConfigurationObject(spaceRow.Configuration);
-        // CRITICAL BAND ISOLATION (B-P0-2): Space.Configuration.prioritiesOkrs stores ONLY Shared-band items.
-        nextConfigObj[PRIORITIES_OKRS_CONFIG_KEY] = payloadToJsonObject(updatedSharedPayload);
+    // Save Team MJ: User Settings cleanly BEFORE mutating Space.Configuration so cross-band moves or
+    // legacy Team migrations never drop Team items if System user settings fail.
+    let savedTeamSettingId: string | null = null;
+    if (teamChanged) {
+        const systemForTeamSave = teamSystemUser ?? (await requireSystemUserForTeamPriorities(provider));
+        savedTeamSettingId = await saveTeamPrioritiesSetting(
+            provider,
+            spaceId,
+            teamSetting.settingId,
+            systemForTeamSave,
+            updatedTeamPayload,
+        );
+    }
 
+    if (shouldSaveSpace) {
         const spacesEntityInfo = typeof provider.EntityByName === 'function' ? provider.EntityByName(SPACES_ENTITY) : undefined;
         const canDirectUpdateSpace = spacesEntityInfo
             ? Boolean(spacesEntityInfo.GetUserPermisions(actingUser)?.CanUpdate)
             : true;
         const spaceSaveUser = canDirectUpdateSpace ? actingUser : privilegedUser;
 
-        const savedSpace = await ServerOperationScopeManager.Instance.RunWithAuthority(
-            {
-                operationKey: SAVE_SPACE_PRIORITY_OPERATION_KEY,
-                source: 'ServerEngine',
-                allowedEntities: [SPACES_ENTITY],
-                userId: spaceSaveUser.ID,
-            },
-            async () => {
-                const spaceEntity = await provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(
-                    SPACES_ENTITY,
-                    spaceSaveUser,
+        try {
+            const savedSpace = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: SAVE_SPACE_PRIORITY_OPERATION_KEY,
+                    source: 'ServerEngine',
+                    allowedEntities: [SPACES_ENTITY],
+                    userId: spaceSaveUser.ID,
+                },
+                async () => {
+                    const spaceEntity = await provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(
+                        SPACES_ENTITY,
+                        spaceSaveUser,
+                    );
+                    const loaded = await spaceEntity.Load(spaceId);
+                    if (!loaded) {
+                        throw new RemoteOperationError('NOT_FOUND', `Space ${spaceId} was not found.`);
+                    }
+                    // Build nextConfigObj from freshly loaded spaceEntity.Configuration to preserve concurrent edits.
+                    const nextConfigObj = parseConfigurationObject(spaceEntity.Configuration);
+                    // CRITICAL BAND ISOLATION (B-P0-2): Space.Configuration.prioritiesOkrs stores ONLY Shared-band items.
+                    nextConfigObj[PRIORITIES_OKRS_CONFIG_KEY] = payloadToJsonObject(updatedSharedPayload);
+                    spaceEntity.Configuration = JSON.stringify(nextConfigObj);
+                    spaceEntity.ObjectiveSummary = summaries.objectiveSummary;
+                    spaceEntity.KpiTargetSummary = summaries.kpiTargetSummary;
+                    if (input.PriorityLevel !== undefined) {
+                        spaceEntity.PriorityLevel = input.PriorityLevel;
+                    }
+                    const saved = await spaceEntity.Save();
+                    if (!saved) {
+                        const detail =
+                            spaceEntity.LatestResult?.CompleteMessage ||
+                            spaceEntity.LatestResult?.Message ||
+                            'Failed to save space priorities and KPIs.';
+                        throw new RemoteOperationError('EXECUTION_ERROR', detail);
+                    }
+                    return spaceEntity;
+                },
+            );
+
+            resultPriorityLevel = isValidPriorityLevel(savedSpace.PriorityLevel) ? savedSpace.PriorityLevel : 'Normal';
+            resultObjectiveSummary = savedSpace.ObjectiveSummary ?? null;
+            resultKpiTargetSummary = savedSpace.KpiTargetSummary ?? null;
+        } catch (spaceSaveErr) {
+            if (teamChanged && teamSystemUser) {
+                await rollbackTeamPrioritiesSettingBestEffort(
+                    provider,
+                    spaceId,
+                    teamSetting.settingId,
+                    teamSetting.payload,
+                    savedTeamSettingId,
+                    teamSystemUser,
                 );
-                const loaded = await spaceEntity.Load(spaceId);
-                if (!loaded) {
-                    throw new RemoteOperationError('NOT_FOUND', `Space ${spaceId} was not found.`);
-                }
-                spaceEntity.Configuration = JSON.stringify(nextConfigObj);
-                spaceEntity.ObjectiveSummary = summaries.objectiveSummary;
-                spaceEntity.KpiTargetSummary = summaries.kpiTargetSummary;
-                if (input.PriorityLevel !== undefined) {
-                    spaceEntity.PriorityLevel = input.PriorityLevel;
-                }
-                const saved = await spaceEntity.Save();
-                if (!saved) {
-                    const detail =
-                        spaceEntity.LatestResult?.CompleteMessage ||
-                        spaceEntity.LatestResult?.Message ||
-                        'Failed to save space priorities and KPIs.';
-                    throw new RemoteOperationError('EXECUTION_ERROR', detail);
-                }
-                return spaceEntity;
-            },
-        );
-
-        resultPriorityLevel = isValidPriorityLevel(savedSpace.PriorityLevel) ? savedSpace.PriorityLevel : 'Normal';
-        resultObjectiveSummary = savedSpace.ObjectiveSummary ?? null;
-        resultKpiTargetSummary = savedSpace.KpiTargetSummary ?? null;
-    }
-
-    if (teamChanged) {
-        await saveTeamPrioritiesSetting(
-            provider,
-            spaceId,
-            teamSetting.settingId,
-            privilegedUser,
-            updatedTeamPayload,
-        );
+            }
+            throw spaceSaveErr;
+        }
     }
 
     const resultPayload: CollaborationSpacePrioritiesPayload = canSeeTeamBand
@@ -974,7 +1175,7 @@ export async function runSaveSpacePriorityOrKpi(
           }
         : (filterPrioritiesAndMetricsForViewer(updatedSharedPayload, {
               canSeeTeamBand: false,
-              teamTaskIds: [...(await loadTeamTaskIdsForSpace(rv, spaceId, privilegedUser, dialect))],
+              teamTaskIds: [...teamTaskIds],
           }) as CollaborationSpacePrioritiesPayload);
 
     return {
@@ -1065,7 +1266,7 @@ export class SaveSpacePriorityOrKpiOperation extends BaseRemotableOperation<
         return true;
     }
 
-    public override readonly AuthorizedWriteEntities = [SPACES_ENTITY] as const;
+    public override readonly AuthorizedWriteEntities = [SPACES_ENTITY, USER_SETTINGS_ENTITY] as const;
 
     protected override async Authorize(
         _input: SaveSpacePriorityOrKpiInput,

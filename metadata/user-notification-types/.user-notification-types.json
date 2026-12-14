@@ -55,7 +55,7 @@
       "NT-1 notification when a member is @mentioned in a space conversation, note, or item."
     ],
     "primaryKey": {
-      "ID": "9803448D-205D-487A-AB07-41A3A4F49D7C"
+      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B01"
     },
     "fields": {
       "Name": "Collaboration: Mention",
@@ -72,7 +72,7 @@
       "NT-1 notification when a reply is posted to a thread or comment in a space."
     ],
     "primaryKey": {
-      "ID": "1ADCA98E-3BE9-4F7A-91F0-FB29664E7F8D"
+      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B02"
     },
     "fields": {
       "Name": "Collaboration: Reply",
@@ -89,7 +89,7 @@
       "NT-1 notification when a space task is assigned, updated, or completed."
     ],
     "primaryKey": {
-      "ID": "B7EAE24A-AE93-4D95-9A5E-AF08387AD00B"
+      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B03"
     },
     "fields": {
       "Name": "Collaboration: Task",
@@ -106,7 +106,7 @@
       "NT-1 notification when a space approval request or decision requires attention or completes."
     ],
     "primaryKey": {
-      "ID": "FD62FE16-2572-4641-83D2-405731A75703"
+      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B04"
     },
     "fields": {
       "Name": "Collaboration: Approval",
@@ -123,7 +123,7 @@
       "NT-2 scheduled daily scoped digest summarizing reach-verified space activity for a member."
     ],
     "primaryKey": {
-      "ID": "EDC4F842-F356-4519-BA4E-BFA73D0BFA62"
+      "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B05"
     },
     "fields": {
       "Name": "Collaboration: Digest",

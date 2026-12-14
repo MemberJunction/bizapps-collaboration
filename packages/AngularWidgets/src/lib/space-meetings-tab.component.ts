@@ -1780,8 +1780,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
             this.MeetingDrawerRequested.emit(this.toDrawerItem(meeting));
             if (
                 !this.hasExplicitMeetings &&
-                !this.detailCache.has(NormalizeUUID(meeting.ID)) &&
-                (meeting.AgendaCount ?? 0) > 0
+                !this.detailCache.has(NormalizeUUID(meeting.ID))
             ) {
                 void this.refreshMeetingDetail(meeting, true);
             }

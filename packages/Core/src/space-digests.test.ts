@@ -5,11 +5,13 @@ import {
     assembleScopedDigestForRecipient,
     computeNextDigestCheckpoint,
     isDigestScheduleWindowDue,
+    sanitizeDigestDeepLinkUrl,
     sortNoticeEventsByCompositeKeyset,
     SPACE_CHATS_ENTITY_ID,
     SPACE_ITEMS_ENTITY_ID,
     SPACE_NOTES_ENTITY_ID,
     stripRawMarkdownSyntaxForDigest,
+    verifyDigestItemReachForRecipient,
     type DigestCandidateNotice,
     type DigestRecipientScopeAccess,
 } from './space-digests.ts';
@@ -345,7 +347,7 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
             Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000091' })],
             Cadence: 'Weekly',
             DigestNotificationTypeDefault: {
-                ID: 'EDC4F842-F356-4519-BA4E-BFA73D0BFA62',
+                ID: '4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B05',
                 Name: COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
                 DefaultInApp: true,
                 DefaultEmail: true,
@@ -423,6 +425,48 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
         });
         assert.equal(unsafeProtoRel.ShouldDeliver, true);
         assert.equal(unsafeProtoRel.Payload?.TemplateData.DeepLinkUrl, null);
+
+        const unsafeBackslashRel = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [
+                makeEvent({
+                    ID: 'aaaaaaaa-0000-4000-8000-000000000099',
+                    MetadataJSON: JSON.stringify({ DeepLinkUrl: '/\\evil.com/phish' }),
+                }),
+            ],
+            Cadence: 'Daily',
+            DeepLinkUrl: '/\\evil.com/phish',
+        });
+        assert.equal(unsafeBackslashRel.ShouldDeliver, true);
+        assert.equal(unsafeBackslashRel.Payload?.TemplateData.DeepLinkUrl, null);
+        assert.equal(unsafeBackslashRel.Items[0]?.DeepLinkUrl, null);
+        assert.equal(sanitizeDigestDeepLinkUrl('/\\evil.com'), null);
+        assert.equal(sanitizeDigestDeepLinkUrl('https://portal.example.com/spaces/1'), 'https://portal.example.com/spaces/1');
+
+        // verifyDigestItemReachForRecipient sanitizes per-item DeepLinkUrl directly
+        const itemVerifiedUnsafe = verifyDigestItemReachForRecipient({
+            Event: makeEvent({
+                ID: 'aaaaaaaa-0000-4000-8000-000000000100',
+                MetadataJSON: JSON.stringify({ DeepLinkUrl: 'javascript:alert(1)' }),
+            }),
+            Recipient: makeRecipient(),
+        });
+        assert.equal(itemVerifiedUnsafe.ok, true);
+        if (itemVerifiedUnsafe.ok) {
+            assert.equal(itemVerifiedUnsafe.item.DeepLinkUrl, null);
+        }
+
+        const itemVerifiedSafe = verifyDigestItemReachForRecipient({
+            Event: makeEvent({
+                ID: 'aaaaaaaa-0000-4000-8000-000000000101',
+                MetadataJSON: JSON.stringify({ DeepLinkUrl: '/spaces/alpha' }),
+            }),
+            Recipient: makeRecipient(),
+        });
+        assert.equal(itemVerifiedSafe.ok, true);
+        if (itemVerifiedSafe.ok) {
+            assert.equal(itemVerifiedSafe.item.DeepLinkUrl, '/spaces/alpha');
+        }
 
         const safeRelative = assembleScopedDigestForRecipient({
             Recipient: makeRecipient(),

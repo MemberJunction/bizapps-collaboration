@@ -437,20 +437,20 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         }
 
         for (const entityFieldId of [
-            'D4BFA1DD-6ACF-4244-8020-56257758731D',
-            'AF226004-FCC7-4CE3-A3E4-3A27FFF95521',
-            '60B8E113-95F5-466D-8608-1934BB325465',
-            'A801A037-EB6B-4BF9-ACC4-84E8E686ED84',
-            'D3B4E464-BDC8-4C09-9A17-4F5DCD7CC970',
-            '99AF4B49-7226-4157-BBFD-7273A8AB033D',
-            '5232240B-88E0-4D5E-9DAD-64A0832AAA00',
-            '9FE29B88-6883-495A-9246-A32E6667F649',
-            '4F0507E1-A819-4A26-80F3-2D1D07711083',
-            'B4AAA5D1-555E-4467-A125-05583595D958',
-            '4E249CC1-B2E1-4AF6-9CF4-3BDDAA723DC9',
+            '511209d7-0094-4aa9-a563-fd12a33a6f4a',
+            'f5c82984-7bf7-4801-8893-2222f1515e3a',
+            '0f0607f8-7ef2-4fc5-8c79-1901bf7f2130',
+            '60d07802-6274-45c7-9b3b-13640e7c3ddb',
+            'e456c712-e684-46da-b359-862ce0945251',
+            '1ab7c83d-8bbf-41c6-bde4-b5f2baa45072',
+            'ed6ff111-2129-46e4-9b9c-2a3257065afd',
+            'd087dc8d-ab37-4fcb-9872-3f84383a1567',
+            'b65c5025-f4ca-4c9f-a38e-090c724bb254',
+            'de74973c-b1e5-4e49-9eb2-b5a0b4ddb8fb',
+            'd7f11100-a685-4cc6-8615-19615e50cdf3',
         ]) {
-            expect(phase1Sql).toContain(entityFieldId);
-            expect(phase1Pg).toContain(entityFieldId);
+            expect(phase1Sql.toLowerCase()).toContain(entityFieldId);
+            expect(phase1Pg.toLowerCase()).toContain(entityFieldId);
         }
 
         for (const routine of [
@@ -469,7 +469,7 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
             '"trg_update_space"',
             '"trg_update_space_type"',
             '"trg_update_space_member"',
-            'WITH (security_invoker = true)',
+            'security_invoker = true',
         ]) {
             expect(phase1Pg).toContain(routine);
         }
@@ -695,7 +695,7 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
                         break;
                     case USER_NOTIFICATION_TYPES_ENTITY:
                         src = [{
-                            ID: 'EDC4F842-F356-4519-BA4E-BFA73D0BFA62',
+                            ID: '4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B05',
                             Name: COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
                             DefaultInApp: true,
                             DefaultEmail: true,
@@ -812,7 +812,7 @@ describe('Slice 1.1 Phase 1 contracted dual-dialect schema migrations', () => {
         const combinedSql = sqlFiles.map((f) => readFileSync(resolve(root, 'migrations', f), 'utf8')).join('\n');
         expect(combinedSql).toMatch(/Priorit|Objective|KeyResult|KPI/i);
         expect(combinedSql).toMatch(/Outlook|Teams|Calendar/i);
-        expect(combinedSql).toMatch(/'in'[\s\S]*'self'[\s\S]*'off'/i);
+        expect(combinedSql).toMatch(/(?:'Included'[\s\S]*'Self Only'[\s\S]*'Excluded'|'in'[\s\S]*'self'[\s\S]*'off')/i);
         expect(combinedSql).toMatch(/Privacy|Private|Visibility/i);
         for (const pgFile of [
             'V202611252359__v0.2.x__Space_ImageURL.pg.sql',

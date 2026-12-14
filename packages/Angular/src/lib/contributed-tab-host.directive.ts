@@ -166,7 +166,11 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
         if (meetingDrawerEmitter) {
             this.outputSubs.push(
                 meetingDrawerEmitter.subscribe((item: unknown) => {
-                    if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+                    if (
+                        item &&
+                        typeof item === 'object' &&
+                        typeof (item as Partial<CollabMeetingDrawerItem>).Id === 'string'
+                    ) {
                         this.MeetingDrawerRequested.emit(item as CollabMeetingDrawerItem);
                     }
                 }),

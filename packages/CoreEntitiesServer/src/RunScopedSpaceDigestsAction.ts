@@ -81,14 +81,14 @@ export class RunScopedSpaceDigestsAction extends BaseAction {
 
         const provider: IMetadataProvider = params.Provider ?? Metadata.Provider;
         const userType = (params.ContextUser.Type ?? '').trim().toLowerCase();
-        const isElevatedSystemOrOwner = userType === 'owner' || userType === 'system';
-        const isSpaceAdmin = isElevatedSystemOrOwner ||
+        const isSpaceAdmin =
+            userType === 'owner' ||
             CollaborationEngine.Instance.UserMayAdministerSpaces(params.ContextUser, provider);
         if (!isSpaceAdmin) {
             return {
                 Success: false,
                 ResultCode: 'UNAUTHORIZED',
-                Message: 'Run scoped space digests requires an Owner, System, or Administer Spaces caller.',
+                Message: 'Run scoped space digests requires an Owner or Administer Spaces caller.',
             };
         }
 
@@ -158,7 +158,7 @@ export class RunScopedSpaceDigestsAction extends BaseAction {
             };
         }
 
-        const skippedCount = outcome.SuppressedCount + outcome.EmptySuppressedCount;
+        const skippedCount = outcome.SuppressedCount;
         setOutputParam(params.Params, 'DeliveredCount', outcome.DeliveredCount);
         setOutputParam(params.Params, 'SkippedCount', skippedCount);
         setOutputParam(params.Params, 'CheckpointsAdvancedCount', outcome.CheckpointsAdvancedCount);

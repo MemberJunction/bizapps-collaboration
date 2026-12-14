@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    buildCommsV2NotificationPayload,
     buildMutedItemKey,
     COLLABORATION_NOTIFICATION_CHANNELS,
     createDefaultCollaborationNotificationPreferences,
@@ -10,6 +11,7 @@ import {
     NT1_NOTIFICATION_EVENT_TYPES,
     NT1_NOTIFICATION_TYPE_NAMES,
     parseCollaborationNotificationPreferences,
+    resolveEffectiveDigestPreferences,
     serializeCollaborationNotificationPreferences,
     type CollaborationNotificationEvent,
     type CollaborationRecipientCandidate,
@@ -322,5 +324,192 @@ describe('NT-1 Comms v2 notification preference & payload pure rules', () => {
         assert.equal(res.ChannelDecisions.Email.Reason, 'MissingContactAddress');
         assert.equal(res.ChannelDecisions.SMS.Reason, 'MissingContactAddress');
         assert.equal(res.ChannelDecisions.Chat.Reason, 'MissingContactAddress');
+    });
+
+    it('honors profile emailCadence in resolveEffectiveDigestPreferences', () => {
+        const defaults = createDefaultCollaborationNotificationPreferences();
+        assert.deepEqual(resolveEffectiveDigestPreferences({ ...defaults, emailCadence: 'weekly' }), {
+            Enabled: true,
+            Cadence: 'Weekly',
+        });
+        assert.deepEqual(resolveEffectiveDigestPreferences({ ...defaults, emailCadence: 'daily' }), {
+            Enabled: true,
+            Cadence: 'Daily',
+        });
+        assert.deepEqual(resolveEffectiveDigestPreferences({ ...defaults, emailCadence: 'off' }), {
+            Enabled: false,
+            Cadence: 'Daily',
+        });
+        assert.deepEqual(resolveEffectiveDigestPreferences({ ...defaults, emailCadence: 'instant' }), {
+            Enabled: false,
+            Cadence: 'Daily',
+        });
+        // Merging emailCadence onto preferences that already had Digest updates effective digest settings
+        const merged = mergeCollaborationNotificationPreferences(
+            { ...defaults, Digest: { Enabled: true, Cadence: 'Daily' } },
+            { emailCadence: 'weekly' },
+        );
+        assert.equal(resolveEffectiveDigestPreferences(merged).Cadence, 'Weekly');
+        assert.equal(resolveEffectiveDigestPreferences(merged).Enabled, true);
+    });
+
+    it('enforces notifyScope, optedInTaskIds, and pushNotify in evaluateNotificationPreferencesForRecipient', () => {
+        const defaults = createDefaultCollaborationNotificationPreferences();
+        const taskOptedId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01';
+        const taskOtherId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02';
+
+        // 1. notifyScope: 'none' suppresses non-forced events
+        const noneRes = evaluateNotificationPreferencesForRecipient({
+            Event: baseEvent({ EventType: 'Mention' }),
+            Recipient: baseRecipient({
+                Preferences: { ...defaults, Channels: { InApp: true, Email: true, SMS: false, Chat: false }, notifyScope: 'none' },
+            }),
+        });
+        assert.equal(noneRes.Permitted, false);
+
+        // 2. notifyScope: 'mentions-only' permits Mention and opted-in Task, suppresses Reply and unopted Task
+        const mentionsOnlyPrefs = {
+            ...defaults,
+            Channels: { InApp: true, Email: true, SMS: false, Chat: false },
+            notifyScope: 'mentions-only' as const,
+            optedInTaskIds: [taskOptedId],
+        };
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Mention' }),
+                Recipient: baseRecipient({ Preferences: mentionsOnlyPrefs }),
+            }).Permitted,
+            true,
+        );
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Reply' }),
+                Recipient: baseRecipient({ Preferences: mentionsOnlyPrefs }),
+            }).Permitted,
+            false,
+        );
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Task', TargetRecordID: taskOtherId }),
+                Recipient: baseRecipient({ Preferences: mentionsOnlyPrefs }),
+            }).Permitted,
+            false,
+        );
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Task', TargetRecordID: `ID|${taskOptedId.toUpperCase()}` }),
+                Recipient: baseRecipient({ Preferences: mentionsOnlyPrefs }),
+            }).Permitted,
+            true,
+        );
+
+        // 3. notifyScope: 'mentions-and-tasks' permits Mention and Task, suppresses Share/Reply unless opted in
+        const mentionsAndTasksPrefs = {
+            ...defaults,
+            Channels: { InApp: true, Email: true, SMS: false, Chat: false },
+            notifyScope: 'mentions-and-tasks' as const,
+            optedInTaskIds: [taskOptedId],
+        };
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Task', TargetRecordID: taskOtherId }),
+                Recipient: baseRecipient({ Preferences: mentionsAndTasksPrefs }),
+            }).Permitted,
+            true,
+        );
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Share' }),
+                Recipient: baseRecipient({ Preferences: mentionsAndTasksPrefs }),
+            }).Permitted,
+            false,
+        );
+
+        // 4. notifyScope: 'opted' permits Mention, Approval, and optedInTaskIds while suppressing ambient Reply/Share
+        const optedPrefs = {
+            ...defaults,
+            Channels: { InApp: true, Email: true, SMS: false, Chat: false },
+            notifyScope: 'opted' as const,
+            optedInTaskIds: [taskOptedId],
+        };
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Approval' }),
+                Recipient: baseRecipient({ Preferences: optedPrefs }),
+            }).Permitted,
+            true,
+        );
+        assert.equal(
+            evaluateNotificationPreferencesForRecipient({
+                Event: baseEvent({ EventType: 'Reply' }),
+                Recipient: baseRecipient({ Preferences: optedPrefs }),
+            }).Permitted,
+            false,
+        );
+
+        // 5. Forced notification type (AllowUserPreference: false) overrides notifyScope='none' and pushNotify=false
+        const forcedType: MJNotificationTypeDefaultSnapshot = {
+            ID: '99999999-9999-4999-8999-999999999999',
+            Name: 'Collaboration: Approval',
+            DefaultInApp: true,
+            DefaultEmail: true,
+            DefaultSMS: false,
+            AllowUserPreference: false,
+        };
+        const forcedRes = evaluateNotificationPreferencesForRecipient({
+            Event: baseEvent({ EventType: 'Approval' }),
+            Recipient: baseRecipient({
+                Preferences: {
+                    ...defaults,
+                    Channels: { InApp: true, Email: true, SMS: false, Chat: false },
+                    notifyScope: 'none',
+                    pushNotify: false,
+                },
+            }),
+            NotificationTypeDefault: forcedType,
+        });
+        assert.equal(forcedRes.Permitted, true);
+        assert.deepEqual(forcedRes.PermittedChannels, ['InApp', 'Email']);
+
+        // 6. pushNotify: false suppresses InApp and SMS while preserving Email when allowed
+        const pushOffRes = evaluateNotificationPreferencesForRecipient({
+            Event: baseEvent({ EventType: 'Mention' }),
+            Recipient: baseRecipient({
+                Preferences: {
+                    ...defaults,
+                    Channels: { InApp: true, Email: true, SMS: true, Chat: false },
+                    pushNotify: false,
+                },
+            }),
+        });
+        assert.equal(pushOffRes.Permitted, true);
+        assert.deepEqual(pushOffRes.PermittedChannels, ['Email']);
+        assert.equal(pushOffRes.ChannelDecisions.InApp.Reason, 'ChannelOptedOut');
+        assert.equal(pushOffRes.ChannelDecisions.SMS.Reason, 'ChannelOptedOut');
+    });
+
+    it('sanitizes DeepLinkUrl inside buildCommsV2NotificationPayload for Instant Alert emails', () => {
+        for (const unsafe of ['javascript:alert(1)', '//evil.com/phish', '/\\evil.com/phish', 'data:text/html,<script>']) {
+            const payload = buildCommsV2NotificationPayload({
+                Event: baseEvent({
+                    Metadata: { DeepLinkUrl: unsafe },
+                    ResourceConfiguration: { DeepLinkUrl: unsafe },
+                }),
+                Recipient: baseRecipient(),
+                Channels: { InApp: true, Email: true, SMS: false, Chat: false },
+            });
+            assert.equal(payload.TemplateData['DeepLinkUrl'], null, `Expected unsafe URL ${unsafe} to be sanitized to null`);
+            assert.equal(payload.ResourceConfiguration.DeepLinkUrl, undefined);
+        }
+
+        const safe = buildCommsV2NotificationPayload({
+            Event: baseEvent({
+                Metadata: { DeepLinkUrl: 'https://portal.example.com/spaces/1' },
+            }),
+            Recipient: baseRecipient(),
+            Channels: { InApp: true, Email: true, SMS: false, Chat: false },
+        });
+        assert.equal(safe.TemplateData['DeepLinkUrl'], 'https://portal.example.com/spaces/1');
+        assert.equal(safe.ResourceConfiguration.DeepLinkUrl, 'https://portal.example.com/spaces/1');
     });
 });

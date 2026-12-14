@@ -1336,7 +1336,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                         @if (!isStandaloneMode) {
                             <mjc-space-rail
                                 [ActiveNav]="activeView"
-                                [Spaces]="spaces"
+                                [Spaces]="visibleRailSpaces"
                                 [ActiveSpaceId]="activeView === 'space' ? activeSpaceId : ''"
                                 [MyTaskCount]="myTaskCount"
                                 [InboxCount]="0"
@@ -1888,7 +1888,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                     [ClientOrgName]="clientOrgName"
                                                     [AudienceCount]="discussionAudienceCount"
                                                     [SharedAudienceCount]="headerTotalPeople"
-                                                    [NeedsYouItems]="overviewNeedsYou"
+                                                    [NeedsYouItems]="effectiveCanSeeTeamSide ? overviewNeedsYou : []"
                                                     [SharedItems]="overviewSharedItems"
                                                     [TeamItems]="effectiveCanSeeTeamSide ? overviewTeamItems : []"
                                                     [TeamTotalCount]="effectiveCanSeeTeamSide ? libraryTeamCount : 0"
@@ -2170,7 +2170,7 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                                                 <mjc-space-notes
                                                     #notesPanel
                                                     [Title]="notesLabel"
-                                                    [Notes]="spaceNotes"
+                                                    [Notes]="visibleSpaceNotes"
                                                     [IsLoading]="isLoadingNotes"
                                                     [ErrorMessage]="notesError"
                                                     [IsSaving]="isSavingNote"
@@ -4276,6 +4276,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.meetingDrawerItems = [];
         this.isMeetingRailOpen = true;
         this.assistantSpaceId = _spaceId || null;
+        this.assistantTurnGeneration += 1;
+        this.clearAssistantPollTimer();
+        this.isAssistantSending = false;
         this.assistantMessages = [];
         this.deliverableStatusOverrides.clear();
         this.lastSpaceMembersSnapshot = null;
@@ -4840,7 +4843,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         const kinds = ['View', 'Query', 'Dashboard', 'Component'] as const;
         const entries: DataEntryModel[] = [];
         for (const kind of kinds) {
-            for (const grant of GrantsForViewer(configuration, kind, this.canSeeTeamSide)) {
+            for (const grant of GrantsForViewer(configuration, kind, this.effectiveCanSeeTeamSide)) {
                 entries.push({ grantId: grant.GrantID, kind, label: grant.Label ?? `${kind} ${grant.TargetRecordID}`, band: grant.Band, isDefault: grant.IsDefault, isPinned: this.rawPins.some((pin) => pin.Kind === 'Grant' && UUIDsEqual(pin.GrantID ?? '', grant.GrantID)) });
             }
         }
@@ -6272,6 +6275,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 targetUserId: m.UserID,
                 viewerUserId,
                 viewerCanSeeTeamBand,
+                viewerIsMagicLink: Boolean(this.currentUser?.IsMagicLinkAnonymous),
                 rawEmail,
                 rawPhone,
                 targetPreferences: isSelf ? this.contactPrivacyPrefs : createDefaultContactPrivacyPreferences(),
@@ -6516,6 +6520,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public override ngOnDestroy(): void {
+        this.destroyed = true;
+        this.assistantTurnGeneration += 1;
+        this.clearAssistantPollTimer();
         this.activeAppSub?.unsubscribe();
         this.activeAppSub = null;
         super.ngOnDestroy();
@@ -7327,12 +7334,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public turningIntoDocumentNoteId: string | null = null;
     public promotedDocsByNoteId: Readonly<Record<string, PromotedNoteDocLink>> = {};
 
+    public get visibleSpaceNotes(): NoteModel[] {
+        if (this.effectiveCanSeeTeamSide) {
+            return this.spaceNotes;
+        }
+        return this.spaceNotes.filter((note) => note.band !== 'Team' && note.visibility !== 'Private');
+    }
+
     public get notesLabel(): string {
         return this.tabs.find((t) => t.id === 'Notes')?.label || 'Notes';
     }
 
     public get noteDefaultBand(): SpaceBand {
-        return this.bandChoice?.start ?? this.typeDefaultBand ?? (this.canSeeTeamSide ? 'Team' : 'Shared');
+        return this.bandChoice?.start ?? this.typeDefaultBand ?? (this.effectiveCanSeeTeamSide ? 'Team' : 'Shared');
     }
 
     public readonly notePromotionConsequence = (note: NoteModel): string =>
@@ -8881,6 +8895,20 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public assistantPlanFirst = false;
     public isAssistantSending = false;
     public assistantMessages: CollabAssistantMessage[] = [];
+    private destroyed = false;
+    private assistantTurnGeneration = 0;
+    private assistantPollTimer: ReturnType<typeof setTimeout> | null = null;
+    private assistantPollResolve: (() => void) | null = null;
+
+    private clearAssistantPollTimer(): void {
+        if (this.assistantPollTimer !== null) {
+            clearTimeout(this.assistantPollTimer);
+            this.assistantPollTimer = null;
+        }
+        const resolve = this.assistantPollResolve;
+        this.assistantPollResolve = null;
+        resolve?.();
+    }
 
     public get effectiveAudience(): EffectiveAudienceState {
         return resolveEffectiveAudienceForPreview({
@@ -8923,6 +8951,17 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public get visibleSpaceConversations(): SpaceConversationItem[] {
         return filterConversationsForAudience(this.spaceConversations, this.effectiveCanSeeTeamSide);
+    }
+
+    public get visibleRailSpaces(): RailSpaceNode[] {
+        const allowTeamSpaces = this.effectiveCanSeeTeamSide && !this.isClientPreview;
+        if (allowTeamSpaces) {
+            return this.spaces;
+        }
+        return this.spaces.filter((node) => {
+            const raw = this.rawSpaces.find((s) => UUIDsEqual(s.ID, node.id));
+            return !this.isStaffOnlySpaceRecord(raw);
+        });
     }
 
     public get effectiveChatAudienceBand(): SpaceBand {
@@ -8998,19 +9037,23 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public get quickJumpResults(): CollabQuickJumpResult[] {
+        const allowTeamSpaces = this.effectiveCanSeeTeamSide && !this.isClientPreview;
         return buildQuickJumpResults({
-            spaces: this.rawSpaces.map((s) => {
-                const typeDef = this.spaceTypeMap.get(s.SpaceTypeID);
-                return {
-                    id: s.ID,
-                    name: s.Name,
-                    description: s.Description ?? undefined,
-                    spaceType: s.SpaceType ?? typeDef?.name,
-                    iconClass: s.IconClass || typeDef?.icon || 'fa-solid fa-compass',
-                    isSealed: s.InheritsMembership === false,
-                    isClosed: Boolean(s.ClosedAt),
-                };
-            }),
+            spaces: this.rawSpaces
+                .filter((s) => allowTeamSpaces || !this.isStaffOnlySpaceRecord(s))
+                .map((s) => {
+                    const typeDef = this.spaceTypeMap.get(s.SpaceTypeID);
+                    return {
+                        id: s.ID,
+                        name: s.Name,
+                        description: s.Description ?? undefined,
+                        spaceType: s.SpaceType ?? typeDef?.name,
+                        iconClass: s.IconClass || typeDef?.icon || 'fa-solid fa-compass',
+                        isSealed: s.InheritsMembership === false,
+                        isClosed: Boolean(s.ClosedAt),
+                        isStaffOnly: this.isStaffOnlySpaceRecord(s),
+                    };
+                }),
             libraryRows: this.libraryRows,
             conversations: this.spaceConversations,
             effectiveCanSeeTeamSide: this.effectiveCanSeeTeamSide,
@@ -9021,9 +9064,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public get bellNotificationItems(): CollabBellNotificationItem[] {
         const spacesById = new Map<string, string>();
+        const staffOnlySpaceIds = new Set<string>();
         for (const s of this.rawSpaces) {
             spacesById.set(s.ID, s.Name);
             spacesById.set(NormalizeUUID(s.ID), s.Name);
+            if (this.isStaffOnlySpaceRecord(s)) {
+                staffOnlySpaceIds.add(NormalizeUUID(s.ID));
+            }
+        }
+        const teamTaskIds = new Set<string>();
+        for (const t of this.spaceTasks) {
+            if (t.band === 'Team') {
+                teamTaskIds.add(NormalizeUUID(t.id));
+            }
         }
         return buildBellNotifications({
             overviewNeedsYou: this.overviewNeedsYou,
@@ -9034,6 +9087,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             activeSpaceId: this.activeSpaceId,
             spacesById,
             includeTeam: this.effectiveCanSeeTeamSide && !this.isClientPreview,
+            staffOnlySpaceIds,
+            teamTaskIds,
             acknowledgedKeys: this.acknowledgedBellKeys,
         });
     }
@@ -9302,12 +9357,28 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     private applyClientPreviewTransition(): void {
+        this.assistantTurnGeneration += 1;
+        this.clearAssistantPollTimer();
+        this.isAssistantSending = false;
         this.assistantMessages = [];
         this.chatCitations = [];
         this.clearConversationSourceReceipts();
         this.reprojectSpaceMembers();
+        if (this.activeSpaceId) {
+            this.refreshDataEntries(this.activeSpaceId);
+            if (
+                this.selectedDataGrantId &&
+                !this.dataEntries.some((entry) => UUIDsEqual(entry.grantId, this.selectedDataGrantId!))
+            ) {
+                this.selectedDataGrantId = null;
+                this.dataRun = null;
+                this.dataEmbedded = null;
+                this.dataRunRequestId += 1;
+            }
+        }
 
         if (this.isClientPreview) {
+            this.notesPanelComponent?.closeComposer();
             if (this.activeTab === 'Settings') {
                 this.activeTab = 'Overview';
                 this.UpdateQueryParams({ tab: 'overview' });
@@ -9441,6 +9512,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             spaceNameById.Set(s.ID, s.Name);
         }
         const quotedIds = missing.map((id) => `'${id}'`).join(',');
+        const spaceItemRecordCandidates = [
+            ...new Set(
+                missing.flatMap((id) => [
+                    `'ID|${id}'`,
+                    `'ID|${id.toUpperCase()}'`,
+                    `'${id}'`,
+                    `'${id.toUpperCase()}'`,
+                ]),
+            ),
+        ].join(',');
         try {
             const rv = new RunView(this.RunViewToUse);
             const [tasksRes, itemsRes] = await rv.RunViews([
@@ -9453,7 +9534,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 },
                 {
                     EntityName: 'MJ_BizApps_Collaboration: Space Items',
-                    ExtraFilter: `RecordID IN (${quotedIds})`,
+                    ExtraFilter: `RecordID IN (${spaceItemRecordCandidates})`,
                     Fields: ['SpaceID', 'RecordID'],
                     ResultType: 'simple',
                     // row-cap-ok: bounded by distinct opted-in task IDs
@@ -9561,34 +9642,49 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
         const provider = this.ProviderToUse;
         try {
-            const privacyRes = await invokeCollaborationContactPrivacyOperation<
-                UpdateContactPrivacyInput,
-                UpdateContactPrivacyResult
-            >(
-                UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
-                {
-                    Patch: {
-                        shareEmail: next.showEmail,
-                        sharePhone: next.showPhone,
-                        hideContactOnMagicLink: next.hideContactOnMagicLink ?? true,
-                    },
-                    SpaceID: this.activeSpaceId || null,
-                    HideContactEmailFromParticipants: !next.showEmail,
-                    ...(next.contactPrivacyMode ? { ContactPrivacyMode: next.contactPrivacyMode } : {}),
-                    ApplyToAllSpaces: true,
-                },
-                provider,
-                user,
-            );
-            if (privacyRes?.Success && privacyRes.Preferences) {
-                this.contactPrivacyPrefs = privacyRes.Preferences;
-                this.contactPrivacyMode = privacyRes.SpaceMemberContactPrivacyMode ?? null;
-                this.reprojectSpaceMembers();
-            }
-
             const trimmedEmail = (next.email ?? '').trim();
             const currentEmail = (this.profileEmailOverride ?? user.Email ?? '').trim();
-            if (trimmedEmail && trimmedEmail !== currentEmail) {
+            const emailChanged = Boolean(trimmedEmail && trimmedEmail !== currentEmail);
+            const prevPrivacyMode: ContactPrivacyMode =
+                this.contactPrivacyMode ?? (this.contactPrivacyPrefs.shareEmail ? 'Inherit' : 'Private');
+            const nextPrivacyMode: ContactPrivacyMode = next.contactPrivacyMode ?? prevPrivacyMode;
+            const prevHideMagicLink = this.contactPrivacyPrefs.hideContactOnMagicLink ?? true;
+            const nextHideMagicLink = next.hideContactOnMagicLink ?? true;
+            const contactPrivacyChanged =
+                next.showEmail !== this.contactPrivacyPrefs.shareEmail ||
+                next.showPhone !== this.contactPrivacyPrefs.sharePhone ||
+                nextHideMagicLink !== prevHideMagicLink ||
+                nextPrivacyMode !== prevPrivacyMode ||
+                emailChanged;
+
+            if (contactPrivacyChanged) {
+                const privacyRes = await invokeCollaborationContactPrivacyOperation<
+                    UpdateContactPrivacyInput,
+                    UpdateContactPrivacyResult
+                >(
+                    UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+                    {
+                        Patch: {
+                            shareEmail: next.showEmail,
+                            sharePhone: next.showPhone,
+                            hideContactOnMagicLink: nextHideMagicLink,
+                        },
+                        SpaceID: this.activeSpaceId || null,
+                        HideContactEmailFromParticipants: !next.showEmail,
+                        ...(next.contactPrivacyMode ? { ContactPrivacyMode: next.contactPrivacyMode } : {}),
+                        ApplyToAllSpaces: true,
+                    },
+                    provider,
+                    user,
+                );
+                if (privacyRes?.Success && privacyRes.Preferences) {
+                    this.contactPrivacyPrefs = privacyRes.Preferences;
+                    this.contactPrivacyMode = privacyRes.SpaceMemberContactPrivacyMode ?? null;
+                    this.reprojectSpaceMembers();
+                }
+            }
+
+            if (emailChanged) {
                 const userEntity = await provider.GetEntityObject<MJUserEntity>('MJ: Users', user);
                 if (await userEntity.Load(user.ID)) {
                     userEntity.Email = trimmedEmail;
@@ -9610,6 +9706,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 }
             }
 
+            const digestPatch =
+                !next.emailEnabled || next.emailCadence === 'off' || next.emailCadence === 'instant'
+                    ? { Enabled: false }
+                    : next.emailCadence === 'weekly'
+                      ? { Enabled: true, Cadence: 'Weekly' as const }
+                      : { Enabled: true, Cadence: 'Daily' as const };
+
             const notifRes = await invokeCollaborationNotificationOperation<
                 UpdateUserNotificationPreferencesInput,
                 UpdateUserNotificationPreferencesResult
@@ -9621,6 +9724,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                         Channels: {
                             Email: next.emailEnabled && next.emailCadence !== 'off',
                         },
+                        Digest: digestPatch,
                         emailCadence: next.emailCadence,
                         pushNotify: next.mobilePushEnabled,
                         notifyScope: next.notificationScope === 'all' ? 'all' : 'opted',
@@ -9754,7 +9858,21 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public async onBellMarkAllRead(): Promise<void> {
-        const ackAdditions = this.bellNotificationItems
+        const allowTeam = this.effectiveCanSeeTeamSide && !this.isClientPreview;
+        const spaceIds = new Set<string>();
+        for (const notice of this.spaceNotices) {
+            if (notice.IsUnread === true && (allowTeam || notice.Band !== 'Team') && isValidUuid(notice.SpaceID)) {
+                spaceIds.add(NormalizeUUID(notice.SpaceID));
+            }
+        }
+        const bellItems = this.bellNotificationItems;
+        for (const item of bellItems) {
+            if (item.isUnread && item.spaceId && isValidUuid(item.spaceId)) {
+                spaceIds.add(NormalizeUUID(item.spaceId));
+            }
+        }
+
+        const ackAdditions = bellItems
             .filter((item) => item.id.startsWith('need:') || item.id.startsWith('invite:'))
             .map((item) => item.id);
         if (ackAdditions.length > 0) {
@@ -9767,22 +9885,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
 
         const user = this.currentUser;
-        if (!user) {
+        if (!user || spaceIds.size === 0) {
             return;
-        }
-        const spaceIds = new Set<string>();
-        if (this.activeSpaceId && isValidUuid(this.activeSpaceId)) {
-            spaceIds.add(NormalizeUUID(this.activeSpaceId));
-        }
-        for (const sp of this.rawSpaces) {
-            if (isValidUuid(sp.ID)) {
-                spaceIds.add(NormalizeUUID(sp.ID));
-            }
-        }
-        for (const notice of this.spaceNotices) {
-            if (isValidUuid(notice.SpaceID)) {
-                spaceIds.add(NormalizeUUID(notice.SpaceID));
-            }
         }
         await Promise.all(
             [...spaceIds].map((sid) =>
@@ -9874,7 +9978,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public async openSpaceDocEditor(row: LibraryRowModel): Promise<void> {
-        if (!row.artifactId) {
+        if (!row.artifactId || !isValidUuid(row.artifactId)) {
+            return;
+        }
+        if (!isValidUuid(row.id)) {
+            this.openArtifactSlideover({ artifactId: row.artifactId, title: row.name });
             return;
         }
         const rv = new RunView(this.RunViewToUse);
@@ -10027,6 +10135,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     SpaceItemID: spaceItemId,
                     Content: event.content,
                     Title: event.title || doc.title,
+                    ChangeNote: event.changeNote,
                 },
                 this.ProviderToUse,
                 user,
@@ -10073,6 +10182,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public async onSetActiveAiDocVersion(versionNumber: number): Promise<void> {
+        if (this.isSpaceClosed || !this.effectiveCanContribute) {
+            return;
+        }
         const doc = this.activeDocModel;
         const spaceItemId = this.activeDocSpaceItemId;
         const user = this.currentUser;
@@ -10409,6 +10521,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     Metric: {
                         id: metricId,
                         title: event.Title,
+                        description: event.Description || undefined,
                         group: event.Group,
                         current: event.Current,
                         target: event.Target,
@@ -10416,6 +10529,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                         metricPrefix: event.Prefix || undefined,
                         suffix: event.Suffix,
                         band: safeBand,
+                        ownerName: event.OwnerName || undefined,
+                        dueDate: event.DueDate ?? undefined,
                         updatedAtIso: new Date().toISOString(),
                     },
                 },
@@ -10676,27 +10791,29 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
             // Persist branch Subject on Space Chats row & post quoted source excerpt into the new thread
             try {
-                const rv = new RunView(this.RunViewToUse);
-                const chatLookup = await rv.RunView<{ ID: string }>({
-                    EntityName: 'MJ_BizApps_Collaboration: Space Chats',
-                    ExtraFilter: `ConversationID = '${res.ConversationID}'`,
-                    Fields: ['ID'],
-                    ResultType: 'simple',
-                    MaxRows: 1,
-                });
-                const spaceChatId = chatLookup?.Success ? chatLookup.Results?.[0]?.ID : undefined;
-                if (spaceChatId) {
-                    const spaceChatEntity = await this.ProviderToUse.GetEntityObject<mjBizAppsCollaborationSpaceChatEntity>(
-                        'MJ_BizApps_Collaboration: Space Chats',
-                        this.currentUser || undefined,
-                    );
-                    if (await spaceChatEntity.Load(spaceChatId)) {
-                        const sourceLabel = event.SourceThreadTitle || this.activeConversationName || 'Conversation';
-                        const quoteSnippet = this.chatBranchSourceMessageText
-                            ? ` — "${this.chatBranchSourceMessageText.slice(0, 140)}"`
-                            : '';
-                        spaceChatEntity.Subject = `Branched from ${sourceLabel}${quoteSnippet}`.slice(0, 250);
-                        await spaceChatEntity.Save();
+                if (isValidUuid(res.ConversationID)) {
+                    const rv = new RunView(this.RunViewToUse);
+                    const chatLookup = await rv.RunView<{ ID: string }>({
+                        EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                        ExtraFilter: `ConversationID = '${res.ConversationID}'`,
+                        Fields: ['ID'],
+                        ResultType: 'simple',
+                        MaxRows: 1,
+                    });
+                    const spaceChatId = chatLookup?.Success ? chatLookup.Results?.[0]?.ID : undefined;
+                    if (spaceChatId) {
+                        const spaceChatEntity = await this.ProviderToUse.GetEntityObject<mjBizAppsCollaborationSpaceChatEntity>(
+                            'MJ_BizApps_Collaboration: Space Chats',
+                            this.currentUser || undefined,
+                        );
+                        if (await spaceChatEntity.Load(spaceChatId)) {
+                            const sourceLabel = event.SourceThreadTitle || this.activeConversationName || 'Conversation';
+                            const quoteSnippet = this.chatBranchSourceMessageText
+                                ? ` — "${this.chatBranchSourceMessageText.slice(0, 140)}"`
+                                : '';
+                            spaceChatEntity.Subject = `Branched from ${sourceLabel}${quoteSnippet}`.slice(0, 250);
+                            await spaceChatEntity.Save();
+                        }
                     }
                 }
                 if (this.chatBranchSourceMessageText.trim()) {
@@ -10854,6 +10971,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     public onAssistantSpaceSelected(option: CollabAssistantSpaceOption): void {
+        this.assistantTurnGeneration += 1;
+        this.clearAssistantPollTimer();
+        this.isAssistantSending = false;
         this.assistantSpaceId = option.Id;
         this.assistantMessages = [];
         this.RefreshView();
@@ -10930,14 +11050,24 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     private async loadAssistantReplyDetail(
         conversationId: string,
-        replyDetailId?: string,
+        replyDetailId: string | undefined,
+        gen: number,
     ): Promise<{ ID: string; Message?: string | null; Status?: string | null } | null> {
+        const hasReplyId = Boolean(replyDetailId && isValidUuid(replyDetailId));
+        const hasConvId = isValidUuid(conversationId);
+        if (!hasReplyId && !hasConvId) {
+            return null;
+        }
         const rv = new RunView(this.RunViewToUse);
-        const filter = replyDetailId && isValidUuid(replyDetailId)
-            ? `ID = '${replyDetailId}'`
-            : `ConversationID = '${conversationId}' AND Role <> 'User'`;
-        const maxPolls = 12;
+        const filter = hasReplyId
+            ? `ID = '${replyDetailId!.trim()}'`
+            : `ConversationID = '${conversationId.trim()}' AND Role <> 'User'`;
+        const maxPolls = 25;
+        const pollIntervalMs = 1000;
         for (let attempt = 0; attempt < maxPolls; attempt++) {
+            if (this.destroyed || gen !== this.assistantTurnGeneration) {
+                return null;
+            }
             const res = await rv.RunView<{ ID: string; Message?: string | null; Status?: string | null }>({
                 EntityName: 'MJ: Conversation Details',
                 ExtraFilter: filter,
@@ -10946,25 +11076,42 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 ResultType: 'simple',
                 MaxRows: 1,
             });
-            const row = res?.Success && Array.isArray(res.Results) ? res.Results[0] : undefined;
-            if (!row) {
+            if (this.destroyed || gen !== this.assistantTurnGeneration) {
                 return null;
             }
-            const msg = (row.Message ?? '').trim();
-            const stillInProgress = row.Status === 'In-Progress' && (!msg || msg.startsWith('⏳'));
-            if (!stillInProgress || attempt === maxPolls - 1) {
-                return row;
+            const row = res?.Success && Array.isArray(res.Results) ? res.Results[0] : undefined;
+            if (row) {
+                const msg = (row.Message ?? '').trim();
+                const stillInProgress = row.Status === 'In-Progress' && (!msg || msg.startsWith('⏳'));
+                if (!stillInProgress || attempt === maxPolls - 1) {
+                    return row;
+                }
+            } else if (attempt === maxPolls - 1) {
+                return null;
             }
-            await new Promise<void>((resolve) => setTimeout(resolve, 400));
+            await new Promise<void>((resolve) => {
+                this.assistantPollResolve = resolve;
+                this.assistantPollTimer = setTimeout(() => {
+                    this.assistantPollTimer = null;
+                    this.assistantPollResolve = null;
+                    resolve();
+                }, pollIntervalMs);
+            });
+            if (this.destroyed || gen !== this.assistantTurnGeneration) {
+                return null;
+            }
         }
         return null;
     }
 
     public async onAssistantMessageSent(event: CollabAssistantSendEvent): Promise<void> {
         const targetSpaceId = event.SpaceId || this.activeSpaceId;
-        if (!targetSpaceId || !this.currentUser || this.isAssistantSending) {
+        if (!targetSpaceId || !isValidUuid(targetSpaceId) || !this.currentUser || this.isAssistantSending) {
             return;
         }
+        const gen = ++this.assistantTurnGeneration;
+        this.clearAssistantPollTimer();
+        const isStale = (): boolean => this.destroyed || gen !== this.assistantTurnGeneration;
         const effectiveClientSafe = !this.effectiveCanSeeTeamSide || event.ClientSafeMode;
         const effectivePlanFirst = this.effectiveCanSeeTeamSide && event.PlanFirst;
         const nowLabel = formatDateTime(new Date());
@@ -10988,6 +11135,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     ResultType: 'simple',
                     MaxRows: 1,
                 });
+                if (isStale()) return;
                 if (chatRes?.Success && chatRes.Results?.[0]?.ConversationID) {
                     convId = chatRes.Results[0].ConversationID;
                 }
@@ -10999,6 +11147,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     Name: 'Space Assistant',
                     Kind: 'Assistant',
                 });
+                if (isStale()) return;
                 if (!created.Success || !created.ConversationID) {
                     throw new Error(created.ErrorMessage || 'Could not create Space Assistant conversation.');
                 }
@@ -11008,12 +11157,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.activeAssistantConversationIdBySpace.Set(targetSpaceId, convId);
             if (createdAssistantConv && UUIDsEqual(targetSpaceId, this.activeSpaceId)) {
                 await this.loadSpaceConversations(targetSpaceId, this.currentSelection(), this.activeConversationId || undefined);
+                if (isStale()) return;
             }
 
             // 2. Resolve AgentID for targetSpaceId
             let agentId = UUIDsEqual(targetSpaceId, this.activeSpaceId) ? this.chatDefaultAgentId : null;
             if (!agentId) {
                 const rulesRes = await client.GetSpaceChatHostRules(targetSpaceId, convId);
+                if (isStale()) return;
                 agentId = rulesRes?.DefaultAgentID ?? this.chatDefaultAgentId;
             }
             if (!agentId) {
@@ -11025,12 +11176,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 'MJ: Conversation Details',
                 this.currentUser,
             );
+            if (isStale()) return;
             userDetail.NewRecord();
             userDetail.ConversationID = convId;
             userDetail.Role = 'User';
             userDetail.Message = event.Text;
             userDetail.UserID = this.currentUser.ID;
             const savedUserDetail = await userDetail.Save();
+            if (isStale()) return;
             if (!savedUserDetail || !userDetail.ID) {
                 throw new Error(
                     userDetail.LatestResult?.CompleteMessage || 'Failed to persist assistant user message.',
@@ -11079,6 +11232,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             } finally {
                 this.chatRetrievalScope = previousScope;
             }
+            if (isStale()) return;
 
             const allowTeamSources = this.effectiveCanSeeTeamSide && !effectiveClientSafe;
             const turnCitations = turnResult.Citations ?? (UUIDsEqual(targetSpaceId, this.activeSpaceId) ? this.chatCitations : []);
@@ -11110,7 +11264,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             }
 
             // 5. Load real assistant response row from MJ: Conversation Details
-            const replyDetail = await this.loadAssistantReplyDetail(convId, turnResult.ReplyDetailIds?.[0]);
+            const replyDetail = await this.loadAssistantReplyDetail(convId, turnResult.ReplyDetailIds?.[0], gen);
+            if (isStale()) return;
             const rawReplyMsg = (replyDetail?.Message ?? '').trim();
             let replyText: string;
             if (replyDetail?.Status === 'Error') {
@@ -11145,6 +11300,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 },
             ];
         } catch (err) {
+            if (isStale()) return;
             const msg = err instanceof Error ? err.message : String(err);
             LogError('Space Assistant panel turn failed: ' + msg);
             this.assistantMessages = [
@@ -11157,8 +11313,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                 },
             ];
         } finally {
-            this.isAssistantSending = false;
-            this.RefreshView();
+            if (!this.destroyed && gen === this.assistantTurnGeneration) {
+                this.isAssistantSending = false;
+                this.RefreshView();
+            }
         }
     }
 

@@ -4,7 +4,9 @@ import {
     COLLABORATION_CONTACT_PRIVACY_SETTING_KEY,
     createDefaultContactPrivacyPreferences,
     mergeContactPrivacyPreferences,
+    normalizeContactPrivacyMode,
     normalizeContactPrivacyPreferences,
+    normalizeSpaceContactPrivacyLevel,
     parseContactPrivacyPreferences,
     projectParticipantContactForViewer,
     serializeContactPrivacyPreferences,
@@ -122,14 +124,33 @@ describe('Contact privacy preferences and participant projection', () => {
             rawPhone: '+1-312-555-0192',
             viewerCanSeeTeamBand: true,
             memberHideContactEmailFromParticipants: true,
-            memberContactPrivacyMode: 'TeamOnly',
-            spaceContactPrivacyLevel: 'TeamOnly',
+            memberContactPrivacyMode: 'Team Only',
+            spaceContactPrivacyLevel: 'Team Only',
         });
         assert.deepEqual(visibleToTeam, {
             email: 'dana@meridian.com',
             phone: '+1-312-555-0192',
             emailOptedOut: false,
             phoneOptedOut: false,
+        });
+
+        // Legacy 'TeamOnly' values normalize to canonical 'Team Only' and hide from Shared viewers
+        assert.equal(normalizeContactPrivacyMode('TeamOnly'), 'Team Only');
+        assert.equal(normalizeSpaceContactPrivacyLevel('TeamOnly'), 'Team Only');
+        const hiddenLegacyTeamOnly = projectParticipantContactForViewer({
+            targetUserId: TARGET_ID,
+            viewerUserId: VIEWER_ID,
+            rawEmail: 'dana@meridian.com',
+            rawPhone: '+1-312-555-0192',
+            viewerCanSeeTeamBand: false,
+            memberContactPrivacyMode: 'TeamOnly',
+            spaceContactPrivacyLevel: 'TeamOnly',
+        });
+        assert.deepEqual(hiddenLegacyTeamOnly, {
+            email: null,
+            phone: null,
+            emailOptedOut: true,
+            phoneOptedOut: true,
         });
 
         const spacePrivateFloor = projectParticipantContactForViewer({

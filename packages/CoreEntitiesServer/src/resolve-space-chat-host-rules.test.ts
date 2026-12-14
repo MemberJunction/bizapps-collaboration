@@ -81,9 +81,9 @@ describe('resolveSpaceChatHostRules', () => {
         conversationNotFound?: boolean;
         spaceAgents?: ReadonlyArray<{ AgentID: string; IsDefault: boolean }>;
         spaceConfiguration?: string;
-        spaceContactPrivacyLevel?: 'Standard' | 'TeamOnly' | 'Private';
+        spaceContactPrivacyLevel?: 'Standard' | 'Team Only' | 'TeamOnly' | 'Private';
         otherHideContactEmail?: boolean;
-        otherContactPrivacyMode?: 'Inherit' | 'TeamOnly' | 'Private';
+        otherContactPrivacyMode?: 'Inherit' | 'Team Only' | 'TeamOnly' | 'Private';
         callerHideContactEmail?: boolean;
         userSettingsRows?: ReadonlyArray<{ UserID: string; Value: string }>;
         userSettingsFail?: boolean;
@@ -406,16 +406,39 @@ describe('resolveSpaceChatHostRules', () => {
         );
         assert.equal(privateMode.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
 
-        // 3. Space.ContactPrivacyLevel = 'TeamOnly' hides non-self emails from Shared-band viewer
+        // 3. Space.ContactPrivacyLevel = 'Team Only' hides non-self emails from Shared-band viewer
         const spaceTeamOnly = await resolveSpaceChatHostRules(
-            createMockProvider({ callerCanSeeTeam: false, spaceContactPrivacyLevel: 'TeamOnly' }),
+            createMockProvider({ callerCanSeeTeam: false, spaceContactPrivacyLevel: 'Team Only' }),
             callerUser,
             SPACE_ID,
         );
         assert.equal(spaceTeamOnly.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
         assert.equal(spaceTeamOnly.mentionPeople.find((p) => p.ID === CALLER_ID)?.Email, 'caller@example.com');
 
-        // 4. User setting shareEmail: false hides email from Team viewer; failed settings read fails closed for non-self
+        // 4. Magic-link anonymous viewers do NOT see other emails when hideContactOnMagicLink defaults to true
+        const magicLinkUser = {
+            ...callerUser,
+            IsMagicLinkAnonymous: true,
+        } as UserInfo;
+        const magicLinkViewerResult = await resolveSpaceChatHostRules(
+            createMockProvider({ callerCanSeeTeam: false }),
+            magicLinkUser,
+            SPACE_ID,
+        );
+        assert.equal(magicLinkViewerResult.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, null);
+        assert.equal(magicLinkViewerResult.mentionPeople.find((p) => p.ID === CALLER_ID)?.Email, 'caller@example.com');
+
+        const magicLinkAllowedResult = await resolveSpaceChatHostRules(
+            createMockProvider({
+                callerCanSeeTeam: false,
+                userSettingsRows: [{ UserID: OTHER_USER_ID, Value: JSON.stringify({ shareEmail: true, hideContactOnMagicLink: false }) }],
+            }),
+            magicLinkUser,
+            SPACE_ID,
+        );
+        assert.equal(magicLinkAllowedResult.mentionPeople.find((p) => p.ID === OTHER_USER_ID)?.Email, 'other@example.com');
+
+        // 5. User setting shareEmail: false hides email from Team viewer; failed settings read fails closed for non-self
         const userOptOut = await resolveSpaceChatHostRules(
             createMockProvider({
                 callerCanSeeTeam: true,

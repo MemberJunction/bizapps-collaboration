@@ -405,6 +405,17 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
         assert.equal(nonAdminRes.Success, false);
         assert.equal(nonAdminRes.ResultCode, 'UNAUTHORIZED');
 
+        // System-typed user without Administer Spaces authorization is also rejected (matches space-digests.ts gate)
+        const systemWithoutAuth = { ...makeUser(SYSTEM_USER_ID, 'User'), Type: 'System' } as UserInfo;
+        const sysUnauthorizedRes = await action.Run({
+            Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+            Filters: [],
+            ContextUser: systemWithoutAuth,
+            Action: actionMeta,
+        });
+        assert.equal(sysUnauthorizedRes.Success, false);
+        assert.equal(sysUnauthorizedRes.ResultCode, 'UNAUTHORIZED');
+
         const admin = makeUser(ADMIN_USER_ID, 'Owner');
         const badCadenceRes = await action.Run({
             Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Hourly' }],
@@ -467,8 +478,8 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
                 TotalEventsScanned: 5,
                 TotalCandidateRecipients: 3,
                 DeliveredCount: 2,
-                SuppressedCount: 1,
-                EmptySuppressedCount: 0,
+                SuppressedCount: 3,
+                EmptySuppressedCount: 2,
                 FailedCount: 0,
                 CheckpointsAdvancedCount: 2,
                 BatchedQueryCount: 4,
@@ -494,7 +505,8 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
             assert.equal(capturedDryRun, false);
             assert.equal(capturedForceWindow, true);
             assert.equal(actionParams.find((p) => p.Name === 'DeliveredCount')?.Value, 2);
-            assert.equal(actionParams.find((p) => p.Name === 'SkippedCount')?.Value, 1);
+            // SkippedCount must NOT double-count EmptySuppressedCount (already inside SuppressedCount)
+            assert.equal(actionParams.find((p) => p.Name === 'SkippedCount')?.Value, 3);
             assert.equal(actionParams.find((p) => p.Name === 'CheckpointsAdvancedCount')?.Value, 2);
 
             CollaborationEngine.Instance.RunScopedSpaceDigests = async () => {

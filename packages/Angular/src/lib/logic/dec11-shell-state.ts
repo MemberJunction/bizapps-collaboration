@@ -166,6 +166,7 @@ export interface QuickJumpSpaceSource {
     iconClass?: string;
     isSealed?: boolean;
     isClosed?: boolean;
+    isStaffOnly?: boolean;
 }
 
 export interface BuildQuickJumpInput {
@@ -180,7 +181,7 @@ export interface BuildQuickJumpInput {
 /**
  * Builds `CollabQuickJumpResult[]` across visible spaces, active-space library rows,
  * and active-space conversations. Enforces fail-closed Team-band filtering so Team items
- * and sealed spaces never surface when `effectiveCanSeeTeamSide` is `false`.
+ * and sealed/StaffOnly spaces never surface when `effectiveCanSeeTeamSide` is `false`.
  */
 export function buildQuickJumpResults(input: BuildQuickJumpInput): CollabQuickJumpResult[] {
     const canSeeTeam = input.effectiveCanSeeTeamSide === true;
@@ -189,7 +190,7 @@ export function buildQuickJumpResults(input: BuildQuickJumpInput): CollabQuickJu
     const results: CollabQuickJumpResult[] = [];
 
     for (const space of input.spaces) {
-        if (!canSeeTeam && space.isSealed) {
+        if (!canSeeTeam && (space.isSealed || space.isStaffOnly)) {
             continue;
         }
         results.push({
@@ -283,18 +284,33 @@ export function buildShareCheckRedactionInstructions(
     }));
 }
 
+export type BellHomeTaskSource = HomeOpenTaskGraphQL & {
+    Band?: 'Shared' | 'Team' | string;
+};
+
 export interface BuildBellNotificationsInput {
     overviewNeedsYou: readonly NeedsYouItemModel[];
-    homeTasks: readonly HomeOpenTaskGraphQL[];
+    homeTasks: readonly BellHomeTaskSource[];
     homeInvitations: readonly HomeInvitationGraphQL[];
     spaceNotices?: readonly SpaceNoticeEventDTO[];
     spaceTitle: string;
     activeSpaceId: string;
     spacesById?: ReadonlyMap<string, string>;
-    /** When false (Client / View as Client preview), strips Team-band notices and staff-only Needs You / invitations. */
+    /** When false (Client / View as Client preview), strips Team-band notices, Team tasks, StaffOnly-space tasks, and staff-only Needs You / invitations. */
     includeTeam?: boolean;
+    /** Space IDs whose spaces are StaffOnly (excluded from Bell tasks when `includeTeam` is false). */
+    staffOnlySpaceIds?: ReadonlySet<string>;
+    /** Task IDs known to belong to the Team band (excluded from Bell tasks when `includeTeam` is false). */
+    teamTaskIds?: ReadonlySet<string>;
     /** Persisted acknowledged item IDs (`need:...`, `invite:...`, etc.) already marked read. */
     acknowledgedKeys?: ReadonlySet<string>;
+}
+
+function hasNormalizedUuid(set: ReadonlySet<string> | undefined, id: string | null | undefined): boolean {
+    if (!set || set.size === 0 || !id) {
+        return false;
+    }
+    return set.has(id) || set.has(NormalizeUUID(id));
 }
 
 /**
@@ -425,8 +441,17 @@ export function buildBellNotifications(
         });
     }
 
-    // 4. Open cross-space tasks
+    // 4. Open cross-space tasks (exclude Team-band and StaffOnly-space tasks when !includeTeam)
     input.homeTasks.forEach((task, index) => {
+        if (!includeTeam) {
+            if (
+                task.Band === 'Team' ||
+                hasNormalizedUuid(input.staffOnlySpaceIds, task.SpaceID) ||
+                hasNormalizedUuid(input.teamTaskIds, task.TaskID)
+            ) {
+                return;
+            }
+        }
         pushUnique({
             id: `task:${task.TaskID}`,
             spaceId: task.SpaceID,
@@ -614,12 +639,15 @@ export function mapSpacePrioritiesToWidgetModels(
     const mappedMetrics: CollabKpiMetricItem[] = visibleMetrics.map((m) => ({
         Id: m.id,
         Title: m.title,
+        Description: m.description || undefined,
         Group: m.group || 'General',
         Current: m.current,
         Target: m.target,
         Prefix: m.prefix || m.metricPrefix || undefined,
         Suffix: m.suffix || undefined,
         Band: m.band,
+        OwnerName: m.ownerName || undefined,
+        DueDate: m.dueDate ?? null,
         UpdatedLabel: m.updatedAtIso ? m.updatedAtIso.slice(0, 10) : undefined,
     }));
 

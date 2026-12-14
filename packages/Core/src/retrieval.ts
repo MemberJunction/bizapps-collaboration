@@ -210,10 +210,10 @@ export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): Ef
 
         const spacePolicy = normalizeAssistantIndexingPolicy(spaceNode.assistantIndexingPolicy);
         // Excluded entirely
-        if (spaceNode.agentRetrieval === 'ExcludedEntirely' || spacePolicy === 'off') {
+        if (spaceNode.agentRetrieval === 'ExcludedEntirely' || spacePolicy === 'Excluded') {
             continue;
         }
-        if (spacePolicy === 'self' && (!anchorId || spId !== anchorId)) {
+        if (spacePolicy === 'Self Only' && (!anchorId || spId !== anchorId)) {
             continue;
         }
         // Rule 7: a status that allows no agent retrieval keeps the space out
@@ -230,14 +230,14 @@ export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): Ef
             const currId = normalizeId(curr.id);
             const currPolicy = normalizeAssistantIndexingPolicy(curr.assistantIndexingPolicy);
             walked.add(currId);
-            if (!spaceAllowsAgentRetrieval(curr) || curr.agentRetrieval === 'ExcludedEntirely' || currPolicy === 'off') {
+            if (!spaceAllowsAgentRetrieval(curr) || curr.agentRetrieval === 'ExcludedEntirely' || currPolicy === 'Excluded') {
                 excludedOnPath = true;
                 break;
             }
             if (anchorId && currId === anchorId) {
                 reachedAnchor = true;
             }
-            if (!reachedAnchor && (curr.agentRetrieval === 'ExcludedFromParentScope' || currPolicy === 'self')) {
+            if (!reachedAnchor && (curr.agentRetrieval === 'ExcludedFromParentScope' || currPolicy === 'Self Only')) {
                 excludedOnPath = true;
                 break;
             }

@@ -106,7 +106,7 @@ const DEFAULT_PROFILE_STATE: CollabUserProfileState = {
 
 const PRIVACY_MODE_OPTIONS: readonly PrivacyModeDropdownItem[] = [
   { value: 'Inherit', label: 'Space default (Inherit)' },
-  { value: 'TeamOnly', label: 'Team members only' },
+  { value: 'Team Only', label: 'Team members only' },
   { value: 'Private', label: 'Private (hidden from others)' },
 ];
 

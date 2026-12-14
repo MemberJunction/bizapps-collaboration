@@ -177,9 +177,15 @@ describe('Priorities, OKRs & KPI Scorecard pure rules', () => {
             suffix: '%',
             band: 'Shared',
             updatedAtIso: '2026-12-13T10:00:00.000Z',
+            description: 'Trailing 12-month net dollar retention',
+            ownerName: 'Jordan Lee',
+            dueDate: '2026-06-30',
         });
         assert.equal(withMetric.metrics[0]?.prefix, '$');
         assert.equal(withMetric.metrics[0]?.metricPrefix, '$');
+        assert.equal(withMetric.metrics[0]?.description, 'Trailing 12-month net dollar retention');
+        assert.equal(withMetric.metrics[0]?.ownerName, 'Jordan Lee');
+        assert.equal(withMetric.metrics[0]?.dueDate, '2026-06-30');
 
         const serialized = serializeSpacePrioritiesStore(JSON.stringify({ StorageAccountID: 'keep-storage' }), withMetric);
         const rawObj = JSON.parse(serialized) as { StorageAccountID?: string };
@@ -191,5 +197,13 @@ describe('Priorities, OKRs & KPI Scorecard pure rules', () => {
         assert.equal(reparsed.priorities[0]?.dueDate, '2026-03-31');
         assert.equal(reparsed.priorities[0]?.metricPrefix, '$');
         assert.equal(reparsed.metrics[0]?.metricPrefix, '$');
+        assert.equal(reparsed.metrics[0]?.description, 'Trailing 12-month net dollar retention');
+        assert.equal(reparsed.metrics[0]?.ownerName, 'Jordan Lee');
+        assert.equal(reparsed.metrics[0]?.dueDate, '2026-06-30');
+
+        const filtered = filterPrioritiesAndMetricsForViewer(reparsed, { canSeeTeamBand: false });
+        assert.equal(filtered.metrics[0]?.description, 'Trailing 12-month net dollar retention');
+        assert.equal(filtered.metrics[0]?.ownerName, 'Jordan Lee');
+        assert.equal(filtered.metrics[0]?.dueDate, '2026-06-30');
     });
 });

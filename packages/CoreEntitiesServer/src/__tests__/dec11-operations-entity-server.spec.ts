@@ -196,8 +196,8 @@ function buildMetadataEntities(): Record<string, EntityInfo> {
                 { Name: 'CalendarSyncBindingID', Type: 'nvarchar', Length: 255, AllowsNull: true },
                 { Name: 'AgentRetrieval', Type: 'nvarchar', Length: 50, AllowsNull: true, DefaultValue: 'Included' },
                 { Name: 'AllowParentAssignees', Type: 'bit', Length: 1, AllowsNull: true, DefaultValue: '1' },
-                { Name: 'AssistantIndexingPolicy', Type: 'nvarchar', Length: 20, AllowsNull: true, DefaultValue: 'in' },
-                { Name: 'ContactPrivacyLevel', Type: 'nvarchar', Length: 50, AllowsNull: true, DefaultValue: 'TeamOnly' },
+                { Name: 'AssistantIndexingPolicy', Type: 'nvarchar', Length: 20, AllowsNull: true, DefaultValue: 'Included' },
+                { Name: 'ContactPrivacyLevel', Type: 'nvarchar', Length: 50, AllowsNull: true, DefaultValue: 'Team Only' },
             ],
             true,
         ],
@@ -377,8 +377,8 @@ function createEntityServerHarness() {
                 }),
                 DefaultAllowParentAssignees: true,
                 DefaultAgentRetrieval: 'Included',
-                DefaultAssistantIndexingPolicy: 'in',
-                DefaultContactPrivacyLevel: 'TeamOnly',
+                DefaultAssistantIndexingPolicy: 'Included',
+                DefaultContactPrivacyLevel: 'Team Only',
             },
         ],
         'MJ_BizApps_Collaboration: Space Type Status': [
@@ -463,8 +463,8 @@ function createEntityServerHarness() {
                 CalendarSyncBindingID: null,
                 AgentRetrieval: 'Included',
                 AllowParentAssignees: true,
-                AssistantIndexingPolicy: 'in',
-                ContactPrivacyLevel: 'TeamOnly',
+                AssistantIndexingPolicy: 'Included',
+                ContactPrivacyLevel: 'Team Only',
             },
             {
                 ID: SECOND_SPACE_ID,
@@ -483,8 +483,8 @@ function createEntityServerHarness() {
                 CalendarSyncBindingID: null,
                 AgentRetrieval: 'Included',
                 AllowParentAssignees: true,
-                AssistantIndexingPolicy: 'in',
-                ContactPrivacyLevel: 'Visible',
+                AssistantIndexingPolicy: 'Included',
+                ContactPrivacyLevel: 'Standard',
             },
         ],
         'MJ_BizApps_Collaboration: Space Members': [
@@ -842,7 +842,7 @@ describe('Dec11 EngineBase RPCs wired through REAL *EntityServer.ValidateAsync()
 
         const bulkRes = await runUpdateContactPrivacy(provider, member, {
             Patch: { shareEmail: false, sharePhone: false },
-            ContactPrivacyMode: 'TeamOnly',
+            ContactPrivacyMode: 'Team Only',
             ApplyToAllSpaces: true,
         });
         assert.equal(bulkRes.Success, true);
@@ -853,7 +853,7 @@ describe('Dec11 EngineBase RPCs wired through REAL *EntityServer.ValidateAsync()
             UUIDsEqual(String(m.UserID), TEAM_MEMBER_ID),
         );
         assert.equal(memberRows.length, 2);
-        assert.equal(memberRows.every((m) => m.HideContactEmailFromParticipants === true && m.ContactPrivacyMode === 'TeamOnly'), true);
+        assert.equal(memberRows.every((m) => m.HideContactEmailFromParticipants === true && m.ContactPrivacyMode === 'Team Only'), true);
         assert.ok(
             tables[USER_SETTINGS_ENTITY].some(
                 (r) => r.Setting === COLLABORATION_CONTACT_PRIVACY_SETTING_KEY && UUIDsEqual(String(r.UserID), TEAM_MEMBER_ID),

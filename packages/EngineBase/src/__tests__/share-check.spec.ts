@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     BaseRemotableOperation,
     type EntityInfo,
@@ -9,6 +9,7 @@ import {
     type RunViewResult,
     type UserInfo,
 } from '@memberjunction/core';
+import { ArtifactPermissionEngine } from '@memberjunction/core-entities';
 import { MJGlobal } from '@memberjunction/global';
 import {
     APPLY_SHARE_CHECK_OPERATION_KEY,
@@ -371,6 +372,7 @@ function createHarness() {
 
 describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', () => {
     afterEach(() => {
+        vi.restoreAllMocks();
         ResetCollaborationShareCheckEnhancer();
     });
 
@@ -410,10 +412,11 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
 
         // Staff with CanPromoteBand scans and gets heuristic findings + recipient breakdown
+        // SPACE_ID has unseated Owner (...1199) + PROMOTER_ID (Team) = 2 internal, PARTICIPANT_ID (Shared) = 1 external
         const scan = await runScanSpaceItemForShareCheck(provider, promoter, { SpaceItemID: SPACE_ITEM_ID });
         expect(scan.scannerMode).toBe('heuristic');
         expect(scan.findings.length).toBe(2);
-        expect(scan.recipientSummary.internalCount).toBe(1);
+        expect(scan.recipientSummary.internalCount).toBe(2);
         expect(scan.recipientSummary.externalCount).toBe(1);
 
         // Optional AI enhancer hook switches scannerMode to ai-assisted
@@ -589,13 +592,14 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
             }),
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
 
-        // Promoter updates Content and Title via invokeCollaborationUpdateSpaceDocOperation -> v2
+        // Promoter updates Content, Title, and ChangeNote via invokeCollaborationUpdateSpaceDocOperation -> v2
         const updated = await invokeCollaborationUpdateSpaceDocOperation(
             {
                 SpaceID: SPACE_ID,
                 SpaceItemID: doc.SpaceItemID,
                 Content: 'Updated v2 body',
                 Title: 'Revised Title',
+                ChangeNote: 'Added executive pricing guardrail',
             },
             provider,
             promoter,
@@ -608,6 +612,22 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
             (a) => a.ID.toLowerCase() === doc.ArtifactID.toLowerCase(),
         );
         expect(updatedArtifact?.Name).toBe('Revised Title');
+        const updatedVersion = tables['MJ: Artifact Versions'].find(
+            (v) => v.ID.toLowerCase() === updated.ArtifactVersionID.toLowerCase(),
+        );
+        expect(updatedVersion?.Description).toBe('Added executive pricing guardrail');
+
+        // Blank ChangeNote persists null Description rather than whitespace
+        const updatedBlankNote = await runUpdateSpaceDoc(provider, promoter, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: doc.SpaceItemID,
+            Content: 'Updated v3 body',
+            ChangeNote: '   ',
+        });
+        const v3Row = tables['MJ: Artifact Versions'].find(
+            (v) => v.ID.toLowerCase() === updatedBlankNote.ArtifactVersionID.toLowerCase(),
+        );
+        expect(v3Row?.Description).toBeNull();
 
         // Pre-promotion __mj_CreatedAt guard blocks Shared participant from rolling back / pinning legacy Team v1 after promotion
         const legacyItem = tables['MJ_BizApps_Collaboration: Space Items'].find(
@@ -713,15 +733,35 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
                 Status: 'Active',
             },
         );
+        const childOwnerId = '11111111-1111-4111-8111-111111111199';
         const childItemId = '77777777-7777-4777-8777-777777777711';
+        const childArtifactId = '55555555-5555-4555-8555-555555555511';
+        const childVersionId = '66666666-6666-4666-8666-666666666611';
+        tables['MJ: Artifacts'].push({
+            ID: childArtifactId,
+            Name: 'Child Space Doc',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: childOwnerId,
+            DelegateEntityID: SPACE_ITEMS_ENTITY_ID,
+            DelegateRecordID: childItemId,
+        });
+        tables['MJ: Artifact Versions'].push({
+            ID: childVersionId,
+            ArtifactID: childArtifactId,
+            VersionNumber: 1,
+            Name: 'Child Space Doc',
+            ContentMode: 'Text',
+            Content: '# Child\n[INTERNAL] Margin note.',
+            UserID: childOwnerId,
+        });
         tables['MJ_BizApps_Collaboration: Space Items'].push({
             ID: childItemId,
             SpaceID: CHILD_SPACE_ID,
             EntityID: ARTIFACTS_ENTITY_ID,
-            RecordID: `ID|${ARTIFACT_ID}`,
+            RecordID: `ID|${childArtifactId}`,
             Band: 'Team',
             Folder: null,
-            ArtifactVersionID: VERSION_1_ID,
+            ArtifactVersionID: childVersionId,
         });
 
         // Child Shared seat MUST override Parent Owner/Promoter seat!
@@ -737,7 +777,6 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
 
         // Check computeRecipientSummary nearest-seat-wins via Scan on a child item scanned by an Owner on Child
-        const childOwnerId = '11111111-1111-4111-8111-111111111199';
         tables['MJ_BizApps_Collaboration: Space Members'].push({
             ID: '88888888-8888-4888-8888-888888888813',
             SpaceID: CHILD_SPACE_ID,
@@ -965,5 +1004,178 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         expect(
             tables['MJ_BizApps_Collaboration: Space Items'].find((i) => i.ID === SPACE_ITEM_ID)?.Band,
         ).toBe('Team');
+    });
+
+    it('blocks Share Check read and fork-takeover on private undelegated artifacts owned by another user (REQ #1)', async () => {
+        const { tables, provider } = createHarness();
+        const ownerUserAId = '11111111-1111-4111-8111-111111111171';
+        const promoterUserB = makeUser(PROMOTER_ID);
+        const privateArtifactId = '55555555-5555-4555-8555-555555555571';
+        const privateVersionId = '66666666-6666-4666-8666-666666666671';
+        const filedTeamItemId = '77777777-7777-4777-8777-777777777771';
+
+        // User A owns a private undelegated artifact filed into the space as Team
+        tables['MJ: Artifacts'].push({
+            ID: privateArtifactId,
+            Name: 'User A Private Margin Sheet',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: ownerUserAId,
+            DelegateEntityID: null,
+            DelegateRecordID: null,
+        });
+        tables['MJ: Artifact Versions'].push({
+            ID: privateVersionId,
+            ArtifactID: privateArtifactId,
+            VersionNumber: 1,
+            Name: 'User A Private Margin Sheet',
+            ContentMode: 'Text',
+            Content: 'CONFIDENTIAL: Internal margin is 42%. Secret token: TOP-SECRET-PAYLOAD.',
+            UserID: ownerUserAId,
+        });
+        tables['MJ_BizApps_Collaboration: Space Items'].push({
+            ID: filedTeamItemId,
+            SpaceID: SPACE_ID,
+            EntityID: ARTIFACTS_ENTITY_ID,
+            RecordID: `ID|${privateArtifactId}`,
+            Band: 'Team',
+            Folder: 'Working',
+            ArtifactVersionID: privateVersionId,
+        });
+
+        const artifactCountBefore = tables['MJ: Artifacts'].length;
+        const versionCountBefore = tables['MJ: Artifact Versions'].length;
+
+        // 1. User B (even with CanPromoteBand) CANNOT scan User A's private undelegated artifact (zero content leaked)
+        await expect(
+            runScanSpaceItemForShareCheck(provider, promoterUserB, { SpaceItemID: filedTeamItemId }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 2. User B CANNOT fork-takeover via ApplyShareCheckAndPromote (with redaction OR zero redactions)
+        await expect(
+            runApplyShareCheckAndPromote(provider, promoterUserB, {
+                SpaceItemID: filedTeamItemId,
+                Findings: [{ saysNow: 'CONFIDENTIAL', becomes: 'CONFIDENTIAL', apply: true }],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+        await expect(
+            runApplyShareCheckAndPromote(provider, promoterUserB, {
+                SpaceItemID: filedTeamItemId,
+                Findings: [],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // Zero forked artifacts or versions created; SpaceItem remains Team pointing to original artifact
+        expect(tables['MJ: Artifacts'].length).toBe(artifactCountBefore);
+        expect(tables['MJ: Artifact Versions'].length).toBe(versionCountBefore);
+        const itemAfter = tables['MJ_BizApps_Collaboration: Space Items'].find((i) => i.ID === filedTeamItemId)!;
+        expect(itemAfter.Band).toBe('Team');
+        expect(itemAfter.RecordID).toBe(`ID|${privateArtifactId}`);
+
+        // 3. Fail-closed on ResolvePermissions error
+        const permSpy = vi
+            .spyOn(ArtifactPermissionEngine.Instance, 'ResolvePermissions')
+            .mockRejectedValueOnce(new Error('Simulated permission service outage'));
+        await expect(
+            runScanSpaceItemForShareCheck(provider, promoterUserB, { SpaceItemID: filedTeamItemId }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+        expect(permSpy).toHaveBeenCalledTimes(1);
+
+        // 4. Explicit CanRead grants Scan, while lacking CanShare still blocks ApplyShareCheckAndPromote
+        permSpy.mockResolvedValue({
+            ArtifactID: privateArtifactId,
+            CanRead: true,
+            CanEdit: false,
+            CanDelete: false,
+            CanShare: false,
+            Source: 'ArtifactPermission',
+            Reason: 'Explicit Read grant only',
+        });
+        const allowedScan = await runScanSpaceItemForShareCheck(provider, promoterUserB, {
+            SpaceItemID: filedTeamItemId,
+        });
+        expect(allowedScan.artifactId.toLowerCase()).toBe(privateArtifactId);
+        await expect(
+            runApplyShareCheckAndPromote(provider, promoterUserB, {
+                SpaceItemID: filedTeamItemId,
+                Findings: [],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 5. Explicit CanShare grants ApplyShareCheckAndPromote
+        permSpy.mockResolvedValue({
+            ArtifactID: privateArtifactId,
+            CanRead: true,
+            CanEdit: false,
+            CanDelete: false,
+            CanShare: true,
+            Source: 'ArtifactPermission',
+            Reason: 'Explicit Share grant',
+        });
+        const promoted = await runApplyShareCheckAndPromote(provider, promoterUserB, {
+            SpaceItemID: filedTeamItemId,
+            Findings: [{ saysNow: 'TOP-SECRET-PAYLOAD', becomes: '[REDACTED]', apply: true }],
+        });
+        expect(promoted.Success).toBe(true);
+        expect(promoted.Band).toBe('Shared');
+    });
+
+    it('includes a space owner without an explicit SpaceMember row in computeRecipientSummary internalCount (Nit #3)', async () => {
+        const { tables, provider } = createHarness();
+        const standaloneSpaceId = '44444444-4444-4444-8444-444444444455';
+        const unseatedOwnerId = '11111111-1111-4111-8111-111111111155';
+        const standaloneArtifactId = '55555555-5555-4555-8555-555555555555';
+        const standaloneVersionId = '66666666-6666-4666-8666-666666666655';
+        const standaloneItemId = '77777777-7777-4777-8777-777777777755';
+
+        tables['MJ_BizApps_Collaboration: Spaces'].push({
+            ID: standaloneSpaceId,
+            ParentID: null,
+            OwnerID: unseatedOwnerId,
+            InheritsMembership: false,
+            StatusID: null,
+        });
+        // ONLY 1 Shared participant has a SpaceMember row; the Owner has NO SpaceMember row!
+        tables['MJ_BizApps_Collaboration: Space Members'].push({
+            ID: '88888888-8888-4888-8888-888888888855',
+            SpaceID: standaloneSpaceId,
+            UserID: PARTICIPANT_ID,
+            SpaceRoleTypeID: ROLE_PARTICIPANT_ID,
+            Band: 'Shared',
+            Status: 'Active',
+        });
+        tables['MJ: Artifacts'].push({
+            ID: standaloneArtifactId,
+            Name: 'Owner Standalone Doc',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: unseatedOwnerId,
+            DelegateEntityID: SPACE_ITEMS_ENTITY_ID,
+            DelegateRecordID: standaloneItemId,
+        });
+        tables['MJ: Artifact Versions'].push({
+            ID: standaloneVersionId,
+            ArtifactID: standaloneArtifactId,
+            VersionNumber: 1,
+            Name: 'Owner Standalone Doc',
+            ContentMode: 'Text',
+            Content: 'Clean summary ready to share.',
+            UserID: unseatedOwnerId,
+        });
+        tables['MJ_BizApps_Collaboration: Space Items'].push({
+            ID: standaloneItemId,
+            SpaceID: standaloneSpaceId,
+            EntityID: ARTIFACTS_ENTITY_ID,
+            RecordID: `ID|${standaloneArtifactId}`,
+            Band: 'Team',
+            Folder: null,
+            ArtifactVersionID: standaloneVersionId,
+        });
+
+        const scan = await runScanSpaceItemForShareCheck(provider, makeUser(unseatedOwnerId), {
+            SpaceItemID: standaloneItemId,
+        });
+        expect(scan.recipientSummary.internalCount).toBe(1);
+        expect(scan.recipientSummary.externalCount).toBe(1);
+        expect(scan.recipientSummary.totalCount).toBe(2);
+        expect(scan.recipientSummary.label).toBe('1 team · 1 outside');
     });
 });

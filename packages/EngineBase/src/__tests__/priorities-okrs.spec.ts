@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     BaseRemotableOperation,
     type IMetadataProvider,
@@ -7,8 +7,9 @@ import {
     type RunViewParams,
     type RunViewResult,
     type UserInfo,
+    WellKnownUserSource,
 } from '@memberjunction/core';
-import { MJGlobal } from '@memberjunction/global';
+import { MJGlobal, UUIDsEqual } from '@memberjunction/global';
 import { PRIORITIES_OKRS_CONFIG_KEY, type SpacePrioritiesPayload } from '@mj-biz-apps/collaboration-core';
 import {
     buildSpaceTeamPrioritiesSettingKey,
@@ -49,6 +50,7 @@ interface MockRow {
     RecordID?: string;
 }
 
+const SYSTEM_USER_ID = '00000000-0000-0000-0000-000000000000';
 const STAFF_ID = '11111111-1111-4111-8111-111111111101';
 const TEAM_CONTRIBUTOR_ID = '11111111-1111-4111-8111-111111111103';
 const CLIENT_ID = '11111111-1111-4111-8111-111111111102';
@@ -112,11 +114,19 @@ class MockSpaceEntity implements MockRow {
     public KpiTargetSummary: string | null = null;
     public LatestResult: { CompleteMessage?: string; Message?: string } | null = null;
 
-    constructor(private readonly rows: MockRow[]) {}
+    constructor(
+        private readonly rows: MockRow[],
+        private readonly opts?: {
+            failSpaceSave?: boolean;
+            onSpaceLoad?: (row: MockRow) => void;
+            onSpaceSave?: () => void;
+        },
+    ) {}
 
     public async Load(id: string): Promise<boolean> {
         const found = this.rows.find((r) => r.ID.toLowerCase() === id.toLowerCase());
         if (!found) return false;
+        this.opts?.onSpaceLoad?.(found);
         this.ID = found.ID;
         this.Configuration = found.Configuration ?? null;
         this.PriorityLevel = found.PriorityLevel ?? 'Normal';
@@ -126,6 +136,11 @@ class MockSpaceEntity implements MockRow {
     }
 
     public async Save(): Promise<boolean> {
+        this.opts?.onSpaceSave?.();
+        if (this.opts?.failSpaceSave) {
+            this.LatestResult = { CompleteMessage: 'Simulated Space save failure' };
+            return false;
+        }
         const existing = this.rows.find((r) => r.ID.toLowerCase() === this.ID.toLowerCase());
         if (!existing) return false;
         existing.Configuration = this.Configuration;
@@ -146,6 +161,10 @@ class MockUserSettingEntity implements MockRow {
     constructor(
         private readonly rows: MockRow[],
         private readonly nextId: () => string,
+        private readonly opts?: {
+            failUserSettingSave?: boolean;
+            onUserSettingSave?: () => void;
+        },
     ) {}
 
     public NewRecord(): void {
@@ -163,6 +182,11 @@ class MockUserSettingEntity implements MockRow {
     }
 
     public async Save(): Promise<boolean> {
+        this.opts?.onUserSettingSave?.();
+        if (this.opts?.failUserSettingSave) {
+            this.LatestResult = { CompleteMessage: 'Simulated UserSetting save failure' };
+            return false;
+        }
         if (!this.ID) {
             this.ID = this.nextId();
             this.rows.push({
@@ -179,9 +203,24 @@ class MockUserSettingEntity implements MockRow {
         }
         return true;
     }
+
+    public async Delete(): Promise<boolean> {
+        const idx = this.rows.findIndex((r) => r.ID.toLowerCase() === this.ID.toLowerCase());
+        if (idx >= 0) {
+            this.rows.splice(idx, 1);
+            return true;
+        }
+        return false;
+    }
 }
 
-function createHarness() {
+function createHarness(opts?: {
+    failSpaceSave?: boolean;
+    failUserSettingSave?: boolean;
+    onSpaceLoad?: (row: MockRow) => void;
+    onSpaceSave?: () => void;
+    onUserSettingSave?: () => void;
+}) {
     let seq = 1;
     const nextId = () => `99999999-9999-4999-8999-${String(seq++).padStart(12, '0')}`;
 
@@ -332,7 +371,7 @@ function createHarness() {
         [USER_SETTINGS_ENTITY]: [
             {
                 ID: '77777777-7777-4777-8777-000000000001',
-                UserID: STAFF_ID,
+                UserID: SYSTEM_USER_ID,
                 Setting: buildSpaceTeamPrioritiesSettingKey(SPACE_ID),
                 Value: JSON.stringify(teamInitialPayload),
             },
@@ -361,10 +400,10 @@ function createHarness() {
         RunViews: async (paramsList: RunViewParams[]): Promise<RunViewResult[]> => paramsList.map((p) => runOne(p)),
         GetEntityObject: async <T>(entityName: string): Promise<T> => {
             if (entityName === 'MJ_BizApps_Collaboration: Spaces') {
-                return new MockSpaceEntity(tables['MJ_BizApps_Collaboration: Spaces']) as T;
+                return new MockSpaceEntity(tables['MJ_BizApps_Collaboration: Spaces'], opts) as T;
             }
             if (entityName === USER_SETTINGS_ENTITY) {
-                return new MockUserSettingEntity(tables[USER_SETTINGS_ENTITY], nextId) as T;
+                return new MockUserSettingEntity(tables[USER_SETTINGS_ENTITY], nextId, opts) as T;
             }
             throw new Error(`Unexpected entity ${entityName}`);
         },
@@ -374,14 +413,26 @@ function createHarness() {
 }
 
 describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
-    it('registers priorities operations in ClassFactory', () => {
+    beforeEach(() => {
+        vi.spyOn(WellKnownUserSource.Instance, 'GetSystemUser').mockResolvedValue(makeUser(SYSTEM_USER_ID));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('registers priorities operations in ClassFactory and declares MJ: User Settings in AuthorizedWriteEntities', () => {
         LoadCollaborationPrioritiesOperations();
         expect(
             MJGlobal.Instance.ClassFactory.CreateInstance(BaseRemotableOperation, GET_SPACE_PRIORITIES_OPERATION_KEY),
         ).toBeInstanceOf(GetSpacePrioritiesAndKpisOperation);
-        expect(
-            MJGlobal.Instance.ClassFactory.CreateInstance(BaseRemotableOperation, SAVE_SPACE_PRIORITY_OPERATION_KEY),
-        ).toBeInstanceOf(SaveSpacePriorityOrKpiOperation);
+        const saveOp = MJGlobal.Instance.ClassFactory.CreateInstance<SaveSpacePriorityOrKpiOperation>(
+            BaseRemotableOperation,
+            SAVE_SPACE_PRIORITY_OPERATION_KEY,
+        );
+        expect(saveOp).toBeInstanceOf(SaveSpacePriorityOrKpiOperation);
+        expect(saveOp?.AuthorizedWriteEntities).toContain('MJ_BizApps_Collaboration: Spaces');
+        expect(saveOp?.AuthorizedWriteEntities).toContain(USER_SETTINGS_ENTITY);
     });
 
     it('strictly strips Team metrics, Team priorities, and linked Team tasks for Shared-band viewers server-side', async () => {
@@ -557,5 +608,332 @@ describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
         expect(clientView.CanSeeTeamBand).toBe(false);
         expect(clientView.Payload.priorities.map((p) => p.id)).toEqual(['okr-shared']);
         expect(clientView.Payload.metrics.map((m) => m.id)).toEqual(['kpi-shared']);
+    });
+
+    it('strips Team-band linkedTaskIds before saving Space.Configuration on upsert-priority and replace-all (REQ #6)', async () => {
+        const { tables, provider } = createHarness();
+
+        // 1. Upserting a Shared priority containing a Team task ID strips TASK_TEAM_ID before persisting Space.Configuration
+        const upserted = await runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-priority',
+            Priority: {
+                id: 'okr-shared-new',
+                title: 'Joint Onboarding',
+                group: 'Delivery',
+                band: 'Shared',
+                rollupMode: 'tasks',
+                current: 0,
+                target: 100,
+                unit: '%',
+                linkedTaskIds: [TASK_SHARED_ID, TASK_TEAM_ID],
+            },
+        });
+        expect(upserted.Success).toBe(true);
+        const spaceConfigAfterUpsert = tables['MJ_BizApps_Collaboration: Spaces'][0].Configuration ?? '';
+        expect(spaceConfigAfterUpsert).not.toContain(TASK_TEAM_ID);
+        expect(spaceConfigAfterUpsert).toContain(TASK_SHARED_ID);
+
+        // 2. replace-all with a Team task ID on a Shared priority ALSO strips it from Space.Configuration
+        //    while preserving Team task IDs on Team priorities in MJ: User Settings
+        await runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'replace-all',
+            Payload: {
+                metrics: [],
+                priorities: [
+                    {
+                        id: 'okr-shared-replace',
+                        title: 'Replaced Shared OKR',
+                        group: 'Delivery',
+                        band: 'Shared',
+                        rollupMode: 'tasks',
+                        current: 0,
+                        target: 100,
+                        unit: '%',
+                        linkedTaskIds: [TASK_SHARED_ID, TASK_TEAM_ID.toUpperCase()],
+                    },
+                    {
+                        id: 'okr-team-replace',
+                        title: 'Replaced Team OKR',
+                        group: 'Internal',
+                        band: 'Team',
+                        rollupMode: 'tasks',
+                        current: 0,
+                        target: 100,
+                        unit: '%',
+                        linkedTaskIds: [TASK_TEAM_ID],
+                    },
+                ],
+            },
+        });
+        const spaceConfigAfterReplace = tables['MJ_BizApps_Collaboration: Spaces'][0].Configuration ?? '';
+        expect(spaceConfigAfterReplace.toLowerCase()).not.toContain(TASK_TEAM_ID.toLowerCase());
+        expect(spaceConfigAfterReplace.toLowerCase()).toContain(TASK_SHARED_ID.toLowerCase());
+        const teamSetting = tables[USER_SETTINGS_ENTITY].find(
+            (r) => r.Setting === buildSpaceTeamPrioritiesSettingKey(SPACE_ID) && UUIDsEqual(String(r.UserID), SYSTEM_USER_ID),
+        );
+        expect(teamSetting?.Value?.toLowerCase()).toContain(TASK_TEAM_ID.toLowerCase());
+    });
+
+    it('preserves description, ownerName, and dueDate on KPI metrics in upsert-metric and replace-all (Smaller #3b)', async () => {
+        const { tables, provider } = createHarness();
+
+        const upserted = await runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-metric',
+            Metric: {
+                id: 'kpi-rich-1',
+                title: 'Customer Retention',
+                group: 'Success',
+                current: 94,
+                target: 95,
+                prefix: '',
+                suffix: '%',
+                band: 'Shared',
+                updatedAtIso: '2026-12-13T10:00:00.000Z',
+                description: 'Net logo retention across Q4 cohort',
+                ownerName: 'Ada Vance',
+                dueDate: '2026-12-31',
+            },
+        });
+        const foundUpserted = upserted.Payload.metrics.find((m) => m.id === 'kpi-rich-1');
+        expect(foundUpserted?.description).toBe('Net logo retention across Q4 cohort');
+        expect(foundUpserted?.ownerName).toBe('Ada Vance');
+        expect(foundUpserted?.dueDate).toBe('2026-12-31');
+
+        const replaced = await runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'replace-all',
+            Payload: {
+                metrics: [
+                    {
+                        id: 'kpi-rich-team',
+                        title: 'Internal CAC Payback',
+                        group: 'Finance',
+                        current: 9,
+                        target: 12,
+                        prefix: '',
+                        suffix: ' mo',
+                        band: 'Team',
+                        updatedAtIso: '2026-12-13T11:00:00.000Z',
+                        description: 'Confidential finance metric',
+                        ownerName: 'CFO Team',
+                        dueDate: '2027-01-15',
+                    },
+                ],
+                priorities: [],
+            },
+        });
+        const teamMetric = replaced.Payload.metrics.find((m) => m.id === 'kpi-rich-team');
+        expect(teamMetric?.description).toBe('Confidential finance metric');
+        expect(teamMetric?.ownerName).toBe('CFO Team');
+        expect(teamMetric?.dueDate).toBe('2027-01-15');
+
+        const settingRow = tables[USER_SETTINGS_ENTITY].find(
+            (r) => r.Setting === buildSpaceTeamPrioritiesSettingKey(SPACE_ID),
+        );
+        expect(settingRow?.Value).toContain('Confidential finance metric');
+        expect(settingRow?.Value).toContain('CFO Team');
+        expect(settingRow?.Value).toContain('2027-01-15');
+    });
+
+    it('enforces System user fail-closed, fresh Space.Configuration merge, Array.isArray guard, and atomic cross-band / legacy Team migration (Smaller #7)', async () => {
+        // 1. Fail closed (EXECUTION_ERROR) when GetSystemUser returns null (NEVER falls back to actingUser.ID!)
+        vi.spyOn(WellKnownUserSource.Instance, 'GetSystemUser').mockResolvedValue(null);
+        const { tables: nullSysTables, provider: nullSysProvider } = createHarness();
+        await expect(
+            runGetSpacePrioritiesAndKpis(nullSysProvider, makeUser(STAFF_ID), { SpaceID: SPACE_ID }),
+        ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
+        await expect(
+            runSaveSpacePriorityOrKpi(nullSysProvider, makeUser(STAFF_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'upsert-metric',
+                Metric: {
+                    id: 'kpi-team-fail',
+                    title: 'Should Fail Closed',
+                    group: 'Finance',
+                    current: 1,
+                    target: 2,
+                    prefix: '',
+                    suffix: '',
+                    band: 'Team',
+                    updatedAtIso: '2026-12-13T12:00:00.000Z',
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
+        expect(
+            nullSysTables[USER_SETTINGS_ENTITY].some((r) => UUIDsEqual(String(r.UserID), STAFF_ID)),
+        ).toBe(false);
+
+        // Restore System user for remaining checks
+        vi.spyOn(WellKnownUserSource.Instance, 'GetSystemUser').mockResolvedValue(makeUser(SYSTEM_USER_ID));
+
+        // 2. replace-all guards Array.isArray on metrics and priorities
+        const { provider } = createHarness();
+        const nonArrayMetricsPayload = { metrics: [], priorities: [] };
+        Reflect.set(nonArrayMetricsPayload, 'metrics', 'not-an-array');
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: nonArrayMetricsPayload,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+        const nonArrayPrioritiesPayload = { metrics: [], priorities: [] };
+        Reflect.set(nonArrayPrioritiesPayload, 'priorities', null);
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: nonArrayPrioritiesPayload,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        // 3. Builds nextConfigObj from freshly loaded spaceEntity.Configuration (preserving concurrent edits)
+        let injectedConcurrentEdit = false;
+        const { tables: concurrentTables, provider: concurrentProvider } = createHarness({
+            onSpaceLoad: (row) => {
+                if (!injectedConcurrentEdit) {
+                    injectedConcurrentEdit = true;
+                    const parsed = JSON.parse(String(row.Configuration ?? '{}')) as Record<string, string | object>;
+                    parsed['ConcurrentOtherKey'] = 'preserve-concurrent-edit';
+                    row.Configuration = JSON.stringify(parsed);
+                }
+            },
+        });
+        await runSaveSpacePriorityOrKpi(concurrentProvider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-metric',
+            Metric: {
+                id: 'kpi-concurrent',
+                title: 'Fresh Merge Check',
+                group: 'Delivery',
+                current: 10,
+                target: 20,
+                prefix: '',
+                suffix: '',
+                band: 'Shared',
+                updatedAtIso: '2026-12-13T12:00:00.000Z',
+            },
+        });
+        const mergedConfig = JSON.parse(
+            String(concurrentTables['MJ_BizApps_Collaboration: Spaces'][0].Configuration),
+        ) as Record<string, string | object>;
+        expect(mergedConfig['ConcurrentOtherKey']).toBe('preserve-concurrent-edit');
+        expect(mergedConfig['StorageAccountID']).toBe('keep-me');
+
+        // 4. Legacy Team migration: migrates legacy Team items from Space.Configuration into Team MJ: User Settings
+        //    BEFORE mutating Space.Configuration (saving Team MJ: User Settings first!)
+        const saveOrder: string[] = [];
+        const legacyHarness = createHarness({
+            onUserSettingSave: () => saveOrder.push('user-setting'),
+            onSpaceSave: () => saveOrder.push('space'),
+        });
+        legacyHarness.tables[USER_SETTINGS_ENTITY] = [];
+        legacyHarness.tables['MJ_BizApps_Collaboration: Spaces'][0].Configuration = JSON.stringify({
+            StorageAccountID: 'keep-me',
+            [PRIORITIES_OKRS_CONFIG_KEY]: {
+                metrics: [
+                    {
+                        id: 'kpi-legacy-team',
+                        title: 'Legacy Team KPI',
+                        group: 'Finance',
+                        current: 30,
+                        target: 40,
+                        prefix: '',
+                        suffix: '%',
+                        band: 'Team',
+                        updatedAtIso: '2026-12-10T00:00:00.000Z',
+                    },
+                ],
+                priorities: [
+                    {
+                        id: 'okr-legacy-team',
+                        title: 'Legacy Team OKR',
+                        group: 'Internal',
+                        band: 'Team',
+                        rollupMode: 'metric',
+                        current: 50,
+                        target: 100,
+                        unit: '%',
+                        linkedTaskIds: [],
+                    },
+                ],
+            },
+        });
+
+        const migratedResult = await runSaveSpacePriorityOrKpi(legacyHarness.provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-metric',
+            Metric: {
+                id: 'kpi-new-shared',
+                title: 'New Shared Metric',
+                group: 'Delivery',
+                current: 5,
+                target: 10,
+                prefix: '',
+                suffix: '',
+                band: 'Shared',
+                updatedAtIso: '2026-12-13T12:00:00.000Z',
+            },
+        });
+        expect(saveOrder).toEqual(['user-setting', 'space']);
+        expect(migratedResult.Payload.metrics.map((m) => m.id)).toContain('kpi-legacy-team');
+        expect(migratedResult.Payload.priorities.map((p) => p.id)).toContain('okr-legacy-team');
+        const cleanedSpaceConfig = String(legacyHarness.tables['MJ_BizApps_Collaboration: Spaces'][0].Configuration);
+        expect(cleanedSpaceConfig).not.toContain('kpi-legacy-team');
+        expect(cleanedSpaceConfig).not.toContain('okr-legacy-team');
+        const migratedTeamRow = legacyHarness.tables[USER_SETTINGS_ENTITY].find(
+            (r) => r.Setting === buildSpaceTeamPrioritiesSettingKey(SPACE_ID) && UUIDsEqual(String(r.UserID), SYSTEM_USER_ID),
+        );
+        expect(migratedTeamRow?.Value).toContain('kpi-legacy-team');
+        expect(migratedTeamRow?.Value).toContain('okr-legacy-team');
+
+        // 5. Cross-band move (Shared -> Team): when Team User Settings save fails, Space.Configuration is untouched!
+        const failUserSettingHarness = createHarness({ failUserSettingSave: true });
+        const configBeforeFail = failUserSettingHarness.tables['MJ_BizApps_Collaboration: Spaces'][0].Configuration;
+        await expect(
+            runSaveSpacePriorityOrKpi(failUserSettingHarness.provider, makeUser(STAFF_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'upsert-metric',
+                Metric: {
+                    id: 'kpi-shared',
+                    title: 'Move Shared To Team',
+                    group: 'Delivery',
+                    current: 85,
+                    target: 100,
+                    prefix: '',
+                    suffix: '%',
+                    band: 'Team',
+                    updatedAtIso: '2026-12-13T12:00:00.000Z',
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
+        expect(failUserSettingHarness.tables['MJ_BizApps_Collaboration: Spaces'][0].Configuration).toBe(configBeforeFail);
+
+        // 6. Cross-band move (Shared -> Team): when Space save fails after Team save, Team User Settings rolls back!
+        const failSpaceHarness = createHarness({ failSpaceSave: true });
+        const teamValBeforeFail = failSpaceHarness.tables[USER_SETTINGS_ENTITY][0].Value;
+        await expect(
+            runSaveSpacePriorityOrKpi(failSpaceHarness.provider, makeUser(STAFF_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'upsert-metric',
+                Metric: {
+                    id: 'kpi-shared',
+                    title: 'Move Shared To Team',
+                    group: 'Delivery',
+                    current: 85,
+                    target: 100,
+                    prefix: '',
+                    suffix: '%',
+                    band: 'Team',
+                    updatedAtIso: '2026-12-13T12:00:00.000Z',
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
+        expect(
+            JSON.parse(String(failSpaceHarness.tables[USER_SETTINGS_ENTITY][0].Value)),
+        ).toEqual(JSON.parse(String(teamValBeforeFail)));
     });
 });

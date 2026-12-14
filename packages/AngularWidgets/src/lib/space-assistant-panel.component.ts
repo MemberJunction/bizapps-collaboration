@@ -1099,6 +1099,9 @@ export class CollabSpaceAssistantPanelComponent {
     const sharedCount = visible.filter((r) => r.Band === 'Shared').length;
     const teamCount = visible.filter((r) => r.Band === 'Team').length;
     const noun = visible.length === 1 ? 'source' : 'sources';
+    if (!this.showStaffControls) {
+      return `Used ${visible.length} ${noun} · Inspect`;
+    }
     return `Used ${visible.length} ${noun} (${sharedCount} Shared, ${teamCount} Team) · Inspect`;
   }
 

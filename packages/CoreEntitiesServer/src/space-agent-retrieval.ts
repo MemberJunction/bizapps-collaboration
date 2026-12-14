@@ -296,14 +296,14 @@ function getReachableSubtreeSpaceIds(
         if (!spaceAllowsAgentRetrieval(s)) {
             continue;
         }
-        // Check ExcludedEntirely and AssistantIndexingPolicy === 'off' up to root
+        // Check ExcludedEntirely and AssistantIndexingPolicy === 'Excluded' up to root
         let current: SpaceNode | undefined = s;
         let excludedEntirely = false;
         const seen = new Set<string>();
         while (current && !seen.has(current.id.toLowerCase())) {
             if (
                 current.agentRetrieval === 'ExcludedEntirely' ||
-                normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'off'
+                normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Excluded'
             ) {
                 excludedEntirely = true;
                 break;
@@ -313,14 +313,14 @@ function getReachableSubtreeSpaceIds(
         }
         if (excludedEntirely) continue;
 
-        // Check ExcludedFromParentScope and AssistantIndexingPolicy === 'self' between s and cleanAsked
+        // Check ExcludedFromParentScope and AssistantIndexingPolicy === 'Self Only' between s and cleanAsked
         current = s;
         let excludedFromParent = false;
         const between = new Set<string>();
         while (current && current.id.toLowerCase() !== cleanAsked && !between.has(current.id.toLowerCase())) {
             if (
                 current.agentRetrieval === 'ExcludedFromParentScope' ||
-                normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'self'
+                normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Self Only'
             ) {
                 excludedFromParent = true;
                 break;
@@ -934,7 +934,7 @@ export async function resolveSpaceAgentRetrieval(
                     queryText: rankingQueryText,
                     ...(options?.spaceChatId ? { spaceChatId: options.spaceChatId } : {}),
                     anchorSpaceId: cleanSpaceId,
-                    chatAudience: roomBand ?? (callerCanSeeTeam ? 'Team' : 'Shared'),
+                    chatAudience: forceClientSafe ? 'Shared' : (roomBand ?? (callerCanSeeTeam ? 'Team' : 'Shared')),
                     allowedSpaces,
                     allowedBandsBySpaceId: allowedBandsBySpace,
                     allowedSpaceItemIds,

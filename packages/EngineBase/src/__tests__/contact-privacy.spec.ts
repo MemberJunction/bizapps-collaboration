@@ -1,15 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     BaseRemotableOperation,
+    type EntityInfo,
+    type EntityUserPermissionInfo,
     type IMetadataProvider,
     type IRunViewProvider,
     ProviderType,
     type RunViewParams,
     type RunViewResult,
+    ServerOperationScopeManager,
     type UserInfo,
+    WellKnownUserSource,
 } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
-import { COLLABORATION_CONTACT_PRIVACY_SETTING_KEY } from '@mj-biz-apps/collaboration-core';
+import {
+    COLLABORATION_CONTACT_PRIVACY_SETTING_KEY,
+    CONTACT_PRIVACY_MODES,
+    SPACE_CONTACT_PRIVACY_LEVELS,
+} from '@mj-biz-apps/collaboration-core';
 import {
     GET_CONTACT_PRIVACY_OPERATION_KEY,
     GetContactPrivacyOperation,
@@ -178,7 +186,11 @@ class MockSpaceMemberEntity implements MockRow {
 
 function createMockProvider(
     tables: Record<string, MockRow[]>,
-    opts?: { failEntityQuery?: string },
+    opts?: {
+        failEntityQuery?: string;
+        canUpdateSpaceMembers?: boolean;
+        onGetEntityObject?: (entityName: string, contextUser?: UserInfo) => void;
+    },
 ): IMetadataProvider & IRunViewProvider {
     let seq = 1;
     const nextId = () => `99999999-9999-4999-8999-${String(seq++).padStart(12, '0')}`;
@@ -208,14 +220,28 @@ function createMockProvider(
         };
     };
 
+    const spaceMembersEntityInfo =
+        opts?.canUpdateSpaceMembers !== undefined
+            ? ({
+                  ID: '77777777-7777-4777-8777-777777777702',
+                  Name: 'MJ_BizApps_Collaboration: Space Members',
+                  GetUserPermisions: () =>
+                      ({ CanUpdate: opts.canUpdateSpaceMembers }) as Partial<EntityUserPermissionInfo> as EntityUserPermissionInfo,
+              } as Partial<EntityInfo> as EntityInfo)
+            : undefined;
+
     const provider: Partial<IMetadataProvider & IRunViewProvider> = {
         ProviderType: ProviderType.Database,
-        Entities: [],
+        Entities: spaceMembersEntityInfo ? [spaceMembersEntityInfo] : [],
         Authorizations: [],
+        EntityByName: (name: string) =>
+            name === 'MJ_BizApps_Collaboration: Space Members' ? spaceMembersEntityInfo : undefined,
         RunView: async <T>(params: RunViewParams): Promise<RunViewResult<T>> => runOne<T>(params),
         RunViews: async (paramsList: RunViewParams[]): Promise<RunViewResult[]> =>
             paramsList.map((p) => runOne(p)),
-        GetEntityObject: async <T>(entityName: string): Promise<T> => {
+        GetEntityObject: (async <T>(entityName: string, contextUser?: UserInfo): Promise<T> => {
+            const actor = contextUser instanceof Object && 'ID' in contextUser ? contextUser : undefined;
+            opts?.onGetEntityObject?.(entityName, actor);
             if (entityName === USER_SETTINGS_ENTITY) {
                 return new MockUserSettingEntity(tables[USER_SETTINGS_ENTITY], nextId) as T;
             }
@@ -223,12 +249,15 @@ function createMockProvider(
                 return new MockSpaceMemberEntity(tables['MJ_BizApps_Collaboration: Space Members']) as T;
             }
             throw new Error(`Unexpected entity ${entityName}`);
-        },
+        }) as IMetadataProvider['GetEntityObject'],
     };
     return provider as IMetadataProvider & IRunViewProvider;
 }
 
 describe('Contact Privacy BaseRemotableOperation RPCs', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
     it('registers GetContactPrivacy and UpdateContactPrivacy in ClassFactory', () => {
         LoadCollaborationContactPrivacyOperations();
         const getOp = MJGlobal.Instance.ClassFactory.CreateInstance<GetContactPrivacyOperation>(
@@ -265,10 +294,12 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
                 SpaceRoleTypeID: ROLE_ID,
                 Band: 'Shared',
                 Status: 'Active',
-                HideContactEmailFromParticipants: false,
-                ContactPrivacyMode: 'Inherit',
-            },
-        ];
+                    HideContactEmailFromParticipants: false,
+                    ContactPrivacyMode: 'Inherit',
+                },
+            ];
+        const teamOnlyMode = CONTACT_PRIVACY_MODES[1];
+        const teamOnlyLevel = SPACE_CONTACT_PRIVACY_LEVELS[1];
         const provider = createMockProvider({
             [USER_SETTINGS_ENTITY]: [],
             'MJ_BizApps_Collaboration: Space Members': memberRows,
@@ -279,7 +310,7 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
                     OwnerID: CALLER_ID,
                     InheritsMembership: false,
                     StatusID: null,
-                    ContactPrivacyLevel: 'TeamOnly',
+                    ContactPrivacyLevel: teamOnlyLevel,
                 },
             ],
             'MJ_BizApps_Collaboration: Space Role Types': [
@@ -295,7 +326,7 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
             {
                 Patch: { shareEmail: false, sharePhone: false },
                 SpaceID: SPACE_ID,
-                ContactPrivacyMode: 'TeamOnly',
+                ContactPrivacyMode: teamOnlyMode,
             },
             bridge,
         );
@@ -307,14 +338,14 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
         expect(updated.SpaceMemberSynced).toBe(true);
         expect(updated.SpaceMemberHideEmail).toBe(true);
         expect(memberRows[0].HideContactEmailFromParticipants).toBe(true);
-        expect(memberRows[0].ContactPrivacyMode).toBe('TeamOnly');
+        expect(memberRows[0].ContactPrivacyMode).toBe(teamOnlyMode);
 
         const loaded = await runGetContactPrivacy(provider, caller, { SpaceID: SPACE_ID }, bridge);
         expect(loaded.Source).toBe('user-info-engine');
         expect(loaded.Preferences.shareEmail).toBe(false);
         expect(loaded.Preferences.sharePhone).toBe(false);
         expect(loaded.SpaceMemberHideEmail).toBe(true);
-        expect(loaded.SpaceContactPrivacyLevel).toBe('TeamOnly');
+        expect(loaded.SpaceContactPrivacyLevel).toBe(teamOnlyLevel);
     });
 
     it('falls back to MJ: User Settings entity save for different server caller and rejects anonymous magic-link sessions', async () => {
@@ -383,6 +414,8 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
                 ContactPrivacyMode: 'Visible',
             },
         ];
+        const teamOnlyMode = CONTACT_PRIVACY_MODES[1];
+        const teamOnlyLevel = SPACE_CONTACT_PRIVACY_LEVELS[1];
         const spacesRows: MockRow[] = [
             {
                 ID: SPACE_ID,
@@ -390,7 +423,7 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
                 OwnerID: OTHER_USER_ID,
                 InheritsMembership: false,
                 StatusID: null,
-                ContactPrivacyLevel: 'TeamOnly',
+                ContactPrivacyLevel: teamOnlyLevel,
             },
             {
                 ID: SECOND_SPACE_ID,
@@ -398,7 +431,7 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
                 OwnerID: OTHER_USER_ID,
                 InheritsMembership: false,
                 StatusID: null,
-                ContactPrivacyLevel: 'Visible',
+                ContactPrivacyLevel: 'Standard',
             },
         ];
         const tables: Record<string, MockRow[]> = {
@@ -424,28 +457,31 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
         expect(userSettingsRows.length).toBe(0);
 
-        // Invalid ContactPrivacyMode fails validation
+        // Invalid ContactPrivacyMode (including 'Standard' which belongs only to Space.ContactPrivacyLevel) fails validation with exact message (Smaller #2c)
         await expect(
             runUpdateContactPrivacy(provider, makeUser(CALLER_ID), {
                 Patch: { shareEmail: false },
-                ContactPrivacyMode: 'InvalidMode' as 'Inherit',
+                ContactPrivacyMode: 'Standard' as 'Inherit',
             }),
-        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+        ).rejects.toMatchObject({
+            ResultCode: 'VALIDATION_ERROR',
+            message: 'ContactPrivacyMode must be Inherit, Team Only, or Private.',
+        });
 
         // F-P0-4: ApplyToAllSpaces with SpaceID: null updates ALL active SpaceMember rows for caller, never touching other users
         const bulk = await runUpdateContactPrivacy(provider, makeUser(CALLER_ID), {
             Patch: { shareEmail: false },
-            ContactPrivacyMode: 'TeamOnly',
+            ContactPrivacyMode: teamOnlyMode,
             ApplyToAllSpaces: true,
         });
         expect(bulk.Success).toBe(true);
         expect(bulk.SpaceMemberSynced).toBe(true);
         expect(bulk.SyncedSpaceCount).toBe(2);
         expect(bulk.SpaceMemberHideEmail).toBe(true);
-        expect(bulk.SpaceMemberContactPrivacyMode).toBe('TeamOnly');
+        expect(bulk.SpaceMemberContactPrivacyMode).toBe(teamOnlyMode);
         expect(memberRows[0].HideContactEmailFromParticipants).toBe(true);
         expect(memberRows[1].HideContactEmailFromParticipants).toBe(true);
-        expect(memberRows[1].ContactPrivacyMode).toBe('TeamOnly');
+        expect(memberRows[1].ContactPrivacyMode).toBe(teamOnlyMode);
         expect(memberRows[2].HideContactEmailFromParticipants).toBe(false);
         expect(memberRows[2].ContactPrivacyMode).toBe('Visible');
 
@@ -456,5 +492,96 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
         await expect(
             runGetContactPrivacy(failingMemberQueryProvider, makeUser(CALLER_ID), { SpaceID: SPACE_ID }),
         ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
+    });
+
+    it('passes caller auth.userId (not System.ID) in RunWithAuthority under privilegedUser fallback (REQ #3 Part 2) and preserves HideContactEmailFromParticipants on unrelated patch (Smaller #2a)', async () => {
+        const systemUserId = '00000000-0000-0000-0000-000000000000';
+        vi.spyOn(WellKnownUserSource.Instance, 'GetSystemUser').mockResolvedValue(makeUser(systemUserId));
+
+        const scopeSpy = vi.spyOn(ServerOperationScopeManager.Instance, 'RunWithAuthority');
+        const entitySaveUsers: string[] = [];
+
+        const memberRows: MockRow[] = [
+            {
+                ID: MEMBER_ROW_ID,
+                SpaceID: SPACE_ID,
+                UserID: CALLER_ID,
+                SpaceRoleTypeID: ROLE_ID,
+                Band: 'Shared',
+                Status: 'Active',
+                HideContactEmailFromParticipants: true,
+                ContactPrivacyMode: 'Inherit',
+            },
+        ];
+        const tables: Record<string, MockRow[]> = {
+            [USER_SETTINGS_ENTITY]: [
+                {
+                    ID: '77777777-7777-4777-8777-777777777701',
+                    UserID: CALLER_ID,
+                    Setting: COLLABORATION_CONTACT_PRIVACY_SETTING_KEY,
+                    Value: JSON.stringify({ shareEmail: true, sharePhone: true, hideContactOnMagicLink: true }),
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Members': memberRows,
+            'MJ_BizApps_Collaboration: Spaces': [
+                {
+                    ID: SPACE_ID,
+                    ParentID: null,
+                    OwnerID: OTHER_USER_ID,
+                    InheritsMembership: false,
+                    StatusID: null,
+                    ContactPrivacyLevel: 'Standard',
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Role Types': [
+                { ID: ROLE_ID, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true, IsActive: true },
+            ],
+            'MJ_BizApps_Collaboration: Space Type Status': [],
+        };
+
+        const provider = createMockProvider(tables, {
+            canUpdateSpaceMembers: false,
+            onGetEntityObject: (entityName, contextUser) => {
+                if (entityName === 'MJ_BizApps_Collaboration: Space Members' && contextUser?.ID) {
+                    entitySaveUsers.push(contextUser.ID);
+                }
+            },
+        });
+
+        // 1. Smaller #2a: Patching { sharePhone: false } when seat has HideContactEmailFromParticipants: true & user pref shareEmail: true
+        // MUST preserve HideContactEmailFromParticipants: true untouched!
+        const phoneOnly = await runUpdateContactPrivacy(provider, makeUser(CALLER_ID), {
+            Patch: { sharePhone: false },
+            SpaceID: SPACE_ID,
+        });
+        expect(phoneOnly.Success).toBe(true);
+        expect(phoneOnly.Preferences.sharePhone).toBe(false);
+        expect(phoneOnly.Preferences.shareEmail).toBe(true);
+        expect(phoneOnly.SpaceMemberHideEmail).toBe(true);
+        expect(memberRows[0].HideContactEmailFromParticipants).toBe(true);
+
+        // 2. Patching { sharePhone: false } WITH ContactPrivacyMode: 'Private' under privilegedUser fallback:
+        //    - GetEntityObject uses privilegedUser (systemUserId)
+        //    - RunWithAuthority receives userId = CALLER_ID (NOT systemUserId!) so SpaceMemberEntityServer self-only gate succeeds
+        //    - HideContactEmailFromParticipants remains true untouched!
+        const modeWithPhone = await runUpdateContactPrivacy(provider, makeUser(CALLER_ID), {
+            Patch: { sharePhone: false },
+            SpaceID: SPACE_ID,
+            ContactPrivacyMode: 'Private',
+        });
+        expect(modeWithPhone.Success).toBe(true);
+        expect(modeWithPhone.SpaceMemberSynced).toBe(true);
+        expect(modeWithPhone.SpaceMemberHideEmail).toBe(true);
+        expect(modeWithPhone.SpaceMemberContactPrivacyMode).toBe('Private');
+        expect(memberRows[0].HideContactEmailFromParticipants).toBe(true);
+        expect(memberRows[0].ContactPrivacyMode).toBe('Private');
+        expect(entitySaveUsers).toContain(systemUserId);
+        expect(scopeSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                operationKey: UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+                userId: CALLER_ID,
+            }),
+            expect.any(Function),
+        );
     });
 });

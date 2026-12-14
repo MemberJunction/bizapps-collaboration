@@ -2327,7 +2327,7 @@ export class mjBizAppsCollaborationSpaceMember_ {
     @MaxLength(36)
     PersonID?: string;
         
-    @Field({nullable: true, description: "Member-level contact privacy override within the space (Inherit, TeamOnly, or Private)."}) 
+    @Field({nullable: true, description: "Member-level contact privacy override within the space (Inherit, Team Only, or Private)."}) 
     @MaxLength(20)
     ContactPrivacyMode?: string;
         
@@ -3306,11 +3306,11 @@ export class mjBizAppsCollaborationSpaceType_ {
     @MaxLength(36)
     TargetApplicationID?: string;
         
-    @Field({nullable: true, description: "Default AssistantIndexingPolicy applied when creating new spaces of this type (in, self, or off)."}) 
-    @MaxLength(10)
+    @Field({nullable: true, description: "Default AssistantIndexingPolicy applied when creating new spaces of this type (Included, Self Only, or Excluded)."}) 
+    @MaxLength(20)
     DefaultAssistantIndexingPolicy?: string;
         
-    @Field({nullable: true, description: "Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, TeamOnly, or Private)."}) 
+    @Field({nullable: true, description: "Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, Team Only, or Private)."}) 
     @MaxLength(20)
     DefaultContactPrivacyLevel?: string;
         
@@ -3682,11 +3682,11 @@ export class mjBizAppsCollaborationSpace_ {
     @MaxLength(450)
     CalendarSyncBindingID?: string;
         
-    @Field({nullable: true, description: "Assistant indexing policy governing vector/search scope: in (included across ancestor/peer retrieval), self (indexed only when querying this space directly), or off (excluded from assistant indexing)."}) 
-    @MaxLength(10)
+    @Field({nullable: true, description: "Assistant indexing policy governing vector/search scope: Included (included across ancestor/peer retrieval), Self Only (indexed only when querying this space directly), or Excluded (excluded from assistant indexing)."}) 
+    @MaxLength(20)
     AssistantIndexingPolicy?: string;
         
-    @Field({nullable: true, description: "Contact privacy visibility policy for members in this space (Standard, TeamOnly, or Private)."}) 
+    @Field({nullable: true, description: "Contact privacy visibility policy for members in this space (Standard, Team Only, or Private)."}) 
     @MaxLength(20)
     ContactPrivacyLevel?: string;
         
@@ -3705,6 +3705,22 @@ export class mjBizAppsCollaborationSpace_ {
     @Field({nullable: true}) 
     @MaxLength(100)
     Status?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(36)
+    RootParentID?: string;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDDepth?: number;
+        
+    @Field({nullable: true}) 
+    ParentIDPath?: string;
+        
+    @Field({nullable: true}) 
+    ParentIDIsLeaf?: boolean;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDChildCount?: number;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];

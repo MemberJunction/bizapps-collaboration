@@ -6,14 +6,15 @@ import {
     EntityPermissionType,
     ServerOperationScopeManager,
     TransactionGroupBase,
+    UserInfo,
+    UserRoleInfo,
     WellKnownUserSource,
     type EntityInfo,
     type IMetadataProvider,
     type IRunViewProvider,
-    type UserInfo,
-    type UserRoleInfo,
 } from '@memberjunction/core';
-import { BaseSpaceTypeServerDriver } from '../dist/base-space-type-server-driver.js';
+import { UserCache } from '@memberjunction/generic-database-provider';
+import { BaseSpaceTypeServerDriver, type ItemChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
 import { COLLABORATION_SOURCE_RECEIPT_ENTITY } from '../dist/ai-run-lockdown.js';
 import { SpaceAgentSourceReceiptEntityServer } from '../dist/SpaceAgentSourceReceiptEntityServer.js';
@@ -1120,6 +1121,168 @@ describe('SpaceItemEntityServer file ownership and validation', () => {
             () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Team')),
         );
         assert.equal(scopedTeamRes.Success, false);
+    });
+
+    it('resolves genuine UserInfo prototype instance for activeDocOpFrame.userId and passes effectiveActorUser to driver checks (Smaller #12)', async () => {
+        const SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000000';
+        const SCOPED_ACTOR_ID = '11111111-1111-4111-8111-111111111111';
+        const UNRESOLVED_ACTOR_ID = '11111111-1111-4111-8111-999999999999';
+        const ARTIFACT_ID = '99999999-1111-4111-8111-111111111111';
+        const ARTIFACT_ENTITY_ID = '77777777-1111-4111-8111-111111111111';
+        const ROLE_SHARED_CONTRIB = '44444444-4444-4444-8444-444444444445';
+        const baseProvider = mockProvider();
+
+        const observedActors: UserInfo[] = [];
+        class CapturingDriver extends BaseSpaceTypeServerDriver {
+            public override ValidateItemChange(ctx: ItemChangeContext) {
+                observedActors.push(ctx.actingUser);
+                return { ok: true };
+            }
+        }
+        const heldResolve = ServerDriverRegistry.Instance.ResolveSpaceAndType;
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = async () =>
+            stubObject<Awaited<ReturnType<typeof heldResolve>>>({
+                driver: new CapturingDriver(),
+                space: {},
+                spaceType: {},
+                configuration: undefined,
+            });
+
+        const docProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' })],
+            EntityByName(name: string) {
+                if (name === 'MJ: Artifacts') return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                return baseProvider.EntityByName(name);
+            },
+            EntityByID(id: string) {
+                if (id.toLowerCase() === ARTIFACT_ENTITY_ID.toLowerCase()) {
+                    return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                }
+                return baseProvider.EntityByID(id);
+            },
+            async GetEntityObject<T extends BaseEntity>(entityName: string): Promise<T> {
+                if (entityName === 'MJ: Artifacts') {
+                    return stubObject<T>({ InnerLoad: async () => true });
+                }
+                return baseProvider.GetEntityObject(entityName) as Promise<T>;
+            },
+            async RunView<T>(params: Parameters<IRunViewProvider['RunView']>[0], userArg?: UserInfo) {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: ROLE_SHARED_CONTRIB, Level: 10, MaxGrantableLevel: 10, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: 'mem-c1', SpaceID: SPACE_ID, UserID: SCOPED_ACTOR_ID, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_SHARED_CONTRIB }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    return { Success: true, Results: [] as T[], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+                }
+                if (params.EntityName === 'MJ: Users' || params.EntityName === 'MJ: User Roles') {
+                    return { Success: true, Results: [] as T[], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+                }
+                return (baseProvider as unknown as IRunViewProvider).RunView<T>(params, userArg);
+            },
+            async RunViews<T>(paramsList: Parameters<IRunViewProvider['RunViews']>[0], userArg?: UserInfo) {
+                return Promise.all(paramsList.map((p) => docProvider.RunView!(p, userArg)));
+            },
+        };
+
+        const mdStub = stubObject<IMetadataProvider>(docProvider);
+        const genuineActor = new UserInfo(mdStub, {
+            ID: SCOPED_ACTOR_ID,
+            Name: 'Genuine Actor',
+            Email: 'actor@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: SCOPED_ACTOR_ID, RoleID: ROLE_SHARED_CONTRIB, Role: 'Space Participant' })],
+        });
+        const systemUserInstance = new UserInfo(mdStub, {
+            ID: SYSTEM_ACTOR_ID,
+            Name: 'System',
+            Type: 'Owner',
+            IsActive: true,
+            UserRoles: [],
+        });
+
+        const makeItem = () => {
+            const item = createMockItem(mdStub);
+            Object.defineProperties(item, {
+                IsSaved: { value: true, writable: true },
+                ContextCurrentUser: { value: systemUserInstance, writable: true },
+                ID: { value: '88888888-2222-4222-8222-222222222222', writable: true },
+                SpaceID: { value: SPACE_ID, writable: true },
+                Band: { value: 'Shared', writable: true },
+                EntityID: { value: ARTIFACT_ENTITY_ID, writable: true },
+                RecordID: { value: `ID|${ARTIFACT_ID}`, writable: true },
+                PromotedAt: { value: null, writable: true },
+                PromotedByUserID: { value: null, writable: true },
+                Fields: {
+                    value: [
+                        { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                        { Name: 'Band', Dirty: false, Value: 'Shared', OldValue: 'Shared' },
+                        { Name: 'EntityID', Dirty: false, Value: ARTIFACT_ENTITY_ID, OldValue: ARTIFACT_ENTITY_ID },
+                        { Name: 'RecordID', Dirty: false, Value: `ID|${ARTIFACT_ID}`, OldValue: `ID|${ARTIFACT_ID}` },
+                        { Name: 'ArtifactVersionID', Dirty: true, Value: 'ver-2', OldValue: 'ver-1' },
+                    ],
+                    writable: true,
+                },
+            });
+            return item;
+        };
+
+        const usersDesc = Object.getOwnPropertyDescriptor(UserCache, 'Users');
+        let currentUsers: UserInfo[] = [genuineActor];
+        Object.defineProperty(UserCache, 'Users', {
+            configurable: true,
+            get: () => currentUsers,
+        });
+
+        try {
+            const res = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.UpdateSpaceDoc',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: SCOPED_ACTOR_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeItem()),
+            );
+            assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
+            assert.equal(observedActors.length, 1);
+            assert.equal(observedActors[0] instanceof UserInfo, true, 'Resolved actor must preserve UserInfo prototype');
+            assert.equal(observedActors[0]?.ID, SCOPED_ACTOR_ID);
+
+            // Unresolvable scoped actor fails cleanly instead of spreading System UserInfo
+            currentUsers = [];
+            const failRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.UpdateSpaceDoc',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: UNRESOLVED_ACTOR_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeItem()),
+            );
+            assert.equal(failRes.Success, false);
+            assert.match(failRes.Errors.map((e) => e.Message).join('; '), /scoped actor user could not be resolved/);
+        } finally {
+            ServerDriverRegistry.Instance.ResolveSpaceAndType = heldResolve;
+            if (usersDesc) {
+                Object.defineProperty(UserCache, 'Users', usersDesc);
+            }
+        }
     });
 });
 

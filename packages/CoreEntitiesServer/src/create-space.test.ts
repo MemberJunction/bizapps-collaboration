@@ -172,4 +172,24 @@ describe('making a space and its owner seat', () => {
         assert.match((await createSpace(started.provider, USER, { TypeID: TYPE_ID, Name: 'B' }) as { message: string }).message, /owner role/);
         assert.deepEqual(started.log, []);
     });
+
+    it('defaults AssistantIndexingPolicy to Included and ContactPrivacyLevel to Standard, honoring SpaceType defaults', async () => {
+        usual();
+        const defRes = providerFor({});
+        await createSpace(defRes.provider, USER, { TypeID: TYPE_ID, Name: 'Defaults' });
+        assert.equal(defRes.space['AssistantIndexingPolicy'], 'Included');
+        assert.equal(defRes.space['ContactPrivacyLevel'], 'Standard');
+
+        type = {
+            ID: TYPE_ID,
+            Name: 'Board',
+            IsActive: true,
+            DefaultAssistantIndexingPolicy: 'Self Only',
+            DefaultContactPrivacyLevel: 'Team Only',
+        };
+        const customRes = providerFor({});
+        await createSpace(customRes.provider, USER, { TypeID: TYPE_ID, Name: 'Custom Defaults' });
+        assert.equal(customRes.space['AssistantIndexingPolicy'], 'Self Only');
+        assert.equal(customRes.space['ContactPrivacyLevel'], 'Team Only');
+    });
 });

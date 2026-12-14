@@ -387,5 +387,45 @@ describe('a seat saved through its own validation', () => {
         const otherSeat = buildPrivacySeat(OWNER);
         assert.equal(await otherSeat.Save(), false);
         assert.match(lastRefusal, /only be updated by that member/);
+
+        // 4. Multi-field bypass attempt: Owner dirtying SyncSource or SpaceRoleTypeID alongside privacy field is STILL refused
+        const multiFieldSeat = buildPrivacySeat(OWNER);
+        (multiFieldSeat.Fields as Array<{ Name: string; Dirty: boolean; OldValue?: unknown; Value?: unknown }>).push(
+            { Name: 'SyncSource', Dirty: true, OldValue: null, Value: 'Teams' },
+        );
+        assert.equal(await multiFieldSeat.Save(), false);
+        assert.match(lastRefusal, /only be updated by that member/);
+
+        const multiRoleSeat = buildPrivacySeat(OWNER);
+        (multiRoleSeat.Fields as Array<{ Name: string; Dirty: boolean; OldValue?: unknown; Value?: unknown }>).push(
+            { Name: 'SpaceRoleTypeID', Dirty: true, OldValue: MEMBER_ROLE, Value: OWNER_ROLE },
+        );
+        assert.equal(await multiRoleSeat.Save(), false);
+        assert.match(lastRefusal, /only be updated by that member/);
+
+        // 5. Scope frame without userId fails closed for non-self caller
+        const framelessSeat = buildPrivacySeat('00000000-0000-0000-0000-000000000000');
+        const framelessSaved = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateContactPrivacy',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Space Members'],
+            },
+            () => framelessSeat.Save(),
+        );
+        assert.equal(framelessSaved, false);
+        assert.match(lastRefusal, /only be updated by that member/);
+
+        // 6. Removed seat refuses contact privacy edits even by self
+        const removedSeat = editedSeat({ Status: 'Removed', Band: 'Team', SpaceRoleTypeID: MEMBER_ROLE }, []);
+        Object.defineProperty(removedSeat, 'ContextCurrentUser', {
+            value: { ID: LEAVER, Name: 'Leaver', UserRoles: [] },
+            writable: true,
+        });
+        (removedSeat.Fields as Array<{ Name: string; Dirty: boolean; OldValue?: unknown; Value?: unknown }>).push(
+            { Name: 'HideContactEmailFromParticipants', Dirty: true, OldValue: false, Value: true },
+        );
+        assert.equal(await removedSeat.Save(), false);
+        assert.match(lastRefusal, /removed space seat/i);
     });
 });

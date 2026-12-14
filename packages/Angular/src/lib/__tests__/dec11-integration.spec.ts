@@ -19,7 +19,7 @@
  */
 // @vitest-environment jsdom
 import '@angular/compiler';
-import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, EventEmitter, NO_ERRORS_SCHEMA, type Type } from '@angular/core';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { BehaviorSubject, Subject } from 'rxjs';
@@ -96,6 +96,7 @@ import {
 import { CollaborationNoAccessComponent } from '../no-access.component.js';
 import { SpaceDetailsViewComponent } from '../space-details-view.component.js';
 import { CollabSpaceWorkWorkspaceComponent } from '../space-work-workspace.component.js';
+import { CollabContributedTabHostDirective } from '../contributed-tab-host.directive.js';
 import { CollaborationSectionResource } from '../collaboration-section.component.js';
 
 @Component({ selector: 'mjc-space-rail', standalone: true, template: '' })
@@ -635,12 +636,12 @@ describe('Dec 11 pure shell-state & agent-turn helpers', () => {
             displayName: 'Ada Owner',
             email: 'ada@acme.com',
             privacy: { ...createDefaultContactPrivacyPreferences(), hideContactOnMagicLink: true },
-            contactPrivacyMode: 'TeamOnly',
+            contactPrivacyMode: 'Team Only',
             notifications: createDefaultCollaborationNotificationPreferences(),
             calendar: createDefaultCalendarConnectionPreferences(),
         });
         expect(profile.hideContactOnMagicLink).toBe(true);
-        expect(profile.contactPrivacyMode).toBe('TeamOnly');
+        expect(profile.contactPrivacyMode).toBe('Team Only');
 
         const summary = buildBellStatusSummary(createDefaultCollaborationNotificationPreferences(), 3);
         expect(summary.optedInSpaceCount).toBe(3);
@@ -892,21 +893,26 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
     });
 
     it('routes MJ Docs saves through Collaboration.UpdateSpaceDoc and resolves per-version authors (F-P0-3)', async () => {
+        const DOC_ITEM_ID = 'dddd1111-1111-4111-8111-111111111101';
+        const DOC_ARTIFACT_ID = 'dddd2222-2222-4222-8222-222222222201';
+        const VER_1_ID = 'dddd3333-3333-4333-8333-333333333301';
+        const VER_2_ID = 'dddd3333-3333-4333-8333-333333333302';
+        const VER_3_ID = 'dddd3333-3333-4333-8333-333333333303';
         let updateShouldSucceed = true;
         const { currentUser, remoteOpCalls, notifySpy } = createHarnessProvider({
             runViewHandler: async (params) => {
                 if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
                     return {
                         Success: true,
-                        Results: [{ ID: 'item-doc-1', Band: 'Shared', Folder: 'Docs', ArtifactVersionID: 'ver-2' }],
+                        Results: [{ ID: DOC_ITEM_ID, Band: 'Shared', Folder: 'Docs', ArtifactVersionID: VER_2_ID }],
                     };
                 }
                 if (params.EntityName === 'MJ: Artifact Versions') {
                     return {
                         Success: true,
                         Results: [
-                            { ID: 'ver-2', ArtifactID: 'art-1', VersionNumber: 2, Content: '# V2', Description: 'Edit', UserID: OTHER_USER_ID, __mj_CreatedAt: '2026-12-13T12:00:00Z' },
-                            { ID: 'ver-1', ArtifactID: 'art-1', VersionNumber: 1, Content: '# V1', Description: 'Init', UserID: USER_ID, __mj_CreatedAt: '2026-12-12T12:00:00Z' },
+                            { ID: VER_2_ID, ArtifactID: DOC_ARTIFACT_ID, VersionNumber: 2, Content: '# V2', Description: 'Edit', UserID: OTHER_USER_ID, __mj_CreatedAt: '2026-12-13T12:00:00Z' },
+                            { ID: VER_1_ID, ArtifactID: DOC_ARTIFACT_ID, VersionNumber: 1, Content: '# V1', Description: 'Init', UserID: USER_ID, __mj_CreatedAt: '2026-12-12T12:00:00Z' },
                         ],
                     };
                 }
@@ -927,9 +933,9 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
                         Success: true,
                         Output: {
                             Success: true,
-                            SpaceItemID: 'item-doc-1',
-                            ArtifactID: 'art-1',
-                            ArtifactVersionID: 'ver-3',
+                            SpaceItemID: DOC_ITEM_ID,
+                            ArtifactID: DOC_ARTIFACT_ID,
+                            ArtifactVersionID: VER_3_ID,
                             VersionNumber: 3,
                             Title: 'Updated Charter.md',
                         },
@@ -948,7 +954,7 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         vi.spyOn(comp, 'canContribute', 'get').mockReturnValue(true);
 
         await comp.openSpaceDocEditor({
-            id: 'item-doc-1',
+            id: DOC_ITEM_ID,
             kind: 'doc',
             name: 'Charter.md',
             band: 'Shared',
@@ -956,7 +962,7 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
             who: 'Fallback User',
             when: 'Yesterday',
             tags: [],
-            artifactId: 'art-1',
+            artifactId: DOC_ARTIFACT_ID,
         });
 
         expect(comp.activeDocModel?.versions.map((v) => v.authorName)).toEqual([
@@ -965,13 +971,20 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         ]);
 
         await comp.onSaveDocNewVersion({
-            id: 'item-doc-1',
+            docId: DOC_ITEM_ID,
             title: 'Updated Charter.md',
             content: '# Updated content',
             changeNote: 'Added section 2',
         });
 
-        expect(remoteOpCalls.some((c) => c.operationKey === 'Collaboration.UpdateSpaceDoc')).toBe(true);
+        const updateCall = remoteOpCalls.find((c) => c.operationKey === 'Collaboration.UpdateSpaceDoc');
+        expect(updateCall).toBeDefined();
+        expect(updateCall?.input).toMatchObject({
+            SpaceItemID: DOC_ITEM_ID,
+            Title: 'Updated Charter.md',
+            Content: '# Updated content',
+            ChangeNote: 'Added section 2',
+        });
         expect(comp.activeDocModel?.versions[0].versionNumber).toBe(3);
         expect(notifySpy).toHaveBeenCalledWith('Saved v3.', 'success', 3000);
 
@@ -979,7 +992,7 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         updateShouldSucceed = false;
         notifySpy.mockClear();
         await comp.onSaveDocNewVersion({
-            id: 'item-doc-1',
+            docId: DOC_ITEM_ID,
             title: 'Should Fail',
             content: '# Bad',
             changeNote: 'Should not persist',
@@ -1023,7 +1036,7 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
                         UserID: OTHER_USER_ID,
                         User: 'Jordan OptOut',
                         HideContactEmailFromParticipants: true,
-                        ContactPrivacyMode: 'TeamOnly',
+                        ContactPrivacyMode: 'Team Only',
                         SpaceRoleTypeID: ROLE_CLIENT_ID,
                         Band: 'Shared',
                         Status: 'Active',
@@ -1055,14 +1068,14 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
             ...comp.userProfileState,
             showEmail: false,
             hideContactOnMagicLink: true,
-            contactPrivacyMode: 'TeamOnly',
+            contactPrivacyMode: 'Team Only',
         });
 
         const privacyCall = remoteOpCalls.find((c) => c.operationKey === 'Collaboration.UpdateContactPrivacy');
         expect(privacyCall).toBeDefined();
         expect(privacyCall?.input).toMatchObject({
             HideContactEmailFromParticipants: true,
-            ContactPrivacyMode: 'TeamOnly',
+            ContactPrivacyMode: 'Team Only',
             ApplyToAllSpaces: true,
             Patch: {
                 shareEmail: false,
@@ -1271,5 +1284,503 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         const postMsgCall = gqlCalls.find((c) => c.query.includes('PostSpaceMessage'));
         expect((postMsgCall?.variables['input'] as { Text?: string }).Text).toContain('**Jordan:** Confirm delivery milestone for Clause 4');
         expect(comp.activeConversationId).toBe(BRANCHED_CONV_ID);
+    });
+
+    it('forwards MeetingDrawerRequested with PascalCase Id from CollabContributedTabHostDirective and drops lowercase id (REQ #7)', async () => {
+        class DrawerTabStub {
+            public MeetingDrawerRequested = new EventEmitter<CollabMeetingDrawerItem | { id: string; title: string }>();
+        }
+        Component({
+            standalone: true,
+            selector: 'drawer-tab-stub',
+            template: '<div>stub</div>',
+            outputs: ['MeetingDrawerRequested'],
+        })(DrawerTabStub);
+
+        class DrawerHostShell {
+            public ComponentType: Type<DrawerTabStub> = DrawerTabStub;
+            public Received: CollabMeetingDrawerItem[] = [];
+        }
+        Component({
+            standalone: true,
+            selector: 'drawer-host-shell',
+            imports: [CollabContributedTabHostDirective],
+            template: `
+                <ng-container
+                    [mjcContributedTabHost]="ComponentType"
+                    (MeetingDrawerRequested)="Received.push($event)"
+                ></ng-container>
+            `,
+        })(DrawerHostShell);
+
+        const fixture = TestBed.createComponent(DrawerHostShell);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const tabEl = fixture.debugElement.query((de) => de.componentInstance instanceof DrawerTabStub);
+        expect(tabEl).not.toBeNull();
+        const stub = tabEl.componentInstance as DrawerTabStub;
+
+        // Invalid lowercase payload is ignored cleanly
+        stub.MeetingDrawerRequested.emit({ id: 'lowercase-only', title: 'Should Ignore' });
+        expect(fixture.componentInstance.Received).toHaveLength(0);
+
+        // Valid PascalCase CollabMeetingDrawerItem is forwarded
+        const validItem: CollabMeetingDrawerItem = {
+            Id: 'mtg-pascal-1',
+            Title: 'Q4 Audit Review',
+            IsUpcoming: true,
+            LocationKind: 'Microsoft Teams',
+            Band: 'Shared',
+            WhenLabel: 'Dec 18 · 10:00 AM',
+            HostName: 'Ada Owner',
+            Agenda: [],
+        };
+        stub.MeetingDrawerRequested.emit(validItem);
+        expect(fixture.componentInstance.Received).toEqual([validItem]);
+    });
+
+    it('isolates Client Preview across Quick Jump, Left Rail, Bell homeTasks, Overview NeedsYouItems, Data grants, and Notes (REQ #8)', () => {
+        createHarnessProvider();
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
+        vi.spyOn(CollaborationEngineBase.Instance, 'SpaceTypeById').mockImplementation((id: string) => {
+            if (id === TYPE_STAFF_ID) {
+                return {
+                    ID: TYPE_STAFF_ID,
+                    Name: 'Internal Ops',
+                    Configuration: JSON.stringify({ Seats: { Audience: 'StaffOnly' } }),
+                } as ReturnType<typeof CollaborationEngineBase.Instance.SpaceTypeById>;
+            }
+            return {
+                ID: TYPE_STD_ID,
+                Name: 'Client Space',
+                Configuration: null,
+            } as ReturnType<typeof CollaborationEngineBase.Instance.SpaceTypeById>;
+        });
+
+        comp.isLoading = false;
+        comp.hasAccess = true;
+        comp.activeView = 'space';
+        comp.activeTab = 'Overview';
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.rawSpaces = [
+            { ID: SPACE_1_ID, Name: 'Client Engagement', SpaceTypeID: TYPE_STD_ID },
+            { ID: SPACE_2_ID, Name: 'Internal Practice', SpaceTypeID: TYPE_STAFF_ID },
+        ];
+        comp.spaces = [
+            { id: SPACE_1_ID, name: 'Client Engagement', iconClass: 'fa-solid fa-compass', color: '', level: 0, isStarred: false, unread: false, isLocked: false },
+            { id: SPACE_2_ID, name: 'Internal Practice', iconClass: 'fa-solid fa-lock', color: '', level: 0, isStarred: false, unread: false, isLocked: false },
+        ];
+        comp.overviewNeedsYou = [{ id: 'ny-1', variant: 'warn', title: 'Approve seat', subtitle: 'Waiting', actionLabel: 'Review' }];
+        comp.spaceTasks = [
+            { id: 'aaaa1111-0000-4000-8000-000000000001', name: 'Shared task', status: 'Open', priority: 'Medium', band: 'Shared' },
+            { id: 'aaaa2222-0000-4000-8000-000000000002', name: 'Internal team task', status: 'Open', priority: 'High', band: 'Team' },
+        ];
+        comp.homeOpenTaskList = [
+            { TaskID: 'aaaa1111-0000-4000-8000-000000000001', Name: 'Shared task', Status: 'Open', Priority: 'Medium', DueAt: null, SpaceID: SPACE_1_ID, SpaceName: 'Client Engagement' },
+            { TaskID: 'aaaa2222-0000-4000-8000-000000000002', Name: 'Internal team task', Status: 'Open', Priority: 'High', DueAt: null, SpaceID: SPACE_1_ID, SpaceName: 'Client Engagement' },
+            { TaskID: 'aaaa3333-0000-4000-8000-000000000003', Name: 'StaffOnly space task', Status: 'Open', Priority: 'High', DueAt: null, SpaceID: SPACE_2_ID, SpaceName: 'Internal Practice' },
+        ];
+        comp.spaceNotes = [
+            { id: 'note-shared', title: 'Client Summary', body: 'Public', band: 'Shared', visibility: 'Space', authorUserId: USER_ID, authorName: 'Ada', updatedLabel: 'Now', isMine: true, canPromote: false, isPinned: false },
+            { id: 'note-team', title: 'Staff Prep', body: 'Team', band: 'Team', visibility: 'Space', authorUserId: USER_ID, authorName: 'Ada', updatedLabel: 'Now', isMine: true, canPromote: true, isPinned: false },
+            { id: 'note-priv', title: 'Personal Note', body: 'Private', band: 'Shared', visibility: 'Private', authorUserId: USER_ID, authorName: 'Ada', updatedLabel: 'Now', isMine: true, canPromote: false, isPinned: false },
+        ];
+
+        comp['rememberConfiguration'](
+            SPACE_1_ID.toLowerCase(),
+            JSON.stringify({
+                Settings: {},
+                Audience: 'StaffAndParticipants',
+                Grants: {
+                    Agent: [],
+                    Action: [],
+                    View: [],
+                    Dashboard: [],
+                    Component: [],
+                    KnowledgeSource: [],
+                    Query: [
+                        { GrantID: 'g-shared', Kind: 'Query', TargetEntityID: 'e1', TargetRecordID: 'r1', Label: 'Client Metrics', Band: 'Shared', IsDefault: false, Sequence: 0, Bindings: {}, Settings: null, Level: 'Space', LevelID: SPACE_1_ID },
+                        { GrantID: 'g-team', Kind: 'Query', TargetEntityID: 'e1', TargetRecordID: 'r2', Label: 'Margin Report', Band: 'Team', IsDefault: false, Sequence: 1, Bindings: {}, Settings: null, Level: 'Space', LevelID: SPACE_1_ID },
+                    ],
+                },
+                DefaultAgentGrantID: null,
+                DataReach: [],
+                Chain: [],
+                ReplacedKinds: [],
+            }),
+            true,
+        );
+        comp['refreshDataEntries'](SPACE_1_ID);
+        comp.selectedDataGrantId = 'g-team';
+        fixture.detectChanges();
+
+        // Staff sees both spaces, all bell tasks, Team + Shared data grants, Team + Private notes, and Overview NeedsYouItems
+        expect(comp.quickJumpResults.filter((r) => r.category === 'space').map((r) => r.spaceId)).toEqual([SPACE_1_ID, SPACE_2_ID]);
+        expect(comp.visibleRailSpaces.map((s) => s.id)).toEqual([SPACE_1_ID, SPACE_2_ID]);
+        expect(comp.bellNotificationItems.filter((i) => i.id.startsWith('task:')).map((i) => i.itemId)).toHaveLength(3);
+        expect(comp.dataEntries.map((e) => e.grantId)).toEqual(['g-shared', 'g-team']);
+        expect(comp.visibleSpaceNotes.map((n) => n.id)).toEqual(['note-shared', 'note-team', 'note-priv']);
+        const overviewBefore = fixture.debugElement.query((de) => de.name === 'mjc-space-overview');
+        const overviewBeforeInst = overviewBefore?.componentInstance as
+            | { NeedsYouItems?: ReadonlyArray<{ id: string }> }
+            | undefined;
+        expect(overviewBeforeInst?.NeedsYouItems?.map((i) => i.id)).toEqual(['ny-1']);
+        expect((overviewBefore?.nativeElement as HTMLElement | undefined)?.textContent).toContain('Approve seat');
+
+        // Toggle Client Preview -> ALL 5 shell surfaces strip Team & StaffOnly items!
+        comp.toggleClientPreview();
+        fixture.detectChanges();
+
+        expect(comp.quickJumpResults.filter((r) => r.category === 'space').map((r) => r.spaceId)).toEqual([SPACE_1_ID]);
+        expect(comp.visibleRailSpaces.map((s) => s.id)).toEqual([SPACE_1_ID]);
+        expect(comp.bellNotificationItems.filter((i) => i.id.startsWith('task:')).map((i) => i.itemId)).toEqual([
+            'aaaa1111-0000-4000-8000-000000000001',
+        ]);
+        expect(comp.dataEntries.map((e) => e.grantId)).toEqual(['g-shared']);
+        expect(comp.selectedDataGrantId).toBeNull();
+        expect(comp.visibleSpaceNotes.map((n) => n.id)).toEqual(['note-shared']);
+        const overviewAfter = fixture.debugElement.query((de) => de.name === 'mjc-space-overview');
+        const overviewAfterInst = overviewAfter?.componentInstance as
+            | { NeedsYouItems?: ReadonlyArray<{ id: string }> }
+            | undefined;
+        expect(overviewAfterInst?.NeedsYouItems).toEqual([]);
+        expect((overviewAfter?.nativeElement as HTMLElement | undefined)?.textContent).not.toContain('Approve seat');
+    });
+
+    it('drops stale in-flight Space Assistant replies on Client Preview toggle, space switch, and destroy; retries empty poll 0 (REQ #8, Smaller #9)', async () => {
+        const ASSISTANT_CONV_UUID = '88888888-2222-4222-8222-222222222222';
+        const REPLY_ID = '77777777-3333-4333-8333-333333333333';
+        let resolveTurn!: (val: Record<string, object | null | undefined>) => void;
+        let pollAttempt = 0;
+
+        const { currentUser } = createHarnessProvider({
+            runViewHandler: async (params) => {
+                if (params.EntityName === 'MJ: Conversation Details') {
+                    pollAttempt += 1;
+                    if (pollAttempt === 1) {
+                        // Poll 0 returns no row yet — must NOT abort early!
+                        return { Success: true, Results: [] };
+                    }
+                    return {
+                        Success: true,
+                        Results: [{ ID: REPLY_ID, Message: 'Delayed Team-grounded answer', Status: 'Complete' }],
+                    };
+                }
+                return { Success: true, Results: [] };
+            },
+            gqlHandler: (query) => {
+                if (query.includes('CreateSpaceConversation')) {
+                    return Promise.resolve({ CreateSpaceConversation: { Success: true, ConversationID: ASSISTANT_CONV_UUID } });
+                }
+                if (query.includes('GetSpaceChatHostRules')) {
+                    return Promise.resolve({ GetSpaceChatHostRules: { Success: true, DefaultAgentID: AGENT_ID } });
+                }
+                if (query.includes('ExecuteSpaceChatTurn')) {
+                    return new Promise<Record<string, object | null | undefined>>((resolve) => {
+                        resolveTurn = resolve;
+                    });
+                }
+                return Promise.resolve({});
+            },
+        });
+
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.rawSpaces = [{ ID: SPACE_1_ID, Name: 'Space One', SpaceTypeID: TYPE_STD_ID }];
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
+
+        // 1. Start in-flight Assistant turn, then toggle Client Preview BEFORE turn finishes
+        const pendingTurn = comp.onAssistantMessageSent({
+            Text: 'Give me internal notes',
+            SpaceId: SPACE_1_ID,
+            ScopeMode: 'this-space',
+            ClientSafeMode: false,
+            PlanFirst: false,
+        });
+
+        await new Promise((r) => setTimeout(r, 10));
+        expect(typeof resolveTurn).toBe('function');
+
+        comp.toggleClientPreview();
+        resolveTurn({
+            ExecuteSpaceChatTurn: {
+                Success: true,
+                ReplyDetailIDs: [REPLY_ID],
+                AgentRunID: 'run-stale',
+                CitationsJSON: '[]',
+            },
+        });
+        await pendingTurn;
+
+        // Stale Team-grounded reply MUST NOT be appended after Client Preview toggled
+        expect(comp.assistantMessages).toEqual([]);
+        expect(comp.isAssistantSending).toBe(false);
+
+        // 2. Retry poll 0 when !row via loadAssistantReplyDetail and clean up on ngOnDestroy
+        vi.useFakeTimers();
+        try {
+            pollAttempt = 0;
+            const gen = comp['assistantTurnGeneration'];
+            const pollPromise = comp['loadAssistantReplyDetail'](ASSISTANT_CONV_UUID, REPLY_ID, gen);
+            await vi.advanceTimersByTimeAsync(1000);
+            const row = await pollPromise;
+            expect(row?.ID).toBe(REPLY_ID);
+            expect(pollAttempt).toBe(2);
+
+            // Destroy cancels an in-flight poll immediately
+            pollAttempt = 0;
+            const destroyedPoll = comp['loadAssistantReplyDetail'](ASSISTANT_CONV_UUID, REPLY_ID, comp['assistantTurnGeneration']);
+            comp.ngOnDestroy();
+            const cancelledRow = await destroyedPoll;
+            expect(cancelledRow).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('syncs Patch.Digest from emailCadence, skips UpdateContactPrivacy when privacy is unchanged, and passes viewerIsMagicLink (Smaller #1, #2b, #15)', async () => {
+        const { currentUser, remoteOpCalls } = createHarnessProvider();
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.rawSpaces = [{ ID: SPACE_1_ID, Name: 'Client Space', SpaceTypeID: TYPE_STD_ID, ContactPrivacyLevel: 'Standard' }];
+
+        // 1. Toggle ONLY emailCadence -> UpdateContactPrivacy must NOT be called, and Patch.Digest syncs
+        await comp.onUserProfileChanged({
+            ...comp.userProfileState,
+            emailCadence: 'weekly',
+        });
+        expect(remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.UpdateContactPrivacy')).toHaveLength(0);
+        const notifCalls = remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.UpdateNotificationPreferences');
+        expect(notifCalls).toHaveLength(1);
+        expect((notifCalls[0].input as { Patch?: { Digest?: { Enabled: boolean; Cadence?: string } } }).Patch?.Digest).toEqual({
+            Enabled: true,
+            Cadence: 'Weekly',
+        });
+
+        await comp.onUserProfileChanged({
+            ...comp.userProfileState,
+            emailCadence: 'off',
+        });
+        const notifOff = remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.UpdateNotificationPreferences')[1];
+        expect((notifOff.input as { Patch?: { Digest?: { Enabled: boolean } } }).Patch?.Digest).toEqual({ Enabled: false });
+
+        // 2. Magic link anonymous viewer masks target with hideContactOnMagicLink=true (Smaller #2b)
+        const magicUser = new UserInfo(undefined, {
+            ID: USER_ID,
+            Name: 'Guest Magic',
+            Email: 'guest@client.com',
+            Type: 'User',
+            UserRoles: [],
+        });
+        magicUser.IsMagicLinkAnonymous = true;
+        comp.currentUser = magicUser;
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(false);
+
+        comp['applySpaceMembersResult'](
+            SPACE_1_ID,
+            {
+                Success: true,
+                Results: [
+                    {
+                        ID: 'seat-other-magic',
+                        SpaceID: SPACE_1_ID,
+                        UserID: OTHER_USER_ID,
+                        User: 'Jordan Staff',
+                        HideContactEmailFromParticipants: false,
+                        ContactPrivacyMode: 'Inherit',
+                        SpaceRoleTypeID: ROLE_OWNER_ID,
+                        Band: 'Shared',
+                        Status: 'Active',
+                        __mj_CreatedAt: '2026-12-01',
+                    },
+                ],
+            },
+            [{ id: SPACE_1_ID, name: 'Client Space' }],
+            [{ ID: OTHER_USER_ID, Email: 'jordan@firm.com', UserImageURL: '' }],
+            [],
+        );
+
+        const maskedForMagic = comp.spaceMembers.find((m) => m.userId === OTHER_USER_ID);
+        expect(maskedForMagic?.email).toBe('');
+        expect(maskedForMagic?.hideContactEmail).toBe(true);
+    });
+
+    it('persists/maps KPI description/ownerName/dueDate, queries canonical ID|taskId in loadMissingOptedInTaskMetadata, guards ExtraFilter UUIDs, gates SetActiveAiDocVersion, and scopes Bell watermarks (Smaller #3b, #4, #5, #14, #15)', async () => {
+        const TASK_UUID = 'eeee1111-1111-4111-8111-111111111101';
+        const SPACE_3_ID = '33333333-1111-4111-8111-111111111103';
+        const recordedFilters: Array<{ entity: string; filter: string }> = [];
+
+        const { currentUser, remoteOpCalls } = createHarnessProvider({
+            runViewHandler: async (params) => {
+                recordedFilters.push({ entity: params.EntityName, filter: params.ExtraFilter ?? '' });
+                if (params.EntityName === 'MJ_BizApps_Tasks: Tasks') {
+                    return { Success: true, Results: [{ ID: TASK_UUID, Name: 'Cross-space deliverable', DueAt: '2026-12-31' }] };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    return { Success: true, Results: [{ SpaceID: SPACE_2_ID, RecordID: `ID|${TASK_UUID.toUpperCase()}` }] };
+                }
+                return { Success: true, Results: [] };
+            },
+        });
+
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.rawSpaces = [
+            { ID: SPACE_1_ID, Name: 'Space One', SpaceTypeID: TYPE_STD_ID },
+            { ID: SPACE_2_ID, Name: 'Space Two', SpaceTypeID: TYPE_STD_ID },
+            { ID: SPACE_3_ID, Name: 'Space Three', SpaceTypeID: TYPE_STD_ID },
+        ];
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
+        vi.spyOn(comp, 'canContribute', 'get').mockReturnValue(true);
+
+        // Smaller #3b: KPI metadata preserved in onPriorityKpiCreated and mapSpacePrioritiesToWidgetModels
+        await comp.onPriorityKpiCreated({
+            Title: 'Gross Margin',
+            Description: 'Target engagement margin',
+            Group: 'Finance',
+            Current: 42,
+            Target: 50,
+            Prefix: '',
+            Suffix: '%',
+            Band: 'Shared',
+            OwnerName: 'Ada Owner',
+            DueDate: '2026-12-31',
+        });
+        const kpiSave = remoteOpCalls.find((c) => c.operationKey === 'Collaboration.SaveSpacePriorityOrKpi');
+        expect((kpiSave?.input as { Metric?: Record<string, string | number> }).Metric).toMatchObject({
+            title: 'Gross Margin',
+            description: 'Target engagement margin',
+            ownerName: 'Ada Owner',
+            dueDate: '2026-12-31',
+        });
+        const mapped = mapSpacePrioritiesToWidgetModels(
+            {
+                metrics: [
+                    {
+                        id: 'kpi-1',
+                        title: 'Gross Margin',
+                        description: 'Target engagement margin',
+                        group: 'Finance',
+                        current: 42,
+                        target: 50,
+                        prefix: '',
+                        suffix: '%',
+                        band: 'Shared',
+                        ownerName: 'Ada Owner',
+                        dueDate: '2026-12-31',
+                        updatedAtIso: '2026-12-13T12:00:00Z',
+                    },
+                ],
+                priorities: [],
+            },
+            [],
+            true,
+        );
+        expect(mapped.metrics[0]).toMatchObject({
+            Description: 'Target engagement margin',
+            OwnerName: 'Ada Owner',
+            DueDate: '2026-12-31',
+        });
+
+        // Smaller #4: loadMissingOptedInTaskMetadata queries Space Items with both ID|<uuid> and bare <uuid>
+        comp.notificationPrefs = {
+            ...createDefaultCollaborationNotificationPreferences(),
+            optedInTaskIds: [TASK_UUID],
+        };
+        await comp['loadMissingOptedInTaskMetadata']();
+        const spaceItemFilter = recordedFilters.find((f) => f.entity === 'MJ_BizApps_Collaboration: Space Items')?.filter ?? '';
+        expect(spaceItemFilter).toContain(`'ID|${TASK_UUID}'`);
+        expect(spaceItemFilter).toContain(`'${TASK_UUID}'`);
+        expect(comp.profileOptedInTasks[0]?.spaceId).toBe(SPACE_2_ID);
+        expect(comp.profileOptedInTasks[0]?.spaceName).toBe('Space Two');
+
+        // Smaller #5: openSpaceDocEditor rejects non-UUID IDs before building ExtraFilter
+        const filtersBeforeBadDoc = recordedFilters.length;
+        await comp.openSpaceDocEditor({
+            id: "bad' OR '1'='1",
+            kind: 'doc',
+            name: 'Inject.md',
+            band: 'Shared',
+            folder: 'Docs',
+            who: 'Ada',
+            when: 'Now',
+            artifactId: "art' OR '1'='1",
+        });
+        expect(recordedFilters.length).toBe(filtersBeforeBadDoc);
+
+        // Smaller #14: onSetActiveAiDocVersion refuses when !effectiveCanContribute
+        comp.activeDocSpaceItemId = 'item-1';
+        comp['activeDocVersionIdsByNumber'].set(1, 'ver-1');
+        comp.activeDocModel = {
+            id: 'item-1',
+            artifactId: 'art-1',
+            title: 'Doc',
+            folder: 'Docs',
+            band: 'Shared',
+            content: 'Body',
+            lastSavedBy: 'Ada',
+            lastSavedWhen: 'Now',
+            activeAiVersionNumber: 2,
+            versions: [],
+        };
+        comp.isClientPreview = true;
+        await comp.onSetActiveAiDocVersion(1);
+        expect(remoteOpCalls.some((c) => c.operationKey === 'Collaboration.SetActiveArtifactVersionForAI')).toBe(false);
+
+        // Smaller #15: onBellMarkAllRead only advances watermark for spaces with unread notices, NOT all spaces in rawSpaces
+        comp.isClientPreview = false;
+        comp.overviewNeedsYou = [];
+        comp.homeInvitations = [];
+        comp.spaceNotices = [
+            {
+                ID: 'n-unread',
+                SpaceID: SPACE_1_ID,
+                ActorUserID: USER_ID,
+                EventKind: 'Mention',
+                Band: 'Shared',
+                Title: 'Ping',
+                Body: 'Hi',
+                TargetEntityID: null,
+                TargetRecordID: null,
+                MetadataJSON: null,
+                EventTimestamp: '2026-12-13T10:00:00Z',
+                IsUnread: true,
+            },
+            {
+                ID: 'n-read',
+                SpaceID: SPACE_2_ID,
+                ActorUserID: USER_ID,
+                EventKind: 'Mention',
+                Band: 'Shared',
+                Title: 'Old ping',
+                Body: 'Old',
+                TargetEntityID: null,
+                TargetRecordID: null,
+                MetadataJSON: null,
+                EventTimestamp: '2026-12-12T10:00:00Z',
+                IsUnread: false,
+            },
+        ];
+        await comp.onBellMarkAllRead();
+        const watermarkCalls = remoteOpCalls
+            .filter((c) => c.operationKey === 'Collaboration.AdvanceSpaceNoticeWatermark')
+            .map((c) => (c.input as { SpaceID: string }).SpaceID);
+        expect(watermarkCalls).toEqual([SPACE_1_ID]);
+        expect(watermarkCalls).not.toContain(SPACE_2_ID);
+        expect(watermarkCalls).not.toContain(SPACE_3_ID);
     });
 });

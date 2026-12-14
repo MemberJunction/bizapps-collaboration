@@ -33,16 +33,16 @@ export interface MemberSnapshot {
     role: RoleFlags;
 }
 
-export type AssistantIndexingPolicy = 'in' | 'self' | 'off';
+export type AssistantIndexingPolicy = 'Included' | 'Self Only' | 'Excluded';
 
 export function normalizeAssistantIndexingPolicy(raw: string | null | undefined): AssistantIndexingPolicy {
     if (typeof raw !== 'string') {
-        return 'in';
+        return 'Included';
     }
     const normalized = raw.trim().toLowerCase();
-    if (normalized === 'off') return 'off';
-    if (normalized === 'self') return 'self';
-    return 'in';
+    if (normalized === 'off' || normalized === 'excluded') return 'Excluded';
+    if (normalized === 'self' || normalized === 'self only') return 'Self Only';
+    return 'Included';
 }
 
 export interface SpaceNode {
@@ -51,7 +51,7 @@ export interface SpaceNode {
     inheritsMembership: boolean;
     ownerId: string;
     agentRetrieval: AgentRetrieval;
-    assistantIndexingPolicy?: AssistantIndexingPolicy | null;
+    assistantIndexingPolicy?: AssistantIndexingPolicy | 'in' | 'self' | 'off' | null;
     allowParentAssignees?: boolean;
     /** When the space entered a terminal status; null while it has not. */
     closedAt?: string | Date | null;
@@ -893,7 +893,7 @@ export function agentMayQuote(input: {
     while (current && !seen.has(idKey(current.id))) {
         if (
             current.agentRetrieval === 'ExcludedEntirely' ||
-            normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'off'
+            normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Excluded'
         ) {
             return false;
         }
@@ -905,7 +905,7 @@ export function agentMayQuote(input: {
     while (current && idKey(current.id) !== idKey(input.askedFromSpaceId) && !between.has(idKey(current.id))) {
         if (
             current.agentRetrieval === 'ExcludedFromParentScope' ||
-            normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'self'
+            normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Self Only'
         ) {
             return false;
         }

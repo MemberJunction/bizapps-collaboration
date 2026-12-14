@@ -1,5 +1,6 @@
-import { BaseEntity, BaseEntityResult, CompositeKey, EntityPermissionType, LogError, RunView, ServerOperationScopeManager, ValidationErrorInfo, ValidationErrorType, type IMetadataProvider, type TransactionGroupBase, type UserInfo, type ValidationResult } from '@memberjunction/core';
-import { RegisterClass, EscapeSQLString } from '@memberjunction/global';
+import { BaseEntity, BaseEntityResult, CompositeKey, EntityPermissionType, LogError, RunView, ServerOperationScopeManager, UserInfo, UserRoleInfo, ValidationErrorInfo, ValidationErrorType, type IMetadataProvider, type TransactionGroupBase, type ValidationResult } from '@memberjunction/core';
+import { RegisterClass, EscapeSQLString, UUIDsEqual } from '@memberjunction/global';
+import { UserCache } from '@memberjunction/generic-database-provider';
 import { MJFileEntity } from '@memberjunction/core-entities';
 import { ContentUploadIngestor } from '@memberjunction/content-pipeline';
 import { FileStorageEngine } from '@memberjunction/storage';
@@ -108,12 +109,31 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         if (!user || !caller || !spaceId) {
             return fail(result, 'Item change refused: the signer and the space must be real ids.');
         }
+        let effectiveActorUser = user;
+        let effectiveCallerId = caller;
+        const activeDocOpFrame = !ServerOperationScopeManager.Instance.IsInDirectClientCrud()
+            ? ServerOperationScopeManager.Instance.GetActiveOperationFrame(SHARE_CHECK_DOC_OPERATION_KEYS, ENTITY)
+            : undefined;
+        if (activeDocOpFrame?.userId) {
+            const scopedActorId = parseUuid(activeDocOpFrame.userId);
+            if (!scopedActorId) {
+                return fail(result, 'Item change refused: the scoped actor user id is not valid.');
+            }
+            if (!UUIDsEqual(caller, scopedActorId)) {
+                const resolvedActor = await resolveEffectiveDocOpActorUser(this, user, scopedActorId);
+                if (!resolvedActor) {
+                    return fail(result, 'Item change refused: the scoped actor user could not be resolved.');
+                }
+                effectiveActorUser = resolvedActor;
+                effectiveCallerId = scopedActorId;
+            }
+        }
         const filesEntity = asMetadata(this.ProviderToUse)?.EntityByName('MJ: Files');
-        const isFile = !!filesEntity && !!this.EntityID && this.EntityID.toLowerCase() === filesEntity.ID.toLowerCase();
+        const isFile = !!filesEntity && !!this.EntityID && UUIDsEqual(this.EntityID, filesEntity.ID);
         if (isFile) {
             const isNewFilePointer = !this.IsSaved || this.Fields.some((f) => f.Dirty && (f.Name === 'EntityID' || f.Name === 'RecordID'));
             if (isNewFilePointer && !vouchedItems.has(this)) {
-                const isExternal = await isExternalUrlFile(this, user);
+                const isExternal = await isExternalUrlFile(this, effectiveActorUser);
                 if (!isExternal) {
                     return fail(result, 'Item change refused: file items must be created through space upload.');
                 }
@@ -125,21 +145,6 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             return fail(result, 'Item change refused: the saved space id is not valid.');
         }
         const previousBand = this.Fields.find((field) => field.Name === 'Band')?.OldValue as Band | null | undefined;
-        let effectiveActorUser = user;
-        let effectiveCallerId = caller;
-        const activeDocOpFrame = !ServerOperationScopeManager.Instance.IsInDirectClientCrud()
-            ? ServerOperationScopeManager.Instance.GetActiveOperationFrame(SHARE_CHECK_DOC_OPERATION_KEYS, ENTITY)
-            : undefined;
-        if (activeDocOpFrame?.userId) {
-            const scopedActorId = parseUuid(activeDocOpFrame.userId);
-            if (scopedActorId && scopedActorId.toLowerCase() !== caller.toLowerCase()) {
-                effectiveCallerId = scopedActorId;
-                effectiveActorUser = {
-                    ...user,
-                    ID: scopedActorId,
-                } as NonNullable<SpaceItemEntityServer['ContextCurrentUser']>;
-            }
-        }
         let context;
         try {
             context = await loadWriteContext(this, effectiveActorUser, spaceId, null);
@@ -147,10 +152,10 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             return fail(result, error instanceof Error ? error.message : 'Item change refused: the space could not be read completely.');
         }
         let spaces = context.spaces;
-        if (previousSpace && previousSpace !== spaceId && parseUuid(previousSpace)) {
+        if (previousSpace && !UUIDsEqual(previousSpace, spaceId) && parseUuid(previousSpace)) {
             try {
                 const previous = await loadWriteContext(this, effectiveActorUser, previousSpace, null);
-                spaces = [...spaces, ...previous.spaces.filter((space) => !spaces.some((have) => have.id === space.id))];
+                spaces = [...spaces, ...previous.spaces.filter((space) => !spaces.some((have) => UUIDsEqual(have.id, space.id)))];
                 context.memberships.push(...previous.memberships);
             } catch (error) {
                 return fail(result, error instanceof Error ? error.message : 'Item change refused: the previous space could not be read.');
@@ -180,7 +185,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             this.RecordID = canonical;
         }
         const targetEntityMeta = asMetadata(this.ProviderToUse)?.Entities?.find(
-            (e) => e.ID.toLowerCase() === (this.EntityID ?? '').toLowerCase()
+            (e) => UUIDsEqual(e.ID, this.EntityID)
         );
         const readable = await callerCanReadTarget(this, effectiveActorUser);
         if (!readable) {
@@ -214,7 +219,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                     providerMeta,
                     transcriptOrNoteEntity,
                     this.RecordID,
-                    user
+                    effectiveActorUser
                 );
                 if (!ownership.ok) {
                     return fail(result, ownership.message);
@@ -263,7 +268,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 }
             }
         }
-        const parented = await filedTaskHasParent(this, user);
+        const parented = await filedTaskHasParent(this, effectiveActorUser);
         if (parented) {
             return fail(result, 'Item change refused: a subtask cannot be filed as a space root.');
         }
@@ -294,7 +299,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             const oldValues = reading.oldValues;
 
             const driverValidation = await spaceInfo.driver.ValidateItemChange({
-                ...(await driverBaseContext(this.ProviderToUse, user, spaceInfo.space, spaceInfo.spaceType, spaceInfo.configuration)),
+                ...(await driverBaseContext(this.ProviderToUse, effectiveActorUser, spaceInfo.space, spaceInfo.spaceType, spaceInfo.configuration)),
                 item: this,
                 kind: itemKind,
                 oldValues,
@@ -929,6 +934,89 @@ async function invalidateIncompatibleSourceReceipts(
                 r.TransactionGroup = null;
             }
         }
+    }
+}
+
+async function resolveEffectiveDocOpActorUser(
+    entity: SpaceItemEntityServer,
+    user: UserInfo,
+    scopedActorId: string,
+): Promise<UserInfo | null> {
+    if (UUIDsEqual(user.ID, scopedActorId)) {
+        return user;
+    }
+    const cached = (UserCache.Users ?? []).find((u) => UUIDsEqual(u?.ID, scopedActorId));
+    if (cached) {
+        return cached;
+    }
+    const providerMeta = asMetadata(entity.ProviderToUse);
+    if (!providerMeta) {
+        return null;
+    }
+    let sysUser: UserInfo | null = null;
+    try {
+        sysUser = await requireSystemUser(entity);
+    } catch {
+        sysUser = null;
+    }
+    if (!sysUser) {
+        return null;
+    }
+    try {
+        const escapedId = EscapeSQLString(scopedActorId);
+        const [userRes, rolesRes] = await RunView.FromMetadataProvider(providerMeta).RunViews(
+            [
+                {
+                    EntityName: 'MJ: Users',
+                    ExtraFilter: `ID = '${escapedId}'`,
+                    Fields: ['ID', 'Name', 'Email', 'Type', 'IsActive'],
+                    MaxRows: 1,
+                    ResultType: 'simple',
+                },
+                {
+                    EntityName: 'MJ: User Roles',
+                    ExtraFilter: `UserID = '${escapedId}'`,
+                    Fields: ['ID', 'UserID', 'RoleID', 'Role'],
+                    MaxRows: 100, // row-cap-ok: bounded by single user's roles
+                    ResultType: 'simple',
+                },
+            ],
+            sysUser,
+        );
+        const userRows = (userRes?.Results ?? []) as Array<{
+            ID: string;
+            Name?: string | null;
+            Email?: string | null;
+            Type?: string | null;
+            IsActive?: boolean | null;
+        }>;
+        const row = userRows[0];
+        if (!userRes?.Success || !row || row.IsActive === false) {
+            return null;
+        }
+        const roleRows = rolesRes?.Success
+            ? ((rolesRes.Results ?? []) as Array<{ ID?: string; UserID?: string; RoleID?: string; Role?: string | null }>)
+            : [];
+        const userRoles = roleRows.map(
+            (r) =>
+                new UserRoleInfo({
+                    ID: r.ID,
+                    UserID: r.UserID ?? row.ID,
+                    RoleID: r.RoleID,
+                    Role: r.Role ?? undefined,
+                }),
+        );
+        return new UserInfo(providerMeta, {
+            ID: row.ID,
+            Name: row.Name ?? undefined,
+            Email: row.Email ?? undefined,
+            Type: row.Type ?? undefined,
+            IsActive: row.IsActive ?? true,
+            UserRoles: userRoles,
+        });
+    } catch (err) {
+        LogError(`SpaceItemEntityServer: failed resolving scoped actor ${scopedActorId}: ${err instanceof Error ? err.message : String(err)}`);
+        return null;
     }
 }
 

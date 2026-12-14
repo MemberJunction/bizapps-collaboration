@@ -19,6 +19,7 @@ import { type MJUserSettingEntity, UserInfoEngine } from '@memberjunction/core-e
 import { MJGlobal, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
     COLLABORATION_CONTACT_PRIVACY_SETTING_KEY,
+    CONTACT_PRIVACY_MODES,
     type ContactPrivacyMode,
     type ContactPrivacyPreferences,
     type ContactPrivacyPreferencesPatch,
@@ -30,6 +31,7 @@ import {
     normalizeNoticeUuid,
     parseContactPrivacyPreferences,
     serializeContactPrivacyPreferences,
+    SPACE_CONTACT_PRIVACY_LEVELS,
     type SpaceContactPrivacyLevel,
 } from '@mj-biz-apps/collaboration-core';
 import type { mjBizAppsCollaborationSpaceMemberEntity } from '@mj-biz-apps/collaboration-entities';
@@ -207,6 +209,28 @@ function resolveSpaceMemberWriteUser(
     return memberEntityInfo.GetUserPermisions(actingUser)?.CanUpdate ? actingUser : privilegedUser;
 }
 
+function normalizeLoadedContactPrivacyMode(raw: string | null | undefined): ContactPrivacyMode {
+    if (isContactPrivacyMode(raw)) {
+        return raw;
+    }
+    if (raw === 'TeamOnly' || raw === 'Team Only') {
+        return CONTACT_PRIVACY_MODES[1];
+    }
+    return 'Inherit';
+}
+
+function normalizeLoadedSpaceContactPrivacyLevel(
+    raw: string | null | undefined,
+): SpaceContactPrivacyLevel | null {
+    if (isSpaceContactPrivacyLevel(raw)) {
+        return raw;
+    }
+    if (raw === 'TeamOnly' || raw === 'Team Only') {
+        return SPACE_CONTACT_PRIVACY_LEVELS[1];
+    }
+    return null;
+}
+
 export async function runGetContactPrivacy(
     provider: IMetadataProvider,
     actingUser: UserInfo,
@@ -307,13 +331,11 @@ export async function runGetContactPrivacy(
         const memberRow = (memberRes.Results as SimpleSpaceMemberPrivacyRow[] | undefined)?.[0];
         if (memberRow) {
             spaceMemberHideEmail = Boolean(memberRow.HideContactEmailFromParticipants);
-            spaceMemberMode = isContactPrivacyMode(memberRow.ContactPrivacyMode)
-                ? memberRow.ContactPrivacyMode
-                : 'Inherit';
+            spaceMemberMode = normalizeLoadedContactPrivacyMode(memberRow.ContactPrivacyMode);
         }
         const spaceRow = (spaceRes.Results as SimpleSpacePrivacyRow[] | undefined)?.[0];
-        if (spaceRow && isSpaceContactPrivacyLevel(spaceRow.ContactPrivacyLevel)) {
-            spacePrivacyLevel = spaceRow.ContactPrivacyLevel;
+        if (spaceRow) {
+            spacePrivacyLevel = normalizeLoadedSpaceContactPrivacyLevel(spaceRow.ContactPrivacyLevel);
         }
     } else if (source === 'default') {
         const settingRes = await rv.RunView<SimpleUserSettingRow>(
@@ -374,13 +396,11 @@ export async function runGetContactPrivacy(
         const memberRow = (memberRes.Results as SimpleSpaceMemberPrivacyRow[] | undefined)?.[0];
         if (memberRow) {
             spaceMemberHideEmail = Boolean(memberRow.HideContactEmailFromParticipants);
-            spaceMemberMode = isContactPrivacyMode(memberRow.ContactPrivacyMode)
-                ? memberRow.ContactPrivacyMode
-                : 'Inherit';
+            spaceMemberMode = normalizeLoadedContactPrivacyMode(memberRow.ContactPrivacyMode);
         }
         const spaceRow = (spaceRes.Results as SimpleSpacePrivacyRow[] | undefined)?.[0];
-        if (spaceRow && isSpaceContactPrivacyLevel(spaceRow.ContactPrivacyLevel)) {
-            spacePrivacyLevel = spaceRow.ContactPrivacyLevel;
+        if (spaceRow) {
+            spacePrivacyLevel = normalizeLoadedSpaceContactPrivacyLevel(spaceRow.ContactPrivacyLevel);
         }
     }
 
@@ -425,11 +445,18 @@ export async function runUpdateContactPrivacy(
     if (rawSpaceId && !spaceId) {
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceID must be a valid UUID when provided.');
     }
-    if (input.ContactPrivacyMode !== undefined && !isContactPrivacyMode(input.ContactPrivacyMode)) {
-        throw new RemoteOperationError(
-            'VALIDATION_ERROR',
-            'ContactPrivacyMode must be Inherit, Standard, TeamOnly, or Private.',
-        );
+    let normalizedInputMode: ContactPrivacyMode | undefined;
+    if (input.ContactPrivacyMode !== undefined) {
+        if (isContactPrivacyMode(input.ContactPrivacyMode)) {
+            normalizedInputMode = input.ContactPrivacyMode;
+        } else if (String(input.ContactPrivacyMode) === 'TeamOnly' || String(input.ContactPrivacyMode) === 'Team Only') {
+            normalizedInputMode = CONTACT_PRIVACY_MODES[1];
+        } else {
+            throw new RemoteOperationError(
+                'VALIDATION_ERROR',
+                'ContactPrivacyMode must be Inherit, Team Only, or Private.',
+            );
+        }
     }
 
     const dialect = detectAuditSqlDialect(provider);
@@ -501,63 +528,73 @@ export async function runUpdateContactPrivacy(
         }
 
         if (memberRows.length > 0) {
+            const shouldUpdateHideEmail =
+                typeof input.HideContactEmailFromParticipants === 'boolean' ||
+                input.Patch.shareEmail !== undefined;
             const nextHideEmail =
                 typeof input.HideContactEmailFromParticipants === 'boolean'
                     ? input.HideContactEmailFromParticipants
                     : !merged.shareEmail;
-            const nextMode: ContactPrivacyMode | undefined =
-                input.ContactPrivacyMode && isContactPrivacyMode(input.ContactPrivacyMode)
-                    ? input.ContactPrivacyMode
-                    : undefined;
+            const nextMode: ContactPrivacyMode | undefined = normalizedInputMode;
 
-            const memberSaveUser = resolveSpaceMemberWriteUser(provider, actingUser, privilegedUser);
-            await ServerOperationScopeManager.Instance.RunWithAuthority(
-                {
-                    operationKey: UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
-                    source: 'ServerEngine',
-                    allowedEntities: [SPACE_MEMBERS_ENTITY],
-                    userId: memberSaveUser.ID,
-                },
-                async () => {
-                    for (const row of memberRows) {
-                        const memberEntity = await provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(
-                            SPACE_MEMBERS_ENTITY,
-                            memberSaveUser,
-                        );
-                        const loaded = await memberEntity.Load(row.ID);
-                        if (!loaded) {
-                            throw new RemoteOperationError('EXECUTION_ERROR', `Failed to load space member ${row.ID}.`);
-                        }
-                        if (!UUIDsEqual(memberEntity.UserID, auth.userId)) {
-                            throw new RemoteOperationError(
-                                'FORBIDDEN',
-                                'Callers may only update contact privacy on their own space membership.',
+            if (shouldUpdateHideEmail || nextMode !== undefined) {
+                const memberSaveUser = resolveSpaceMemberWriteUser(provider, actingUser, privilegedUser);
+                await ServerOperationScopeManager.Instance.RunWithAuthority(
+                    {
+                        operationKey: UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+                        source: 'ServerEngine',
+                        allowedEntities: [SPACE_MEMBERS_ENTITY],
+                        userId: auth.userId,
+                    },
+                    async () => {
+                        for (const row of memberRows) {
+                            const memberEntity = await provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(
+                                SPACE_MEMBERS_ENTITY,
+                                memberSaveUser,
                             );
+                            const loaded = await memberEntity.Load(row.ID);
+                            if (!loaded) {
+                                throw new RemoteOperationError('EXECUTION_ERROR', `Failed to load space member ${row.ID}.`);
+                            }
+                            if (!UUIDsEqual(memberEntity.UserID, auth.userId)) {
+                                throw new RemoteOperationError(
+                                    'FORBIDDEN',
+                                    'Callers may only update contact privacy on their own space membership.',
+                                );
+                            }
+                            if (shouldUpdateHideEmail) {
+                                memberEntity.HideContactEmailFromParticipants = nextHideEmail;
+                            }
+                            if (nextMode) {
+                                memberEntity.ContactPrivacyMode =
+                                    nextMode as mjBizAppsCollaborationSpaceMemberEntity['ContactPrivacyMode'];
+                            }
+                            const saved = await memberEntity.Save();
+                            if (!saved) {
+                                const msg =
+                                    memberEntity.LatestResult?.CompleteMessage ||
+                                    memberEntity.LatestResult?.Message ||
+                                    'Failed to sync SpaceMember contact privacy.';
+                                throw new RemoteOperationError('EXECUTION_ERROR', msg);
+                            }
+                            syncedSpaceCount += 1;
+                            if (!spaceId || UUIDsEqual(row.SpaceID, spaceId) || spaceMemberMode === null) {
+                                spaceMemberHideEmail = Boolean(memberEntity.HideContactEmailFromParticipants);
+                                spaceMemberMode = normalizeLoadedContactPrivacyMode(memberEntity.ContactPrivacyMode);
+                            }
                         }
-                        memberEntity.HideContactEmailFromParticipants = nextHideEmail;
-                        if (nextMode) {
-                            memberEntity.ContactPrivacyMode = nextMode;
-                        }
-                        const saved = await memberEntity.Save();
-                        if (!saved) {
-                            const msg =
-                                memberEntity.LatestResult?.CompleteMessage ||
-                                memberEntity.LatestResult?.Message ||
-                                'Failed to sync SpaceMember contact privacy.';
-                            throw new RemoteOperationError('EXECUTION_ERROR', msg);
-                        }
-                        syncedSpaceCount += 1;
-                        if (!spaceId || UUIDsEqual(row.SpaceID, spaceId) || spaceMemberMode === null) {
-                            spaceMemberHideEmail = Boolean(memberEntity.HideContactEmailFromParticipants);
-                            spaceMemberMode = isContactPrivacyMode(memberEntity.ContactPrivacyMode)
-                                ? memberEntity.ContactPrivacyMode
-                                : 'Inherit';
-                        }
-                    }
-                },
-            );
+                    },
+                );
 
-            spaceMemberSynced = syncedSpaceCount > 0;
+                spaceMemberSynced = syncedSpaceCount > 0;
+            } else {
+                const targetRow =
+                    (spaceId ? memberRows.find((r) => UUIDsEqual(r.SpaceID, spaceId)) : undefined) ?? memberRows[0];
+                if (targetRow) {
+                    spaceMemberHideEmail = Boolean(targetRow.HideContactEmailFromParticipants);
+                    spaceMemberMode = normalizeLoadedContactPrivacyMode(targetRow.ContactPrivacyMode);
+                }
+            }
         }
     }
 

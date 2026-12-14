@@ -23,6 +23,9 @@ export interface SpaceKpiMetric {
     suffix: string;
     band: SpacePriorityBand;
     updatedAtIso: string;
+    description?: string;
+    ownerName?: string;
+    dueDate?: string;
     metricPrefix?: string;
 }
 
@@ -211,6 +214,18 @@ export function normalizeSpaceKpiMetric(input: Partial<SpaceKpiMetric>): SpaceKp
         band: normalizeBand(input.band),
         updatedAtIso,
     };
+    const description = normalizeOptionalString(input.description);
+    if (description !== undefined) {
+        normalized.description = description;
+    }
+    const ownerName = normalizeOptionalString(input.ownerName);
+    if (ownerName !== undefined) {
+        normalized.ownerName = ownerName;
+    }
+    const dueDate = normalizeOptionalString(input.dueDate);
+    if (dueDate !== undefined) {
+        normalized.dueDate = dueDate;
+    }
     if (metricPrefix !== undefined) {
         normalized.metricPrefix = metricPrefix;
     }
@@ -319,6 +334,9 @@ export function parseSpacePrioritiesFromConfiguration(
                 suffix: typeof obj['suffix'] === 'string' ? obj['suffix'] : '',
                 band: obj['band'] === 'Team' ? 'Team' : 'Shared',
                 updatedAtIso: typeof obj['updatedAtIso'] === 'string' ? obj['updatedAtIso'] : '',
+                description: typeof obj['description'] === 'string' ? obj['description'] : undefined,
+                ownerName: typeof obj['ownerName'] === 'string' ? obj['ownerName'] : undefined,
+                dueDate: typeof obj['dueDate'] === 'string' ? obj['dueDate'] : undefined,
                 metricPrefix: typeof obj['metricPrefix'] === 'string' ? obj['metricPrefix'] : undefined,
             });
             if (normalized) {
@@ -464,6 +482,15 @@ function kpiMetricToJsonObject(metric: SpaceKpiMetric): JsonObject {
         band: metric.band,
         updatedAtIso: metric.updatedAtIso,
     };
+    if (metric.description !== undefined) {
+        obj['description'] = metric.description;
+    }
+    if (metric.ownerName !== undefined) {
+        obj['ownerName'] = metric.ownerName;
+    }
+    if (metric.dueDate !== undefined) {
+        obj['dueDate'] = metric.dueDate;
+    }
     if (metric.metricPrefix !== undefined) {
         obj['metricPrefix'] = metric.metricPrefix;
     }

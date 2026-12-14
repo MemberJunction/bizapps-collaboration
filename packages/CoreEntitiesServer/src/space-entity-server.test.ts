@@ -8,7 +8,13 @@ import { SpaceEntityServer } from '../dist/SpaceEntityServer.js';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
 import { BaseSpaceTypeServerDriver, type DriverValidationResult, type SpaceChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
-import { membershipReaches, type SpaceNode, type MemberSnapshot } from '@mj-biz-apps/collaboration-core';
+import {
+    type AssistantIndexingPolicy,
+    membershipReaches,
+    type SpaceContactPrivacyLevel,
+    type SpaceNode,
+    type MemberSnapshot,
+} from '@mj-biz-apps/collaboration-core';
 import type { mjBizAppsCollaborationSpaceTypeEntity } from '@mj-biz-apps/collaboration-entities';
 
 // The one configuration starts from the app's settings row (B16): seeded here, as the shipped metadata seeds it
@@ -90,7 +96,7 @@ describe('SpaceEntityServer staff-only edit gate', () => {
         before(() => { restore = grantAdministerTo(['Community Manager']); });
         after(() => { restore(); });
 
-        for (const field of ['AllowParentAssignees', 'AgentRetrieval']) {
+        for (const field of ['AllowParentAssignees', 'AgentRetrieval', 'AssistantIndexingPolicy', 'ContactPrivacyLevel']) {
             it(`lets a user whose only role is one no code knows, and that holds the grant, edit ${field}`, async () => {
                 const res = await SpaceEntityServer.prototype.ValidateAsync.call(mockSpace(manager, true, field));
                 assert.equal(res.Errors.find((e) => e.Source === field), undefined);
@@ -100,6 +106,20 @@ describe('SpaceEntityServer staff-only edit gate', () => {
                 const res = await SpaceEntityServer.prototype.ValidateAsync.call(mockSpace(staffUser, true, field));
                 assert.match(res.Errors.find((e) => e.Source === field)?.Message ?? '', /only someone with the Administer Spaces authorization may change/);
             });
+        }
+    });
+
+    it('refuses a participant owner editing AssistantIndexingPolicy or ContactPrivacyLevel on a saved space, while allowing staff admin', async () => {
+        for (const [field, expectedMsg] of [
+            ['AssistantIndexingPolicy', 'Space change refused: only someone with the Administer Spaces authorization may change the assistant indexing policy.'],
+            ['ContactPrivacyLevel', 'Space change refused: only someone with the Administer Spaces authorization may change the contact privacy level.'],
+        ] as const) {
+            const refusedRes = await SpaceEntityServer.prototype.ValidateAsync.call(mockSpace(participantUser, true, field));
+            assert.equal(refusedRes.Success, false);
+            assert.equal(refusedRes.Errors.find((e) => e.Source === field)?.Message, expectedMsg);
+
+            const allowedRes = await SpaceEntityServer.prototype.ValidateAsync.call(mockSpace(staffUser, true, field));
+            assert.equal(allowedRes.Errors.find((e) => e.Source === field), undefined);
         }
     });
 });
@@ -1164,8 +1184,12 @@ describe('SpaceEntityServer B-P0-1 scoped operations and B-P0-5 SpaceType defaul
         Configuration: JSON.stringify({ SpaceOverridable: ['Labels.Tabs'] }),
         DefaultAllowParentAssignees: true,
         DefaultAgentRetrieval: 'Included',
-        DefaultAssistantIndexingPolicy: 'self',
-        DefaultContactPrivacyLevel: 'TeamOnly',
+        DefaultAssistantIndexingPolicy: 'Self Only' as
+            | AssistantIndexingPolicy
+            | mjBizAppsCollaborationSpaceTypeEntity['DefaultAssistantIndexingPolicy'] as mjBizAppsCollaborationSpaceTypeEntity['DefaultAssistantIndexingPolicy'],
+        DefaultContactPrivacyLevel: 'Team Only' as
+            | SpaceContactPrivacyLevel
+            | mjBizAppsCollaborationSpaceTypeEntity['DefaultContactPrivacyLevel'] as mjBizAppsCollaborationSpaceTypeEntity['DefaultContactPrivacyLevel'],
     };
 
     before(() => {
@@ -1223,14 +1247,14 @@ describe('SpaceEntityServer B-P0-1 scoped operations and B-P0-5 SpaceType defaul
             SpaceTypeID: { value: TYPE_ID, writable: true },
             AllowParentAssignees: { value: true, writable: true },
             AgentRetrieval: { value: 'Included', writable: true },
-            AssistantIndexingPolicy: { value: 'in', writable: true },
+            AssistantIndexingPolicy: { value: 'Included', writable: true },
             ContactPrivacyLevel: { value: 'Standard', writable: true },
-            _newRecordAssistantIndexingPolicy: { value: 'in', writable: true },
+            _newRecordAssistantIndexingPolicy: { value: 'Included', writable: true },
             _newRecordContactPrivacyLevel: { value: 'Standard', writable: true },
             Fields: {
                 value: [
                     { Name: 'OwnerID', Dirty: false, Value: STAFF_ID },
-                    { Name: 'AssistantIndexingPolicy', Dirty: false, Value: 'in' },
+                    { Name: 'AssistantIndexingPolicy', Dirty: false, Value: 'Included' },
                     { Name: 'ContactPrivacyLevel', Dirty: false, Value: 'Standard' },
                 ],
                 writable: true,
@@ -1241,8 +1265,8 @@ describe('SpaceEntityServer B-P0-1 scoped operations and B-P0-5 SpaceType defaul
 
         const res = await SpaceEntityServer.prototype.ValidateAsync.call(space);
         assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
-        assert.equal(space.AssistantIndexingPolicy, 'self');
-        assert.equal(space.ContactPrivacyLevel, 'TeamOnly');
+        assert.equal(space.AssistantIndexingPolicy, 'Self Only');
+        assert.equal(space.ContactPrivacyLevel, 'Team Only');
     });
 
     it('permits UpdateCalendarConnection and SaveSpacePriorityOrKpi inside ServerOperationScopeManager while enforcing ValidateCollaborationSettings', async () => {
