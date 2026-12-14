@@ -1275,6 +1275,95 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         .phone-more-item:hover {
             background: var(--mj-bg-surface-hover);
         }
+        @media (max-width: 768px) {
+            :host {
+                overflow-y: auto;
+            }
+            .mjc-shell {
+                flex-direction: column;
+                overflow-y: auto;
+                overflow-x: hidden;
+            }
+            .mjc-shell > mjc-space-rail {
+                width: 100%;
+                height: auto;
+                flex-shrink: 0;
+            }
+            .main {
+                flex: 1 0 auto;
+                overflow: visible;
+            }
+            .content-area {
+                overflow: visible;
+            }
+            .collab-home-view {
+                padding: 14px;
+                height: auto;
+                overflow-y: visible;
+            }
+            .home-header {
+                padding: 16px;
+                margin-bottom: 16px;
+                gap: 14px;
+            }
+            .home-greeting {
+                align-items: flex-start;
+                gap: 12px;
+            }
+            .home-title {
+                font-size: 18px;
+            }
+            .home-quick-stats {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+            .home-list-wrap {
+                padding: 0 0 8px;
+            }
+            .spaces-directory-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+            .section-title-row {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .collab-inbox-view,
+            .collab-tasks-view,
+            .collab-files-view {
+                padding: 12px;
+                gap: 12px;
+                height: auto;
+                overflow-y: visible;
+            }
+            .section-view-header {
+                padding: 12px 14px;
+                gap: 10px;
+            }
+            .inbox-content,
+            .tasks-content,
+            .files-content {
+                padding: 12px;
+            }
+            .work-view-toolbar {
+                justify-content: flex-start;
+                padding: 8px 12px;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .work-kanban-pane,
+            .work-gantt-pane,
+            .work-workspace-pane {
+                padding: 12px;
+            }
+            .config-card {
+                margin: 12px;
+                padding: 12px;
+            }
+            .config-grid {
+                grid-template-columns: 1fr;
+            }
+        }
         @media (max-width: 719px) {
             .mjc-shell > mjc-space-rail,
             .mjc-shell mjc-space-tabs {

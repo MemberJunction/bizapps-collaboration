@@ -508,6 +508,88 @@ import { COLLAB_TOKENS_CSS } from './tokens';
         color: var(--mj-text-secondary, #64748b);
       }
 
+      @media (max-width: 768px) {
+        .people-container {
+          padding: 14px;
+          gap: 14px;
+        }
+        .metrics-row {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .metric-card {
+          padding: 12px 14px;
+          min-width: 0;
+        }
+        .search-box {
+          flex: 1 1 100%;
+          min-width: 0;
+        }
+        .search-input {
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .filter-group {
+          flex-wrap: wrap;
+        }
+        .spacer {
+          display: none;
+        }
+        .invite-outcome-ok {
+          flex-wrap: wrap;
+          gap: 8px;
+          padding: 10px 12px;
+        }
+        .invite-link {
+          flex: 1 1 100%;
+          min-width: 0;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .invite-form-card {
+          padding: 12px 14px;
+        }
+        .invite-input,
+        .invite-role {
+          flex: 1 1 100%;
+          min-width: 0;
+          width: 100%;
+        }
+        .table-head {
+          display: none;
+        }
+        .member-row {
+          flex-wrap: wrap;
+          align-items: flex-start;
+          gap: 8px 12px;
+          padding: 14px;
+        }
+        .td-person {
+          flex: 1 0 100%;
+          min-width: 0;
+        }
+        .person-details {
+          min-width: 0;
+        }
+        .person-name,
+        .person-email {
+          overflow-wrap: anywhere;
+        }
+        .td-role,
+        .td-band,
+        .td-status,
+        .td-date {
+          width: auto;
+          text-align: left;
+        }
+        .td-actions {
+          width: 100%;
+          justify-content: flex-start;
+          padding-top: 8px;
+          border-top: 1px solid var(--mj-border-subtle);
+        }
+      }
+
     `,
   ],
 })

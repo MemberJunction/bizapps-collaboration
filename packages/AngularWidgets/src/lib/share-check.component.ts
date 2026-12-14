@@ -468,6 +468,91 @@ import { COLLAB_TOKENS_CSS } from './tokens';
     .fs14 { font-size: 14px; }
     .muted { color: var(--mj-text-muted); }
     .secondary { color: var(--mj-text-secondary); }
+
+    @media (max-width: 768px) {
+      .pgrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .m-h {
+        padding: 14px 16px 12px;
+        gap: 10px;
+      }
+
+      .m-b {
+        padding: 12px 16px 6px;
+      }
+
+      .m-f {
+        flex-wrap: wrap;
+        padding: 12px 16px;
+        gap: 8px;
+      }
+
+      .cancel-btn {
+        margin-left: 0;
+      }
+
+      .subtitle {
+        flex-wrap: wrap;
+      }
+
+      .item-name {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .m-sec > .row {
+        flex-wrap: wrap;
+        gap: 4px 8px;
+      }
+
+      .audience-sub {
+        margin-left: 0;
+      }
+
+      .pgrid {
+        grid-template-columns: 1fr;
+      }
+
+      .review {
+        padding: 12px;
+      }
+
+      .review > .row {
+        flex-wrap: wrap;
+      }
+
+      .fix-q {
+        overflow-wrap: anywhere;
+      }
+
+      .fix-a {
+        flex-wrap: wrap;
+      }
+
+      .sugg {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+
+      .apply-btn,
+      .applied-badge {
+        margin-left: 0;
+      }
+
+      .eff {
+        align-items: flex-start;
+      }
+
+      .eff > i {
+        width: 22px;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+    }
   `],
 })
 export class CollabShareCheckComponent {
