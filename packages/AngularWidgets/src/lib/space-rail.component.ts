@@ -657,8 +657,7 @@ export interface SpaceRailPref {
       top: 96px;
       left: 50%;
       transform: translateX(-50%);
-      width: 420px;
-      max-width: calc(100vw - 32px);
+      width: min(420px, calc(100vw - 32px));
       background: var(--mj-bg-surface);
       border: 1px solid var(--mj-border-default);
       border-radius: var(--mj-radius-lg);
@@ -722,6 +721,94 @@ export interface SpaceRailPref {
       overflow: hidden;
       clip: rect(0, 0, 0, 0);
       border: 0;
+    }
+
+    @media (max-width: 768px) {
+      :host {
+        width: 100%;
+        height: auto;
+        max-width: 100%;
+      }
+      .appnav,
+      .appnav.collapsed {
+        width: 100% !important;
+        height: auto;
+        max-height: 45vh;
+        border-right: 0;
+        border-bottom: 1px solid var(--mj-border-default);
+        padding: 8px 10px;
+        gap: 6px;
+        align-items: stretch;
+      }
+      .appnav.collapsed {
+        max-height: none;
+        padding: 6px 10px;
+      }
+      .nav-resizer {
+        display: none;
+      }
+      .rail-top {
+        margin: 0;
+      }
+      .appnav.collapsed .rail-top {
+        flex-direction: row;
+        justify-content: space-between;
+        margin: 0;
+      }
+      .kbd {
+        display: none;
+      }
+      .nav-primary {
+        flex-direction: row;
+        overflow-x: auto;
+        gap: 4px;
+        scrollbar-width: none;
+      }
+      .nav-primary::-webkit-scrollbar {
+        display: none;
+      }
+      .nav-item {
+        width: auto;
+        flex: none;
+        white-space: nowrap;
+        padding: 0 10px;
+      }
+      .appnav.collapsed .nav-primary {
+        flex-direction: row;
+        align-items: center;
+      }
+      .appnav.collapsed .nav-item {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+      }
+      .nav-section {
+        padding: 4px 4px 2px;
+      }
+      .tree-list {
+        max-height: 136px;
+      }
+      .appnav.collapsed .tree-list {
+        flex-direction: row;
+        overflow-x: auto;
+        align-items: center;
+        gap: 6px;
+        max-height: none;
+      }
+      .rail-divider {
+        width: 100%;
+        margin: 2px 0;
+      }
+      .jump-palette {
+        top: 56px;
+        width: calc(100vw - 24px);
+      }
+      .jump-item span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
     `
   ]
