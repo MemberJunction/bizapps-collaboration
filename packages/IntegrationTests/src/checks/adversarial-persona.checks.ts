@@ -921,20 +921,10 @@ const checks: NamedCheck[] = [
                     beaCtx.User,
                     { BypassCache: true },
                 );
-                if (!reply?.Message || !reply.Message.includes('site-photo.png') || reply.Message.includes('discovery-brief.pdf')) {
-                    const [sysReply] = await FindRows<{ ID: string; Message: string }>(
-                        ctx,
-                        CONVERSATION_DETAIL_ENTITY,
-                        `ID = '${turn.replyDetailIds[0]}'`,
-                        ['ID', 'Message'],
-                        undefined,
-                        { BypassCache: true },
-                    );
-                    Assert(
-                        false,
-                        `Bea reads permitted Shared reply without leaking Team brief (beaRow=${reply ? JSON.stringify(reply.Message) : 'none'}, sysRow=${sysReply ? JSON.stringify(sysReply.Message) : 'none'})`,
-                    );
-                }
+                Assert(
+                    !!reply?.Message && reply.Message.includes('site-photo.png') && !reply.Message.includes('discovery-brief.pdf'),
+                    'Bea reads permitted Shared reply without leaking Team brief',
+                );
 
                 // Verify server orchestration persisted all three CT-7 entities (AgentRun, AgentRunStep, PromptRun)
                 const beaTurnIds = await assertTurnPersistedAllThreeEntities(ctx, asPersona(ctx, beaCtx), activeConvId, 'AP5 Bea turn');
