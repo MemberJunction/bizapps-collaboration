@@ -7,9 +7,9 @@
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { CompositeKey } from '@memberjunction/core';
 import { CollaborationClient } from '@mj-biz-apps/collaboration-entities';
-import { SPACE_CHAT_ENTITY, SPACE_ITEM_ENTITY } from '../../entity-names.js';
+import { SPACE_CHAT_ENTITY, SPACE_ITEM_ENTITY, SPACE_MEMBER_ENTITY, SPACE_ROLE_TYPE_ENTITY } from '../../entity-names.js';
 import { FindRows, getPersonaClientContext } from '../../wire.js';
-import { cleanupConversation, deleteWhere, registerChecks, withTemporaryRecordAccessGrant } from '../cleanup-helpers.js';
+import { cleanupConversation, deleteMeetingAsActor, deleteWhere, registerChecks } from '../cleanup-helpers.js';
 
 const NORTHWIND = 'C1000001-0000-4000-8000-000000000001';
 const DISCOVERY = 'C1000001-0000-4000-8000-000000000002';
@@ -24,7 +24,12 @@ const asPersona = (ctx: IntegrationCheckContext, persona: ClientPersona): Integr
     ({ ...ctx, Provider: persona.Provider, User: persona.User } as IntegrationCheckContext);
 const clientOf = (persona: ClientPersona): CollaborationClient => new CollaborationClient(persona.GraphQLProvider);
 
-async function cleanupMeeting(ctx: IntegrationCheckContext, meetingId: string | null): Promise<void> {
+async function cleanupMeeting(
+    ctx: IntegrationCheckContext,
+    meetingId: string | null,
+    organizer?: ClientPersona,
+    spaceOwnerForStandardMeeting?: ClientPersona,
+): Promise<void> {
     if (!meetingId) return;
     const items = await FindRows<{ ID: string }>(
         ctx,
@@ -38,11 +43,43 @@ async function cleanupMeeting(ctx: IntegrationCheckContext, meetingId: string | 
         await deleteWhere(ctx.Provider, ctx.User, SHARE_NOTICE_ENTITY, `ItemID = '${item.ID}'`, 'space meeting share notice');
     }
     await deleteWhere(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, `RecordID IN ('${meetingId}', 'ID|${meetingId}')`, 'space meeting item');
-    await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, meetingId, async () => {
-        await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'space meeting link');
-        await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'space meeting attendees');
-        await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'space meeting');
-    });
+    if (organizer) {
+        await deleteMeetingAsActor(organizer.Provider, organizer.User, meetingId);
+        return;
+    }
+    if (spaceOwnerForStandardMeeting) {
+        // Space Participant organizers (Casey) have CanDelete=0 on Meetings, while the harness Owner
+        // has callerAdministersMeetings=true but needs Space visibility via a temporary seat to read
+        // the Standard meeting over GraphQL under Tasks: Visible Meetings RLS.
+        const [memberRole] = await FindRows<{ ID: string }>(
+            ctx,
+            SPACE_ROLE_TYPE_ENTITY,
+            "Code = 'member'",
+            ['ID'],
+        );
+        let tempSeatId: string | null = null;
+        if (memberRole?.ID) {
+            const seat = await spaceOwnerForStandardMeeting.Provider.GetEntityObject(SPACE_MEMBER_ENTITY, spaceOwnerForStandardMeeting.User);
+            seat.NewRecord();
+            seat.Set('SpaceID', NORTHWIND);
+            seat.Set('UserID', ctx.User.ID);
+            seat.Set('SpaceRoleTypeID', memberRole.ID);
+            seat.Set('Band', 'Shared');
+            seat.Set('Status', 'Active');
+            if (await seat.Save()) {
+                tempSeatId = String(seat.Get('ID'));
+            }
+        }
+        try {
+            await deleteMeetingAsActor(ctx.Provider, ctx.User, meetingId);
+        } finally {
+            if (tempSeatId) {
+                await deleteWhere(ctx.Provider, ctx.User, SPACE_MEMBER_ENTITY, `ID = '${tempSeatId}'`, 'temporary Owner seat for meeting cleanup');
+            }
+        }
+        return;
+    }
+    await deleteMeetingAsActor(ctx.Provider, ctx.User, meetingId);
 }
 
 const checks: NamedCheck[] = [
@@ -166,7 +203,7 @@ const checks: NamedCheck[] = [
                 if (conversationId || spaceChatId) {
                     await cleanupConversation(ctx.Provider, ctx.User, conversationId, spaceChatId);
                 }
-                await cleanupMeeting(ctx, meetingId);
+                await cleanupMeeting(ctx, meetingId, ada);
             }
         },
     },
@@ -279,8 +316,8 @@ const checks: NamedCheck[] = [
                     `Dana (outsider) is refused from EnsureMeetingSpaceChat: ${JSON.stringify(danaRefusedChat)}`,
                 );
             } finally {
-                await cleanupMeeting(ctx, samMeetingId);
-                await cleanupMeeting(ctx, meetingId);
+                await cleanupMeeting(ctx, samMeetingId, sam);
+                await cleanupMeeting(ctx, meetingId, undefined, ada);
             }
         },
     },

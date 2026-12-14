@@ -1,5 +1,6 @@
 import { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { CompositeKey, RunView, type BaseEntity, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import {
@@ -298,10 +299,23 @@ export const cleanupSpace = (
     ...args: Parameters<typeof cleanupSpaceUnguarded>
 ): Promise<void> => cleanupStep(() => cleanupSpaceUnguarded(...args));
 
+interface SqlCapableCleanupProvider {
+    ExecuteSQL?: <T = unknown>(
+        sql: string,
+        params?: unknown,
+        options?: { description?: string; ignoreLogging?: boolean; isMutation?: boolean },
+        contextUser?: UserInfo,
+    ) => Promise<T[]>;
+    PlatformKey?: string;
+    ConfigData?: { MJCoreSchemaName?: string };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Grants `user` a short-lived `MJ: Record Access Grants` row on `entityName`/`recordId` so
- * harness cleanup can read and delete rows filtered by `UI`-role RLS (e.g. `Tasks: Visible Meetings`
- * when the harness `Owner` user is not the meeting's organizer), then removes the temporary grant.
+ * Grants `user` a short-lived `RecordAccessGrant` row on `entityName`/`recordId` via `ExecuteSQL`
+ * (when running on a SQL provider) so server-harness cleanup can read and delete rows filtered by
+ * `UI`-role RLS (e.g. `Tasks: Visible Meetings` / `Tasks: Visible Tasks`), then removes the grant.
  */
 export async function withTemporaryRecordAccessGrant<T>(
     provider: IMetadataProvider,
@@ -310,45 +324,93 @@ export async function withTemporaryRecordAccessGrant<T>(
     recordId: string,
     fn: () => Promise<T>,
 ): Promise<T> {
+    const sqlProvider = provider as unknown as SqlCapableCleanupProvider;
     const entityInfo = provider.EntityByName(entityName);
-    const grantEntityInfo = provider.EntityByName('MJ: Record Access Grants');
-    if (!entityInfo?.ID || !grantEntityInfo?.ID) {
+    if (
+        typeof sqlProvider.ExecuteSQL !== 'function' ||
+        !entityInfo?.ID ||
+        !UUID_RE.test(entityInfo.ID) ||
+        !UUID_RE.test(recordId) ||
+        !UUID_RE.test(user.ID)
+    ) {
         return fn();
     }
-    let grant: BaseEntity | null = null;
+    const isPg = sqlProvider.PlatformKey === 'postgresql';
+    const q = (ident: string): string => (isPg ? `"${ident}"` : `[${ident}]`);
+    const coreSchema = q(sqlProvider.ConfigData?.MJCoreSchemaName?.trim() || '__mj');
+    const ragTbl = `${coreSchema}.${q('RecordAccessGrant')}`;
+    const grantId = randomUUID();
+    const boolTrue = isPg ? 'TRUE' : '1';
+    const boolFalse = isPg ? 'FALSE' : '0';
+    let inserted = false;
     try {
-        const g = await provider.GetEntityObject<BaseEntity>('MJ: Record Access Grants', user);
-        g.NewRecord();
-        g.Set('EntityID', entityInfo.ID);
-        g.Set('RecordUUID', recordId);
-        g.Set('RecordKey', recordId.toLowerCase());
-        g.Set('PrincipalType', 'User');
-        g.Set('PrincipalID', user.ID);
-        g.Set('CanRead', true);
-        g.Set('CanUpdate', true);
-        g.Set('CanDelete', true);
-        g.Set('CanShare', false);
-        g.Set('MaxVisibilityTier', 0);
-        g.Set('InheritUpHierarchy', false);
-        g.Set('PropagatesToLinked', false);
-        g.Set('SourceKind', 'Delegate');
-        g.Set('SourceEntityID', entityInfo.ID);
-        g.Set('SourceRecordKey', recordId.toLowerCase());
-        if (await g.Save()) {
-            grant = g;
-        }
+        await sqlProvider.ExecuteSQL(
+            `INSERT INTO ${ragTbl} ` +
+                `(${q('ID')}, ${q('EntityID')}, ${q('RecordUUID')}, ${q('RecordKey')}, ${q('PrincipalType')}, ${q('PrincipalID')}, ` +
+                `${q('CanRead')}, ${q('CanUpdate')}, ${q('CanDelete')}, ${q('CanShare')}, ` +
+                `${q('MaxVisibilityTier')}, ${q('InheritUpHierarchy')}, ${q('PropagatesToLinked')}, ` +
+                `${q('SourceKind')}, ${q('SourceEntityID')}, ${q('SourceRecordKey')}, ${q('ExpiresAt')}) ` +
+                `VALUES ('${grantId}', '${entityInfo.ID}', '${recordId}', '${recordId.toLowerCase()}', 'User', '${user.ID}', ` +
+                `${boolTrue}, ${boolTrue}, ${boolTrue}, ${boolFalse}, 0, ${boolFalse}, ${boolFalse}, ` +
+                `'Delegate', '${entityInfo.ID}', '${recordId.toLowerCase()}', NULL)`,
+            undefined,
+            { description: 'harness cleanup temporary record access grant', isMutation: true },
+            user,
+        );
+        inserted = true;
     } catch {
         // Proceed even if grant creation is unavailable; inner cleanup will report any failure.
     }
     try {
         return await fn();
     } finally {
-        if (grant) {
+        if (inserted) {
             try {
-                await grant.Delete();
+                await sqlProvider.ExecuteSQL(
+                    `DELETE FROM ${ragTbl} WHERE ${q('ID')} = '${grantId}'`,
+                    undefined,
+                    { description: 'harness cleanup temporary record access grant delete', isMutation: true },
+                    user,
+                );
             } catch {
                 // Best-effort cleanup of temporary grant.
             }
         }
     }
+}
+
+/**
+ * Deletes a meeting's attendees, links, and meeting row over GraphQL using a persona that can
+ * both see and delete the meeting (the staff organizer, or a temporarily seated `Owner` for
+ * Space Participant-organized Standard meetings).
+ */
+export async function deleteMeetingAsActor(
+    provider: IMetadataProvider,
+    actor: UserInfo,
+    meetingId: string,
+): Promise<void> {
+    await cleanupStep(async () => {
+        const rv = RunView.FromMetadataProvider(provider);
+        const meeting = await provider.GetEntityObject<BaseEntity>('MJ_BizApps_Tasks: Meetings', actor);
+        const loaded = await meeting.InnerLoad(CompositeKey.FromID(meetingId));
+
+        for (const [entityName, filter, what] of [
+            ['MJ_BizApps_Tasks: Meeting Attendees', `MeetingID = '${meetingId}'`, 'meeting attendee'],
+            ['MJ_BizApps_Tasks: Meeting Links', `MeetingID = '${meetingId}'`, 'meeting link'],
+        ] as const) {
+            const rows = await readAll(rv, actor, entityName, filter);
+            for (const row of rows) {
+                const ent = await provider.GetEntityObject<BaseEntity>(entityName, actor);
+                if (await ent.InnerLoad(CompositeKey.FromID(row.ID))) {
+                    const deleted = await ent.Delete();
+                    Assert(deleted, `Delete of ${what} ${row.ID} failed: ${ent.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                }
+            }
+        }
+
+        if (loaded) {
+            const deleted = await meeting.Delete();
+            Assert(deleted, `Delete of meeting ${meetingId} failed: ${meeting.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+    });
 }

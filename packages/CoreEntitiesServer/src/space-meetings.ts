@@ -1,4 +1,5 @@
-import { type BaseEntity, type IMetadataProvider, LogError, RunView, type UserInfo } from '@memberjunction/core';
+import { randomUUID } from 'node:crypto';
+import { type IMetadataProvider, LogError, RunView, type UserInfo } from '@memberjunction/core';
 import { RegisterClassEx } from '@memberjunction/global';
 import {
     type AgendaItem,
@@ -22,6 +23,103 @@ import { callerPersonId } from './task-attribution.js';
 import { parseUuid } from './uuid.js';
 
 export const COLLABORATION_SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
+
+interface SqlCapableProvider {
+    ExecuteSQL?: <T = unknown>(
+        sql: string,
+        params?: unknown,
+        options?: { description?: string; ignoreLogging?: boolean; isMutation?: boolean },
+        contextUser?: UserInfo,
+    ) => Promise<T[]>;
+    PlatformKey?: string;
+    ConfigData?: { MJCoreSchemaName?: string };
+}
+
+/**
+ * Grants `system` a short-lived `RecordAccessGrant` row on `entityId`/`recordId` via `ExecuteSQL`
+ * (since `MJ: Record Access Grants` has `AllowCreateAPI = 0`), runs `fn()`, and always deletes
+ * the temporary grant in `finally`. Used by `createSpaceMeeting` so `MeetingLinkEntityServer`
+ * and rollback cleanup can load the newly created meeting under `Tasks: Visible Meetings` RLS.
+ */
+async function withTemporarySystemRecordAccessGrant<T>(
+    provider: IMetadataProvider,
+    system: UserInfo,
+    entityId: string,
+    recordId: string,
+    sourceEntityId: string,
+    sourceRecordKey: string,
+    fn: () => Promise<T>,
+): Promise<T> {
+    const sqlProvider = provider as unknown as SqlCapableProvider;
+    const cleanEntityId = parseUuid(entityId);
+    const cleanRecordId = parseUuid(recordId);
+    const cleanSystemId = parseUuid(system.ID);
+    const cleanSourceEntityId = parseUuid(sourceEntityId);
+    const cleanSourceKey = parseUuid(sourceRecordKey);
+    if (
+        typeof sqlProvider.ExecuteSQL !== 'function' ||
+        !cleanEntityId ||
+        !cleanRecordId ||
+        !cleanSystemId ||
+        !cleanSourceEntityId ||
+        !cleanSourceKey
+    ) {
+        return fn();
+    }
+
+    const isPg = sqlProvider.PlatformKey === 'postgresql';
+    const q = (ident: string): string => (isPg ? `"${ident}"` : `[${ident}]`);
+    const coreSchema = q(sqlProvider.ConfigData?.MJCoreSchemaName?.trim() || '__mj');
+    const ragTbl = `${coreSchema}.${q('RecordAccessGrant')}`;
+    const grantId = randomUUID();
+    const boolTrue = isPg ? 'TRUE' : '1';
+    const boolFalse = isPg ? 'FALSE' : '0';
+    let inserted = false;
+
+    try {
+        await sqlProvider.ExecuteSQL(
+            `INSERT INTO ${ragTbl} ` +
+                `(${q('ID')}, ${q('EntityID')}, ${q('RecordUUID')}, ${q('RecordKey')}, ${q('PrincipalType')}, ${q('PrincipalID')}, ` +
+                `${q('CanRead')}, ${q('CanUpdate')}, ${q('CanDelete')}, ${q('CanShare')}, ` +
+                `${q('MaxVisibilityTier')}, ${q('InheritUpHierarchy')}, ${q('PropagatesToLinked')}, ` +
+                `${q('SourceKind')}, ${q('SourceEntityID')}, ${q('SourceRecordKey')}, ${q('ExpiresAt')}) ` +
+                `VALUES ('${grantId}', '${cleanEntityId}', '${cleanRecordId}', '${cleanRecordId.toLowerCase()}', 'User', '${cleanSystemId}', ` +
+                `${boolTrue}, ${boolTrue}, ${boolTrue}, ${boolFalse}, 0, ${boolFalse}, ${boolFalse}, ` +
+                `'Delegate', '${cleanSourceEntityId}', '${cleanSourceKey.toLowerCase()}', NULL)`,
+            undefined,
+            { description: 'createSpaceMeeting temporary system meeting grant', isMutation: true },
+            system,
+        );
+        inserted = true;
+    } catch (grantErr) {
+        LogError(
+            `createSpaceMeeting temporary system grant creation failed for meeting ${cleanRecordId}: ${
+                grantErr instanceof Error ? grantErr.message : String(grantErr)
+            }`
+        );
+    }
+
+    try {
+        return await fn();
+    } finally {
+        if (inserted) {
+            try {
+                await sqlProvider.ExecuteSQL(
+                    `DELETE FROM ${ragTbl} WHERE ${q('ID')} = '${grantId}'`,
+                    undefined,
+                    { description: 'createSpaceMeeting temporary system meeting grant cleanup', isMutation: true },
+                    system,
+                );
+            } catch (delGrantErr) {
+                LogError(
+                    `createSpaceMeeting temporary system grant cleanup failed for meeting ${cleanRecordId}: ${
+                        delGrantErr instanceof Error ? delGrantErr.message : String(delGrantErr)
+                    }`
+                );
+            }
+        }
+    }
+}
 export const MEETING_SUBJECT_PREFIX = 'meeting:';
 
 export interface SpaceMeetingAgendaItemSummary {
@@ -622,124 +720,83 @@ export async function createSpaceMeeting(
         };
     }
 
-    // Grant the system user a short-lived RecordAccessGrant on the newly created meeting so
-    // MeetingLinkEntityServer.ValidateAsync() (and rollback cleanup if filing fails) can load the
-    // meeting when Tasks: Visible Meetings RLS is active on the UI role. Always deleted in finally.
-    let tempSystemGrant: BaseEntity | null = null;
-    try {
-        if (typeof provider.EntityByName === 'function' && provider.EntityByName('MJ: Record Access Grants')) {
-            const grant = await provider.GetEntityObject<BaseEntity>('MJ: Record Access Grants', system);
-            if (grant && typeof grant.NewRecord === 'function' && typeof grant.Save === 'function') {
-                grant.NewRecord();
-                grant.Set('EntityID', meetingsInfo.ID);
-                grant.Set('RecordUUID', meeting.ID);
-                grant.Set('RecordKey', meeting.ID.toLowerCase());
-                grant.Set('PrincipalType', 'User');
-                grant.Set('PrincipalID', system.ID);
-                grant.Set('CanRead', true);
-                grant.Set('CanUpdate', true);
-                grant.Set('CanDelete', true);
-                grant.Set('CanShare', false);
-                grant.Set('MaxVisibilityTier', 0);
-                grant.Set('InheritUpHierarchy', false);
-                grant.Set('PropagatesToLinked', false);
-                grant.Set('SourceKind', 'Delegate');
-                grant.Set('SourceEntityID', spacesInfo.ID || COLLABORATION_SPACES_ENTITY_ID);
-                grant.Set('SourceRecordKey', spaceId.toLowerCase());
-                if (await grant.Save()) {
-                    tempSystemGrant = grant;
+    return withTemporarySystemRecordAccessGrant(
+        provider,
+        system,
+        meetingsInfo.ID,
+        meeting.ID,
+        spacesInfo.ID || COLLABORATION_SPACES_ENTITY_ID,
+        spaceId,
+        async (): Promise<CreateSpaceMeetingResult> => {
+            const link = await provider.GetEntityObject<mjBizAppsTasksMeetingLinkEntity>(
+                'MJ_BizApps_Tasks: Meeting Links',
+                system
+            );
+            link.NewRecord();
+            link.MeetingID = meeting.ID;
+            link.EntityID = spacesInfo.ID || COLLABORATION_SPACES_ENTITY_ID;
+            link.RecordID = spaceId;
+            link.Description = 'Space';
+
+            if (!(await link.Save()) || !link.ID) {
+                await removeUnfiledMeeting(provider, system, meeting.ID);
+                return {
+                    ok: false,
+                    message:
+                        link.LatestResult?.CompleteMessage ??
+                        'Meeting scheduling refused: the meeting link could not be saved.',
+                };
+            }
+
+            const item = await provider.GetEntityObject<SpaceItemEntityServer>(
+                'MJ_BizApps_Collaboration: Space Items',
+                user
+            );
+            vouchStoredFile(item);
+            let itemSaved = false;
+            let itemRefusalMessage: string | undefined;
+            try {
+                item.NewRecord();
+                item.SpaceID = spaceId;
+                item.EntityID = meetingsInfo.ID;
+                item.RecordID = meeting.ID;
+                item.Band = band;
+                itemSaved = await item.Save();
+                if (!itemSaved) {
+                    itemRefusalMessage = item.LatestResult?.CompleteMessage;
                 }
+            } finally {
+                releaseStoredFile(item);
             }
-        }
-    } catch (grantErr) {
-        LogError(
-            `createSpaceMeeting temporary system grant creation failed for meeting ${meeting.ID}: ${
-                grantErr instanceof Error ? grantErr.message : String(grantErr)
-            }`
-        );
-    }
 
-    try {
-        const link = await provider.GetEntityObject<mjBizAppsTasksMeetingLinkEntity>(
-            'MJ_BizApps_Tasks: Meeting Links',
-            system
-        );
-        link.NewRecord();
-        link.MeetingID = meeting.ID;
-        link.EntityID = spacesInfo.ID || COLLABORATION_SPACES_ENTITY_ID;
-        link.RecordID = spaceId;
-        link.Description = 'Space';
+            if (!itemSaved || !item.ID) {
+                try {
+                    await link.Delete();
+                } catch (linkDelErr) {
+                    LogError(
+                        `createSpaceMeeting link cleanup failed for meeting ${meeting.ID}: ${
+                            linkDelErr instanceof Error ? linkDelErr.message : String(linkDelErr)
+                        }`
+                    );
+                }
+                await removeUnfiledMeeting(provider, system, meeting.ID);
+                return {
+                    ok: false,
+                    message:
+                        itemRefusalMessage ??
+                        'Meeting scheduling refused: the space item could not be saved.',
+                };
+            }
 
-        if (!(await link.Save()) || !link.ID) {
-            await removeUnfiledMeeting(provider, system, meeting.ID);
             return {
-                ok: false,
-                message:
-                    link.LatestResult?.CompleteMessage ??
-                    'Meeting scheduling refused: the meeting link could not be saved.',
+                ok: true,
+                meetingId: meeting.ID,
+                linkId: link.ID,
+                itemId: item.ID,
+                band,
             };
         }
-
-        const item = await provider.GetEntityObject<SpaceItemEntityServer>(
-            'MJ_BizApps_Collaboration: Space Items',
-            user
-        );
-        vouchStoredFile(item);
-        let itemSaved = false;
-        let itemRefusalMessage: string | undefined;
-        try {
-            item.NewRecord();
-            item.SpaceID = spaceId;
-            item.EntityID = meetingsInfo.ID;
-            item.RecordID = meeting.ID;
-            item.Band = band;
-            itemSaved = await item.Save();
-            if (!itemSaved) {
-                itemRefusalMessage = item.LatestResult?.CompleteMessage;
-            }
-        } finally {
-            releaseStoredFile(item);
-        }
-
-        if (!itemSaved || !item.ID) {
-            try {
-                await link.Delete();
-            } catch (linkDelErr) {
-                LogError(
-                    `createSpaceMeeting link cleanup failed for meeting ${meeting.ID}: ${
-                        linkDelErr instanceof Error ? linkDelErr.message : String(linkDelErr)
-                    }`
-                );
-            }
-            await removeUnfiledMeeting(provider, system, meeting.ID);
-            return {
-                ok: false,
-                message:
-                    itemRefusalMessage ??
-                    'Meeting scheduling refused: the space item could not be saved.',
-            };
-        }
-
-        return {
-            ok: true,
-            meetingId: meeting.ID,
-            linkId: link.ID,
-            itemId: item.ID,
-            band,
-        };
-    } finally {
-        if (tempSystemGrant && typeof tempSystemGrant.Delete === 'function') {
-            try {
-                await tempSystemGrant.Delete();
-            } catch (delGrantErr) {
-                LogError(
-                    `createSpaceMeeting temporary system grant cleanup failed for meeting ${meeting.ID}: ${
-                        delGrantErr instanceof Error ? delGrantErr.message : String(delGrantErr)
-                    }`
-                );
-            }
-        }
-    }
+    );
 }
 
 /**

@@ -44,7 +44,7 @@ import {
 } from '../../entity-names.js';
 import { FindRows, getPersonaClientContext, SameID } from '../../wire.js';
 import { buildUserKeyProviderWithRetry, mintUserApiKey } from '../../persona-provider.js';
-import { cleanupConversation, cleanupStep, deleteRowAndConfirm, deleteWhere, registerChecks, runAllSteps, withTemporaryRecordAccessGrant } from '../cleanup-helpers.js';
+import { cleanupConversation, cleanupStep, deleteMeetingAsActor, deleteRowAndConfirm, deleteWhere, registerChecks, runAllSteps } from '../cleanup-helpers.js';
 import { makePdf, purgeTestSpaceItemPipelineRows, waitForSpaceItemPipeline } from '../content-pipeline-fixtures.js';
 import { attachTestAgent, detachTestAgent } from '../test-agent-attachment.js';
 
@@ -344,7 +344,7 @@ async function cleanupTaskRows(ctx: IntegrationCheckContext, taskId: string | nu
     ]);
 }
 
-async function cleanupMeetingRows(ctx: IntegrationCheckContext, meetingId: string | null): Promise<void> {
+async function cleanupMeetingRows(ctx: IntegrationCheckContext, meetingId: string | null, organizer?: ClientPersona): Promise<void> {
     if (!meetingId) return;
     const items = await FindRows<{ ID: string }>(
         ctx,
@@ -359,11 +359,7 @@ async function cleanupMeetingRows(ctx: IntegrationCheckContext, meetingId: strin
         await deleteWhere(ctx.Provider, ctx.User, ITEM_USE_ENTITY, `ItemID = '${item.ID}'`, 'AP wire meeting item use');
     }
     await deleteWhere(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, `RecordID IN ('${meetingId}', 'ID|${meetingId}')`, 'AP wire meeting item');
-    await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, meetingId, async () => {
-        await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'AP wire meeting link');
-        await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'AP wire meeting attendees');
-        await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'AP wire meeting');
-    });
+    await deleteMeetingAsActor(organizer?.Provider ?? ctx.Provider, organizer?.User ?? ctx.User, meetingId);
 }
 
 const checks: NamedCheck[] = [
@@ -557,8 +553,8 @@ const checks: NamedCheck[] = [
                 Assert(await caseyDeleteStd.Load(stdMeetingId), 'Casey loads Northwind Standard meeting over wire');
                 Assert(!(await caseyDeleteStd.Delete()), 'Space Participant Delete() on Meetings over wire must be refused');
             } finally {
-                await cleanupMeetingRows(ctx, privMeetingId);
-                await cleanupMeetingRows(ctx, stdMeetingId);
+                await cleanupMeetingRows(ctx, privMeetingId, ada);
+                await cleanupMeetingRows(ctx, stdMeetingId, ada);
             }
         },
     },

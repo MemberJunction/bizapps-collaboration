@@ -2435,20 +2435,10 @@ const checks: NamedCheck[] = [
                         { BypassCache: true },
                     );
                     const genReplyText = genReplies[0]?.Message ?? '';
-                    if (!genReplyText.includes(`- ${sharedOpenTitle} [Status: Open | Priority: High | Owner: Bea Member, Ada Owner | Due: ${sharedDueIso}]`)) {
-                        const sysReplies = await FindRows<{ ID: string; Message: string }>(
-                            ctx,
-                            CONVERSATION_DETAIL_ENTITY,
-                            `ID = '${genTurn.replyDetailIds[0]}'`,
-                            ['ID', 'Message'],
-                            undefined,
-                            { BypassCache: true },
-                        );
-                        Assert(
-                            false,
-                            `General reply grounds Shared open task with status, priority, owners, and due date (beaRows=${genReplies.length}, beaMsg=${JSON.stringify(genReplyText)}, sysRows=${sysReplies.length}, sysMsg=${JSON.stringify(sysReplies[0]?.Message ?? '')})`,
-                        );
-                    }
+                    Assert(
+                        genReplyText.includes(`- ${sharedOpenTitle} [Status: Open | Priority: High | Owner: Bea Member, Ada Owner | Due: ${sharedDueIso}]`),
+                        `General reply grounds Shared open task with status, priority, owners, and due date: ${genReplyText}`,
+                    );
                     Assert(
                         genReplyText.includes(`- ${sharedClosedTitle} [Status: Completed | Priority: Low | Owner: Unassigned]`),
                         `General reply grounds Shared completed unassigned task: ${genReplyText}`,
@@ -2474,12 +2464,13 @@ const checks: NamedCheck[] = [
                 Assert(privTurn.ok === true, `Private turn succeeded: ${privTurn.ok ? '' : privTurn.message}`);
                 if (privTurn.ok) {
                     createdDetailIds.push(...privTurn.replyDetailIds);
-                    const privReplies = await FindRows<{ Message: string }>(
+                    const privReplies = await FindRows<{ ID: string; Message: string }>(
                         ctx,
                         CONVERSATION_DETAIL_ENTITY,
                         `ID = '${privTurn.replyDetailIds[0]}'`,
-                        ['Message'],
+                        ['ID', 'Message'],
                         ada,
+                        { BypassCache: true },
                     );
                     const privReplyText = privReplies[0]?.Message ?? '';
                     Assert(
