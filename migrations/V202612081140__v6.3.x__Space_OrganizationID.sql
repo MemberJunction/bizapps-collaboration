@@ -17,6 +17,10 @@
 -- existing root with an organization in SQL must stamp its descendants in the same migration: the server reads a
 -- space with no organization under a space with one as a boundary, and it refuses to change a saved space's value.
 --
+-- FK_Space_Organization keeps the default NO ACTION on purpose. An organization that still owns spaces cannot be
+-- deleted: its spaces are deleted or closed out first. A cascade would delete whole trees of spaces, seats and items
+-- with the organization, and SET NULL would silently move them outside every organization boundary.
+--
 -- A space that names no organization behaves as before. Additive only.
 -- =============================================================================
 

@@ -84,6 +84,23 @@ describe('SpaceOrganizationAccess: who belongs to an organization, and who may a
         assert.match(relationshipRead?.ExtraFilter ?? '', /EndDate IS NULL OR EndDate >= '\d{4}-\d{2}-\d{2}'/);
     });
 
+    it('counts only the membership relationship types, and lets a host name its own', async () => {
+        const reads: Read[] = [];
+        await access.UserBelongsToOrganization(ORGANIZATION, MEMBER_USER, providerOf(reads));
+        const filter = reads.find((r) => r.EntityName === 'MJ_BizApps_Common: Relationships')?.ExtraFilter ?? '';
+        assert.match(filter, /RelationshipType IN \('Member', 'Employee', 'Board Member', 'Volunteer'\)/);
+
+        class HostAccess extends SpaceOrganizationAccess {
+            public override get MembershipRelationshipTypes(): readonly string[] {
+                return ["Owner's Delegate"];
+            }
+        }
+        const hostReads: Read[] = [];
+        await new HostAccess().UserBelongsToOrganization(ORGANIZATION, MEMBER_USER, providerOf(hostReads));
+        const hostFilter = hostReads.find((r) => r.EntityName === 'MJ_BizApps_Common: Relationships')?.ExtraFilter ?? '';
+        assert.match(hostFilter, /RelationshipType IN \('Owner''s Delegate'\)/);
+    });
+
     it('does not count an ended relationship, another organization, or a user with no person', async () => {
         assert.equal(await access.UserBelongsToOrganization(ORGANIZATION, ENDED_USER, providerOf([])), false);
         assert.equal(await access.UserBelongsToOrganization(OTHER_ORGANIZATION, MEMBER_USER, providerOf([])), false);

@@ -12,13 +12,14 @@
  *   the system user writes is the host's own decision (its sync seats whom its rules say, an accreditor's reviewers in an applicant's
  *   space, for one) and is not judged here.
  *
- * "Belongs" is an Active BizApps Common `Relationship` from the user's person to the organization that has not ended. A host with its
- * own notion of membership registers a subclass under {@link SPACE_ORGANIZATION_ACCESS_KEY}, for example
- * `@RegisterClass(SpaceOrganizationAccess, SPACE_ORGANIZATION_ACCESS_KEY, 10)`, and overrides {@link SpaceOrganizationAccess.UserBelongsToOrganization}.
+ * "Belongs" is an Active BizApps Common `Relationship` from the user's person to the organization that has not ended, of one of the
+ * membership types ({@link SpaceOrganizationAccess.MembershipRelationshipTypes}: Member, Employee, Board Member, Volunteer). A customer,
+ * consultant or any other tie to the organization does not make a person one of its own. A host with its own notion of membership registers a subclass under {@link SPACE_ORGANIZATION_ACCESS_KEY}, for example
+ * `@RegisterClass(SpaceOrganizationAccess, SPACE_ORGANIZATION_ACCESS_KEY, 10)`, and overrides {@link SpaceOrganizationAccess.MembershipRelationshipTypes} or {@link SpaceOrganizationAccess.UserBelongsToOrganization}.
  * Every read here runs as the system user, keyed by the user being judged.
  */
 import { type IMetadataProvider, RunView, type UserInfo, WellKnownUserSource } from '@memberjunction/core';
-import { MJGlobal, RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { EscapeSQLString, MJGlobal, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { ResolvePersonIDsForUsers } from '@mj-biz-apps/common-entities';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { parseUuid } from './uuid.js';
@@ -35,6 +36,14 @@ export class SpaceOrganizationAccess {
     public static get Current(): SpaceOrganizationAccess {
         const access = MJGlobal.Instance.ClassFactory.CreateInstance<SpaceOrganizationAccess>(SpaceOrganizationAccess, SPACE_ORGANIZATION_ACCESS_KEY);
         return access ?? new SpaceOrganizationAccess();
+    }
+
+    /**
+     * The BizApps Common relationship types that make a person one of the organization's own. The same four BizApps Committees
+     * counts, so a host that runs both judges membership one way.
+     */
+    public get MembershipRelationshipTypes(): readonly string[] {
+        return ['Member', 'Employee', 'Board Member', 'Volunteer'];
     }
 
     /** True when the user is the system user, the identity a host's own server code writes as. */
@@ -69,7 +78,8 @@ export class SpaceOrganizationAccess {
     }
 
     /**
-     * True when the user's BizApps Common person (an Active one) holds an Active relationship to the organization that has not ended.
+     * True when the user's BizApps Common person (an Active one) holds an Active relationship to the organization, of one of
+     * {@link MembershipRelationshipTypes}, that has not ended.
      * Throws when a read fails, so a write is refused rather than judged on a partial answer.
      */
     public async UserBelongsToOrganization(organizationId: string, userId: string, provider: IMetadataProvider): Promise<boolean> {
@@ -82,9 +92,11 @@ export class SpaceOrganizationAccess {
         const person = parseUuid(people.get(user) ?? null);
         if (!person) return false;
         const today = new Date().toISOString().slice(0, 10);
+        const types = this.MembershipRelationshipTypes.map((t) => `'${EscapeSQLString(t)}'`).join(', ');
         const result = await RunView.FromMetadataProvider(provider).RunView<{ ID: string }>({
             EntityName: RELATIONSHIPS,
-            ExtraFilter: `FromPersonID = '${person}' AND ToOrganizationID = '${organization}' AND Status = 'Active' AND (EndDate IS NULL OR EndDate >= '${today}')`,
+            ExtraFilter: `FromPersonID = '${person}' AND ToOrganizationID = '${organization}' AND Status = 'Active' AND (EndDate IS NULL OR EndDate >= '${today}') ` +
+                `AND RelationshipType IN (${types})`,
             Fields: ['ID'],
             MaxRows: 1,
             ResultType: 'simple',
