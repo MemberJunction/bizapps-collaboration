@@ -280,6 +280,9 @@ jobs:
           cache: pnpm
       - name: Install joined workspace (MJ next + sibling apps)
         uses: ./.github/actions/ci-install
+        env:
+          # Pin MJ to v6.3.0-edge.4 while 6.3 releases directly from next (avoids unrelated MJ next HEAD breaks in sibling apps).
+          MJ_NEXT_REF: 62992f3c066b89768bd97a42b083af90e040de51
         with:
           mode: next
       - name: Build Collaboration, sibling server dependencies, and MJAPI
