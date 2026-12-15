@@ -79,7 +79,8 @@ export class SpaceOrganizationAccess {
 
     /**
      * True when the user's BizApps Common person (an Active one) holds an Active relationship to the organization, of one of
-     * {@link MembershipRelationshipTypes}, that has not ended.
+     * {@link MembershipRelationshipTypes}, that has started and has not ended. A relationship dated to start later does not
+     * count yet, as in BizApps Common's own organization membership.
      * Throws when a read fails, so a write is refused rather than judged on a partial answer.
      */
     public async UserBelongsToOrganization(organizationId: string, userId: string, provider: IMetadataProvider): Promise<boolean> {
@@ -95,7 +96,8 @@ export class SpaceOrganizationAccess {
         const types = this.MembershipRelationshipTypes.map((t) => `'${EscapeSQLString(t)}'`).join(', ');
         const result = await RunView.FromMetadataProvider(provider).RunView<{ ID: string }>({
             EntityName: RELATIONSHIPS,
-            ExtraFilter: `FromPersonID = '${person}' AND ToOrganizationID = '${organization}' AND Status = 'Active' AND (EndDate IS NULL OR EndDate >= '${today}') ` +
+            ExtraFilter: `FromPersonID = '${person}' AND ToOrganizationID = '${organization}' AND Status = 'Active' ` +
+                `AND (StartDate IS NULL OR StartDate <= '${today}') AND (EndDate IS NULL OR EndDate >= '${today}') ` +
                 `AND RelationshipType IN (${types})`,
             Fields: ['ID'],
             MaxRows: 1,

@@ -487,6 +487,123 @@ describe('Wave 11 — Collaboration & Chief of Staff Work Surfaces Integration (
     });
 });
 
+describe('A parent seat does not reach a sub-space across a change of organization', () => {
+    const ORG_A = 'abababab-abab-4bab-8bab-abababababab';
+
+    /**
+     * SPACE_A is a root of organization A where Bob holds a Team seat. SPACE_B inherits membership from it and carries
+     * `childOrganizationId`. Alice's transcript is filed in SPACE_B's Team band.
+     */
+    function makeProvider(childOrganizationId: string | null, savedPermissions: Array<Record<string, unknown>>): IMetadataProvider & IRunViewProvider {
+        const spaces = [
+            { ID: SPACE_A, ParentID: null, OrganizationID: ORG_A, InheritsMembership: false, OwnerID: ALICE_ID, ClosedAt: null },
+            { ID: SPACE_B, ParentID: SPACE_A, OrganizationID: childOrganizationId, InheritsMembership: true, OwnerID: ALICE_ID, ClosedAt: null },
+        ];
+        const entityList = [{ ID: TRANSCRIPTS_ENTITY_ID, Name: TRANSCRIPTS_ENTITY_NAME }];
+        return {
+            Entities: entityList,
+            EntityByName(name: string) {
+                return entityList.find((e) => e.Name === name) ?? null;
+            },
+            EntityByID(id: string) {
+                return entityList.find((e) => e.ID.toLowerCase() === id.toLowerCase()) ?? null;
+            },
+            async RunView(params: RunViewParams): Promise<RunViewResult<unknown>> {
+                const filter = typeof params.ExtraFilter === 'string' ? params.ExtraFilter.toLowerCase() : '';
+                switch (params.EntityName) {
+                    case TRANSCRIPTS_ENTITY_NAME:
+                        return ok([{ ID: TRANSCRIPT_ID, OwnerUserID: ALICE_ID, VisibilityScope: 'Private' }]);
+                    case 'MJ_BizApps_Collaboration: Space Items':
+                        return ok([{ ID: 'si-b', SpaceID: SPACE_B, EntityID: TRANSCRIPTS_ENTITY_ID, RecordID: TRANSCRIPT_ID, Band: 'Team' }]);
+                    case 'MJ_BizApps_Collaboration: Spaces':
+                        return ok(spaces.filter((space) => filter.includes(space.ID.toLowerCase())));
+                    case 'MJ: Users':
+                        return ok([{ ID: BOB_ID, Email: 'bob@company.com', IsActive: true }]);
+                    case 'MJ_BizApps_Collaboration: Space Members':
+                        return ok([{ ID: 'm-bob', SpaceID: SPACE_A, UserID: BOB_ID, SpaceRoleTypeID: ROLE_TEAM, Status: 'Active' }].filter((seat) => filter.includes(seat.SpaceID.toLowerCase())));
+                    case 'MJ_BizApps_Collaboration: Space Role Types':
+                        return ok([{ ID: ROLE_TEAM, Level: 50, CanSeeTeamBand: true, IsOwnerRole: false, CanContribute: true }]);
+                    default:
+                        return ok([]);
+                }
+            },
+            async GetEntityObject(name: string) {
+                if (name === TRANSCRIPTS_ENTITY_NAME) {
+                    return { VisibilityScope: 'Private', Load: async () => true, Save: async () => true };
+                }
+                if (name === 'MJ: Resource Permissions') {
+                    const row: Record<string, unknown> = {
+                        NewRecord() {},
+                        Load: async () => true,
+                        Save: async () => {
+                            savedPermissions.push({ ...row });
+                            return true;
+                        },
+                        Delete: async () => true,
+                    };
+                    return row;
+                }
+                throw new Error(`Unexpected GetEntityObject(${name})`);
+            },
+        } as unknown as IMetadataProvider & IRunViewProvider;
+    }
+
+    async function withSystemUser<T>(run: () => Promise<T>): Promise<T> {
+        const original = WellKnownUserSource.Instance.GetSystemUser;
+        WellKnownUserSource.Instance.GetSystemUser = async () => makeUser(SYS_ID, 'System', 'system@company.com', 'Owner');
+        try {
+            return await run();
+        } finally {
+            WellKnownUserSource.Instance.GetSystemUser = original;
+        }
+    }
+
+    const bobOnTheChannel = [{ PlatformUserID: 'U_BOB', Email: 'bob@company.com', DisplayName: 'Bob', IsBot: false }];
+
+    it('a transcript filed in a sub-space of another organization is not granted to the parent seat', async () => {
+        const saved: Array<Record<string, unknown>> = [];
+        const result = await withSystemUser(() => syncTranscriptOrNoteResourcePermissions(makeProvider(null, saved), TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID));
+        assert.equal(result.ok, true, result.message);
+        assert.equal(result.granted, 0);
+        assert.deepEqual(saved, []);
+    });
+
+    it('a transcript filed in a sub-space of the same organization is granted to the parent seat', async () => {
+        const saved: Array<Record<string, unknown>> = [];
+        const result = await withSystemUser(() => syncTranscriptOrNoteResourcePermissions(makeProvider(ORG_A, saved), TRANSCRIPTS_ENTITY_NAME, TRANSCRIPT_ID));
+        assert.equal(result.ok, true, result.message);
+        assert.equal(result.granted, 1);
+        assert.equal(saved[0]?.UserID, BOB_ID.toLowerCase());
+    });
+
+    it('a channel bound to a sub-space of another organization is suspended when its only member holds a parent seat', async () => {
+        const audience = await resolveBoundChannelAudience(makeProvider(null, []), {
+            spaceId: SPACE_B,
+            providerKind: 'Slack',
+            contextUser: makeUser(ALICE_ID, 'Alice', 'alice@company.com'),
+            channelMembers: bobOnTheChannel,
+        });
+        assert.equal(audience.status, 'Suspended');
+        if (audience.status === 'Suspended') {
+            assert.equal(audience.unmatchedMembers.length, 1);
+            assert.equal(audience.unmatchedMembers[0].PlatformUserID, 'U_BOB');
+        }
+    });
+
+    it('a channel bound to a sub-space of the same organization is active for the parent seat', async () => {
+        const audience = await resolveBoundChannelAudience(makeProvider(ORG_A, []), {
+            spaceId: SPACE_B,
+            providerKind: 'Slack',
+            contextUser: makeUser(ALICE_ID, 'Alice', 'alice@company.com'),
+            channelMembers: bobOnTheChannel,
+        });
+        assert.equal(audience.status, 'Active');
+        if (audience.status === 'Active') {
+            assert.deepEqual(audience.viewerBands, { [BOB_ID]: 'Team' });
+        }
+    });
+});
+
 describe('isPrivateWorkSurfaceEntity follows the names MemberJunction ships', () => {
     /** Org-wide catalogs in the same families: shared metadata, not a user's private records. */
     const SHARED_CATALOGS: ReadonlySet<string> = new Set([USER_CONNECTED_ACCOUNT_TYPE_ENTITY_NAME, WORK_SURFACE_TYPE_ENTITY_NAME]);

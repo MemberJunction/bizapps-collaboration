@@ -80,7 +80,7 @@
       "ParentID": "@lookup:MJ: Authorizations.Name=Collaboration",
       "IsActive": true,
       "UseAuditLog": true,
-      "Description": "Open a top-level space for any organization. Without it, a top-level space names only an organization the user's BizApps Common person belongs to (an Active relationship that has not ended). 'Administer Spaces' does not carry it."
+      "Description": "Open a top-level space for any organization. Without it, a top-level space names only an organization the user's BizApps Common person belongs to (an Active Member, Employee, Board Member or Volunteer relationship that has started and has not ended). 'Administer Spaces' does not carry it."
     }
   }
 ]

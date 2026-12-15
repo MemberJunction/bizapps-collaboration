@@ -16,7 +16,7 @@ export const COMMUNITY_SPACE_SERVER_DRIVER = 'CommunitySpaceServerDriver';
  * (`Discoverability = Listed`), and later moderation, reputation and public profiles. The plan models those two axes and defers the
  * surface until a customer needs it (§ 13; the roadmap's Horizon 4 and H0.9, call 18). None of it can live here even then: a driver
  * only narrows (extensibility plan § 11), and self-serve join and listed reads widen who reaches a space, which is the engine's
- * gate and `fnCollaborationAccess`'s to decide. Which types may sit under a community (Working Group, Cohort) is the type's
+ * gate and the Record Access row filters' to decide. Which types may sit under a community (Working Group, Cohort) is the type's
  * `Children.AllowedTypeCodes`, and its member cap is the type's `MemberCap`; the engine judges both for every type.
  *
  * So this class adds no rule. It is registered so the type can name it, giving the community surface one place to put the rules it

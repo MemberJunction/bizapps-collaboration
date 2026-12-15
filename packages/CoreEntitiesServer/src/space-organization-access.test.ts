@@ -10,8 +10,50 @@ const OTHER_ORGANIZATION = '6b6b6b6b-2222-4222-8222-6b6b6b6b6b6b';
 const MEMBER_USER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa1';
 const ENDED_USER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa2';
 const STRANGER_USER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa3';
+const CUSTOMER_USER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa4';
+const FUTURE_USER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa5';
+const LAPSED_USER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa6';
 const MEMBER_PERSON = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbb1';
 const ENDED_PERSON = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbb2';
+const CUSTOMER_PERSON = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbb4';
+const FUTURE_PERSON = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbb5';
+const LAPSED_PERSON = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbb6';
+
+interface RelationshipRow {
+    ID: string;
+    FromPersonID: string;
+    ToOrganizationID: string;
+    Status: string;
+    RelationshipType: string;
+    StartDate: string | null;
+    EndDate: string | null;
+}
+
+/** The quoted values of `Column IN ('a', 'b')` in a filter, with `''` read back as `'`; null when the filter has no such clause. */
+function inList(filter: string, column: string): string[] | null {
+    const clause = new RegExp(`${column} IN \\(((?:'(?:[^']|'')*'(?:, )?)+)\\)`).exec(filter);
+    if (!clause) return null;
+    return [...clause[1].matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'"));
+}
+
+/** The date a `(Column IS NULL OR Column <op> 'yyyy-mm-dd')` clause compares with; null when the filter has no such clause. */
+function dateBound(filter: string, column: string, op: '<=' | '>='): string | null {
+    return new RegExp(`\\(${column} IS NULL OR ${column} ${op} '(\\d{4}-\\d{2}-\\d{2})'\\)`).exec(filter)?.[1] ?? null;
+}
+
+/** Whether a relationship row satisfies the filter the rule sent, clause by clause, the way the database would. */
+function relationshipMatches(row: RelationshipRow, filter: string): boolean {
+    const lower = filter.toLowerCase();
+    if (!lower.includes(`frompersonid = '${row.FromPersonID}'`) || !lower.includes(`toorganizationid = '${row.ToOrganizationID}'`)) return false;
+    if (lower.includes("status = 'active'") && row.Status !== 'Active') return false;
+    const types = inList(filter, 'RelationshipType');
+    if (types && !types.includes(row.RelationshipType)) return false;
+    const startBound = dateBound(filter, 'StartDate', '<=');
+    if (startBound && row.StartDate !== null && row.StartDate > startBound) return false;
+    const endBound = dateBound(filter, 'EndDate', '>=');
+    if (endBound && row.EndDate !== null && row.EndDate < endBound) return false;
+    return true;
+}
 
 interface Read {
     EntityName: string;
@@ -20,17 +62,24 @@ interface Read {
 
 /**
  * The rows the rule reads, as the database answers its filters: users bound to people through the deprecated `LinkedUserID`, and
- * relationships, of which the member's is Active and the ended person's is Ended. A relationship matches only on the person and the
- * organization the filter names, and only when the filter asks for Active ones.
+ * relationships. The member's is an Active Member relationship; the others each fail one clause of the rule: status (Ended), type
+ * (Customer), start date (next century) and end date (last century). A row is returned only when it satisfies every clause the
+ * filter carries, so a clause dropped from the rule lets its row through.
  */
 function providerOf(reads: Read[], failRelationships = false): IMetadataProvider {
     const people = [
         { ID: MEMBER_PERSON, LinkedUserID: MEMBER_USER },
         { ID: ENDED_PERSON, LinkedUserID: ENDED_USER },
+        { ID: CUSTOMER_PERSON, LinkedUserID: CUSTOMER_USER },
+        { ID: FUTURE_PERSON, LinkedUserID: FUTURE_USER },
+        { ID: LAPSED_PERSON, LinkedUserID: LAPSED_USER },
     ];
-    const relationships = [
-        { ID: 'r1', FromPersonID: MEMBER_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Active' },
-        { ID: 'r2', FromPersonID: ENDED_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Ended' },
+    const relationships: RelationshipRow[] = [
+        { ID: 'r1', FromPersonID: MEMBER_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Active', RelationshipType: 'Member', StartDate: '2001-01-01', EndDate: null },
+        { ID: 'r2', FromPersonID: ENDED_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Ended', RelationshipType: 'Member', StartDate: null, EndDate: null },
+        { ID: 'r4', FromPersonID: CUSTOMER_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Active', RelationshipType: 'Customer', StartDate: null, EndDate: null },
+        { ID: 'r5', FromPersonID: FUTURE_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Active', RelationshipType: 'Employee', StartDate: '2199-01-01', EndDate: null },
+        { ID: 'r6', FromPersonID: LAPSED_PERSON, ToOrganizationID: ORGANIZATION, Status: 'Active', RelationshipType: 'Volunteer', StartDate: null, EndDate: '1999-12-31' },
     ];
     const provider = {
         EntityByID: () => undefined,
@@ -44,12 +93,7 @@ function providerOf(reads: Read[], failRelationships = false): IMetadataProvider
             }
             if (params.EntityName === 'MJ_BizApps_Common: Relationships') {
                 if (failRelationships) return { Success: false, ErrorMessage: 'the read failed', Results: [] };
-                return {
-                    Success: true,
-                    Results: relationships.filter((r) => filter.includes(`frompersonid = '${r.FromPersonID}'`)
-                        && filter.includes(`toorganizationid = '${r.ToOrganizationID}'`)
-                        && filter.includes(`status = '${r.Status.toLowerCase()}'`)),
-                };
+                return { Success: true, Results: relationships.filter((r) => relationshipMatches(r, params.ExtraFilter ?? '')) };
             }
             return { Success: true, Results: [] };
         },
@@ -82,6 +126,13 @@ describe('SpaceOrganizationAccess: who belongs to an organization, and who may a
         assert.equal(await access.UserBelongsToOrganization(ORGANIZATION, MEMBER_USER, providerOf(reads)), true);
         const relationshipRead = reads.find((r) => r.EntityName === 'MJ_BizApps_Common: Relationships');
         assert.match(relationshipRead?.ExtraFilter ?? '', /EndDate IS NULL OR EndDate >= '\d{4}-\d{2}-\d{2}'/);
+    });
+
+    it('does not count a relationship of another type, one that has not started, or one whose end date has passed', async () => {
+        assert.equal(await access.UserBelongsToOrganization(ORGANIZATION, CUSTOMER_USER, providerOf([])), false, 'a Customer relationship');
+        assert.equal(await access.UserBelongsToOrganization(ORGANIZATION, FUTURE_USER, providerOf([])), false, 'an Employee relationship that starts later');
+        assert.equal(await access.UserBelongsToOrganization(ORGANIZATION, LAPSED_USER, providerOf([])), false, 'a Volunteer relationship that has ended by date');
+        assert.equal(await access.MayHoldTeamSeat(ORGANIZATION, CUSTOMER_USER, user(MEMBER_USER), providerOf([])), false, 'a customer takes no Team seat');
     });
 
     it('counts only the membership relationship types, and lets a host name its own', async () => {

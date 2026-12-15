@@ -936,6 +936,110 @@ const checks: NamedCheck[] = [
             Assert(hubName?.Name === ENTERPRISE_SPACE_NAMES.northstarHub, `Northstar Hub name intact (${hubName?.Name})`);
         },
     },
+    {
+        Id: 'cross-stack-enterprise.CE7',
+        Name: "CE7 — the organization boundary: a root takes only an organization its creator belongs to, a sub-space keeps its parent's, a space's organization does not change, and an outsider holds no seat that sees the Team band",
+        RequiresMutation: true,
+        Fn: async (ctx: IntegrationCheckContext) => {
+            // Ada belongs to Meridian, Bea to Northstar, Nora to no organization. Ada and Nora hold 'Administer Spaces' (the UI role);
+            // none of the three holds 'Administer Spaces of Every Organization'.
+            const ada = await GetPersonaUser(ctx, 'ada');
+            const nora = await GetPersonaUser(ctx, 'nora');
+            const bea = await GetPersonaUser(ctx, 'bea');
+            const workspace = (await FindRows<{ ID: string }>(ctx, SPACE_TYPE_ENTITY, "Code = 'workspace'", ['ID']))[0]?.ID;
+            const roles = await FindRows<{ ID: string; Code: string }>(ctx, SPACE_ROLE_TYPE_ENTITY, "Code IN ('owner', 'member', 'client-member')", ['ID', 'Code']);
+            const owner = roles.find((r) => r.Code === 'owner')?.ID;
+            const member = roles.find((r) => r.Code === 'member')?.ID;
+            const outsideMember = roles.find((r) => r.Code === 'client-member')?.ID;
+            Assert(!!workspace && !!owner && !!member && !!outsideMember, 'The Workspace type and the Owner, Member and Outside member roles are on this host');
+
+            const stamp = Date.now();
+            const created: string[] = [];
+            const newSpace = async (user: typeof ada, name: string, parentId: string | null, organizationId: string | null) => {
+                const space = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, user);
+                space.NewRecord();
+                space.Name = `${CHECK_SPACE_PREFIX}CE7-${name}-${stamp}`;
+                space.SpaceTypeID = workspace!;
+                space.OwnerID = user.ID;
+                space.ParentID = parentId;
+                if (organizationId) space.OrganizationID = organizationId;
+                return space;
+            };
+            /** Saves a space that must be refused; one that saves anyway is recorded for cleanup before the check fails. */
+            const refusedSave = async (space: mjBizAppsCollaborationSpaceEntity, label: string, reason: string) => {
+                const saved = await space.Save();
+                if (saved) created.unshift(space.ID);
+                Assert(!saved, `${label} must be refused`);
+                const why = space.LatestResult?.CompleteMessage ?? '';
+                Assert(why.includes(reason), `${label}: expected "${reason}", got: ${why}`);
+            };
+            const storedOrganization = async (spaceId: string) =>
+                (await FindRows<{ OrganizationID: string | null }>(ctx, SPACE_ENTITY, `ID = '${spaceId}'`, ['OrganizationID'], undefined, { BypassCache: true }))[0]?.OrganizationID ?? null;
+
+            try {
+                // 1. A root names an organization only for someone who may act for it
+                const onlyYourOwn = 'you may open a top-level space only for an organization you belong to';
+                await refusedSave(await newSpace(nora, 'Nora-Meridian', null, MERIDIAN_ORG_ID), 'Nora, who belongs to no organization, opening a Meridian root', onlyYourOwn);
+                await refusedSave(await newSpace(ada, 'Ada-Northstar', null, NORTHSTAR_ORG_ID), 'Ada, of Meridian, opening a Northstar root', onlyYourOwn);
+
+                const root = await newSpace(ada, 'Meridian-Root', null, MERIDIAN_ORG_ID);
+                Assert(await root.Save(), `Ada opens a root for Meridian, her own organization: ${root.LatestResult?.CompleteMessage ?? ''}`);
+                created.unshift(root.ID);
+                Assert(SameID(await storedOrganization(root.ID), MERIDIAN_ORG_ID), 'The root is stored with Meridian as its organization');
+
+                // 2. A sub-space belongs to its parent's organization
+                await refusedSave(
+                    await newSpace(ada, 'Child-Northstar', root.ID, NORTHSTAR_ORG_ID),
+                    "A sub-space of a Meridian space that names Northstar",
+                    "a sub-space belongs to its parent's organization",
+                );
+                const child = await newSpace(ada, 'Child', root.ID, null);
+                Assert(await child.Save(), `Ada opens a sub-space that names no organization: ${child.LatestResult?.CompleteMessage ?? ''}`);
+                created.unshift(child.ID);
+                Assert(SameID(await storedOrganization(child.ID), MERIDIAN_ORG_ID), "The sub-space is stamped with its parent's organization");
+
+                // 3. A space's organization is set when it is created and does not change
+                const doesNotChange = "a space's organization is set when it is created and does not change";
+                const moved = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ada);
+                Assert(await moved.Load(root.ID), 'Ada loads her Meridian root');
+                moved.OrganizationID = NORTHSTAR_ORG_ID;
+                Assert(!(await moved.Save()), "Changing a saved space's organization must be refused");
+                Assert((moved.LatestResult?.CompleteMessage ?? '').includes(doesNotChange), `The refusal names the rule: ${moved.LatestResult?.CompleteMessage ?? ''}`);
+                const cleared = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ada);
+                Assert(await cleared.Load(root.ID), 'Ada loads her Meridian root again');
+                cleared.OrganizationID = null;
+                Assert(!(await cleared.Save()), "Clearing a saved space's organization must be refused");
+                Assert((cleared.LatestResult?.CompleteMessage ?? '').includes(doesNotChange), `The refusal names the rule: ${cleared.LatestResult?.CompleteMessage ?? ''}`);
+                Assert(SameID(await storedOrganization(root.ID), MERIDIAN_ORG_ID), 'The root still belongs to Meridian');
+
+                // 4. Ada, of Meridian, holds a Team seat. Bea, of Northstar, is an outsider in a Meridian space: no seat that sees the
+                //    Team band, a Shared-band seat is fine
+                const seatFor = async (roleId: string, band: 'Team' | 'Shared', userId: string = bea.ID) => {
+                    const seat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada);
+                    seat.NewRecord();
+                    seat.SpaceID = root.ID;
+                    seat.UserID = userId;
+                    seat.SpaceRoleTypeID = roleId;
+                    seat.Band = band;
+                    seat.Status = 'Active';
+                    return seat;
+                };
+                const ownerSeat = await seatFor(owner!, 'Team', ada.ID);
+                Assert(await ownerSeat.Save(), `Ada, of Meridian, takes the owner seat of her Meridian space: ${ownerSeat.LatestResult?.CompleteMessage ?? ''}`);
+                const teamSeat = await seatFor(member!, 'Team');
+                Assert(!(await teamSeat.Save()), 'Seating Bea, of Northstar, as a Member of a Meridian space must be refused');
+                const whySeat = teamSeat.LatestResult?.CompleteMessage ?? '';
+                Assert(whySeat.includes("this person does not belong to the space's organization"), `The refusal names the organization: ${whySeat}`);
+                const sharedSeat = await seatFor(outsideMember!, 'Shared');
+                Assert(await sharedSeat.Save(), `Bea may be seated as an Outside member: ${sharedSeat.LatestResult?.CompleteMessage ?? ''}`);
+            } finally {
+                // Newest first: a sub-space before its parent
+                for (const spaceId of created) {
+                    await cleanupSpace(ctx.Provider, ctx.User, spaceId);
+                }
+            }
+        },
+    },
 ];
 
 registerChecks(checks);
