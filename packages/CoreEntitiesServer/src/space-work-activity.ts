@@ -8,6 +8,7 @@ import {
     USER_WORK_SURFACE_PREFERENCE_ENTITY_NAME,
     USER_CONNECTED_ACCOUNT_ENTITY_NAME,
     USER_CONNECTED_ACCOUNT_TOKEN_ENTITY_NAME,
+    USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME,
     type WorkActivityParticipant,
 } from '@memberjunction/core-entities';
 import type { ObservedWorkSurfaceItem } from '@memberjunction/ai-agents';
@@ -19,7 +20,7 @@ const SPACE_NOTICE_EVENTS_ENTITY = 'MJ_BizApps_Collaboration: Space Notice Event
 
 /**
  * Sensitive MJ Core work-surface entity names that hold a user's private followed content
- * (mailbox, calendar, Slack, Teams, preferences, tokens). Uses canonical `@memberjunction/core-entities`
+ * (mailbox, calendar, Slack, Teams, preferences, tokens, account bindings). Uses canonical `@memberjunction/core-entities`
  * constants (including `'MJ: Work Activities'`) so these records MUST NEVER be filed into a
  * shared space or returned from a shared space chat turn.
  */
@@ -28,15 +29,19 @@ const PRIVATE_WORK_SURFACE_ENTITIES = new Set<string>([
     USER_WORK_SURFACE_PREFERENCE_ENTITY_NAME.toLowerCase(),
     USER_CONNECTED_ACCOUNT_ENTITY_NAME.toLowerCase(),
     USER_CONNECTED_ACCOUNT_TOKEN_ENTITY_NAME.toLowerCase(),
+    USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME.toLowerCase(),
     'mj: work activities',
     'mj: work activity',
     'mj: user work surface preferences',
     'mj: user connected accounts',
     'mj: user connected account tokens',
+    'mj: user connected account bindings',
+    'mj: user connected account binding',
     'workactivity',
     'userworksurfacepreference',
     'userconnectedaccount',
     'userconnectedaccounttoken',
+    'userconnectedaccountbinding',
 ]);
 
 /**
