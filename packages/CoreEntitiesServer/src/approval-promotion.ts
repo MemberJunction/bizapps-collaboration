@@ -39,14 +39,15 @@ import { callerPersonId } from './task-attribution.js';
 import { parseUuid } from './uuid.js';
 
 const TASKS_ENTITY = 'MJ_BizApps_Tasks: Tasks';
-const TASK_LINKS_ENTITY = 'MJ_BizApps_Tasks: Task Links';
 const TASK_ASSIGNMENTS_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
+const TASK_LINKS_ENTITY = 'MJ_BizApps_Tasks: Task Links';
 const TASK_DECISIONS_ENTITY = 'MJ_BizApps_Tasks: Task Decisions';
 const TASK_DECISION_OUTCOMES_ENTITY = 'MJ_BizApps_Tasks: Task Decision Outcomes';
 const TASK_ACTIVITIES_ENTITY = 'MJ_BizApps_Tasks: Task Activities';
 const TASK_TYPES_ENTITY = 'MJ_BizApps_Tasks: Task Types';
 const PEOPLE_ENTITY = 'MJ_BizApps_Common: People';
 const USERS_ENTITY = 'MJ: Users';
+const ROLES_ENTITY = 'MJ: Roles';
 const SPACES_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
 const ITEMS_ENTITY = 'MJ_BizApps_Collaboration: Space Items';
 const APPROVAL_TASK_TYPE_CODE = 'APPROVAL_REQUEST';
@@ -170,66 +171,6 @@ async function resolveDecisionOutcomeId(
     if (exactCode) return exactCode.ID;
     const exactName = res.Results.find((r) => r.Name.toLowerCase() === desired.toLowerCase());
     return exactName?.ID ?? null;
-}
-
-/**
- * Ensures an authorized space approver holds an active (`Pending`/`InProgress`) `TaskAssignment`
- * on the approval task before recording a `TaskDecision`. Required by `bizapps-tasks@7.0.0`'s
- * `TaskDecisionAuthority` (which enforces assignee-only decisions and grants task read visibility
- * via `Tasks: Assignee` `EntityAccessPolicy` projection).
- */
-async function ensureApproverTaskAssignment(
-    provider: IMetadataProvider,
-    system: UserInfo,
-    taskId: string,
-    approverUser: UserInfo,
-    approverPersonId: string | null,
-): Promise<void> {
-    const peopleEntity = provider.EntityByName(PEOPLE_ENTITY);
-    const usersEntity = provider.EntityByName(USERS_ENTITY);
-    const assigneeEntityId = approverPersonId && peopleEntity?.ID ? peopleEntity.ID : usersEntity?.ID;
-    const assigneeRecordId = approverPersonId && peopleEntity?.ID ? approverPersonId : approverUser.ID;
-    if (!assigneeEntityId || !assigneeRecordId) return;
-
-    const rv = RunView.FromMetadataProvider(provider);
-    const existing = await rv.RunView<{ ID: string; AssigneeEntityID: string; AssigneeRecordID: string; Status: string }>(
-        {
-            EntityName: TASK_ASSIGNMENTS_ENTITY,
-            ExtraFilter: `TaskID = '${escapeSql(taskId)}'`,
-            Fields: ['ID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status'],
-            ResultType: 'simple',
-            MaxRows: 50, // row-cap-ok: assignments on a single approval task
-            BypassCache: true,
-        },
-        system,
-    );
-    const activeStatuses = new Set(['Pending', 'InProgress']);
-    const hasActive = (existing.Results ?? []).some(
-        (a) =>
-            activeStatuses.has(a.Status) &&
-            ((approverPersonId &&
-                peopleEntity?.ID &&
-                a.AssigneeEntityID.toLowerCase() === peopleEntity.ID.toLowerCase() &&
-                a.AssigneeRecordID.toLowerCase() === approverPersonId.toLowerCase()) ||
-                (usersEntity?.ID &&
-                    a.AssigneeEntityID.toLowerCase() === usersEntity.ID.toLowerCase() &&
-                    a.AssigneeRecordID.toLowerCase() === approverUser.ID.toLowerCase())),
-    );
-    if (hasActive) return;
-
-    const assignment = await provider.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>(TASK_ASSIGNMENTS_ENTITY, system);
-    assignment.NewRecord();
-    assignment.TaskID = taskId;
-    assignment.AssigneeEntityID = assigneeEntityId;
-    assignment.AssigneeRecordID = assigneeRecordId;
-    assignment.Status = 'Pending';
-    if (!(await assignment.Save())) {
-        LogError(
-            `decideAndPromoteSpaceDraft: failed to ensure approver TaskAssignment on task ${taskId}: ${
-                assignment.LatestResult?.CompleteMessage ?? 'unknown error'
-            }`,
-        );
-    }
 }
 
 /**
@@ -683,9 +624,15 @@ export async function decideAndPromoteSpaceDraft(params: {
     }
 
     // Handle Rejection cleanly: draft stays private on Team band
-    const approverPersonId = await callerPersonId(probe, params.approverUser);
     if (params.decision === 'Rejected') {
-        await ensureApproverTaskAssignment(params.provider, system, task.ID, params.approverUser, approverPersonId);
+        const personId = await callerPersonId(probe, params.approverUser);
+        const assignmentId = await ensureApproverTaskAssignment(
+            params.provider,
+            system,
+            task.ID,
+            params.approverUser,
+            personId,
+        );
         const decisionRec = await params.provider.GetEntityObject<mjBizAppsTasksTaskDecisionEntity>(
             TASK_DECISIONS_ENTITY,
             params.approverUser,
@@ -693,7 +640,8 @@ export async function decideAndPromoteSpaceDraft(params: {
         decisionRec.NewRecord();
         decisionRec.TaskID = task.ID;
         decisionRec.OutcomeID = outcomeId;
-        if (approverPersonId) decisionRec.DecidedByPersonID = approverPersonId;
+        if (assignmentId) decisionRec.TaskAssignmentID = assignmentId;
+        if (personId) decisionRec.DecidedByPersonID = personId;
         decisionRec.DecisionNotes = params.decisionNotes?.trim() || 'Rejected';
         if (!(await decisionRec.Save())) {
             return {
@@ -703,18 +651,16 @@ export async function decideAndPromoteSpaceDraft(params: {
             };
         }
 
-        const taskForReject = await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASKS_ENTITY, params.approverUser);
-        const taskToCancel = (await taskForReject.Load(cleanTaskId)) ? taskForReject : task;
-        taskToCancel.Status = 'Cancelled';
-        taskToCancel.CompletionNotes = params.decisionNotes?.trim() || 'Draft promotion rejected; draft remains on Team band.';
-        if (!(await taskToCancel.Save())) {
-            return {
-                ok: false,
-                code: 'FAILED',
-                message: taskToCancel.LatestResult?.CompleteMessage ?? 'Failed to cancel rejected approval Task.',
-            };
+        const taskActor = reach?.role.canContribute ? params.approverUser : system;
+        const taskForCancel = taskActor === system
+            ? task
+            : await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASKS_ENTITY, taskActor);
+        if (taskForCancel !== task && !(await taskForCancel.Load(cleanTaskId))) {
+            return { ok: false, code: 'NOT_FOUND', message: `Approval task ${cleanTaskId} could not be loaded for cancellation.` };
         }
-        task.Status = taskToCancel.Status;
+        taskForCancel.Status = 'Cancelled';
+        taskForCancel.CompletionNotes = params.decisionNotes?.trim() || 'Draft promotion rejected; draft remains on Team band.';
+        await taskForCancel.Save();
 
         const activity = await params.provider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(TASK_ACTIVITIES_ENTITY, system);
         activity.NewRecord();
@@ -735,7 +681,7 @@ export async function decideAndPromoteSpaceDraft(params: {
                 spaceId: cleanSpaceId,
                 title: task.Name,
                 band: draftItem.Band,
-                taskStatus: task.Status,
+                taskStatus: taskForCancel.Status,
                 taskLinkIds: links.map((l) => l.ID),
                 approvedByUserId: params.approverUser.ID,
                 promotedByPrincipalUserId: null,
@@ -770,12 +716,20 @@ export async function decideAndPromoteSpaceDraft(params: {
         return { ok: false, code: gateVerdict.code, message: gateVerdict.message };
     }
 
-    // Ensure the authorized space approver has an active TaskAssignment on the approval task
-    // and persist the approving TaskDecision first (committed) so TaskEntityServer.ValidateAsync()
-    // sees the standing approving decision when completing the task, and CollaborationTaskEntityServer
-    // sees approverUser's space membership when updating Status.
-    await ensureApproverTaskAssignment(params.provider, system, task.ID, params.approverUser, approverPersonId);
+    const approverPersonId = await callerPersonId(probe, params.approverUser);
+    const assignmentId = await ensureApproverTaskAssignment(
+        params.provider,
+        system,
+        task.ID,
+        params.approverUser,
+        approverPersonId,
+    );
 
+    // Record and commit the TaskDecision FIRST under `params.approverUser` (never `system`) so:
+    // 1. bizapps-tasks' `TaskDecisionEntityServer` validates the human approver's identity, active
+    //    assignment, and PreventSelfApproval rules; and
+    // 2. the standing approving TaskDecision is persisted in the DB before `TaskEntityServer`
+    //    validates `task.Status = 'Completed'` (ApprovalStatusChangeRefusal checks DecidedStatus).
     const decisionRec = await params.provider.GetEntityObject<mjBizAppsTasksTaskDecisionEntity>(
         TASK_DECISIONS_ENTITY,
         params.approverUser,
@@ -783,8 +737,10 @@ export async function decideAndPromoteSpaceDraft(params: {
     decisionRec.NewRecord();
     decisionRec.TaskID = task.ID;
     decisionRec.OutcomeID = outcomeId;
+    if (assignmentId) decisionRec.TaskAssignmentID = assignmentId;
     if (approverPersonId) decisionRec.DecidedByPersonID = approverPersonId;
     decisionRec.DecisionNotes = params.decisionNotes?.trim() || 'Approved for Shared band promotion';
+
     if (!(await decisionRec.Save())) {
         return {
             ok: false,
@@ -793,17 +749,47 @@ export async function decideAndPromoteSpaceDraft(params: {
         };
     }
 
-    // Execute atomic task completion + draft promotion using TransactionGroup when supported by provider
+    const rollbackDecision = async (): Promise<void> => {
+        try {
+            if (decisionRec.ID) {
+                const sysDecision = await params.provider.GetEntityObject<mjBizAppsTasksTaskDecisionEntity>(
+                    TASK_DECISIONS_ENTITY,
+                    system,
+                );
+                if (typeof sysDecision.Load === 'function' && (await sysDecision.Load(decisionRec.ID))) {
+                    await sysDecision.Delete();
+                    return;
+                }
+            }
+            await decisionRec.Delete();
+        } catch (delErr) {
+            LogError(
+                `decideAndPromoteSpaceDraft: failed to roll back TaskDecision ${decisionRec.ID}: ${
+                    delErr instanceof Error ? delErr.message : String(delErr)
+                }`,
+            );
+        }
+    };
+
+    // Execute atomic task completion + Shared band promotion + activity using TransactionGroup when supported.
+    // Complete the Task under `params.approverUser` when seated with contribute rights (falling back to the
+    // delivery principal) so CollaborationTaskEntityServer sees a seated contributor on `spaceId` and
+    // Tasks: Writable Tasks RLS matches the approver's TaskAssignment RecordAccessGrant.
+    const taskActor = reach?.role.canContribute ? params.approverUser : principalOutcome.principalUser;
+    const taskToComplete = await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
+        TASKS_ENTITY,
+        taskActor,
+    );
+    if (!(await taskToComplete.Load(cleanTaskId))) {
+        await rollbackDecision();
+        return { ok: false, code: 'NOT_FOUND', message: `Approval task ${cleanTaskId} could not be loaded under approver.` };
+    }
+
     const tg: TransactionGroupBase | null =
         typeof params.provider.CreateTransactionGroup === 'function'
             ? await params.provider.CreateTransactionGroup()
             : null;
 
-    const taskForComplete = await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
-        TASKS_ENTITY,
-        params.approverUser,
-    );
-    const taskToComplete = (await taskForComplete.Load(cleanTaskId)) ? taskForComplete : task;
     taskToComplete.Status = 'Completed';
     taskToComplete.CompletedAt = new Date();
     taskToComplete.CompletionNotes = `Approved by ${params.approverUser.ID}; promoted under delivery principal ${principalOutcome.principalUserId}.`;
@@ -813,7 +799,7 @@ export async function decideAndPromoteSpaceDraft(params: {
         principalOutcome.principalUser,
     );
     if (!(await promotedItem.Load(draftSpaceItemId))) {
-        await decisionRec.Delete();
+        await rollbackDecision();
         return { ok: false, code: 'NOT_FOUND', message: `Draft item ${draftSpaceItemId} could not be loaded under delivery principal.` };
     }
     vouchStoredFile(promotedItem);
@@ -821,7 +807,7 @@ export async function decideAndPromoteSpaceDraft(params: {
 
     const activity = await params.provider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(TASK_ACTIVITIES_ENTITY, system);
     activity.NewRecord();
-    activity.TaskID = task.ID;
+    activity.TaskID = taskToComplete.ID;
     activity.ActivityType = 'DecisionRecorded';
     activity.NewValue = 'Approved';
     activity.Description = `Draft ${draftSpaceItemId} approved by ${params.approverUser.ID} and promoted to Shared under delivery principal ${principalOutcome.principalUserId}.`;
@@ -832,32 +818,20 @@ export async function decideAndPromoteSpaceDraft(params: {
         promotedItem.TransactionGroup = tg;
         activity.TransactionGroup = tg;
         if (!(await taskToComplete.Save())) {
-            await decisionRec.Delete();
-            return {
-                ok: false,
-                code: 'FAILED',
-                message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to queue approval Task completion.',
-            };
+            await rollbackDecision();
+            return { ok: false, code: 'FAILED', message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
-            await decisionRec.Delete();
-            return {
-                ok: false,
-                code: 'FAILED',
-                message: promotedItem.LatestResult?.CompleteMessage ?? 'Failed to queue draft item promotion.',
-            };
+            await rollbackDecision();
+            return { ok: false, code: 'FAILED', message: promotedItem.LatestResult?.CompleteMessage ?? 'Failed to promote draft item to Shared band.' };
         }
         if (!(await activity.Save())) {
-            await decisionRec.Delete();
-            return {
-                ok: false,
-                code: 'FAILED',
-                message: activity.LatestResult?.CompleteMessage ?? 'Failed to queue approval TaskActivity.',
-            };
+            await rollbackDecision();
+            return { ok: false, code: 'FAILED', message: activity.LatestResult?.CompleteMessage ?? 'Failed to record approval TaskActivity.' };
         }
         const committed = await tg.Submit();
         if (!committed) {
-            await decisionRec.Delete();
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: 'Atomic promotion transaction failed to commit.' };
         }
         taskToComplete.TransactionGroup = null;
@@ -865,14 +839,14 @@ export async function decideAndPromoteSpaceDraft(params: {
         activity.TransactionGroup = null;
     } else {
         if (!(await taskToComplete.Save())) {
-            await decisionRec.Delete();
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
             taskToComplete.Status = 'Open';
             taskToComplete.CompletedAt = null;
             await taskToComplete.Save();
-            await decisionRec.Delete();
+            await rollbackDecision();
             return {
                 ok: false,
                 code: 'FAILED',
@@ -930,6 +904,87 @@ export async function decideAndPromoteSpaceDraft(params: {
             promotedAt: promotedItem.PromotedAt ?? promotedAt,
         },
     };
+}
+
+async function ensureApproverTaskAssignment(
+    provider: IMetadataProvider,
+    system: UserInfo,
+    taskId: string,
+    approverUser: UserInfo,
+    approverPersonId: string | null,
+): Promise<string | null> {
+    if (!provider.EntityByName(TASK_ASSIGNMENTS_ENTITY)) {
+        return null;
+    }
+    const cleanTaskId = parseUuid(taskId);
+    if (!cleanTaskId) return null;
+
+    const peopleEntity = provider.EntityByName(PEOPLE_ENTITY);
+    const usersEntity = provider.EntityByName(USERS_ENTITY);
+    const rolesEntity = provider.EntityByName(ROLES_ENTITY);
+    const approverRoleIds = new Set(
+        (approverUser.UserRoles ?? [])
+            .map((r) => r.RoleID?.trim().toLowerCase())
+            .filter((id): id is string => Boolean(id)),
+    );
+
+    const rv = RunView.FromMetadataProvider(provider);
+    const existingRes = await rv.RunView<{
+        ID: string;
+        AssigneeEntityID: string;
+        AssigneeRecordID: string;
+        Status: string;
+    }>(
+        {
+            EntityName: TASK_ASSIGNMENTS_ENTITY,
+            ExtraFilter: `TaskID = '${cleanTaskId}' AND Status IN ('Pending', 'InProgress')`,
+            Fields: ['ID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status'],
+            ResultType: 'simple',
+            MaxRows: 50, // row-cap-ok: active assignments on a single approval task
+        },
+        system,
+    );
+    if (existingRes.Success) {
+        const match = (existingRes.Results ?? []).find((a) => {
+            const entityId = a.AssigneeEntityID?.trim().toLowerCase() ?? '';
+            const recordId = a.AssigneeRecordID?.trim().toLowerCase() ?? '';
+            if (peopleEntity && approverPersonId && entityId === peopleEntity.ID.toLowerCase() && recordId === approverPersonId.toLowerCase()) {
+                return true;
+            }
+            if (usersEntity && entityId === usersEntity.ID.toLowerCase() && recordId === approverUser.ID.toLowerCase()) {
+                return true;
+            }
+            if (rolesEntity && entityId === rolesEntity.ID.toLowerCase() && approverRoleIds.has(recordId)) {
+                return true;
+            }
+            return false;
+        });
+        if (match) {
+            return match.ID;
+        }
+    }
+
+    const assigneeEntityId = approverPersonId && peopleEntity ? peopleEntity.ID : usersEntity?.ID ?? null;
+    const assigneeRecordId = approverPersonId && peopleEntity ? approverPersonId : approverUser.ID;
+    if (!assigneeEntityId || !assigneeRecordId) {
+        return null;
+    }
+
+    const assignment = await provider.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>(
+        TASK_ASSIGNMENTS_ENTITY,
+        system,
+    );
+    if (!assignment) return null;
+    assignment.NewRecord();
+    assignment.TaskID = cleanTaskId;
+    assignment.AssigneeEntityID = assigneeEntityId;
+    assignment.AssigneeRecordID = assigneeRecordId;
+    assignment.Status = 'InProgress';
+    if (approverPersonId) {
+        assignment.AssignedByPersonID = approverPersonId;
+    }
+    const saved = await assignment.Save();
+    return saved && assignment.ID ? assignment.ID : null;
 }
 
 function inputProviderOr(provider: IMetadataProvider): IMetadataProvider {
