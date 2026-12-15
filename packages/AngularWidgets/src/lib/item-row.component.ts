@@ -118,6 +118,16 @@ import { COLLAB_TOKENS_CSS } from './tokens';
     .fw6 { font-weight: 600; }
     .fs12 { font-size: 12px; }
     .fs13 { font-size: 13px; }
+
+    @media (max-width: 640px) {
+      .trow {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .open-block {
+        flex: 1 0 100%;
+      }
+    }
   `],
 })
 export class CollabItemRowComponent {

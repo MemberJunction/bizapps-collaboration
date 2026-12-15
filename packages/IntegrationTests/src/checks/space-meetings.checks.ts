@@ -122,7 +122,8 @@ const checks: NamedCheck[] = [
             let privateMeetingId: string | null = null;
             let spaceChatId: string | null = null;
             try {
-                // 1. Standard meeting linked to Northwind relationship (created as organizer Ada under Tasks: Visible Meetings RLS)
+                // 1. Standard meeting linked to Northwind relationship (saved as Ada, the organizer,
+                // so Tasks: Visible Meetings RLS grants organizer visibility during MeetingLink validation)
                 const meeting = await ctx.Provider.GetEntityObject(MEETING_ENTITY, ada);
                 meeting.NewRecord();
                 meeting.Set('Name', 'COLLAB-CHECK Northwind Architecture Sync');
