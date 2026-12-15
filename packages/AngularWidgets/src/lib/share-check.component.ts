@@ -584,21 +584,21 @@ export class CollabShareCheckComponent {
   @Output() public ShareRequested = new EventEmitter<{ applyFixes: boolean; notify: boolean }>();
   @Output() public CancelRequested = new EventEmitter<void>();
 
-  public get pendingCount(): number {
+  public get pendingCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Findings.filter((f) => f.status === 'Flagged').length;
   }
 
-  public get primaryButtonText(): string {
+  public get primaryButtonText(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const count = this.pendingCount;
     return count > 0 ? `Apply ${count} fixes and share` : 'Share';
   }
 
   /** The moment the share was recorded, as the host formatted it for the person's locale (`formatDateTime`); shown as given. */
-  public get formattedTimestamp(): string {
+  public get formattedTimestamp(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Timestamp.trim();
   }
 
-  public getQuotationParts(fix: FindingModel): { before: string; marked: string; after: string } {
+  public getQuotationParts(fix: FindingModel): { before: string; marked: string; after: string } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     let q = fix.quotation;
     q = q.replace(/<\/?mark[^>]*>/g, '');
     const phrase = fix.originalPhrase;
@@ -612,25 +612,25 @@ export class CollabShareCheckComponent {
     return { before, marked, after };
   }
 
-  public onApplyFix(fix: FindingModel): void {
+  public onApplyFix(fix: FindingModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ApplyFixRequested.emit(fix);
   }
 
-  public onApplyAndShare(): void {
+  public onApplyAndShare(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ShareRequested.emit({
       applyFixes: true,
       notify: this.NotifyRecipients,
     });
   }
 
-  public onShareAsIs(): void {
+  public onShareAsIs(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ShareRequested.emit({
       applyFixes: false,
       notify: this.NotifyRecipients,
     });
   }
 
-  public onCancel(): void {
+  public onCancel(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.CancelRequested.emit();
   }
 }

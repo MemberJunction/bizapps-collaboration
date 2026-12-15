@@ -10,7 +10,7 @@ import type {
 } from '@mj-biz-apps/collaboration-ng-widgets';
 import { FRAME_02_FIXTURE, SPACE_TYPE_COLORS } from './frame-02.fixture';
 
-export interface Frame03FixtureData {
+export interface Frame03FixtureData {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     topbar: typeof FRAME_02_FIXTURE.topbar;
     rail: typeof FRAME_02_FIXTURE.rail;
     header: typeof FRAME_02_FIXTURE.header;

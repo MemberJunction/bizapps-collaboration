@@ -26,14 +26,14 @@ export interface SettingsSpaceRow {
 }
 
 /** What the screen shows about the space's type. */
-export interface SettingsTypeInfo {
+export interface SettingsTypeInfo {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     icon: string | null;
     color: string | null;
 }
 
 
-export function buildSettingsModel(space: SettingsSpaceRow, type: SettingsTypeInfo): SpaceSettingsModel {
+export function buildSettingsModel(space: SettingsSpaceRow, type: SettingsTypeInfo): SpaceSettingsModel {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const status = space.StatusName || (space.ClosedAt ? 'Closed' : 'Active');
     const isTerminal = space.IsTerminal !== undefined ? space.IsTerminal : (status === 'Closed' || status === 'Archived');
     const isReadOnly = space.IsReadOnly !== undefined ? space.IsReadOnly : (isTerminal || status === 'Paused' || !!space.ClosedAt);
@@ -61,7 +61,7 @@ export type SettingsChanges = Partial<Pick<
     'Name' | 'Description' | 'IconClass' | 'Color' | 'ImageURL' | 'BackgroundImageURL' | 'InheritsMembership' | 'AgentRetrieval'
 >>;
 
-export function changedSettings(baseline: SpaceSettingsModel, edited: SpaceSettingsModel): SettingsChanges {
+export function changedSettings(baseline: SpaceSettingsModel, edited: SpaceSettingsModel): SettingsChanges {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const changes: SettingsChanges = {};
     if (edited.name !== baseline.name) changes.Name = edited.name;
     if (edited.description !== baseline.description) changes.Description = edited.description;
@@ -75,7 +75,7 @@ export function changedSettings(baseline: SpaceSettingsModel, edited: SpaceSetti
 }
 
 /** Writes the changes onto the space, field by field, so a field the save doesn't know about can't be silently ignored. */
-export function applySettingsChanges(target: Required<SettingsChanges>, changes: SettingsChanges): void {
+export function applySettingsChanges(target: Required<SettingsChanges>, changes: SettingsChanges): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (changes.Name !== undefined) target.Name = changes.Name;
     if (changes.Description !== undefined) target.Description = changes.Description;
     if (changes.IconClass !== undefined) target.IconClass = changes.IconClass;

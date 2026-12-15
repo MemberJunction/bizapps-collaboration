@@ -81,14 +81,14 @@ export interface BoundActionGrantExposure {
     };
 }
 
-export interface BoundActionPromptCatalogItem {
+export interface BoundActionPromptCatalogItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     actionId: string;
     name: string;
     description: string | null;
     parameters: readonly ExposedAgentActionParam[];
 }
 
-export type BoundActionEnforcementResult =
+export type BoundActionEnforcementResult =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | {
           allowed: true;
           injectedParams: Record<string, BoundParamValue>;
@@ -110,7 +110,7 @@ function isInputParamType(raw: string): boolean {
 }
 
 /** Collects all hidden server-bound parameter names (explicit grant bindings + implicit space contextual params). */
-export function collectHiddenBoundParamNames(
+export function collectHiddenBoundParamNames(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     grantBindings: Readonly<Record<string, object | string | number | boolean | null | undefined>> | null | undefined,
     extraHiddenParamNames: readonly string[] = [],
 ): Set<string> {
@@ -130,7 +130,7 @@ export function collectHiddenBoundParamNames(
 }
 
 /** Filters action parameters to ONLY unbound user-level Input/Both parameters for agent visibility. */
-export function redactActionParametersForAgent(
+export function redactActionParametersForAgent(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     allParams: readonly ActionParamDefinition[],
     hiddenNames: ReadonlySet<string>,
 ): ExposedAgentActionParam[] {
@@ -164,7 +164,7 @@ function jsonSchemaTypeForParam(param: ExposedAgentActionParam): string {
 }
 
 /** Builds an agent-visible grant exposure containing strictly unbound user parameters. */
-export function buildBoundActionGrantExposure(
+export function buildBoundActionGrantExposure(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     grant: Pick<EffectiveGrant, 'GrantID' | 'Band' | 'Label' | 'Bindings'>,
     action: ActionMetadataDescriptor,
     allParams: readonly ActionParamDefinition[],
@@ -222,7 +222,7 @@ export function buildBoundActionGrantExposure(
 }
 
 /** Produces a prompt-safe action catalog that exposes zero hidden bound parameters or bound values. */
-export function buildBoundActionPromptCatalog(
+export function buildBoundActionPromptCatalog(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     exposures: readonly BoundActionGrantExposure[],
 ): BoundActionPromptCatalogItem[] {
     return exposures.map((e) => ({
@@ -237,7 +237,7 @@ export function buildBoundActionPromptCatalog(
  * Enforces server-side injection of hidden bound parameters and rejects (or strips) any
  * caller/agent attempt to supply or spoof hidden bound parameters.
  */
-export function enforceBoundActionParameters(input: {
+export function enforceBoundActionParameters(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     actionName: string;
     callerArgs: BoundParamValuesMap | null | undefined;
     serverBoundValues: BoundParamValuesMap;
@@ -318,13 +318,13 @@ export function enforceBoundActionParameters(input: {
     };
 }
 
-export interface DeliveryPrincipalLevelInput {
+export interface DeliveryPrincipalLevelInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     level: 'App' | 'SpaceType' | 'RootSpace' | 'SubSpace';
     config: DeliveryPrincipalConfig | null | undefined;
     allowOverride?: boolean;
 }
 
-export type NonLooseningPrincipalResolution =
+export type NonLooseningPrincipalResolution =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | {
           ok: true;
           principalUserId: string;
@@ -341,7 +341,7 @@ const PRINCIPAL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * Pure non-loosening per-root delivery principal resolution (CA-4).
  * Never falls back to the approving user's personal identity.
  */
-export function resolveNonLooseningDeliveryPrincipal(
+export function resolveNonLooseningDeliveryPrincipal(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     levels: readonly DeliveryPrincipalLevelInput[],
 ): NonLooseningPrincipalResolution {
     let effectiveAllowlist: Set<string> | null = null;

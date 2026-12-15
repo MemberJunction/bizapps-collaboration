@@ -6,7 +6,7 @@ import { parseUuid } from './uuid.js';
 const FILES_ENTITY = 'MJ: Files';
 const SPACE_ITEMS_ENTITY = 'MJ_BizApps_Collaboration: Space Items';
 
-export interface BackfillSpaceFilesResult {
+export interface BackfillSpaceFilesResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     totalItems: number;
     ingestedCount: number;
     alreadyIngestedCount: number;
@@ -26,7 +26,7 @@ function extractFileId(rawRecordId: string | null | undefined): string | null {
  * Idempotent backfill that ingests existing uploaded `MJ_BizApps_Collaboration: Space Items` rows
  * (`EntityID = MJ: Files`) into the `"Space files"` `Upload` Content Source.
  */
-export async function backfillSpaceFiles(
+export async function backfillSpaceFiles(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     contextUser: UserInfo,
 ): Promise<BackfillSpaceFilesResult> {

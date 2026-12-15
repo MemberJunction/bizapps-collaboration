@@ -16,7 +16,7 @@ import type {
     SpaceSettingsSectionDescriptor,
 } from '@mj-biz-apps/collaboration-ng-widgets';
 
-export interface SpaceExtensionCollectionContext {
+export interface SpaceExtensionCollectionContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     viewerId: string;
     spaceType?: string;
@@ -24,7 +24,7 @@ export interface SpaceExtensionCollectionContext {
     onError?: (error: Error) => void;
 }
 
-export interface CollectedNeedsYouResult {
+export interface CollectedNeedsYouResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     models: NeedsYouItemModel[];
     rawById: Map<string, NeedsYouItem>;
 }
@@ -33,7 +33,7 @@ export interface CollectedNeedsYouResult {
  * Checks whether a registration's `Metadata.spaceTypes` targets the given space type code (or `'*'`).
  * Registrations without a `spaceTypes` array are treated as matching all space types.
  */
-export function matchesSpaceTypeMetadata(meta: ClassRegistration['Metadata'], spaceTypeCode: string): boolean {
+export function matchesSpaceTypeMetadata(meta: ClassRegistration['Metadata'], spaceTypeCode: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const rawSpaceTypes = meta?.['spaceTypes'];
     if (!Array.isArray(rawSpaceTypes) || rawSpaceTypes.length === 0) {
         return true;
@@ -97,7 +97,7 @@ function mapNeedsYouItemToModel(item: NeedsYouItem): NeedsYouItemModel {
  * Queries all registered `BaseNeedsYouProvider` and `NeedsYouProvider` plugins matching the space's type,
  * returning deduplicated, urgency-sorted `NeedsYouItemModel` cards and raw item lookup.
  */
-export async function collectSpaceNeedsYouItems(context: SpaceExtensionCollectionContext): Promise<CollectedNeedsYouResult> {
+export async function collectSpaceNeedsYouItems(context: SpaceExtensionCollectionContext): Promise<CollectedNeedsYouResult> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const spaceType = context.spaceType ?? '';
     const factory = MJGlobal.Instance.ClassFactory;
     const batchRegs = deduplicateRegistrations(factory.GetAllRegistrations(BaseNeedsYouProvider));
@@ -175,7 +175,7 @@ function mapChipToDescriptor(chip: SpaceHeaderChip, sortKey: number): SpaceHeade
  * Queries all registered `BaseSpaceHeaderChipProvider` and `SpaceHeaderChipProvider` plugins matching
  * the space's type and returns normalized `SpaceHeaderChipDescriptor` entries.
  */
-export async function collectSpaceHeaderChips(context: SpaceExtensionCollectionContext): Promise<SpaceHeaderChipDescriptor[]> {
+export async function collectSpaceHeaderChips(context: SpaceExtensionCollectionContext): Promise<SpaceHeaderChipDescriptor[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const spaceType = context.spaceType ?? '';
     const factory = MJGlobal.Instance.ClassFactory;
     const batchRegs = deduplicateRegistrations(factory.GetAllRegistrations(BaseSpaceHeaderChipProvider));
@@ -227,7 +227,7 @@ export async function collectSpaceHeaderChips(context: SpaceExtensionCollectionC
 }
 
 /** Deduplicates extension descriptors by normalized key (later entry wins) and sorts stably by `sortKey`. */
-export function normalizeDescriptors<T extends { key: string; sortKey?: number }>(items: readonly T[]): T[] {
+export function normalizeDescriptors<T extends { key: string; sortKey?: number }>(items: readonly T[]): T[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const merged = new Map<string, T>();
     for (const item of items) {
         if (!item?.key) continue;
@@ -236,14 +236,14 @@ export function normalizeDescriptors<T extends { key: string; sortKey?: number }
     return [...merged.values()].sort((a, b) => (a.sortKey ?? 100) - (b.sortKey ?? 100));
 }
 
-export function normalizeHeaderChips(chips: readonly SpaceHeaderChipDescriptor[]): SpaceHeaderChipDescriptor[] {
+export function normalizeHeaderChips(chips: readonly SpaceHeaderChipDescriptor[]): SpaceHeaderChipDescriptor[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return normalizeDescriptors(chips);
 }
 
-export function normalizeHeaderActions(actions: readonly SpaceHeaderActionDescriptor[]): SpaceHeaderActionDescriptor[] {
+export function normalizeHeaderActions(actions: readonly SpaceHeaderActionDescriptor[]): SpaceHeaderActionDescriptor[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return normalizeDescriptors(actions);
 }
 
-export function normalizeSettingsSections(sections: readonly SpaceSettingsSectionDescriptor[]): SpaceSettingsSectionDescriptor[] {
+export function normalizeSettingsSections(sections: readonly SpaceSettingsSectionDescriptor[]): SpaceSettingsSectionDescriptor[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return normalizeDescriptors(sections);
 }

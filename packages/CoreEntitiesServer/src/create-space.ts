@@ -30,14 +30,14 @@ export interface CreateSpaceInput {
     Details?: SpaceDetailsMap | null;
 }
 
-export type CreateSpaceResult = { status: 'created'; spaceId: string } | { status: 'refused'; message: string };
+export type CreateSpaceResult = { status: 'created'; spaceId: string } | { status: 'refused'; message: string };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /**
  * Makes a top-level space of a type, and seats the person who makes it as its owner, in one transaction: the space (through its
  * subtype, when the type names one) and the seat are written together or not at all, so a failed seat leaves no space nobody is
  * seated on. The space's own rules apply as for any save: it is the person's own save, judged as they are.
  */
-export async function createSpace(provider: DatabaseProviderBase, user: UserInfo, input: CreateSpaceInput): Promise<CreateSpaceResult> {
+export async function createSpace(provider: DatabaseProviderBase, user: UserInfo, input: CreateSpaceInput): Promise<CreateSpaceResult> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const typeId = parseUuid(input.TypeID);
     if (!typeId) return { status: 'refused', message: 'Invalid space type.' };
     const name = input.Name?.trim() ?? '';

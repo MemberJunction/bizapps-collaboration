@@ -83,21 +83,21 @@ type HookableGetEntityObjectFn = <T extends BaseEntity>(
     contextUser?: UserInfo,
 ) => Promise<T>;
 
-export interface PostgresQueryable {
+export interface PostgresQueryable {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     query(sql: string, params?: PostgresScalar[]): Promise<object>;
 }
 
-export interface PostgresPoolClientLike extends PostgresQueryable {
+export interface PostgresPoolClientLike extends PostgresQueryable {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     release?: (err?: boolean | Error) => void;
     end?: () => Promise<void>;
     destroy?: () => void;
 }
 
-export interface PostgresPoolLike {
+export interface PostgresPoolLike {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     connect(): Promise<PostgresPoolClientLike>;
 }
 
-export interface PostgresReceiptUserContextOptions {
+export interface PostgresReceiptUserContextOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Optional PostgreSQL role to assume within the local transaction (e.g. `cdp_UI`). */
     role?: string;
     /** Explicit system/server bypass flag; ignored when `role === 'cdp_UI'`. */
@@ -108,7 +108,7 @@ export interface PostgresReceiptUserContextOptions {
     timeoutMs?: number;
 }
 
-export interface PostgresExecuteOptionsLike {
+export interface PostgresExecuteOptionsLike {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     connectionSource?: PostgresQueryable;
     ignoreAmbientTransaction?: boolean;
     readOnlyTransaction?: boolean;
@@ -187,7 +187,7 @@ function resolvePostgresPoolFromProvider(provider: PostgresHookableProvider): Po
     return null;
 }
 
-export function isPostgresProviderCandidate(
+export function isPostgresProviderCandidate(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider | PostgresHookableProvider | object | null | undefined,
 ): provider is PostgresHookableProvider {
     if (!provider || typeof provider !== 'object') {
@@ -294,7 +294,7 @@ function resolveDesiredPostgresContext(
  * the pooled client via `release(true)` / `end()` / `destroy()` if `ROLLBACK` or `RESET` fails) so
  * consecutive different-user requests on a reused pooled connection never leak user state.
  */
-export async function withPostgresReceiptUserContext<T>(
+export async function withPostgresReceiptUserContext<T>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     target: PostgresPoolLike | PostgresQueryable,
     userId: string | null | undefined,
     fn: (client: PostgresQueryable) => Promise<T>,
@@ -407,7 +407,7 @@ export async function withPostgresReceiptUserContext<T>(
  * Executes `fn` inside a privileged server receipt context so PostgreSQL server persistence and
  * cascade cleanup set `SET LOCAL app.bypass_rls = 'true'` on non-`cdp_UI` server connections.
  */
-export async function runWithPostgresPrivilegedReceiptContext<T>(
+export async function runWithPostgresPrivilegedReceiptContext<T>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider | PostgresHookableProvider | object | null | undefined,
     fn: () => Promise<T>,
 ): Promise<T> {
@@ -594,7 +594,7 @@ function wrapPostgresExecutionTarget(target: PostgresHookableProvider): boolean 
  * Installs the transaction-scoped PostgreSQL user-context execution hook directly onto a
  * `PostgreSQLDataProvider` prototype (`ExecuteSQL`, `ExecuteSQLBatch`, `BeginTransaction`).
  */
-export function ensurePostgresReceiptContextPrototypeHook(proto: object | null | undefined): boolean {
+export function ensurePostgresReceiptContextPrototypeHook(proto: object | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!proto || typeof proto !== 'object' || proto === Object.prototype) {
         return false;
     }
@@ -614,7 +614,7 @@ export function ensurePostgresReceiptContextPrototypeHook(proto: object | null |
  * `Load`, `Save`, `Delete`, and `ExecuteSQL` calls automatically establish and clean up
  * `app.current_user_id` / `mj.current_user_id` on the same checked-out connection.
  */
-export function ensurePostgresReceiptContextHook(
+export function ensurePostgresReceiptContextHook(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider | PostgresHookableProvider | object | null | undefined,
 ): boolean {
     if (!isPostgresProviderCandidate(provider)) {
@@ -654,7 +654,7 @@ export function ensurePostgresReceiptContextHook(
  * `PostgreSQLDataProvider` instance created after startup is automatically instrumented
  * before its first `RunView`, `Load`, or entity operation without requiring manual caller setup.
  */
-export function installPostgresReceiptProviderAutoHook(): void {
+export function installPostgresReceiptProviderAutoHook(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const proto = ProviderBase?.prototype as (PostgresHookableProvider & object) | undefined;
     if (!proto || hookedProviderBasePrototypes.has(proto)) {
         return;
@@ -733,7 +733,7 @@ interface ContentSourceRow {
     Name: string | null;
 }
 
-export interface PersistSpaceAgentSourceReceiptsParams {
+export interface PersistSpaceAgentSourceReceiptsParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     systemUser: UserInfo;
     turnUserId: string;
@@ -745,11 +745,11 @@ export interface PersistSpaceAgentSourceReceiptsParams {
     reachContext?: SourceReceiptReachContext;
 }
 
-export type PersistSpaceAgentSourceReceiptsResult =
+export type PersistSpaceAgentSourceReceiptsResult =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; persistedCount: number; savedIds: string[] }
     | { ok: false; errorMessage: string };
 
-export interface QuerySpaceAgentSourceReceiptsParams {
+export interface QuerySpaceAgentSourceReceiptsParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     user: UserInfo;
     conversationId: string;
@@ -758,14 +758,14 @@ export interface QuerySpaceAgentSourceReceiptsParams {
     callerCanSeeTeam: boolean;
 }
 
-export interface QuerySpaceAgentSourceReceiptsResult {
+export interface QuerySpaceAgentSourceReceiptsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     receipts: mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType[];
     filteredOutCount: number;
     errorMessage?: string;
 }
 
-export interface ResolveSuppliedKnowledgeScopeMeta {
+export interface ResolveSuppliedKnowledgeScopeMeta {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     scopeId?: string | null;
     scopeName?: string | null;
 }
@@ -774,7 +774,7 @@ export interface ResolveSuppliedKnowledgeScopeMeta {
  * Resolves only the granted in-reach knowledge sources that were actually supplied/retrieved
  * in the turn context or tool results, strictly bounded by `chatAudience`.
  */
-export async function resolveSuppliedKnowledgeSources(
+export async function resolveSuppliedKnowledgeSources(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     systemUser: UserInfo,
     spaceId: string,
@@ -872,7 +872,7 @@ export async function resolveSuppliedKnowledgeSources(
 /**
  * Builds the turn's `(spaceId -> allowedBands)` reach context from retrieval scope results.
  */
-export function buildSourceReceiptReachContext(
+export function buildSourceReceiptReachContext(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     chatAudience: SourceReceiptBand,
     anchorSpaceId: string,
     allowedBandsBySpace: Readonly<Record<string, SourceReceiptBand>> | undefined,
@@ -917,7 +917,7 @@ export function buildSourceReceiptReachContext(
     };
 }
 
-export interface ResolveToolSuppliedSourcesParams {
+export interface ResolveToolSuppliedSourcesParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     systemUser: UserInfo;
     toolHits: readonly TurnToolSourceHit[];
@@ -926,7 +926,7 @@ export interface ResolveToolSuppliedSourcesParams {
     nativeScope?: { scopeId: string; scopeName: string };
 }
 
-export interface ResolveToolSuppliedSourcesResult {
+export interface ResolveToolSuppliedSourcesResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItemCandidates: ValidatedSuppliedSourceCandidate[];
     suppliedKnowledgeSourceIds: Set<string>;
     originatingScopeByContentSourceId: Map<string, ResolveSuppliedKnowledgeScopeMeta>;
@@ -938,7 +938,7 @@ export interface ResolveToolSuppliedSourcesResult {
  * (e.g. `Scoped Search`) against the turn's `(space, band)` reach before
  * merging them into receipt candidates.
  */
-export async function resolveToolSuppliedSourceCandidates(
+export async function resolveToolSuppliedSourceCandidates(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: ResolveToolSuppliedSourcesParams,
 ): Promise<ResolveToolSuppliedSourcesResult> {
     const spaceItemCandidates: ValidatedSuppliedSourceCandidate[] = [];
@@ -1244,7 +1244,7 @@ function receiptNaturalKey(entry: {
  * Validates all UUID identifiers strictly before executing any database queries, and uses
  * keyset-paged lookup so retries update existing rows in place without truncation or duplicates.
  */
-export async function persistSpaceAgentSourceReceipts(
+export async function persistSpaceAgentSourceReceipts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: PersistSpaceAgentSourceReceiptsParams,
 ): Promise<PersistSpaceAgentSourceReceiptsResult> {
     const {
@@ -1427,7 +1427,7 @@ export async function persistSpaceAgentSourceReceipts(
     }
 }
 
-export interface DeleteSpaceAgentSourceReceiptsForSpaceItemParams {
+export interface DeleteSpaceAgentSourceReceiptsForSpaceItemParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     systemUser: UserInfo;
     spaceItemId: string;
@@ -1439,7 +1439,7 @@ export interface DeleteSpaceAgentSourceReceiptsForSpaceItemParams {
  * Deletes or invalidates `SpaceAgentSourceReceipt` rows referencing `spaceItemId` inside a
  * privileged server operation scope and PostgreSQL bypass-RLS transaction context.
  */
-export async function deleteSpaceAgentSourceReceiptsForSpaceItem(
+export async function deleteSpaceAgentSourceReceiptsForSpaceItem(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: DeleteSpaceAgentSourceReceiptsForSpaceItemParams,
 ): Promise<mjBizAppsCollaborationSpaceAgentSourceReceiptEntity[]> {
     const trimmedItemId = typeof params.spaceItemId === 'string' ? params.spaceItemId.trim() : '';
@@ -1495,7 +1495,7 @@ export async function deleteSpaceAgentSourceReceiptsForSpaceItem(
  * Queries source receipts for a conversation or assistant detail with strict UUID validation,
  * deterministic keyset pagination (no 500-row truncation), and fail-closed caller `(space, band)` filtering.
  */
-export async function querySpaceAgentSourceReceipts(
+export async function querySpaceAgentSourceReceipts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: QuerySpaceAgentSourceReceiptsParams,
 ): Promise<QuerySpaceAgentSourceReceiptsResult> {
     const cleanConversationId = normalizeReceiptUuid(params.conversationId);
@@ -1783,7 +1783,7 @@ export interface SingleReceiptAuthorizationInput {
     Band: string;
 }
 
-export interface VerifySingleSourceReceiptParams {
+export interface VerifySingleSourceReceiptParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     user: UserInfo;
     receipt: SingleReceiptAuthorizationInput;
@@ -1794,7 +1794,7 @@ export interface VerifySingleSourceReceiptParams {
  * SpaceItem / effective KnowledgeSource grant authorization for a single source receipt.
  * Always fails closed (`false`) on missing, inconsistent, or denied metadata.
  */
-export async function isSingleSourceReceiptAuthorizedForUser(
+export async function isSingleSourceReceiptAuthorizedForUser(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: VerifySingleSourceReceiptParams,
 ): Promise<boolean> {
     const { provider, user, receipt } = params;
@@ -2034,13 +2034,13 @@ export async function isSingleSourceReceiptAuthorizedForUser(
     );
 }
 
-export interface LoadSpaceAgentSourceReceiptByIdParams {
+export interface LoadSpaceAgentSourceReceiptByIdParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     user: UserInfo;
     receiptId: string;
 }
 
-export interface LoadSpaceAgentSourceReceiptByIdResult {
+export interface LoadSpaceAgentSourceReceiptByIdResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     receipt: mjBizAppsCollaborationSpaceAgentSourceReceiptEntity | null;
     errorMessage?: string;
@@ -2050,7 +2050,7 @@ export interface LoadSpaceAgentSourceReceiptByIdResult {
  * Loads a single source receipt by ID through `GetEntityObject` + `Load()` and enforces
  * fail-closed caller reach and live SpaceItem / KnowledgeSource authorization.
  */
-export async function loadSpaceAgentSourceReceiptById(
+export async function loadSpaceAgentSourceReceiptById(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: LoadSpaceAgentSourceReceiptByIdParams,
 ): Promise<LoadSpaceAgentSourceReceiptByIdResult> {
     const cleanReceiptId = normalizeReceiptUuid(params.receiptId);

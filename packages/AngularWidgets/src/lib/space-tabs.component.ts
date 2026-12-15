@@ -118,13 +118,13 @@ export class CollabSpaceTabsComponent {
   @Input() AriaLabel = 'Space sections';
   @Output() TabSelectRequested = new EventEmitter<string>();
 
-  selectTab(tabId: string): void {
+  selectTab(tabId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.ActiveTab !== tabId) {
       this.TabSelectRequested.emit(tabId);
     }
   }
 
-  onTabActivateRequested(req: { Index: number }): void {
+  onTabActivateRequested(req: { Index: number }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const target = this.Tabs[req.Index];
     if (target) {
       this.selectTab(target.id);

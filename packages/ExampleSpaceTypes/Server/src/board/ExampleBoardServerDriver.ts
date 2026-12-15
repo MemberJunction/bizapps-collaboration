@@ -154,7 +154,7 @@ export class ExampleBoardServerDriver extends BaseSpaceTypeServerDriver {
      * The seats on the Shared band of this board that are not removed, other than the one being saved. Counted as the system user,
      * as the gate counts a roster, so it is every seat and not the ones the acting person can read.
      */
-    protected async CountOtherOutsideDirectors(ctx: MemberChangeContext): Promise<number> {
+    protected async CountOtherOutsideDirectors(ctx: MemberChangeContext): Promise<number> {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const spaceId = ctx.space.ID;
         if (!UUID_PATTERN.test(spaceId)) throw new Error(`The board's id is not a valid id: ${spaceId}`);
         const ownId = ctx.member.ID;

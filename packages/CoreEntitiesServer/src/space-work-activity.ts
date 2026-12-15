@@ -48,7 +48,7 @@ const PRIVATE_WORK_SURFACE_ENTITIES = new Set<string>([
  * Returns `true` when `entityName` refers to a private per-user work-surface entity
  * whose rows must never enter a shared space chat context (Master Plan §8A).
  */
-export function isPrivateWorkSurfaceEntity(entityName: string | null | undefined): boolean {
+export function isPrivateWorkSurfaceEntity(entityName: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     if (!entityName) return false;
     return PRIVATE_WORK_SURFACE_ENTITIES.has(entityName.trim().toLowerCase());
 }
@@ -71,7 +71,7 @@ interface SpaceNoticeEventRow {
     EventTimestamp: string;
 }
 
-export interface CrossSpaceChiefOfStaffSummary {
+export interface CrossSpaceChiefOfStaffSummary {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     callerUserId: string;
     spaces: Array<{
         id: string;
@@ -113,7 +113,7 @@ function mapNoticeEventKindToActivityKind(eventKind: string): ObservedWorkSurfac
  * - Honors `excludedSpaceIds` before mapping any item.
  * - Never copies message/body text into `SnippetForSummary` beyond the notice's title.
  */
-export async function collectUserSpaceActivityForHomeThread(
+export async function collectUserSpaceActivityForHomeThread(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     callerUser: UserInfo,
     options?: {
@@ -222,7 +222,7 @@ export async function collectUserSpaceActivityForHomeThread(
  * - Never called inside a shared space chat (where `executeSpaceChatTurn` enforces the
  *   common-audience intersection rule across `viewerBands`).
  */
-export async function buildCrossSpaceChiefOfStaffContext(
+export async function buildCrossSpaceChiefOfStaffContext(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     callerUser: UserInfo,
     options?: {

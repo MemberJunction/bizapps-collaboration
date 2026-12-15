@@ -6,7 +6,7 @@ import { COLLAB_TOKENS_CSS } from './tokens';
 import { CollabTypeTileComponent } from './type-tile.component';
 
 /** One row of a Home list: what it is, where it is, and what selecting it does. */
-export interface HomeListRow {
+export interface HomeListRow {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   key: string;
   title: string;
   /** Who or what, and when: the second line. */

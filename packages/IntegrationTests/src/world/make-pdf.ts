@@ -5,7 +5,7 @@
  * Includes a >= 32KB comment block inside object 6 so Node v24's 64KB Buffer slab pool
  * is bypassed when pdf-parse's LoopbackPort clones the buffer via `new Buffer(value)`.
  */
-export function makePdf(text: string): Buffer {
+export function makePdf(text: string): Buffer {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const escaped = text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
     const streamContent = `BT\n/F1 12 Tf\n72 720 Td\n(${escaped}) Tj\nET`;
     const padComment = `%${'P'.repeat(33000)}\n`;

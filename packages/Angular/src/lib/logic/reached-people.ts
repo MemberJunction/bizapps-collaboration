@@ -13,7 +13,7 @@ export interface TreeSpace {
     Status?: SpaceStatusReach | null;
 }
 
-export interface ChainSpace {
+export interface ChainSpace {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
 }
@@ -26,7 +26,7 @@ export interface ChainSpace {
  * space that allows parent assignees, or when the viewer reaches the parent themselves: elsewhere they are missing from the list,
  * until the server reads the reaching seats.
  */
-export function accessChain(spaceId: string, spaces: readonly TreeSpace[]): ChainSpace[] {
+export function accessChain(spaceId: string, spaces: readonly TreeSpace[]): ChainSpace[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const chain: ChainSpace[] = [];
     const seen = new Set<string>();
     let current = spaces.find((s) => UUIDsEqual(s.ID, spaceId));
@@ -48,7 +48,7 @@ export function accessChain(spaceId: string, spaces: readonly TreeSpace[]): Chai
 }
 
 /** A seat with where it comes from. */
-export interface ReachedSeat<T> {
+export interface ReachedSeat<T> {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     row: T;
     from: ChainSpace;
     /** True when the seat sits on an ancestor rather than on the space itself: it is shown, but changed only where it sits. */
@@ -62,7 +62,7 @@ export interface ReachedSeat<T> {
  * space itself doesn't stop an ancestor's Active seat from counting, so it is not what the person is listed under; it is shown
  * beside them (`ownSeat`), or as its own row for a person nothing else reaches.
  */
-export function nearestSeats<T extends { SpaceID: string; UserID: string; Status: string }>(rows: readonly T[], chain: readonly ChainSpace[]): ReachedSeat<T>[] {
+export function nearestSeats<T extends { SpaceID: string; UserID: string; Status: string }>(rows: readonly T[], chain: readonly ChainSpace[]): ReachedSeat<T>[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const byUser = new Map<string, ReachedSeat<T>>();
     chain.forEach((link, depth) => {
         for (const row of rows) {

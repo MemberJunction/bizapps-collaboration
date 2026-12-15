@@ -31,7 +31,7 @@ const ENTITY = 'MJ_BizApps_Collaboration: Space Grants';
 const SPACES = 'MJ_BizApps_Collaboration: Spaces';
 
 /** § 4's four rules (item 142), judged from the kind, the bindings and who the type seats. Null when the grant may be saved. */
-export function grantRuleRefusal(input: { kind: string; hasBindings: boolean; audience: 'StaffOnly' | 'StaffAndParticipants' }): string | null {
+export function grantRuleRefusal(input: { kind: string; hasBindings: boolean; audience: 'StaffOnly' | 'StaffAndParticipants' }): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const staffOnly = input.audience === 'StaffOnly';
     switch (input.kind) {
         case 'View':

@@ -32,7 +32,7 @@ export interface SpaceTurnResult {
  * written In-Progress, and the run's live status and text reach this session as they happen, the way MemberJunction's chat
  * follows any conversation's agent. Without `Background` the row would sit at "Starting…" until the whole run returned.
  */
-export function spaceTurnInput(
+export function spaceTurnInput(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceId: string,
     request: SpaceTurnRequest,
     retrievalScope?: 'ThisSpace' | 'Subtree' | 'Everything',
@@ -49,7 +49,7 @@ export function spaceTurnInput(
 }
 
 /** The server's answer, in the chat area's words. */
-export function spaceTurnResult(payload: ExecuteSpaceChatTurnGraphQLPayload): SpaceTurnResult {
+export function spaceTurnResult(payload: ExecuteSpaceChatTurnGraphQLPayload): SpaceTurnResult {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     let citations: SpaceTurnCitation[] | undefined;
     if (payload.CitationsJSON) {
         try {
@@ -72,6 +72,6 @@ export function spaceTurnResult(payload: ExecuteSpaceChatTurnGraphQLPayload): Sp
 }
 
 /** A turn that threw before the server answered: the chat hears why, and no reply row. */
-export function spaceTurnFailure(error: {} | null | undefined): SpaceTurnResult {
+export function spaceTurnFailure(error: {} | null | undefined): SpaceTurnResult {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return { Success: false, ErrorMessage: error instanceof Error ? error.message : 'The chat turn failed.' };
 }

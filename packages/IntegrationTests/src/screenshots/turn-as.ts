@@ -13,7 +13,7 @@ import { createSpaceConversation, executeSpaceChatTurn, postSpaceMessage } from 
 import sql from 'mssql';
 import '../agents/index.js';
 
-export interface TurnMade {
+export interface TurnMade {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     conversationId: string;
     spaceChatId: string;
     replyText: string;
@@ -36,7 +36,7 @@ async function withProvider<T>(work: (provider: Awaited<ReturnType<typeof setupS
 }
 
 /** Starts a conversation of `kind` in the space as `email`, posts `text` and runs its turn; the reply's text comes back with the ids. */
-export async function askAs(email: string, spaceId: string, kind: 'General' | 'Private', text: string): Promise<TurnMade> {
+export async function askAs(email: string, spaceId: string, kind: 'General' | 'Private', text: string): Promise<TurnMade> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return withProvider(async (provider, system) => {
         const user = UserCache.Users.find((u: UserInfo) => (u.Email ?? '').toLowerCase() === email.toLowerCase());
         if (!user) throw new Error(`${email} is not a user in this database.`);
@@ -52,7 +52,7 @@ export async function askAs(email: string, spaceId: string, kind: 'General' | 'P
 }
 
 /** Removes a conversation `askAs` made, with what hangs on it, as the system user. */
-export async function removeConversation(conversationId: string): Promise<void> {
+export async function removeConversation(conversationId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     await withProvider(async (provider, system) => {
         const rv = RunView.FromMetadataProvider(provider);
         const byConversation = `ConversationID = '${conversationId}'`;

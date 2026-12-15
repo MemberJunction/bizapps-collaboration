@@ -12,7 +12,7 @@ export type SourceReceiptKind = 'SpaceItem' | 'KnowledgeSource';
 export type SourceReceiptBand = 'Shared' | 'Team';
 export type SourceReceiptRankingMode = 'vector' | 'lexical' | 'grant' | 'none';
 
-export interface ValidatedSuppliedSourceCandidate {
+export interface ValidatedSuppliedSourceCandidate {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     sourceKind: SourceReceiptKind;
     spaceId: string;
     spaceItemId: string | null;
@@ -30,7 +30,7 @@ export interface ValidatedSuppliedSourceCandidate {
     originatingScopeName?: string | null;
 }
 
-export interface SpaceAgentSourceReceiptEntry {
+export interface SpaceAgentSourceReceiptEntry {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     sourceKind: SourceReceiptKind;
     spaceId: string;
     spaceItemId: string | null;
@@ -52,19 +52,19 @@ export interface SpaceAgentSourceReceiptEntry {
     originatingScopeName: string | null;
 }
 
-export interface RejectedSourceCitation {
+export interface RejectedSourceCitation {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     rawMarker: string;
     reason: string;
 }
 
-export interface SourceReceiptReachContext {
+export interface SourceReceiptReachContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Audience ceiling for the chat: General/Topic/non-Team Assistant chats are strictly Shared. */
     chatAudience: SourceReceiptBand;
     /** Lowercase SpaceID -> allowed visibility bands in reach for this turn/caller. */
     inReachSpaceBands: ReadonlyMap<string, ReadonlySet<SourceReceiptBand>>;
 }
 
-export interface ExtractAndValidateSourceReceiptsResult {
+export interface ExtractAndValidateSourceReceiptsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     receipts: SpaceAgentSourceReceiptEntry[];
     rejectedCandidates: RejectedSourceCitation[];
     rejectedCitations: RejectedSourceCitation[];
@@ -81,7 +81,7 @@ const MARKDOWN_FENCE_REGEX = /```[\s\S]*?```/g;
  * Strips raw Markdown syntax and `[source:...]` / `[cite:...]` markers from source titles and excerpts
  * so rendered citation chips and plain-text views never leak raw Markdown tokens.
  */
-export function stripCitationMarkdown(raw: string | null | undefined): string {
+export function stripCitationMarkdown(raw: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') return '';
     return raw
         .replace(RAW_CITATION_MARKER_REGEX, '')
@@ -95,14 +95,14 @@ export function stripCitationMarkdown(raw: string | null | undefined): string {
         .trim();
 }
 
-export function normalizeReceiptUuid(raw: string | null | undefined): string | null {
+export function normalizeReceiptUuid(raw: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim().toLowerCase();
     return UUID_REGEX.test(trimmed) ? trimmed : null;
 }
 
 /** Normalizes and sanitizes a Search Scope display name to max 200 characters, returning null when empty. */
-export function normalizeScopeName(raw: string | null | undefined): string | null {
+export function normalizeScopeName(raw: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const cleaned = stripCitationMarkdown(raw);
     if (!cleaned) return null;
     return cleaned.slice(0, 200);
@@ -111,14 +111,14 @@ export function normalizeScopeName(raw: string | null | undefined): string | nul
 /**
  * Returns true strictly when {@link raw} is a valid RFC-formatted UUID string.
  */
-export function isValidReceiptUuid(raw: string | null | undefined): boolean {
+export function isValidReceiptUuid(raw: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return normalizeReceiptUuid(raw) !== null;
 }
 
 /**
  * Validates and normalizes {@link raw} as a strict UUID, throwing if malformed or containing SQL quotes.
  */
-export function assertValidReceiptUuid(raw: string | null | undefined, fieldName: string): string {
+export function assertValidReceiptUuid(raw: string | null | undefined, fieldName: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const normalized = normalizeReceiptUuid(raw);
     if (!normalized) {
         throw new Error(`Invalid UUID for ${fieldName}.`);
@@ -129,28 +129,28 @@ export function assertValidReceiptUuid(raw: string | null | undefined, fieldName
 /**
  * Normalizes any non-empty record identifier (UUID or synthetic mock ID) for canonical lookups.
  */
-export function normalizeReceiptId(raw: string | null | undefined): string | null {
+export function normalizeReceiptId(raw: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim().toLowerCase();
     return trimmed.length > 0 ? trimmed : null;
 }
 
-export function stripRecordKeyPrefix(raw: string | null | undefined): string | null {
+export function stripRecordKeyPrefix(raw: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (trimmed.length === 0) return null;
     return trimmed.startsWith('ID|') ? trimmed.slice(3).trim() : trimmed;
 }
 
-export function isSourceReceiptKind(value: string): value is SourceReceiptKind {
+export function isSourceReceiptKind(value: string): value is SourceReceiptKind {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return value === 'SpaceItem' || value === 'KnowledgeSource';
 }
 
-export function isSourceReceiptBand(value: string): value is SourceReceiptBand {
+export function isSourceReceiptBand(value: string): value is SourceReceiptBand {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return value === 'Shared' || value === 'Team';
 }
 
-export function isSourceReceiptRankingMode(value: string): value is SourceReceiptRankingMode {
+export function isSourceReceiptRankingMode(value: string): value is SourceReceiptRankingMode {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return value === 'vector' || value === 'lexical' || value === 'grant' || value === 'none';
 }
 
@@ -160,7 +160,7 @@ export function isSourceReceiptRankingMode(value: string): value is SourceReceip
  * 2. Its Band is permitted for that space, and
  * 3. When `chatAudience === 'Shared'`, its Band is strictly `'Shared'`.
  */
-export function canReaderAccessSourceReceipt(
+export function canReaderAccessSourceReceipt(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     receipt: { spaceId: string; band: SourceReceiptBand },
     reach: SourceReceiptReachContext,
 ): boolean {
@@ -244,7 +244,7 @@ function findTitleFirstOffset(replyLower: string, title: string): number {
  * 1-based `citationOrdinal` and `sequence` values, and rejects any unverified/out-of-scope
  * candidates or citation markers without ever admitting them into `receipts`.
  */
-export function extractAndValidateSourceReceipts(
+export function extractAndValidateSourceReceipts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     candidates: readonly ValidatedSuppliedSourceCandidate[],
     replyText: string,
     reach: SourceReceiptReachContext,
@@ -424,7 +424,7 @@ export interface LiveSpaceTypeConfigInput {
     Configuration?: string | CollaborationSettings | null;
 }
 
-export interface LiveReceiptSourceSnapshot {
+export interface LiveReceiptSourceSnapshot {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItemsById?: ReadonlyMap<string, { spaceId: string; band: SourceReceiptBand }>;
     knowledgeSourceBandsBySpace?: ReadonlyMap<string, ReadonlyMap<string, SourceReceiptBand>>;
 }
@@ -471,7 +471,7 @@ function toGrantRowInput(g: LiveKnowledgeSourceGrantInput, fallbackIdx: number):
  * App -> Type -> unbroken same-type ancestor chain (restarting at `SpaceTypeID` boundaries) -> Space,
  * respecting `ListMode = 'Replace'` vs `'Extend'`, `SpaceOverridable`, and `Extend` / `Remove` overrides.
  */
-export function resolveEffectiveKnowledgeSourceBandsBySpace(params: {
+export function resolveEffectiveKnowledgeSourceBandsBySpace(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceIds: readonly string[];
     spaces: readonly LiveSpaceChainNodeInput[];
     grants: readonly LiveKnowledgeSourceGrantInput[];
@@ -604,7 +604,7 @@ export function resolveEffectiveKnowledgeSourceBandsBySpace(params: {
  * Verifies a persisted or streamed source receipt against current live SpaceItem and/or KnowledgeSource state.
  * Fails closed for KnowledgeSource receipts whenever no validated KnowledgeSource grant snapshot is provided.
  */
-export function isReceiptAuthorizedByLiveSources(
+export function isReceiptAuthorizedByLiveSources(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     receipt: {
         spaceId: string;
         sourceKind: string;

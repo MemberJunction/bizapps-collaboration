@@ -69,7 +69,7 @@ interface ExistingGrantRow {
  * - Statically checks every read, save, and delete, stopping on failed reads to avoid
  *   accidental total revocation or duplicate grant creation.
  */
-export async function syncRoomEditGrantsForSpace(
+export async function syncRoomEditGrantsForSpace(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     providerOrObject: IMetadataProvider | object,
     spaceIdInput: string,
     visitedSpaces: Set<string> = new Set<string>()

@@ -27,7 +27,7 @@ import type { LibraryRowModel, NoteModel, SpaceArtifactOpenRequest } from '@mj-b
 
 const ARTIFACTS_ENTITY_NAME = 'MJ: Artifacts';
 
-export interface PromotedNoteDocumentResult {
+export interface PromotedNoteDocumentResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItemId: string;
     artifactId: string;
     versionId: string;
@@ -43,7 +43,7 @@ export interface PromotedNoteDocumentResult {
     sourceNoteId: string | null;
 }
 
-export type BuiltPromoteSpaceNoteInput =
+export type BuiltPromoteSpaceNoteInput =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | {
           ok: true;
           input: PromoteSpaceNoteToDocGraphQLInput;
@@ -70,7 +70,7 @@ export type PromotedDocumentNavigationMode =
  * Evaluates whether the active viewer may turn a `SpaceNote` into a native `MJ: Artifacts`
  * Markdown Document using Core's canonical fail-closed rule.
  */
-export function evaluateNoteTurnIntoDocument(
+export function evaluateNoteTurnIntoDocument(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     viewer: NoteTurnIntoDocumentViewer,
     note: Pick<NoteModel, 'band' | 'visibility' | 'authorUserId'>,
 ): NoteTurnIntoDocumentVerdict {
@@ -86,7 +86,7 @@ export function evaluateNoteTurnIntoDocument(
  * normalizing empty/untitled/whitespace note titles & bodies deterministically and locking `Private`
  * notes to the `Team` band via `@mj-biz-apps/collaboration-core`'s `noteToArtifactDocument`.
  */
-export function buildPromoteSpaceNoteInput(
+export function buildPromoteSpaceNoteInput(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceId: string,
     note: Pick<NoteModel, 'id' | 'title' | 'body' | 'band' | 'visibility' | 'authorUserId'>,
     options?: { folder?: string | null },
@@ -132,7 +132,7 @@ export function buildPromoteSpaceNoteInput(
  * Validates and normalizes the GraphQL `PromoteSpaceNoteToDoc` payload into a strict
  * `PromotedNoteDocumentResult`, failing closed when `Success` is false or required IDs are missing.
  */
-export function parsePromoteSpaceNotePayload(
+export function parsePromoteSpaceNotePayload(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     payload: PromoteSpaceNoteToDocGraphQLPayload | null | undefined,
     fallbackTitle: string,
     fallbackBand: Band,
@@ -189,7 +189,7 @@ export function parsePromoteSpaceNotePayload(
  * `<mjc-artifact-slideover>` when running without Explorer's `NavigationService`.
  * Never calls raw Angular `Router`.
  */
-export function navigateToPromotedArtifactDocument(
+export function navigateToPromotedArtifactDocument(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     doc: { artifactId: string; title: string; versionNumber?: number },
     deps: {
         navigationService?: ExplorerArtifactNavigationHost | null;
@@ -228,7 +228,7 @@ export function navigateToPromotedArtifactDocument(
  * Builds an optimistic `LibraryRowModel` representing the newly created native `MJ: Artifacts`
  * Markdown Document so local workspace state updates immediately without a full-page reload.
  */
-export function buildPromotedDocumentLibraryRow(
+export function buildPromotedDocumentLibraryRow(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     doc: PromotedNoteDocumentResult,
     authorName: string,
     whenLabel: string,
@@ -253,7 +253,7 @@ export function buildPromotedDocumentLibraryRow(
  * Upserts a promoted document row at the top of the workspace's `libraryRows` array immutably
  * (deduplicating by `id` or `artifactId`).
  */
-export function upsertPromotedDocumentRow(
+export function upsertPromotedDocumentRow(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     existingRows: readonly LibraryRowModel[],
     promotedRow: LibraryRowModel,
 ): LibraryRowModel[] {

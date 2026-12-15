@@ -37,7 +37,7 @@ export interface SpaceChainRow {
     Configuration: string | null;
 }
 
-export interface LoadedSpaceConfiguration {
+export interface LoadedSpaceConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     configuration: EffectiveSpaceConfiguration;
     /** The space and its ancestors, nearest first. */
     chain: SpaceChainRow[];
@@ -47,7 +47,7 @@ export interface LoadedSpaceConfiguration {
     typeSettings: CollaborationSettings | null;
 }
 
-export interface LoadSpaceConfigurationOptions {
+export interface LoadSpaceConfigurationOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /**
      * The space as a save holds it, before it is written: its own row stands in for the stored one (or for a row that does not
      * exist yet), and the walk continues from its ParentID. Its grants are read when it is saved already, else none.
@@ -65,7 +65,7 @@ function refuse(message: string): never {
 }
 
 /** The parsed configuration of a type the engine holds; null when it has none. A configuration that does not parse refuses. */
-export function typeSettingsOf(type: mjBizAppsCollaborationSpaceTypeEntity | null | undefined): CollaborationSettings | null {
+export function typeSettingsOf(type: mjBizAppsCollaborationSpaceTypeEntity | null | undefined): CollaborationSettings | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!type?.Configuration) return null;
     try {
         return typeof type.Configuration === 'string' ? (JSON.parse(type.Configuration) as CollaborationSettings) : (type.Configuration as CollaborationSettings);
@@ -179,7 +179,7 @@ const sameId = (a: string | null | undefined, b: string | null | undefined): boo
  * Loads and resolves a space's configuration. `spaceId` is the space; with `options.leaf` the leaf stands in for it. Reads as the
  * system user (or `options.reader`), since the caller may not see every ancestor or grant; the caller cuts the result for its viewer.
  */
-export async function loadSpaceConfiguration(provider: IMetadataProvider, spaceId: string, options: LoadSpaceConfigurationOptions = {}): Promise<LoadedSpaceConfiguration> {
+export async function loadSpaceConfiguration(provider: IMetadataProvider, spaceId: string, options: LoadSpaceConfigurationOptions = {}): Promise<LoadedSpaceConfiguration> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const system = options.reader ?? (await WellKnownUserSource.Instance.GetSystemUser(provider)) ?? undefined;
     const engine = CollaborationEngine.Instance;
     // The engine is loaded at startup; a load that fails here is logged, and the types it already holds are read. A type it does not

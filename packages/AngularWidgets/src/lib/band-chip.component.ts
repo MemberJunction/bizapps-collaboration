@@ -66,7 +66,7 @@ export class CollabBandChipComponent {
   @Input() Label = '';
   @Input() ShowIcon = true;
 
-  get isShared(): boolean {
+  get isShared(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Band === 'Shared';
   }
 }

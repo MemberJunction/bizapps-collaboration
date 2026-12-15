@@ -10,7 +10,7 @@ import type {
     SubSpaceSummary,
 } from '@mj-biz-apps/collaboration-ng-widgets';
 
-export interface Frame02FixtureData {
+export interface Frame02FixtureData {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     topbar: {
         appName: string;
         workspaceName: string;

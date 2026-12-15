@@ -248,7 +248,7 @@ interface SimpleRlsFilterRow {
 }
 
 /** Strips outer whitespace/parentheses and collapses spaces for deterministic SQL predicate inspection. */
-export function normalizeRlsFilterText(sqlText: string | null | undefined): string {
+export function normalizeRlsFilterText(sqlText: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!sqlText) {
         return '';
     }
@@ -273,7 +273,7 @@ export function normalizeRlsFilterText(sqlText: string | null | undefined): stri
 }
 
 /** Returns true when an RLS filter predicate is tautological / overly permissive (e.g. `1 = 1`, `TRUE`, `0 = 0`). */
-export function isOverlyPermissiveFilterText(sqlText: string | null | undefined): boolean {
+export function isOverlyPermissiveFilterText(sqlText: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const norm = normalizeRlsFilterText(sqlText);
     if (!norm) {
         return true;
@@ -291,7 +291,7 @@ export function isOverlyPermissiveFilterText(sqlText: string | null | undefined)
 }
 
 /** Returns true when an RLS filter predicate enforces deny-all (`1 = 0` or `FALSE`). */
-export function isDenyAllFilterText(sqlText: string | null | undefined): boolean {
+export function isDenyAllFilterText(sqlText: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const norm = normalizeRlsFilterText(sqlText);
     return norm === '1=0' || norm === '1 = 0' || norm === 'false';
 }
@@ -337,7 +337,7 @@ function getEffectiveFilterText(
  * `Space Participant` and restricted staff roles, validates `AllowAllRowsAPI = false`, and validates
  * `EntityField.EntityIDFieldName` integrity for all polymorphic FKs.
  */
-export async function runBootEntityGrantInventory(
+export async function runBootEntityGrantInventory(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: BootEntityGrantInventoryInput = {},

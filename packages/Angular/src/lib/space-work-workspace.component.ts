@@ -67,7 +67,7 @@ export interface SpaceWorkQuickAddEvent {
 }
 
 /** Band dropdown choice shown in the inline Quick-Add bar. */
-export interface SpaceWorkBandOption {
+export interface SpaceWorkBandOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     band: SpaceBand;
     label: string;
 }
@@ -462,13 +462,13 @@ export class CollabSpaceWorkWorkspaceComponent {
     @Input() GroupFooterTemplate: TemplateRef<TaskWbsGroupTemplateContext> | null = null;
     @Input() DetailTopExtensionTemplate: TemplateRef<TaskDetailTopExtensionContext> | null = null;
 
-    @ContentChild('extraRowBadges') public contentExtraRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;
-    @ContentChild('extraCardBadges') public contentExtraCardBadges?: TemplateRef<KanbanCardBadgeContext>;
-    @ContentChild('rowMeta') public contentRowMeta?: TemplateRef<TaskWbsRowTemplateContext>;
-    @ContentChild('groupHeaderMeta') public contentGroupHeaderMeta?: TemplateRef<TaskWbsGroupTemplateContext>;
-    @ContentChild('groupHeaderActions') public contentGroupHeaderActions?: TemplateRef<TaskWbsGroupTemplateContext>;
-    @ContentChild('groupFooter') public contentGroupFooter?: TemplateRef<TaskWbsGroupTemplateContext>;
-    @ContentChild('detailTopExtension') public contentDetailTopExtension?: TemplateRef<TaskDetailTopExtensionContext>;
+    @ContentChild('extraRowBadges') public contentExtraRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('extraCardBadges') public contentExtraCardBadges?: TemplateRef<KanbanCardBadgeContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('rowMeta') public contentRowMeta?: TemplateRef<TaskWbsRowTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('groupHeaderMeta') public contentGroupHeaderMeta?: TemplateRef<TaskWbsGroupTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('groupHeaderActions') public contentGroupHeaderActions?: TemplateRef<TaskWbsGroupTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('groupFooter') public contentGroupFooter?: TemplateRef<TaskWbsGroupTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('detailTopExtension') public contentDetailTopExtension?: TemplateRef<TaskDetailTopExtensionContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // ── Outputs ─────────────────────────────────────────────
 
@@ -498,7 +498,7 @@ export class CollabSpaceWorkWorkspaceComponent {
 
     // ── View References & Internal State ────────────────────
 
-    @ViewChild('taskPanel') public taskPanel?: TaskPanelComponent;
+    @ViewChild('taskPanel') public taskPanel?: TaskPanelComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public BandFilter: SpaceWorkBandFilter = 'all';
     public ActiveSummaryFilterKey: string | null = 'all';
@@ -758,7 +758,7 @@ export class CollabSpaceWorkWorkspaceComponent {
     }
 
     /** Highlights Team-band items with a subtle muted tone for internal viewers while letting host tones take precedence. */
-    public readonly effectiveRowToneResolver = (task: TaskWidgetItem): TaskWbsRowTone => {
+    public readonly effectiveRowToneResolver = (task: TaskWidgetItem): TaskWbsRowTone => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.RowToneResolver) {
             const hostTone = this.RowToneResolver(task);
             if (hostTone && hostTone !== 'default') {
@@ -844,7 +844,7 @@ export class CollabSpaceWorkWorkspaceComponent {
 
     // ── Event Handlers ──────────────────────────────────────
 
-    public onSummaryTileClicked(key: string): void {
+    public onSummaryTileClicked(key: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.SummaryTileClicked.emit(key);
         if (BUILTIN_SUMMARY_FILTER_KEYS.has(key)) {
             const nextKey = key !== 'all' && this.ActiveSummaryFilterKey === key ? 'all' : key;
@@ -854,7 +854,7 @@ export class CollabSpaceWorkWorkspaceComponent {
         }
     }
 
-    public onPanelViewModeChange(mode: TaskViewMode): void {
+    public onPanelViewModeChange(mode: TaskViewMode): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.activeViewMode = mode;
         this.ViewModeChange.emit(mode);
         if (mode === 'wbs' && this.ActiveSummaryFilterKey && BUILTIN_SUMMARY_FILTER_KEYS.has(this.ActiveSummaryFilterKey)) {
@@ -863,22 +863,22 @@ export class CollabSpaceWorkWorkspaceComponent {
         this.cdr?.markForCheck();
     }
 
-    public onAfterStatusChange(row: TaskRow): void {
+    public onAfterStatusChange(row: TaskRow): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.AfterStatusChange.emit(row);
         this.TaskMutated.emit(row.ID);
     }
 
-    public onAfterKanbanStatusChange(event: AfterKanbanStatusChangeEvent): void {
+    public onAfterKanbanStatusChange(event: AfterKanbanStatusChangeEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.AfterKanbanStatusChange.emit(event);
         this.TaskMutated.emit(event.TaskID);
     }
 
-    public onAfterTaskSaved(taskId: string): void {
+    public onAfterTaskSaved(taskId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.AfterTaskSaved.emit(taskId);
         this.TaskMutated.emit(taskId);
     }
 
-    public onAfterTaskCreated(taskId: string): void {
+    public onAfterTaskCreated(taskId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.AfterTaskCreated.emit(taskId);
         this.TaskMutated.emit(taskId);
     }

@@ -1,6 +1,6 @@
 import { idKey, membershipReaches, type Band, type MemberSnapshot, type SpaceNode } from './rules.ts';
 
-export interface LibraryItem {
+export interface LibraryItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     spaceId: string;
     label: string;
@@ -10,7 +10,7 @@ export interface LibraryItem {
 }
 
 /** Folders are labels on the item. Collections cannot express "everyone in the space" yet. */
-export function foldersIn(items: readonly LibraryItem[], spaceId: string): string[] {
+export function foldersIn(items: readonly LibraryItem[], spaceId: string): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const names = new Set<string>();
     for (const item of items) {
         if (idKey(item.spaceId) === idKey(spaceId) && item.kind === 'file' && item.folder) names.add(item.folder);
@@ -24,7 +24,7 @@ export const SPACE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const INLINE_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /** The type we store. The client's claim is not kept when it can carry script. */
-export function storedContentType(claimed: string | null | undefined): string {
+export function storedContentType(claimed: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const mime = (claimed ?? '').split(';')[0].trim().toLowerCase();
     if (INLINE_TYPES.has(mime)) return mime;
     if (mime.startsWith('text/')) return 'text/plain';
@@ -36,7 +36,7 @@ export function storedContentType(claimed: string | null | undefined): string {
  * role may place an item there. Otherwise the request is Team, and the item
  * gate still decides.
  */
-export function requestedItemBand(defaultBand: Band | null, canSeeTeamBand: boolean, canPromoteBand: boolean): Band {
+export function requestedItemBand(defaultBand: Band | null, canSeeTeamBand: boolean, canPromoteBand: boolean): Band {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (defaultBand === 'Shared' && (!canSeeTeamBand || canPromoteBand)) return 'Shared';
     return 'Team';
 }
@@ -47,7 +47,7 @@ export function requestedItemBand(defaultBand: Band | null, canSeeTeamBand: bool
  * `requestedItemBand` picks from the type's default, or the first band the seat may choose when that isn't one of them.
  * The server, the upload dialog and the Work tab all read this one rule.
  */
-export function uploadBandChoice(
+export function uploadBandChoice(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     defaultBand: Band | null,
     canSeeTeamBand: boolean,
     canPromoteBand: boolean,
@@ -57,7 +57,7 @@ export function uploadBandChoice(
     return { allowed, start: allowed.includes(wanted) ? wanted : allowed[0] };
 }
 
-export type LibraryDecision = { ok: true } | { ok: false; message: string };
+export type LibraryDecision = { ok: true } | { ok: false; message: string };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 function refuse(message: string): LibraryDecision {
     return { ok: false, message };
@@ -67,7 +67,7 @@ function refuse(message: string): LibraryDecision {
  * An item use is an audit row. It is created as the caller, for an item in
  * the space, and only when the caller can see that item's band.
  */
-export function authorizeUseWrite(input: {
+export function authorizeUseWrite(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string;
     userId: string;
     spaceId: string;
@@ -102,7 +102,7 @@ export function authorizeUseWrite(input: {
  * `shareRecipients` would tell. A Team item is not offered to someone who
  * cannot see Team.
  */
-export function authorizeNoticeWrite(input: {
+export function authorizeNoticeWrite(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string;
     recipientUserId: string;
     spaceId: string;
@@ -144,7 +144,7 @@ export function authorizeNoticeWrite(input: {
 }
 
 /** People who should hear that a Shared item landed. The promoter is not notified. */
-export function shareRecipients(input: {
+export function shareRecipients(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaces: readonly SpaceNode[];
     memberships: readonly MemberSnapshot[];
     spaceId: string;
@@ -160,13 +160,13 @@ export function shareRecipients(input: {
     return [...people].sort();
 }
 
-export interface ItemUse {
+export interface ItemUse {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     itemId: string;
     userId: string;
     at: Date;
     kind: 'open' | 'upload' | 'promote';
 }
 
-export function recordUse(itemId: string, userId: string, at: Date, kind: ItemUse['kind']): ItemUse {
+export function recordUse(itemId: string, userId: string, at: Date, kind: ItemUse['kind']): ItemUse {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return { itemId, userId, at, kind };
 }

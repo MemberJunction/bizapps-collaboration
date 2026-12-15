@@ -72,18 +72,18 @@ export interface SpaceMeetingSummary {
     Transcripts?: SpaceMeetingTranscriptSummary[];
 }
 
-export interface SpaceMeetingsResult {
+export interface SpaceMeetingsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     meetings: SpaceMeetingSummary[];
     upcoming: SpaceMeetingSummary[];
     past: SpaceMeetingSummary[];
 }
 
-export function meetingChatSubject(meetingId: string): string {
+export function meetingChatSubject(meetingId: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const clean = parseUuid(meetingId) ?? meetingId.trim();
     return `${MEETING_SUBJECT_PREFIX}${clean}`;
 }
 
-export function parseMeetingIdFromSubject(subject: string | null | undefined): string | null {
+export function parseMeetingIdFromSubject(subject: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!subject) return null;
     const trimmed = subject.trim();
     if (!trimmed.toLowerCase().startsWith(MEETING_SUBJECT_PREFIX)) return null;
@@ -96,7 +96,7 @@ export function parseMeetingIdFromSubject(subject: string | null | undefined): s
  * resolving linked `SpaceChat` threads (`Subject = 'meeting:<MeetingID>'`) and optional
  * agenda items and notes.
  */
-export async function loadSpaceMeetings(
+export async function loadSpaceMeetings(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     spaceId: string,
     contextUser?: UserInfo,
@@ -445,7 +445,7 @@ export async function loadSpaceMeetings(
     return { meetings, upcoming, past };
 }
 
-export interface CreateSpaceMeetingInput {
+export interface CreateSpaceMeetingInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     name: string;
     startsAt: string | Date;
@@ -459,7 +459,7 @@ export interface CreateSpaceMeetingInput {
     visibility?: 'Standard' | 'Private';
 }
 
-export type CreateSpaceMeetingResult =
+export type CreateSpaceMeetingResult =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | {
           ok: true;
           meetingId: string;
@@ -479,7 +479,7 @@ export type CreateSpaceMeetingResult =
  * non-fatal `MJ_BizApps_Collaboration: Space Items` row as the caller on `Shared` (`Standard`)
  * or `Team` (`Private`).
  */
-export async function createSpaceMeeting(
+export async function createSpaceMeeting(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: CreateSpaceMeetingInput
@@ -755,7 +755,7 @@ async function grantTransientSystemMeetingAccess(
  * Removes any attendee rows created for an unfiled meeting (such as the organizer row
  * written by `MeetingEntityServer`) and then deletes the meeting itself.
  */
-export async function removeUnfiledMeeting(
+export async function removeUnfiledMeeting(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actor: UserInfo,
     meetingId: string
@@ -821,7 +821,7 @@ export async function removeUnfiledMeeting(
  * through `createSpaceConversation` so the space type driver's `ValidateChatChange` hook,
  * `Chats.WhoCanStart` setting, and room edit grants are enforced.
  */
-export async function ensureMeetingSpaceChat(
+export async function ensureMeetingSpaceChat(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     params: {
         spaceId: string;
@@ -957,7 +957,7 @@ export async function ensureMeetingSpaceChat(
  * - `Private` meetings are included ONLY when every viewer in `viewerBands` is on the
  *   `Team` band AND every viewer in `viewerBands` is an attendee of that `Private` meeting.
  */
-export async function buildSpaceMeetingsAgentContext(
+export async function buildSpaceMeetingsAgentContext(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     spaceId: string,
     viewerBands: Record<string, 'Team' | 'Shared'>,

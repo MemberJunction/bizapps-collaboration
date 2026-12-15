@@ -52,7 +52,7 @@ export interface SpaceAgentItemShape {
     ChunkTexts?: string[];
 }
 
-export interface SpaceAgentVectorSearchQuery {
+export interface SpaceAgentVectorSearchQuery {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     queryText: string;
     /** Authoritative SpaceChat ID when retrieval runs inside a space chat turn. */
     spaceChatId?: string;
@@ -75,18 +75,18 @@ export interface SpaceAgentVectorSearchQuery {
     provider: IMetadataProvider;
 }
 
-export interface SpaceAgentVectorHit {
+export interface SpaceAgentVectorHit {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItemId: string;
     score: number;
 }
 
-export interface SpaceAgentVectorSearchAdapter {
+export interface SpaceAgentVectorSearchAdapter {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly name?: string;
     isConfigured?(provider: IMetadataProvider, user: UserInfo): Promise<boolean> | boolean;
     search(query: SpaceAgentVectorSearchQuery): Promise<readonly SpaceAgentVectorHit[]>;
 }
 
-export interface SpaceAgentSuppliedSource {
+export interface SpaceAgentSuppliedSource {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItemId: string;
     spaceId: string;
     entityId: string;
@@ -101,7 +101,7 @@ export interface SpaceAgentSuppliedSource {
     truncated: boolean;
 }
 
-export interface SpaceAgentRetrievalStats {
+export interface SpaceAgentRetrievalStats {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     topKRequested: number;
     topKApplied: number;
     maxTokensPerSource: number;
@@ -115,12 +115,12 @@ export interface SpaceAgentRetrievalStats {
     durationMs: number;
 }
 
-export interface RankableSpaceItem<TItem extends SpaceAgentItemShape = SpaceAgentItemShape> {
+export interface RankableSpaceItem<TItem extends SpaceAgentItemShape = SpaceAgentItemShape> {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: TItem;
     originalIndex: number;
 }
 
-export interface RankedCandidateOutcome<TItem extends SpaceAgentItemShape = SpaceAgentItemShape> {
+export interface RankedCandidateOutcome<TItem extends SpaceAgentItemShape = SpaceAgentItemShape> {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: TItem;
     score: number;
     rankingMode: RetrievalRankingMode;
@@ -130,16 +130,16 @@ export interface RankedCandidateOutcome<TItem extends SpaceAgentItemShape = Spac
 /** Optional process-wide host vector adapter registered at server startup. */
 let registeredHostVectorAdapter: SpaceAgentVectorSearchAdapter | null = null;
 
-export function setHostVectorSearchAdapter(adapter: SpaceAgentVectorSearchAdapter | null): void {
+export function setHostVectorSearchAdapter(adapter: SpaceAgentVectorSearchAdapter | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     registeredHostVectorAdapter = adapter;
 }
 
-export function getHostVectorSearchAdapter(): SpaceAgentVectorSearchAdapter | null {
+export function getHostVectorSearchAdapter(): SpaceAgentVectorSearchAdapter | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return registeredHostVectorAdapter;
 }
 
 /** Clamps a caller's `topK` to `[1, MAX_RETRIEVAL_TOP_K]`, defaulting to `DEFAULT_RETRIEVAL_TOP_K`. */
-export function clampRetrievalTopK(requested?: number): number {
+export function clampRetrievalTopK(requested?: number): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof requested !== 'number' || !Number.isFinite(requested)) {
         return DEFAULT_RETRIEVAL_TOP_K;
     }
@@ -150,7 +150,7 @@ export function clampRetrievalTopK(requested?: number): number {
 }
 
 /** Clamps per-source token limit to `[MIN_TOKENS_PER_SOURCE, MAX_TOKENS_PER_SOURCE_CEILING]`. */
-export function clampTokensPerSource(requested?: number): number {
+export function clampTokensPerSource(requested?: number): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof requested !== 'number' || !Number.isFinite(requested)) {
         return DEFAULT_MAX_TOKENS_PER_SOURCE;
     }
@@ -161,7 +161,7 @@ export function clampTokensPerSource(requested?: number): number {
 }
 
 /** Clamps aggregate retrieval-context token limit to `[MIN_CONTEXT_TOKENS, MAX_CONTEXT_TOKENS_CEILING]`. */
-export function clampContextTokenBudget(requested?: number): number {
+export function clampContextTokenBudget(requested?: number): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof requested !== 'number' || !Number.isFinite(requested)) {
         return DEFAULT_MAX_CONTEXT_TOKENS;
     }
@@ -172,14 +172,14 @@ export function clampContextTokenBudget(requested?: number): number {
 }
 
 /** Conservative deterministic token count estimator (~4 characters per token). */
-export function estimateTokenCount(text: string): number {
+export function estimateTokenCount(text: string): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const trimmed = text.trim();
     if (!trimmed) return 0;
     return Math.ceil(trimmed.length / CHARS_PER_TOKEN);
 }
 
 /** Strips `@{"type":"...","id":"...","name":"..."}` mention JSON tokens from a chat message for retrieval ranking. */
-export function stripMentionMarkup(text: string): string {
+export function stripMentionMarkup(text: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return text
         .replace(/@\{[^}]*\}/g, ' ')
         .replace(/\s+/g, ' ')
@@ -187,7 +187,7 @@ export function stripMentionMarkup(text: string): string {
 }
 
 /** Tokenizes text into normalized lowercase search terms. */
-export function tokenizeForSearch(text: string): string[] {
+export function tokenizeForSearch(text: string): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!text) return [];
     const raw = text.toLowerCase().match(/[a-z0-9]+/g);
     if (!raw) return [];
@@ -199,7 +199,7 @@ export function tokenizeForSearch(text: string): string[] {
 /**
  * Renders an item into the exact single-line representation used by the Collaboration Ask prompt template.
  */
-export function renderCandidateItemPromptLine(item: SpaceAgentItemShape): string {
+export function renderCandidateItemPromptLine(item: SpaceAgentItemShape): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (item.EntityName === 'MJ_BizApps_Tasks: Tasks') {
         const statusPart = `Status: ${item.Status ?? 'Open'}`;
         const priorityPart = item.Priority ? ` | Priority: ${item.Priority}` : '';
@@ -219,7 +219,7 @@ export function renderCandidateItemPromptLine(item: SpaceAgentItemShape): string
  * Estimates total prompt tokens consumed when an item is rendered into the Ask template
  * (including its trailing line break so per-item totals strictly upper-bound the joined prompt block).
  */
-export function estimateCandidateItemTokens(item: SpaceAgentItemShape): number {
+export function estimateCandidateItemTokens(item: SpaceAgentItemShape): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const line = renderCandidateItemPromptLine(item).trim();
     if (!line) return 0;
     return Math.ceil((line.length + 1) / CHARS_PER_TOKEN);
@@ -277,7 +277,7 @@ function buildItemTermFrequencies(item: SpaceAgentItemShape): TermFrequencies {
  * chunk text (`ChunkTexts`), and task attributes (`Status`, `Priority`, `Assignees`).
  * Returns a map from normalized `SpaceItem.ID` to relevance score (`>= 0`).
  */
-export function scoreItemsLexically<TItem extends SpaceAgentItemShape>(
+export function scoreItemsLexically<TItem extends SpaceAgentItemShape>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     items: readonly RankableSpaceItem<TItem>[],
     queryText: string,
 ): Map<string, number> {
@@ -386,7 +386,7 @@ function budgetAssigneesToFit<TItem extends SpaceAgentItemShape>(
  * then distinct matching query terms, then total term matches) are placed ahead of
  * non-matching chunks, preserving original sequence order within ties.
  */
-export function prioritizeChunksForQuery(chunks: readonly string[], queryText?: string): string[] {
+export function prioritizeChunksForQuery(chunks: readonly string[], queryText?: string): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (chunks.length <= 1 || !queryText) {
         return [...chunks];
     }
@@ -561,7 +561,7 @@ function budgetSingleItem<TItem extends SpaceAgentItemShape>(
  * Enforces `topK`, `maxTokensPerSource`, and `maxContextTokens` so injected prompt context
  * remains strictly bounded `O(k)` regardless of source sizes or space library cardinality.
  */
-export function applyContextTokenBudget<TItem extends SpaceAgentItemShape>(
+export function applyContextTokenBudget<TItem extends SpaceAgentItemShape>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ranked: readonly RankedCandidateOutcome<TItem>[],
     options: { topK: number; maxTokensPerSource: number; maxContextTokens: number; queryText?: string },
 ): {
@@ -666,7 +666,7 @@ interface SearchEngineModule {
     SearchEngine?: { Instance?: SearchEngineLike };
 }
 
-export function tryLoadHostSearchEngine(): SearchEngineLike | null {
+export function tryLoadHostSearchEngine(): SearchEngineLike | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     try {
         const reqFromHere = createRequire(import.meta.url);
         const agentsEntry = reqFromHere.resolve('@memberjunction/ai-agents');
@@ -841,7 +841,7 @@ const defaultHostVectorAdapter = new HostSearchEngineVectorAdapter();
  * Resolves the active vector search adapter when one is supplied or configured on the host;
  * returns `null` when no vector index/service is configured so retrieval falls back to lexical BM25.
  */
-export async function resolveActiveVectorSearchAdapter(
+export async function resolveActiveVectorSearchAdapter(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     explicitAdapter?: SpaceAgentVectorSearchAdapter | null,

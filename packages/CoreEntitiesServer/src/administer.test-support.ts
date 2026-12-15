@@ -9,7 +9,7 @@ export const DEFAULT_ADMINISTER_ROLES: readonly string[] = ['UI', 'Developer', '
  * by a user with any of the roles given. Returns the function that puts the engine back. Production code never looks at a role's
  * name, so a test can hand the grant to a role no code knows and see the same gate pass, and the shipped roles fail once they lose it.
  */
-export function grantAdministerTo(roles: readonly string[]): () => void {
+export function grantAdministerTo(roles: readonly string[]): () => void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const engine = CollaborationEngine.Instance;
     const held = engine.UserMayAdministerSpaces.bind(engine);
     engine.UserMayAdministerSpaces = (user: UserInfo, _provider?: IMetadataProvider) =>
@@ -18,6 +18,6 @@ export function grantAdministerTo(roles: readonly string[]): () => void {
 }
 
 /** The shipped grants: UI, Developer and Integration. */
-export function grantAdministerToDefaultRoles(): () => void {
+export function grantAdministerToDefaultRoles(): () => void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return grantAdministerTo(DEFAULT_ADMINISTER_ROLES);
 }

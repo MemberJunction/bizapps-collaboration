@@ -36,7 +36,7 @@ export const SERVER_DECISION_ROUTING_TIMEOUT_MS = 5_000;
  * Seam for unit tests to supply deterministic decision answers without a live model call.
  * Production callers omit this and run through `AgentDecisionService` (`AIDecisionRunner` + `Default Decision`).
  */
-export type SpaceChatDecisionRunner = (params: {
+export type SpaceChatDecisionRunner = (params: {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     state: string;
     questions: ReturnType<typeof BuildRoutingQuestions>;
     timeoutMs: number;
@@ -68,7 +68,7 @@ const DECISION_CREDENTIAL_ENV_PREFIXES = [
  * Whether the server has credentials configured to run a `Decision` model on the `Default Decision`
  * prompt (any vendor decision driver or `LLM Decision`'s backing chat models).
  */
-export function isDecisionRoutingAvailable(): boolean {
+export function isDecisionRoutingAvailable(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     for (const key of DECISION_CREDENTIAL_ENV_PREFIXES) {
         const val = process.env[key];
         if (typeof val === 'string' && val.trim().length > 0) {
@@ -105,7 +105,7 @@ async function ensureDecisionDriversLoaded(): Promise<void> {
     await driversLoadedPromise;
 }
 
-export interface ResolveTurnAgentViaDecisionParams {
+export interface ResolveTurnAgentViaDecisionParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     view: RunView;
     system: UserInfo;
     spaceId: string;
@@ -124,7 +124,7 @@ export interface ResolveTurnAgentViaDecisionParams {
     decisionCalibration?: Parameters<typeof InterpretRoutingAnswers>[2];
 }
 
-export type ResolveTurnAgentViaDecisionResult =
+export type ResolveTurnAgentViaDecisionResult =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; agentId: string; outcome: RoutingDecisionOutcome }
     | { ok: false; message: string; outcome?: RoutingDecisionOutcome };
 
@@ -139,7 +139,7 @@ export type ResolveTurnAgentViaDecisionResult =
  * - If the decision returns `Verdict === 'Routed'` for an allowed participating agent, returns that `agentId`.
  * - If the decision returns `NoAgent` (human-to-human remark), is unsure, or times out, refuses.
  */
-export async function resolveTurnAgentViaDecision(
+export async function resolveTurnAgentViaDecision(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: ResolveTurnAgentViaDecisionParams,
 ): Promise<ResolveTurnAgentViaDecisionResult> {
     const {

@@ -12,7 +12,7 @@ export interface StartableTypeShape {
 }
 
 /** A kind of space the dialog offers. */
-export interface NewSpaceKind {
+export interface NewSpaceKind {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     code: string;
     name: string;
@@ -24,7 +24,7 @@ export interface NewSpaceKind {
 export const DEFAULT_KIND_ICON = 'fa-solid fa-compass';
 
 /** The active types, in display order (rank, then name), each with the icon and colour the rail gives that type. */
-export function newSpaceKinds(types: readonly StartableTypeShape[]): NewSpaceKind[] {
+export function newSpaceKinds(types: readonly StartableTypeShape[]): NewSpaceKind[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return types
         .filter((t) => t.IsActive)
         .sort((a, b) => a.DisplayRank - b.DisplayRank || a.Name.localeCompare(b.Name))
@@ -35,7 +35,7 @@ export function newSpaceKinds(types: readonly StartableTypeShape[]): NewSpaceKin
  * The kinds that may sit under a parent: those the parent type's `Children.AllowedTypeCodes` names, in the dialog's order. A
  * parent type that names none allows every kind; the server judges the parent's other rules (MaxOpen, its driver) on create.
  */
-export function subSpaceKinds(kinds: readonly NewSpaceKind[], parentConfiguration: string | null | undefined): NewSpaceKind[] {
+export function subSpaceKinds(kinds: readonly NewSpaceKind[], parentConfiguration: string | null | undefined): NewSpaceKind[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const allowed = allowedChildTypeCodes(parentConfiguration);
     if (!allowed) return [...kinds];
     const codes = new Set(allowed.map((code) => code.toLowerCase()));

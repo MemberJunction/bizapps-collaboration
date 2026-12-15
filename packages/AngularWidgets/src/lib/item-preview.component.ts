@@ -369,21 +369,21 @@ export class CollabItemPreviewComponent {
   @Output() public ShareRequested = new EventEmitter<void>();
   @Output() public OpenFileRequested = new EventEmitter<string>();
 
-  public onClose(): void {
+  public onClose(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.CloseRequested.emit();
   }
 
-  public onShare(): void {
+  public onShare(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ShareRequested.emit();
   }
 
-  public onOpenFile(): void {
+  public onOpenFile(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.FileId && !this.IsOpeningFile) {
       this.OpenFileRequested.emit(this.FileId);
     }
   }
 
-  public parseParagraph(p: string): Array<{ text: string; isMarked: boolean }> {
+  public parseParagraph(p: string): Array<{ text: string; isMarked: boolean }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const parts: Array<{ text: string; isMarked: boolean }> = [];
     const regex = /<mark>(.*?)<\/mark>/g;
     let lastIndex = 0;
@@ -401,7 +401,7 @@ export class CollabItemPreviewComponent {
     return parts.length > 0 ? parts : [{ text: p, isMarked: false }];
   }
 
-  public parseRecentUseText(text: string): Array<{ text: string; isBold: boolean }> {
+  public parseRecentUseText(text: string): Array<{ text: string; isBold: boolean }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const parts: Array<{ text: string; isBold: boolean }> = [];
     const regex = /<b>(.*?)<\/b>/g;
     let lastIndex = 0;

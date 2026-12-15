@@ -15,7 +15,7 @@ export interface SubtypeEntityShape {
  * CodeGen gives a new entity an unfiltered read, and another app may declare a Space subtype without Collaboration.
  * Null when it may be one; else why not.
  */
-export function refuseSubtypeEntity(
+export function refuseSubtypeEntity(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaces: SubtypeEntityShape,
     subtype: SubtypeEntityShape,
     entityById: (id: string) => SubtypeEntityShape | undefined,

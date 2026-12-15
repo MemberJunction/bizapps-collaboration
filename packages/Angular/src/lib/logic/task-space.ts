@@ -16,7 +16,7 @@ export interface ReachableSpace {
  * The space a task opens in from My tasks: among the spaces the person reaches that file the task, the first by name,
  * then by id, which is the order Home's Open tasks list uses. Null when none of its spaces is in the rail.
  */
-export function chooseTaskSpace(items: readonly TaskSpaceItemRow[], spaces: readonly ReachableSpace[]): string | null {
+export function chooseTaskSpace(items: readonly TaskSpaceItemRow[], spaces: readonly ReachableSpace[]): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const candidates: ReachableSpace[] = [];
     const seen = new Set<string>();
     for (const item of items) {

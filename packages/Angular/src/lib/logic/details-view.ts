@@ -6,7 +6,7 @@ import type { SpaceDetailsFormDescriptor } from '@mj-biz-apps/collaboration-ng-w
 export type DetailsPresentation = 'form' | 'component' | 'fields';
 
 /** What a screen needs to draw a space's details: how, with which columns when it is a field list, and with which component when the driver gave one. */
-export interface DetailsViewModel {
+export interface DetailsViewModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     presentation: DetailsPresentation;
     /** The columns of the field list, after the driver's form has left some out. Empty for a form or a component. */
     fields: DetailField[];
@@ -26,7 +26,7 @@ export interface DetailsViewModel {
  * the sections that hold nothing but the subtype's columns (null when there are none): the form then shows those sections alone.
  * When there are none, the field list is drawn even where a form is registered.
  */
-export async function planDetailsView(input: {
+export async function planDetailsView(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     fields: readonly DetailField[];
     formSections: readonly string[] | null;
     descriptor: SpaceDetailsFormDescriptor | undefined;

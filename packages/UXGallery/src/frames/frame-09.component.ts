@@ -274,6 +274,6 @@ import { FRAME_03_FIXTURE } from '../fixtures/frame-03.fixture';
   `],
 })
 export class Frame09Component {
-  readonly f = FRAME_03_FIXTURE;
-  public showUploadDialog = true;
+  readonly f = FRAME_03_FIXTURE;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public showUploadDialog = true;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }

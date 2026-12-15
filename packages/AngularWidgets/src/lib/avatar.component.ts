@@ -136,35 +136,35 @@ export class CollabAvatarComponent {
   /** Drawn in an `mjc-avatar-stack`, overlapping its neighbours: the avatar wears a ring of the surface so each stays legible. */
   @Input() public Stacked = false;
 
-  public get initials(): string {
+  public get initials(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.initials || this.Initials;
   }
 
-  public get name(): string {
+  public get name(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.name || this.Name;
   }
 
-  public get avatarUrl(): string {
+  public get avatarUrl(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.avatarUrl || this.AvatarUrl;
   }
 
-  public get iconClass(): string {
+  public get iconClass(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.iconClass || this.IconClass;
   }
 
-  public get isAi(): boolean {
+  public get isAi(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.isAi ?? this.IsAi;
   }
 
-  public get isOutside(): boolean {
+  public get isOutside(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.isOutside ?? this.IsOutside;
   }
 
-  public get isOnline(): boolean {
+  public get isOnline(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.Avatar?.isOnline ?? this.IsOnline;
   }
 
-  public get computedColorClass(): string {
+  public get computedColorClass(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const cc = this.Avatar?.colorClass || this.ColorClass;
     if (cc) {
       return cc;

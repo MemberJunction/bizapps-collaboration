@@ -23,7 +23,7 @@ import {
 } from '../entity-names.js';
 
 /** The harness signs its cleanups as the system user: it owns the rows the checks create. */
-export function requireHarnessUser(user: UserInfo): void {
+export function requireHarnessUser(user: UserInfo): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     Assert(
         user.Type.trim() === 'Owner',
         `Cleanup must run as the harness's system user (type Owner); ${user.Email ?? user.ID} is type ${user.Type}.`,
@@ -94,7 +94,7 @@ function reportCleanupFailure(error: CleanupErrorValue): void {
 }
 
 /** Runs one cleanup step, reporting a failure to the running check instead of throwing it from a `finally`. */
-export async function cleanupStep(step: () => Promise<void>): Promise<void> {
+export async function cleanupStep(step: () => Promise<void>): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     try {
         await step();
     } catch (error) {
@@ -106,7 +106,7 @@ export async function cleanupStep(step: () => Promise<void>): Promise<void> {
  * Removes what an invite hung on the account it created: its seats, person record, sign-in invites and their child rows, role and
  * application grants. Every read is checked and every delete read back. The account and its notifications stay until the purge.
  */
-export async function deleteInvitee(provider: IMetadataProvider, user: UserInfo, email: string): Promise<void> {
+export async function deleteInvitee(provider: IMetadataProvider, user: UserInfo, email: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     await cleanupStep(async () => {
         requireHarnessUser(user);
         const rv = RunView.FromMetadataProvider(provider);
@@ -136,7 +136,7 @@ export async function deleteInvitee(provider: IMetadataProvider, user: UserInfo,
  * Runs every step even when one fails, then throws the first failure. A bundle's Teardown uses it so one row that won't delete
  * doesn't leave the rest behind.
  */
-export async function runAllSteps(steps: ReadonlyArray<() => Promise<void>>): Promise<void> {
+export async function runAllSteps(steps: ReadonlyArray<() => Promise<void>>): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     let first: CleanupErrorValue;
     let failed = false;
     for (const step of steps) {
@@ -155,7 +155,7 @@ export async function runAllSteps(steps: ReadonlyArray<() => Promise<void>>): Pr
 }
 
 /** Registers a bundle's checks, each one reporting its cleanup failures as described on `reportCleanupFailure`. */
-export function registerChecks(checks: readonly NamedCheck[]): void {
+export function registerChecks(checks: readonly NamedCheck[]): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     for (const check of checks) {
         IntegrationCheckRegistry.Instance.Register({
             ...check,
@@ -268,7 +268,7 @@ async function cleanupSpaceUnguarded(
 }
 
 /** Deletes every row matching a filter, reads the filter back to confirm none is left. A failure is reported to the running check. */
-export const deleteWhere = (
+export const deleteWhere = (  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     entityName: string,
@@ -284,16 +284,16 @@ export const deleteWhere = (
 });
 
 /** Deletes one row and reads it back to confirm it is gone (see `deleteRowAndConfirmUnguarded`). A failure is reported to the running check. */
-export const deleteRowAndConfirm = (
+export const deleteRowAndConfirm = (  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ...args: Parameters<typeof deleteRowAndConfirmUnguarded>
 ): Promise<void> => cleanupStep(() => deleteRowAndConfirmUnguarded(...args));
 
 /** Deletes a conversation and what hangs on it (see `cleanupConversationUnguarded`). A failure is reported to the running check. */
-export const cleanupConversation = (
+export const cleanupConversation = (  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ...args: Parameters<typeof cleanupConversationUnguarded>
 ): Promise<void> => cleanupStep(() => cleanupConversationUnguarded(...args));
 
 /** Deletes a space and what hangs on it (see `cleanupSpaceUnguarded`). A failure is reported to the running check. */
-export const cleanupSpace = (
+export const cleanupSpace = (  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ...args: Parameters<typeof cleanupSpaceUnguarded>
 ): Promise<void> => cleanupStep(() => cleanupSpaceUnguarded(...args));

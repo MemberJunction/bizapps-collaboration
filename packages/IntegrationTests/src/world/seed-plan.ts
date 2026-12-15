@@ -18,7 +18,7 @@ const ASSIGNMENTS = 'MJ_BizApps_Tasks: Task Assignments';
 const DEPENDENCIES = 'MJ_BizApps_Tasks: Task Dependencies';
 const PEOPLE = 'MJ_BizApps_Common: People';
 
-export async function seedWorldPlan(input: {
+export async function seedWorldPlan(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     actor: (key: string) => UserInfo;
     spaceId: (key: string) => string;

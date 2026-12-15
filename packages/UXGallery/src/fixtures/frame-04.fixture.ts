@@ -5,7 +5,7 @@ import type {
 } from '@mj-biz-apps/collaboration-ng-widgets';
 import { FRAME_03_FIXTURE } from './frame-03.fixture';
 
-export interface Frame04FixtureData {
+export interface Frame04FixtureData {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     topbar: typeof FRAME_03_FIXTURE.topbar;
     rail: typeof FRAME_03_FIXTURE.rail;
     header: typeof FRAME_03_FIXTURE.header;

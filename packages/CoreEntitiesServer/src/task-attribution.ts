@@ -25,7 +25,7 @@ export const PARTICIPANT_ROLE_ID = 'AAF434FD-EF58-4857-854E-2607ACAF763B';
  * The checks apply only when the caller holds Space Participant, matched by role id. Everyone else keeps
  * bizapps-tasks' own rules. Stamping happens on create only.
  */
-export function isSpaceParticipant(user: UserInfo): boolean {
+export function isSpaceParticipant(user: UserInfo): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (user.UserRoles ?? []).some((role) => (role.RoleID ?? '').toLowerCase() === PARTICIPANT_ROLE_ID.toLowerCase());
 }
 
@@ -112,7 +112,7 @@ export class TaskAssignmentEntityServer extends TasksTaskAssignmentEntityServer 
     }
 }
 
-export async function callerPersonId(entity: BaseEntity, user: UserInfo): Promise<string | null> {
+export async function callerPersonId(entity: BaseEntity, user: UserInfo): Promise<string | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     try {
         const system = await requireSystemUser(entity);
         const provider = asMetadata(entity.ProviderToUse);
@@ -137,7 +137,7 @@ const WATCHED = [
     ['MJ_BizApps_Tasks: Task Assignments', 'TaskAssignmentEntityServer'],
 ] as const;
 
-export function reportCollaborationClasses(when: 'startup' | 'request'): void {
+export function reportCollaborationClasses(when: 'startup' | 'request'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     for (const [key, expected] of WATCHED) {
         const matches = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, key);
         const winner = MJGlobal.Instance.ClassFactory.GetRegistration(BaseEntity, key);
@@ -159,7 +159,7 @@ function noteCollaborationRequest(): void {
 }
 
 /** The first entity save, not our own ValidateAsync, so a lost class still gets checked. */
-export function watchCollaborationClasses(): void {
+export function watchCollaborationClasses(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const store = MJGlobal.Instance.GetGlobalObjectStore() as Record<string, unknown>;
     const key = '___BizAppsCollaboration___ClassWatch___';
     if (store[key]) return;

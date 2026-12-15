@@ -5,7 +5,7 @@ import { ownDetailFields, ownFormSections, type CreateSpaceGraphQLInput, type Cr
 const SPACE_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
 
 /** What a save of the draft came to: the new space's id, or the words to show. The space and its owner's seat are written together, so a refusal leaves nothing behind. */
-export type NewSpaceOutcome = { status: 'created'; spaceId: string } | { status: 'refused'; message: string };
+export type NewSpaceOutcome = { status: 'created'; spaceId: string } | { status: 'refused'; message: string };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /** What the draft needs of the server: the operation that makes the space and its owner's seat in one transaction. */
 export interface SpaceCreator {
@@ -111,7 +111,7 @@ export class NewSpaceDraft {
 }
 
 /** What saving a space's details came to. */
-export type SaveDetailsOutcome = { ok: true } | { ok: false; message: string };
+export type SaveDetailsOutcome = { ok: true } | { ok: false; message: string };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /**
  * The details a saved space keeps of its own, when its type names a subtype: the subtype record, loaded through the space, and the

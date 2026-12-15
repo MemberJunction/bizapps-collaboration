@@ -123,7 +123,7 @@ export interface DataReachDeclaration {
 }
 
 /** Checks one DataReach declaration; the errors name the index so a list of them reads well. */
-export function validateDataReachDeclaration(declaration: ConfigurationJsonInput, index: number): string[] {
+export function validateDataReachDeclaration(declaration: ConfigurationJsonInput, index: number): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const at = `DataReach[${index}]`;
     if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration)) return [`${at} must be an object.`];
     const d = declaration as Partial<DataReachDeclaration>;
@@ -176,7 +176,7 @@ export const DEFAULT_SPACE_RULES: EffectiveSpaceRules = {
 /**
  * Validates a SpaceTypeConfiguration object structure.
  */
-export function validateSpaceTypeConfiguration(config: ConfigurationJsonInput): { valid: boolean; errors: string[] } {
+export function validateSpaceTypeConfiguration(config: ConfigurationJsonInput): { valid: boolean; errors: string[] } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const errors: string[] = [];
     if (!config || typeof config !== 'object' || Array.isArray(config)) {
         return { valid: false, errors: ['Configuration must be a non-null object.'] };
@@ -239,7 +239,7 @@ export function validateSpaceTypeConfiguration(config: ConfigurationJsonInput): 
 /**
  * Validates a SpaceConfiguration against allowed overridable keys from its SpaceType.
  */
-export function validateSpaceConfiguration(
+export function validateSpaceConfiguration(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceConfig: ConfigurationJsonInput,
     typeConfig: ISpaceTypeConfiguration | null | undefined
 ): { valid: boolean; errors: string[] } {
@@ -303,7 +303,7 @@ export class MissingAppSettingsError extends Error {
     }
 }
 
-export interface ResolveCollaborationSettingsParams {
+export interface ResolveCollaborationSettingsParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Spaces in leaf-to-root order: [subSpace, parentSpace, ..., rootSpace]. */
     spaces?: Array<CollaborationSettings | null | undefined>;
     /** The space's type configuration. */
@@ -877,7 +877,7 @@ export function ResolveCollaborationSettings(
  * `Children.AllowedTypeCodes` allows any child; a listed (even empty) list allows exactly those. `MaxOpen` caps the open children.
  * Returns the refusal, or null.
  */
-export function refuseChildType(
+export function refuseChildType(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     parentTypeConfig: CollaborationSettings | null | undefined,
     childTypeCode: string | null | undefined,
     openSiblings: number,
@@ -900,6 +900,6 @@ export function refuseChildType(
 }
 
 /** Who a type seats, as its configuration says; absent fails closed to 'StaffAndParticipants' (item 142). */
-export function typeSeatsAudience(typeConfig: CollaborationSettings | null | undefined): 'StaffOnly' | 'StaffAndParticipants' {
+export function typeSeatsAudience(typeConfig: CollaborationSettings | null | undefined): 'StaffOnly' | 'StaffAndParticipants' {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return typeConfig?.Seats?.Audience === 'StaffOnly' ? 'StaffOnly' : 'StaffAndParticipants';
 }

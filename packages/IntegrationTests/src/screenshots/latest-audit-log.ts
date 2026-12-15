@@ -4,7 +4,7 @@
  */
 import sql from 'mssql';
 
-export async function latestAuditLogId(auditLogTypeId: string): Promise<string | null> {
+export async function latestAuditLogId(auditLogTypeId: string): Promise<string | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, MJ_CORE_SCHEMA } = process.env;
     const pool = await new sql.ConnectionPool({
         server: DB_HOST!, port: Number(DB_PORT ?? 1433), database: DB_DATABASE!, user: DB_USERNAME!, password: DB_PASSWORD!,

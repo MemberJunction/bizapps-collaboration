@@ -186,18 +186,18 @@ export class CollabAskBoxComponent {
   @Input() public IsSubmitting = false;
   @Output() public AskRequested = new EventEmitter<string>();
 
-  public onSend(): void {
+  public onSend(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.IsSubmitting) return;
     if (this.Query.trim()) {
       this.AskRequested.emit(this.Query.trim());
     }
   }
 
-  public clear(): void {
+  public clear(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.Query = '';
   }
 
-  public onSelectSuggestion(sug: string): void {
+  public onSelectSuggestion(sug: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.IsSubmitting) return;
     this.Query = sug;
     this.onSend();

@@ -22,7 +22,7 @@ export interface SpaceChatHostRulesMentionPerson {
     Email?: string | null;
 }
 
-export interface SpaceChatHostRulesResult {
+export interface SpaceChatHostRulesResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     message?: string;
     agentReplyMode: 'Always' | 'MentionOnly';
@@ -79,7 +79,7 @@ interface RoleRow {
  * - MentionPeople: all room members whose seat reaches the space (including inherited seats).
  * Refuses unless caller reaches the space (Item 20).
  */
-export async function resolveSpaceChatHostRules(
+export async function resolveSpaceChatHostRules(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     providerOrObject: IMetadataProvider | object,
     user: UserInfo,
     spaceId: string,

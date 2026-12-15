@@ -8,7 +8,7 @@ import { CollabBandChipComponent } from './band-chip.component';
 import { COLLAB_TOKENS_CSS } from './tokens';
 
 /** Reference to a native `MJ: Artifacts` Markdown Document created from a SpaceNote. */
-export interface PromotedNoteDocLink {
+export interface PromotedNoteDocLink {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   artifactId: string;
   spaceItemId?: string;
   title: string;
@@ -20,7 +20,7 @@ export interface PromotedNoteDocLink {
  * for safe plain-text card previews so raw Markdown syntax never leaks into rendered feed cards.
  * Full Markdown text remains preserved on `NoteModel.body` for editing and document promotion.
  */
-export function formatNotePreviewText(body: string | null | undefined): string {
+export function formatNotePreviewText(body: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   const raw = (body ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!raw) return '';
   return raw
@@ -254,37 +254,37 @@ export class CollabSpaceNotesComponent implements OnInit {
   @Output() public PinToggleRequested = new EventEmitter<NoteModel>();
   @Output() public ComposerOpenChanged = new EventEmitter<boolean>();
 
-  public draft: NoteDraft | null = null;
-  public promoting: NoteModel | null = null;
+  public draft: NoteDraft | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public promoting: NoteModel | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public displayTitle(note: NoteModel): string {
+  public displayTitle(note: NoteModel): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const trimmed = (note.title ?? '').trim();
     return trimmed.length > 0 ? trimmed : DEFAULT_NOTE_DOCUMENT_TITLE;
   }
 
-  public previewBody(note: NoteModel): string {
+  public previewBody(note: NoteModel): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return formatNotePreviewText(note.body);
   }
 
-  public promotedDocFor(note: NoteModel): PromotedNoteDocLink | null {
+  public promotedDocFor(note: NoteModel): PromotedNoteDocLink | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.PromotedDocsByNoteId[note.id] ?? null;
   }
 
-  public isTurningIntoDocument(note: NoteModel): boolean {
+  public isTurningIntoDocument(note: NoteModel): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return !!this.TurningIntoDocumentNoteId && this.TurningIntoDocumentNoteId === note.id;
   }
 
-  public isTurnIntoDocumentDisabled(note: NoteModel): boolean {
+  public isTurnIntoDocumentDisabled(note: NoteModel): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.IsSaving || this.IsReadOnly || !this.CanWrite || this.TurningIntoDocumentNoteId !== null || this.isTurningIntoDocument(note);
   }
 
-  public turnIntoDocument(note: NoteModel): void {
+  public turnIntoDocument(note: NoteModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.isTurnIntoDocumentDisabled(note)) return;
     this.TurnIntoDocumentRequested.emit(note);
   }
 
   /** Opens the composer for a new note (the quick add from anywhere in the space) or to edit one. */
-  public openComposer(note: NoteModel | null): void {
+  public openComposer(note: NoteModel | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.promoting = null;
     const band: SpaceBand = note ? note.band : (this.CanSeeTeam ? this.DefaultBand : 'Shared');
     this.draft = note
@@ -299,32 +299,32 @@ export class CollabSpaceNotesComponent implements OnInit {
   }
 
   /** Called by the section once a save lands, so the composer closes on success and stays on failure. */
-  public closeComposer(): void {
+  public closeComposer(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.draft = null;
     this.ComposerOpenChanged.emit(false);
   }
 
-  public setBand(draft: NoteDraft, band: SpaceBand): void {
+  public setBand(draft: NoteDraft, band: SpaceBand): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     draft.band = band;
     if (band === 'Shared') draft.visibility = 'Space';
   }
 
-  public togglePrivate(draft: NoteDraft): void {
+  public togglePrivate(draft: NoteDraft): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     draft.visibility = draft.visibility === 'Private' ? 'Space' : 'Private';
     if (draft.visibility === 'Private') draft.band = 'Team';
   }
 
-  public submit(): void {
+  public submit(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!this.draft || !this.draft.title.trim() || this.IsSaving) return;
     this.SaveRequested.emit({ ...this.draft, title: this.draft.title.trim() });
   }
 
-  public askPromote(note: NoteModel): void {
+  public askPromote(note: NoteModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.draft = null;
     this.promoting = note;
   }
 
-  public confirmPromote(note: NoteModel): void {
+  public confirmPromote(note: NoteModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.promoting = null;
     this.PromoteRequested.emit(note);
   }

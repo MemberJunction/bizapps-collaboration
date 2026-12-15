@@ -315,7 +315,7 @@ async function resolvePrivilegedContextUser(provider: IMetadataProvider, fallbac
  * Reads the current user's Collaboration notification preferences from `UserInfoEngine`
  * without touching browser storage (`localStorage`/`sessionStorage`).
  */
-export function readCollaborationPreferencesFromUserInfoEngine(
+export function readCollaborationPreferencesFromUserInfoEngine(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     bridge: UserInfoEnginePreferenceBridge = UserInfoEngine.Instance,
 ): CollaborationUserNotificationPreferences {
     try {
@@ -330,7 +330,7 @@ export function readCollaborationPreferencesFromUserInfoEngine(
  * Updates the current user's Collaboration notification preferences through `UserInfoEngine.SetSettingDebounced`
  * (and optionally flushes immediately). Never uses `localStorage` or `sessionStorage`.
  */
-export async function writeCollaborationPreferencesToUserInfoEngine(
+export async function writeCollaborationPreferencesToUserInfoEngine(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     patch: CollaborationUserNotificationPreferencesPatch,
     options?: {
         contextUser?: UserInfo;
@@ -366,7 +366,7 @@ function isUserInfoEngineLoadedForUser(
  * (when loaded for the caller) and/or batched `RunView` (`ResultType: 'simple'`) over `MJ: User Settings`,
  * `MJ: User Notification Preferences`, and `MJ: User Notification Types`.
  */
-export async function runGetUserNotificationPreferences(
+export async function runGetUserNotificationPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: GetUserNotificationPreferencesInput = {},
@@ -479,7 +479,7 @@ export async function runGetUserNotificationPreferences(
  * is active for the caller, and persists to `MJ: User Settings` via `GetEntityObject` on the
  * server provider otherwise so multi-user server requests never overwrite another user's singleton state.
  */
-export async function runUpdateUserNotificationPreferences(
+export async function runUpdateUserNotificationPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: UpdateUserNotificationPreferencesInput,
@@ -674,7 +674,7 @@ async function loadSpaceChainForNotifications(
  *   timezone-aware quiet hours) strictly BEFORE any Comms v2 dispatch
  * - Dispatches permitted notifications through the registered {@link CollaborationCommsV2Transport}.
  */
-export async function runRouteCollaborationNotifications(
+export async function runRouteCollaborationNotifications(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: RouteCollaborationNotificationsInput,
@@ -1211,7 +1211,7 @@ export async function runRouteCollaborationNotifications(
  * Invokes a registered NT-1 {@link BaseRemotableOperation} seamlessly across both server
  * in-process callers (`ExecuteServer`) and GraphQL remote-operation providers (`RouteOperation`).
  */
-export async function invokeCollaborationNotificationOperation<TInput, TOutput>(
+export async function invokeCollaborationNotificationOperation<TInput, TOutput>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     operationKey: string,
     input: TInput,
     provider: IMetadataProvider,

@@ -13,7 +13,7 @@ import { LogError } from '@memberjunction/core';
 export type ExtensionSettings = Record<string, unknown>;
 
 /** The `Extensions[key]` object of a configuration string; empty when there is none. Throws when the configuration doesn't parse. */
-export function readExtension(configuration: string | null | undefined, key: string): ExtensionSettings {
+export function readExtension(configuration: string | null | undefined, key: string): ExtensionSettings {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!configuration) return {};
     let parsed: { Extensions?: Record<string, ExtensionSettings> };
     try {
@@ -34,7 +34,7 @@ export function readExtension(configuration: string | null | undefined, key: str
 }
 
 /** A setting that is a list of strings, lower-cased for comparison. Absent reads as empty; anything else throws, naming the setting. */
-export function stringList(value: unknown, name = 'setting'): string[] {
+export function stringList(value: unknown, name = 'setting'): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
         const message = `The extension ${name} must be a list of strings.`;

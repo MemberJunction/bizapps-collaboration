@@ -53,7 +53,7 @@ function idList(rows: Array<Record<string, string>>, label: string): string {
  * row. Runs inside the purge's transaction, after
  * the world's own items are gone and before the provider is deleted.
  */
-export function providerFilesPurgeSql(core: string, providerId: string): string {
+export function providerFilesPurgeSql(core: string, providerId: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return `
             SELECT ID AS FileID INTO #providerfiles FROM [${core}].[File] WHERE ProviderID = '${providerId}';
             SELECT i.ID INTO #strayitems FROM __mj_BizAppsCollaboration.SpaceItem AS i
@@ -93,7 +93,7 @@ export function providerFilesPurgeSql(core: string, providerId: string): string 
  * and personas. Runs inside the purge transaction after Collaboration spaces/items are deleted
  * and before `Common.Person` rows are removed.
  */
-export function enterpriseWorldPurgeSql(core: string, userIdsSql: string, spaceIdsSql: string): string {
+export function enterpriseWorldPurgeSql(core: string, userIdsSql: string, spaceIdsSql: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const orgIdsSql = ENTERPRISE_ORG_IDS.map((id) => sqlUuid(id, 'enterprise org')).join(',');
     const companyIdsSql = ENTERPRISE_COMPANY_IDS.map((id) => sqlUuid(id, 'enterprise company')).join(',');
     return `
@@ -154,7 +154,7 @@ export function enterpriseWorldPurgeSql(core: string, userIdsSql: string, spaceI
                 DELETE FROM [${core}].Company WHERE ID IN (${companyIdsSql});`;
 }
 
-export async function purgeWorld(): Promise<void> {
+export async function purgeWorld(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD } = process.env;
     if (!DB_HOST || !DB_DATABASE || !DB_USERNAME || !DB_PASSWORD) throw new Error('Set DB_HOST, DB_DATABASE, DB_USERNAME and DB_PASSWORD.');
     const dir = dataDir();

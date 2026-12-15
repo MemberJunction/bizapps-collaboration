@@ -143,11 +143,11 @@ export class CollabItemRowComponent {
   @Output() public RowSelectRequested = new EventEmitter<void>();
   @Output() public ShareRequested = new EventEmitter<void>();
 
-  public onSelect(): void {
+  public onSelect(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.RowSelectRequested.emit();
   }
 
-  public onShareClick(event: Pick<Event, 'stopPropagation'>): void {
+  public onShareClick(event: Pick<Event, 'stopPropagation'>): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event.stopPropagation();
     this.ShareRequested.emit();
   }

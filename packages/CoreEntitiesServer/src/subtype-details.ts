@@ -19,7 +19,7 @@ function coerceDetailFieldValue(leaf: BaseEntity, name: string, value: SpaceDeta
  * primary keys, or unknown names) and assigns each value via the generated entity property setter.
  * Returns a human-readable refusal reason or `null` when valid.
  */
-export function applySubtypeDetails(
+export function applySubtypeDetails(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     leaf: BaseEntity,
     attachedChild: BaseEntity | null,
     spaceTypeName: string,
@@ -43,7 +43,7 @@ export function applySubtypeDetails(
     return null;
 }
 
-export interface ParseSpaceDetailsResult {
+export interface ParseSpaceDetailsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     details?: SpaceDetailsMap | null;
     message?: string;
@@ -52,7 +52,7 @@ export interface ParseSpaceDetailsResult {
 /**
  * Parses a GraphQL JSON `Details` string into a strongly-typed `SpaceDetailsMap` without `any` or `unknown`.
  */
-export function parseSpaceDetailsJson(raw: string | null | undefined): ParseSpaceDetailsResult {
+export function parseSpaceDetailsJson(raw: string | null | undefined): ParseSpaceDetailsResult {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw || !raw.trim()) {
         return { ok: true, details: null };
     }

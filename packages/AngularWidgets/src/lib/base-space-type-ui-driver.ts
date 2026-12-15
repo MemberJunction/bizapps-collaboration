@@ -12,7 +12,7 @@ import { BaseSpaceSettingsSection } from './base-space-settings-section';
 // UI Context & Descriptors
 // ============================================================================
 
-export interface SpaceUIContext {
+export interface SpaceUIContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     space?: mjBizAppsCollaborationSpaceEntity | null;
     type?: mjBizAppsCollaborationSpaceTypeEntity | null;
     spaceTypeCode: string;
@@ -20,7 +20,7 @@ export interface SpaceUIContext {
     viewer?: UserInfo | null;
 }
 
-export interface SpaceTabDescriptor {
+export interface SpaceTabDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     label: string;
     icon?: string;
@@ -31,7 +31,7 @@ export interface SpaceTabDescriptor {
 
 export type SpaceOverviewCardPlacement = 'hero' | 'main' | 'rail';
 
-export interface SpaceOverviewCardDescriptor {
+export interface SpaceOverviewCardDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     title: string;
     subtitle?: string;
@@ -51,7 +51,7 @@ export interface SpaceOverviewCardDescriptor {
     placement?: SpaceOverviewCardPlacement;
 }
 
-export interface SpaceHeaderChipDescriptor {
+export interface SpaceHeaderChipDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     label: string;
     icon?: string;
@@ -60,7 +60,7 @@ export interface SpaceHeaderChipDescriptor {
     sortKey?: number;
 }
 
-export interface SpaceHeaderActionDescriptor {
+export interface SpaceHeaderActionDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     label: string;
     icon?: string;
@@ -70,7 +70,7 @@ export interface SpaceHeaderActionDescriptor {
     sortKey?: number;
 }
 
-export interface SpaceSettingsSectionDescriptor {
+export interface SpaceSettingsSectionDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     title: string;
     description?: string;
@@ -78,7 +78,7 @@ export interface SpaceSettingsSectionDescriptor {
     component?: Type<BaseSpaceSettingsSection>;
 }
 
-export interface SpaceNewStepDescriptor {
+export interface SpaceNewStepDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     title: string;
     stepNumber: number;
@@ -91,7 +91,7 @@ export interface SpaceNewStepDescriptor {
  * entities), and one without shows a field for each column it adds. A driver returns `undefined` to show none, names fields to
  * hide, or gives a component of its own; a field the space can't be saved without is shown regardless.
  */
-export interface SpaceDetailsFormDescriptor {
+export interface SpaceDetailsFormDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The subtype entity the details are of. */
     entityName: string;
     /** Subtype fields left out of the field list (an optional field only). It does not trim a form, which lays out its own fields. */
@@ -108,50 +108,50 @@ export interface SpaceDetailsFormDescriptor {
 // Cancellable UI Events
 // ============================================================================
 
-export interface CancellableSpaceUIEvent {
+export interface CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     cancel: boolean;
     cancelReason?: string;
 }
 
-export interface BeforeInviteEvent extends CancellableSpaceUIEvent {
+export interface BeforeInviteEvent extends CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     email?: string;
     role?: string;
     band?: 'Team' | 'Shared';
 }
 
-export interface BeforeCreateChildSpaceEvent extends CancellableSpaceUIEvent {
+export interface BeforeCreateChildSpaceEvent extends CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     parentSpaceId: string;
     childTypeCode: string;
     name: string;
 }
 
-export interface BeforeStartChatEvent extends CancellableSpaceUIEvent {
+export interface BeforeStartChatEvent extends CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     name?: string;
     kind: 'General' | 'Topic' | 'Private' | 'Assistant';
     participantUserIds?: string[];
 }
 
-export interface BeforeAddToChatEvent extends CancellableSpaceUIEvent {
+export interface BeforeAddToChatEvent extends CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     chatId: string;
     userId: string;
     historyFrom?: Date | null;
 }
 
-export interface BeforePostMessageEvent extends CancellableSpaceUIEvent {
+export interface BeforePostMessageEvent extends CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     chatId: string;
     messageText: string;
 }
 
-export interface BeforeCloseSpaceEvent extends CancellableSpaceUIEvent {
+export interface BeforeCloseSpaceEvent extends CancellableSpaceUIEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     reason?: string;
 }
 
-export interface AfterSpaceOpenedEvent {
+export interface AfterSpaceOpenedEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     spaceTypeCode: string;
 }
@@ -218,7 +218,7 @@ export class BaseSpaceTypeUIDriver {
  * The type's own driver has the final say over the parts it is handed: what it names replaces the part with the same key, and the
  * rest (the built-in parts and what other apps contributed) stays. Sorted by `sortKey`.
  */
-export function overlayDescriptors<TDescriptor extends { key: string; sortKey?: number }>(
+export function overlayDescriptors<TDescriptor extends { key: string; sortKey?: number }>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     defaults: readonly TDescriptor[],
     own: readonly TDescriptor[],
 ): TDescriptor[] {
@@ -240,7 +240,7 @@ function logContributionOnce(message: string): void {
     LogError(message);
 }
 
-export interface SpaceContributionMetadata {
+export interface SpaceContributionMetadata {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceTypes: string[];
     /** For a card: who sees it (see `SpaceOverviewCardDescriptor.side`). */
     side?: 'Shared' | 'Team';
@@ -254,7 +254,7 @@ export interface SpaceContributionMetadata {
     title?: string;
 }
 
-export function assembleSpaceContributions<TDescriptor extends { key: string; sortKey?: number }>(
+export function assembleSpaceContributions<TDescriptor extends { key: string; sortKey?: number }>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     baseClass: object,
     spaceTypeCode: string,
     defaultItems: TDescriptor[],

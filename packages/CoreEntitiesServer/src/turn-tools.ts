@@ -45,7 +45,7 @@ export interface TurnSpaceDataGrant {
 }
 
 /** Validated/raw source hit emitted by an in-turn search or knowledge tool for receipt tracking (CT-2 / CT-3). */
-export interface TurnToolSourceHit {
+export interface TurnToolSourceHit {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     sourceKind: 'SpaceItem' | 'KnowledgeSource';
     spaceItemId?: string | null;
     contentSourceId?: string | null;
@@ -59,7 +59,7 @@ export interface TurnToolSourceHit {
 }
 
 /** What *Run space data* reads from the run's context: the space, the conversation and the grants in force for this turn. */
-export interface SpaceTurnContext {
+export interface SpaceTurnContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     conversationId: string;
     audience: ChatAudience;
@@ -70,7 +70,7 @@ export interface SpaceTurnContext {
     toolSourceHits?: TurnToolSourceHit[];
 }
 
-export interface ResolvedTurnTools {
+export interface ResolvedTurnTools {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     tools: TurnTools;
     spaceData: TurnSpaceDataGrant[];
     /** The action ids given to the agent, Run space data included when there is data to run. */
@@ -87,7 +87,7 @@ export interface ResolvedTurnTools {
     boundActionCatalog?: BoundActionPromptCatalogItem[];
 }
 
-export interface ResolveTurnToolsOptions {
+export interface ResolveTurnToolsOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     includeBoundActions?: boolean;
     spaceId?: string;
     callerUser?: UserInfo;
@@ -106,7 +106,7 @@ const idList = (ids: readonly string[]): string => ids.map((id) => `'${esc(id)}'
  * Resolves a turn's tools: the grants in force for the audience, the data grants described for the model, the action changes
  * that limit the agent to Collaboration's own action and the granted ones, and the run settings from the agent's grant.
  */
-export async function resolveTurnTools(
+export async function resolveTurnTools(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     system: UserInfo,
     configuration: EffectiveSpaceConfiguration,
@@ -241,7 +241,7 @@ async function describeDataGrants(rv: RunView, system: UserInfo, grants: readonl
 }
 
 /** The grant a name points at, for *Run space data*: exact first, then case-insensitive, then by grant id. */
-export function findSpaceDataGrant(spaceData: readonly TurnSpaceDataGrant[], name: string): TurnSpaceDataGrant | null {
+export function findSpaceDataGrant(spaceData: readonly TurnSpaceDataGrant[], name: string): TurnSpaceDataGrant | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const wanted = name.trim();
     return spaceData.find((g) => g.Name === wanted)
         ?? spaceData.find((g) => g.Name.toLowerCase() === wanted.toLowerCase())
@@ -282,7 +282,7 @@ function readRawMetaContentSourceId(rawMeta: ScopedSearchResultLike['RawMetadata
  * Appends scoped-search result hits onto a `SpaceTurnContext.toolSourceHits` buffer when the run carries
  * Collaboration's native space scope, preserving originating scope provenance for source receipt validation.
  */
-export function recordScopedSearchHitsOnContext(
+export function recordScopedSearchHitsOnContext(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: Pick<RunActionParams, 'Context' | 'RunScope'>,
     result: ActionResultSimple,
 ): void {

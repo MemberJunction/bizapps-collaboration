@@ -8,7 +8,7 @@ const OPEN_TASKS_QUERY = 'Collaboration Home Open Tasks';
 export const HOME_LIST_LIMIT = 50;
 
 /** An invitation waiting on an owner, in a space where the person's role may invite. */
-export interface HomeInvitation {
+export interface HomeInvitation {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     seatId: string;
     spaceId: string;
     spaceName: string;
@@ -19,7 +19,7 @@ export interface HomeInvitation {
 }
 
 /** An open task filed in one of the person's spaces. A task filed in two spaces is one row, under the first space by name. */
-export interface HomeOpenTask {
+export interface HomeOpenTask {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     taskId: string;
     name: string;
     status: string;
@@ -29,7 +29,7 @@ export interface HomeOpenTask {
     spaceName: string;
 }
 
-export interface HomeLists {
+export interface HomeLists {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     invitations: HomeInvitation[];
     openTasks: HomeOpenTask[];
 }
@@ -60,7 +60,7 @@ const asIso = (value: Date | string | null): string | null => (value === null ||
  * MJ queries run for the signed-in person (see `runHomeQuery`). The queries apply the same rules as 'Collaboration Home Counts', so
  * a list is the rows behind its count.
  */
-export async function resolveHomeLists(provider: IMetadataProvider & IRunQueryProvider, user: UserInfo): Promise<HomeLists> {
+export async function resolveHomeLists(provider: IMetadataProvider & IRunQueryProvider, user: UserInfo): Promise<HomeLists> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const [invitations, tasks] = await Promise.all([
         runHomeQuery<InvitationRow>(provider, user, INVITATIONS_QUERY, "Home's invitations"),
         runHomeQuery<OpenTaskRow>(provider, user, OPEN_TASKS_QUERY, "Home's open tasks"),

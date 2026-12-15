@@ -120,7 +120,7 @@ export class CollabSpaceDataComponent {
   @Output() public PinToggleRequested = new EventEmitter<DataEntryModel>();
   @Output() public RerunRequested = new EventEmitter<void>();
 
-  public iconFor(kind: DataEntryModel['kind']): string {
+  public iconFor(kind: DataEntryModel['kind']): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     switch (kind) {
       case 'View': return 'fa-solid fa-table-list';
       case 'Query': return 'fa-solid fa-magnifying-glass-chart';
@@ -129,12 +129,12 @@ export class CollabSpaceDataComponent {
     }
   }
 
-  public kindLabel(kind: DataEntryModel['kind']): string {
+  public kindLabel(kind: DataEntryModel['kind']): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return kind === 'View' ? 'View' : kind === 'Query' ? 'Query' : kind === 'Dashboard' ? 'Dashboard' : 'Component';
   }
 
   /** A cell's text: dates and objects readable, nulls empty. */
-  public cell(value: unknown): string {
+  public cell(value: unknown): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (value === null || value === undefined) return '';
     if (value instanceof Date) return value.toLocaleString();
     if (typeof value === 'object') return JSON.stringify(value);

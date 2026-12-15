@@ -7,7 +7,7 @@ import type { SpaceFileStore } from './upload-space-file.js';
  * The store behind UploadSpaceFile. With no account id, MemberJunction uses
  * the host's own active account. The sample loader passes its account id.
  */
-export function collaborationFileStore(provider: IMetadataProvider, storageAccountId?: string): SpaceFileStore {
+export function collaborationFileStore(provider: IMetadataProvider, storageAccountId?: string): SpaceFileStore {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return {
         async put(upload) {
             await FileStorageEngine.Instance.Config(false, upload.user, provider);

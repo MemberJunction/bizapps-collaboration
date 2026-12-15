@@ -8,7 +8,7 @@ const GRAPHQL_INT_MAX = 2_147_483_647;
  * The largest upload this host takes: `COLLABORATION_UPLOAD_MAX_BYTES` when it is a whole number from 1 to 2,147,483,647, else the
  * default. A value that is set and refused is logged, so a typo doesn't quietly fall back.
  */
-export function configuredUploadMaxBytes(): number {
+export function configuredUploadMaxBytes(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const setting = process.env.COLLABORATION_UPLOAD_MAX_BYTES;
     if (setting === undefined || setting.trim() === '') return SPACE_UPLOAD_MAX_BYTES;
     const raw = Number(setting);

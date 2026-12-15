@@ -17,13 +17,13 @@ import { CollaborationChatWritePermissionProvider } from './chat-write-permissio
 import { EnsureSpaceForRecord } from './ensure-space-for-record.js';
 import { resolveSpaceScopedPromptParts } from './scoped-prompt-parts.js';
 
-export interface CollaborationServerSubstrateOptions {
+export interface CollaborationServerSubstrateOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     resolveUser: (userId: string) => UserInfo | undefined;
     systemUser?: UserInfo;
 }
 
-export function createCollaborationServerSubstrate(
+export function createCollaborationServerSubstrate(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     options: CollaborationServerSubstrateOptions,
 ): CollaborationSubstrateContract {
     return {

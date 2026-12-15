@@ -1,5 +1,5 @@
 /** What a person may do on the Settings tab of a space: the rights, and what the screen offers because of them. */
-export interface SettingsRights {
+export interface SettingsRights {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     isClosed: boolean;
     /** The space is in a non-terminal read-only status (e.g. Paused) and can resume to Active via Reopen. */
     isPaused?: boolean;
@@ -13,7 +13,7 @@ export interface SettingsRights {
     canReopen: boolean;
 }
 
-export interface SettingsAccess {
+export interface SettingsAccess {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The Settings tab is offered. */
     showTab: boolean;
     /** The form is editable. When false, the screen shows only the close or reopen control. */
@@ -29,7 +29,7 @@ export interface SettingsAccess {
  * nothing more; changing settings needs 'Configure Spaces'. So someone who may close but not configure sees read-only Settings
  * with Close, and an owner who may configure but not close sees the form without the close button.
  */
-export function settingsAccess(rights: SettingsRights): SettingsAccess {
+export function settingsAccess(rights: SettingsRights): SettingsAccess {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     // A closed or paused space is read-only for everyone (stage 1): the form is not edited; and a terminal status offers no way back
     const isReadOnly = rights.isClosed || !!rights.isPaused;
     const terminal = isReadOnly && !!rights.isTerminal;

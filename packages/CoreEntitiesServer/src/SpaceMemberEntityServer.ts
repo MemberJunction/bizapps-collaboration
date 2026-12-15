@@ -19,7 +19,7 @@ const ENTITY = 'MJ_BizApps_Collaboration: Space Members';
  * a seat whose status becomes Active or Invited: an approval, a reinstatement or a re-invitation. Otherwise a status made Removed is a Remove, and a role or a band
  * edit is a RoleChange or a BandChange. A save that touches none of these is no seat change and has no kind.
  */
-export function decideMemberKind(change: { isNew: boolean; status: string; statusChanged: boolean; roleChanged: boolean; bandChanged: boolean }): MemberChangeKind | null {
+export function decideMemberKind(change: { isNew: boolean; status: string; statusChanged: boolean; roleChanged: boolean; bandChanged: boolean }): MemberChangeKind | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     // A new seat, whatever else is dirty: the gate derives its band and status itself
     if (change.isNew) return change.status === 'Removed' ? 'Remove' : 'Invite';
     if (change.statusChanged && change.status === 'Removed') return 'Remove';

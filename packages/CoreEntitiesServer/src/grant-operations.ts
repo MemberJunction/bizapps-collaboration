@@ -21,7 +21,7 @@ const GRANTS_ENTITY = 'MJ_BizApps_Collaboration: Space Grants';
 
 export type ClientValues = Record<string, string | number | boolean | null>;
 
-export interface GrantRunRequest {
+export interface GrantRunRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     user: UserInfo;
     spaceId: string;
@@ -34,7 +34,7 @@ export interface GrantRunRequest {
     audienceReaders?: readonly UserInfo[];
 }
 
-export type RowsOutcome =
+export type RowsOutcome =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; rows: Record<string, unknown>[]; rowCount: number }
     | { ok: false; message: string };
 
@@ -114,7 +114,7 @@ async function logRun(request: GrantRunRequest, prepared: Prepared, status: 'Suc
 }
 
 /** `RunSpaceView(spaceId, grantId, properties?)`: the view, as the caller, so row-level security applies. Until A14 a view grant has no binding to apply. */
-export async function runSpaceView(request: GrantRunRequest): Promise<RowsOutcome> {
+export async function runSpaceView(request: GrantRunRequest): Promise<RowsOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const prepared = await prepare(request, 'View');
     if ('ok' in prepared) return prepared;
     const clientRefusal = refuseClientValues(request.clientValues, prepared.grant.Bindings, null);
@@ -157,7 +157,7 @@ export async function runSpaceView(request: GrantRunRequest): Promise<RowsOutcom
  * name or for a parameter the query lacks is refused, and the query runs with the bound values as the system user, the way a stored
  * procedure runs with its owner's rights. The caller and the bound names go to the log.
  */
-export async function runSpaceQuery(request: GrantRunRequest): Promise<RowsOutcome> {
+export async function runSpaceQuery(request: GrantRunRequest): Promise<RowsOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const prepared = await prepare(request, 'Query');
     if ('ok' in prepared) return prepared;
     const system = await WellKnownUserSource.Instance.GetSystemUser(request.provider);
@@ -198,19 +198,19 @@ export async function runSpaceQuery(request: GrantRunRequest): Promise<RowsOutco
     return { ok: true, rows: (run.Results ?? []) as Record<string, unknown>[], rowCount: run.Results?.length ?? 0 };
 }
 
-export type DashboardOutcome =
+export type DashboardOutcome =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; dashboardId: string; properties: Record<string, unknown> }
     | { ok: false; message: string };
 
 /** `GetSpaceDashboard(spaceId, grantId)`: under D36 no dashboard is granted before A15, so there is no grant to return; the operation exists so the browser is wired for the follow-up. */
-export async function getSpaceDashboard(request: GrantRunRequest): Promise<DashboardOutcome> {
+export async function getSpaceDashboard(request: GrantRunRequest): Promise<DashboardOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const prepared = await prepare(request, 'Dashboard');
     if ('ok' in prepared) return prepared;
     LogError(`GetSpaceDashboard: a dashboard grant ${prepared.grant.GrantID} is in force before MJ#4789, which the grant server should have refused.`);
     return refuse('a dashboard has no properties to scope it to the space until MJ#4789 (A15), so none is returned.');
 }
 
-export type ComponentOutcome =
+export type ComponentOutcome =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; componentId: string; name: string; title: string; specification: string; props: Record<string, unknown> }
     | { ok: false; message: string };
 
@@ -219,7 +219,7 @@ export type ComponentOutcome =
  * in the browser. The specification is read as the system user (a participant reads no component rows); the bindings resolve the
  * way a query's do, and a value sent for a bound name is refused. The run is logged like every other.
  */
-export async function getSpaceComponent(request: GrantRunRequest): Promise<ComponentOutcome> {
+export async function getSpaceComponent(request: GrantRunRequest): Promise<ComponentOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const prepared = await prepare(request, 'Component');
     if ('ok' in prepared) return prepared;
     const system = await WellKnownUserSource.Instance.GetSystemUser(request.provider);

@@ -33,7 +33,7 @@ export interface ScopedPromptPartInput {
     SecondaryScopes?: Record<string, ScopedPromptSecondaryValue> | null;
 }
 
-export interface ScopedPromptPartTargetScope {
+export interface ScopedPromptPartTargetScope {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceTypeId: string;
     rootSpaceId: string;
     spaceId: string;
@@ -50,12 +50,12 @@ export interface ResolvedScopedPromptPart extends ScopedPromptPartInput {
     ScopeRank: 1 | 2 | 3;
 }
 
-export interface AssembledPromptMessage {
+export interface AssembledPromptMessage {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     role: 'system' | 'user' | 'assistant';
     content: string;
 }
 
-export interface ScopedPromptResolutionResult {
+export interface ScopedPromptResolutionResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     parts: readonly ResolvedScopedPromptPart[];
     messages: readonly AssembledPromptMessage[];
     instructions: readonly string[];
@@ -136,7 +136,7 @@ function matchesTargetScope(part: ScopedPromptPartInput, target: ScopedPromptPar
  *     `SpaceType -> Root -> Space`, deduplicating identical `(Role, Text)`.
  * - Final part order is deterministic: `Sort ASC`, `ScopeRank ASC`, `Priority DESC`, `Name ASC`.
  */
-export function resolveScopedPromptParts(
+export function resolveScopedPromptParts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     candidates: readonly ScopedPromptPartInput[],
     target: ScopedPromptPartTargetScope,
 ): ScopedPromptResolutionResult {

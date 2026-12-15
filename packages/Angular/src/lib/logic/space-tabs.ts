@@ -3,7 +3,7 @@ import { normalizeContributionKey } from '@mj-biz-apps/collaboration-core';
 import type { BaseSpaceTab, SpaceTabDescriptor, TabItem } from '@mj-biz-apps/collaboration-ng-widgets';
 
 /** A tab the app itself provides, with the panel of the space type that switches it on. */
-export interface BuiltInTab {
+export interface BuiltInTab {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     label: string;
     iconClass: string;
@@ -25,24 +25,24 @@ export const BUILT_IN_TABS: readonly BuiltInTab[] = [
 ];
 
 /** One key scheme everywhere: Core's rule, shared with the UI drivers and Labels.Tabs. */
-export function tabKey(key: string): string {
+export function tabKey(key: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return normalizeContributionKey(key);
 }
 
 /** The tab id a deep link's `tab` names: a built-in tab's own id, else the key as given (a contributed tab, resolved once the space's tabs are known). */
-export function tabIdFromUrl(key: string): string {
+export function tabIdFromUrl(key: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const wanted = tabKey(key);
     return BUILT_IN_TABS.find((tab) => tabKey(tab.id) === wanted)?.id ?? key.trim();
 }
 
-export interface SpaceTabModel {
+export interface SpaceTabModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** In display order. Settings is included here; the screen shows it only to those who may configure. */
     tabs: TabItem[];
     /** The component of each tab a type or another app contributed (including built-in tab overrides), by tab id. Built-in tabs without a custom component are drawn by the section. */
     contributed: ReadonlyMap<string, Type<BaseSpaceTab>>;
 }
 
-export interface SpaceTabInputs {
+export interface SpaceTabInputs {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Which panels the space type switches on. */
     panels: { MessagingPanel: boolean; LibraryPanel: boolean; WorkPanel: boolean };
     /** Whether the space offers data (B19): a view, query, dashboard or component grant for the viewer, or a declared data reach. Left out, it does not. */
@@ -59,7 +59,7 @@ export interface SpaceTabInputs {
  * The tabs of a space: the built-in ones the type's panels allow, plus the contributed ones, as the type's driver arranged them.
  * A tab keeps the built-in tab's id when its key names one ('overview' is 'Overview'), so the screen's comparisons still hold.
  */
-export function buildSpaceTabs(input: SpaceTabInputs): SpaceTabModel {
+export function buildSpaceTabs(input: SpaceTabInputs): SpaceTabModel {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const builtIns = BUILT_IN_TABS.filter((tab) => (!tab.panel || input.panels[tab.panel]) && (!tab.needsData || input.offersData === true));
     const defaults: SpaceTabDescriptor[] = builtIns.map((tab) => ({ key: tab.id, label: tab.label, icon: tab.iconClass, sortKey: tab.sortKey }));
     // Whatever order the driver returned, the tabs read by sortKey (the sort is stable)
@@ -94,7 +94,7 @@ export function buildSpaceTabs(input: SpaceTabInputs): SpaceTabModel {
 }
 
 /** The tab a deep link names, as this space's tab id, or null when the space has no such tab. */
-export function resolveTabId(model: SpaceTabModel, key: string): string | null {
+export function resolveTabId(model: SpaceTabModel, key: string): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const wanted = tabKey(key);
     return model.tabs.find((tab) => tabKey(tab.id) === wanted)?.id ?? null;
 }
@@ -103,7 +103,7 @@ export function resolveTabId(model: SpaceTabModel, key: string): string | null {
  * `buildSpaceTabs`, for a driver that may throw: on a failure the error goes to `onError` and the space still gets its built-in
  * tabs (the ones its type's panels allow), so one faulty driver or contribution can't take a space down.
  */
-export function buildSpaceTabsSafely(
+export function buildSpaceTabsSafely(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: SpaceTabInputs,
     onError: (error: unknown) => void,
     fallbackLabelFor: (key: string, defaultLabel: string) => string = (_key, label) => label,

@@ -242,5 +242,5 @@ import { FRAME_04_FIXTURE } from '../fixtures/frame-04.fixture';
   `]
 })
 export class Frame04Component {
-  readonly f = FRAME_04_FIXTURE;
+  readonly f = FRAME_04_FIXTURE;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }

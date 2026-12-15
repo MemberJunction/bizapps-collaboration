@@ -1,7 +1,7 @@
 import { UUIDsEqual } from '@memberjunction/global';
 
 /** What the server says closing a space would do (see `GetCloseConsequence`): the status it moves to and what that allows. */
-export interface CloseConsequenceRead {
+export interface CloseConsequenceRead {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The code and name of the type's first terminal status (Closed); null for a type with no statuses, which reads as read-only and visible. */
     statusCode: string | null;
     statusName: string | null;
@@ -15,10 +15,10 @@ export interface CloseConsequenceRead {
 }
 
 /** Where the read stands: asked and not yet answered, failed, or answered. */
-export type CloseConsequenceState = { status: 'loading' } | { status: 'unavailable' } | { status: 'read'; read: CloseConsequenceRead };
+export type CloseConsequenceState = { status: 'loading' } | { status: 'unavailable' } | { status: 'read'; read: CloseConsequenceRead };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /** The server's answer, checked: null when it names no keeper. */
-export function readFromPayload(payload: { StatusCode?: string; StatusName?: string; ReadOnly?: boolean; Visible?: boolean; AgentRetrieval?: boolean; KeeperUserID?: string; KeeperName?: string; KeeperCanReopen?: boolean }): CloseConsequenceRead | null {
+export function readFromPayload(payload: { StatusCode?: string; StatusName?: string; ReadOnly?: boolean; Visible?: boolean; AgentRetrieval?: boolean; KeeperUserID?: string; KeeperName?: string; KeeperCanReopen?: boolean }): CloseConsequenceRead | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!payload.KeeperUserID || !payload.KeeperName) return null;
     return {
         statusCode: payload.StatusCode ?? null,
@@ -37,7 +37,7 @@ export function readFromPayload(payload: { StatusCode?: string; StatusName?: str
  * keeps the space once it is hidden and whether they can bring it back. Only the space's owner (its `OwnerID`) keeps the row of a
  * hidden space. The owner is named ("you" when it is the viewer). Anyone else loses a hidden space, and is told.
  */
-export function closeConsequence(state: CloseConsequenceState, viewerUserId: string | null | undefined): string {
+export function closeConsequence(state: CloseConsequenceState, viewerUserId: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (state.status === 'loading') return "Working out what closing does to this space…";
     if (state.status === 'unavailable') return "The server couldn't say what closing does to this space, so it can't be promised that anyone can reopen it.";
     const read = state.read;

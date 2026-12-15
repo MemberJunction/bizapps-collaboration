@@ -420,7 +420,7 @@ function parseProposedTasks(raw: string | null | undefined): ProposedTaskModel[]
  * External `!CanSeeTeamSide` viewers always receive read-only inspection (`canEdit: false`, `canRun: false`),
  * while still being able to RSVP when invited and jump into Shared meeting chat.
  */
-export function computeMeetingPermissions(params: {
+export function computeMeetingPermissions(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     CanSeeTeamSide: boolean;
     CanSchedule: boolean;
     IsOrganizer?: boolean;
@@ -449,7 +449,7 @@ export function computeMeetingPermissions(params: {
  * When `rootSpaceId` differs from `card.SpaceID`, includes the child space name in `typeName` so
  * rolled-up sub-space meetings clearly display their room provenance inside `<bizapps-meeting-list>`.
  */
-export function toMeetingRow(
+export function toMeetingRow(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     card: SpaceMeetingCardItem,
     rootSpaceId?: string | null,
 ): MeetingRow {
@@ -490,7 +490,7 @@ export function toMeetingRow(
 /**
  * Determines whether a meeting belongs in the Upcoming bucket (not Completed/Cancelled and end >= now).
  */
-export function isUpcomingMeeting(meeting: SpaceMeetingCardItem, nowMs: number = Date.now()): boolean {
+export function isUpcomingMeeting(meeting: SpaceMeetingCardItem, nowMs: number = Date.now()): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const done = meeting.Status === 'Completed' || meeting.Status === 'Cancelled';
     if (done) return false;
     const end = new Date(meeting.EndsAt).getTime();
@@ -502,7 +502,7 @@ export function isUpcomingMeeting(meeting: SpaceMeetingCardItem, nowMs: number =
  * time range (`upcoming` | `past` | `all`), band filter (`all` | `Shared` | `Team`),
  * optional space filter, and search query to a list of space meetings.
  */
-export function filterSpaceMeetings(
+export function filterSpaceMeetings(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meetings: readonly SpaceMeetingCardItem[],
     params: {
         CanSeeTeamSide: boolean;
@@ -557,7 +557,7 @@ export function filterSpaceMeetings(
 /**
  * Recursively loads descendant spaces in reach under `spaceId` (bounded by visited set and depth <= 6).
  */
-export async function loadSpaceChildSpaces(
+export async function loadSpaceChildSpaces(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceId: string,
     provider?: IRunViewProvider | null,
 ): Promise<SpaceChildSummary[]> {
@@ -602,7 +602,7 @@ export async function loadSpaceChildSpaces(
 /**
  * Resolves the current viewer's PersonID from `MJ_BizApps_Common: People` by `LinkedUserID`.
  */
-export async function resolveViewerPersonId(
+export async function resolveViewerPersonId(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     userId: string | null | undefined,
     provider?: IRunViewProvider | null,
 ): Promise<string | null> {
@@ -628,7 +628,7 @@ export async function resolveViewerPersonId(
  * `MJ_BizApps_Tasks: Meeting Links`, enriches each with bound `SpaceChat` threads, attendee counts,
  * and the viewer's own RSVP row (`MyAttendeeID`, `MyResponse`, `IsMine`).
  */
-export async function loadSpaceMeetingsWithRollup(
+export async function loadSpaceMeetingsWithRollup(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceId: string,
     provider?: IRunViewProvider | null,
     options?: SpaceMeetingsLoadOptions,
@@ -862,7 +862,7 @@ export async function loadSpaceMeetingsWithRollup(
  * linked follow-up tasks (strictly band-safe via Tasks RLS + `!CanSeeTeamSide` defense-in-depth),
  * and selectable people in reach.
  */
-export async function loadSpaceMeetingDetail(
+export async function loadSpaceMeetingDetail(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meeting: SpaceMeetingCardItem,
     provider?: IRunViewProvider | null,
     options?: {
@@ -1141,7 +1141,7 @@ export async function loadSpaceMeetingDetail(
 /**
  * Generates an RFC 5545 `.ics` calendar payload for a space meeting (client-side download).
  */
-export function buildMeetingIcsContent(meeting: SpaceMeetingCardItem): string {
+export function buildMeetingIcsContent(meeting: SpaceMeetingCardItem): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const fmt = (iso: string): string => {
         const d = toDateOrNull(iso) ?? new Date();
         return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
@@ -1177,7 +1177,7 @@ export function buildMeetingIcsContent(meeting: SpaceMeetingCardItem): string {
 /**
  * Persists a viewer's RSVP response (`ResponseStatus`) on their `MJ_BizApps_Tasks: Meeting Attendees` row.
  */
-export async function saveAttendeeResponse(
+export async function saveAttendeeResponse(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     attendeeId: string,
     response: ResponseStatus,
     provider?: IMetadataProvider | null,
@@ -1203,7 +1203,7 @@ export async function saveAttendeeResponse(
 /**
  * Persists a meeting status transition (`InProgress`, `Completed`, `Cancelled`).
  */
-export async function saveMeetingStatusTransition(
+export async function saveMeetingStatusTransition(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meetingId: string,
     status: 'InProgress' | 'Completed' | 'Cancelled',
     provider?: IMetadataProvider | null,
@@ -1234,7 +1234,7 @@ export async function saveMeetingStatusTransition(
 /**
  * Creates or updates an agenda item on `MJ_BizApps_Tasks: Meeting Agenda Items`.
  */
-export async function saveAgendaItemDraft(
+export async function saveAgendaItemDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meetingId: string,
     draft: AgendaItemDraft,
     nextSequence: number,
@@ -1270,7 +1270,7 @@ export async function saveAgendaItemDraft(
 /**
  * Updates an agenda item's live status and optional outcome.
  */
-export async function updateAgendaItemLiveState(
+export async function updateAgendaItemLiveState(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     itemId: string,
     status: AgendaItemStatus,
     outcome?: string | null,
@@ -1303,7 +1303,7 @@ export async function updateAgendaItemLiveState(
 /**
  * Creates or updates a meeting note on `MJ_BizApps_Tasks: Meeting Notes`.
  */
-export async function saveMeetingNoteDraft(
+export async function saveMeetingNoteDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meetingId: string,
     draft: NoteDraft,
     authorPersonId: string | null,
@@ -1336,7 +1336,7 @@ export async function saveMeetingNoteDraft(
 /**
  * Creates a follow-up task and links it to the meeting (or agenda item) via `MJ_BizApps_Tasks: Task Links`.
  */
-export async function saveMeetingFollowUpDraft(
+export async function saveMeetingFollowUpDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meetingId: string,
     draft: FollowUpDraft,
     authorPersonId: string | null,

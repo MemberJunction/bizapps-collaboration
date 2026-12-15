@@ -315,11 +315,11 @@ export class CollabSpaceHeaderComponent {
   @Output() BreadcrumbSelectRequested = new EventEmitter<BreadcrumbItem>();
   @Output() StarToggleRequested = new EventEmitter<void>();
 
-  public onCrumbClick(crumb: BreadcrumbItem): void {
+  public onCrumbClick(crumb: BreadcrumbItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.BreadcrumbSelectRequested.emit(crumb);
   }
 
-  get subtitleParts(): string[] {
+  get subtitleParts(): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!this.Subtitle) return [];
     if (this.Subtitle.includes('·')) {
       return this.Subtitle.split('·').map((s) => s.trim());

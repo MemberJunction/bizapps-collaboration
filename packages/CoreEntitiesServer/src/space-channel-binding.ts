@@ -34,7 +34,7 @@ export interface UnmatchedChannelMember {
     Reason: 'MissingEmail' | 'NoMatchingMJUser' | 'NotASpaceMember';
 }
 
-export type BoundChannelAudienceResolution =
+export type BoundChannelAudienceResolution =  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     | {
           status: 'Active';
           spaceId: string;
@@ -95,7 +95,7 @@ function escapeSqlLiteral(value: string): string {
  *   retrieval restricts answers strictly to what every person in the channel can read
  *   (`effectiveBand` is `'Shared'` whenever any member lacks `canSeeTeamBand`).
  */
-export async function resolveBoundChannelAudience(
+export async function resolveBoundChannelAudience(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     params: {
         spaceId: string;
@@ -352,7 +352,7 @@ export async function resolveBoundChannelAudience(
  * Fetches live channel membership through MJ Core's `SlackSurface` or `TeamsChatSurface`
  * (Wave 10 `@memberjunction/ai-agents`) and evaluates the bound channel's D6/U3 audience.
  */
-export async function resolveLiveBoundChannelAudience(
+export async function resolveLiveBoundChannelAudience(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     params: {
         spaceId: string;

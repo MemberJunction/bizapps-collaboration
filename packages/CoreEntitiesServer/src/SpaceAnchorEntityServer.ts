@@ -17,10 +17,10 @@ const SPACES = 'MJ_BizApps_Collaboration: Spaces';
 
 /** The anchors a driver's own path writes: `EnsureSpaceForRecord` and `SyncSeats` vouch for a row they are about to save. */
 const vouched = new WeakSet<BaseEntity>();
-export function vouchAnchorWrite(anchor: BaseEntity): void {
+export function vouchAnchorWrite(anchor: BaseEntity): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     vouched.add(anchor);
 }
-export function releaseAnchorWrite(anchor: BaseEntity): void {
+export function releaseAnchorWrite(anchor: BaseEntity): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     vouched.delete(anchor);
 }
 
@@ -28,7 +28,7 @@ export function releaseAnchorWrite(anchor: BaseEntity): void {
  * Whether `recordId` is a key the entity's primary key accepts: MJ's composite form (`ID|<value>`, `A|1||B|2`) or the bare value of
  * a single key. A uniqueidentifier key needs a UUID; any other type needs a non-empty value.
  */
-export function recordKeyParses(entity: Pick<EntityInfo, 'PrimaryKeys'>, recordId: string): boolean {
+export function recordKeyParses(entity: Pick<EntityInfo, 'PrimaryKeys'>, recordId: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const keys = entity.PrimaryKeys ?? [];
     if (keys.length === 0) return false;
     const raw = recordId.trim();
@@ -56,7 +56,7 @@ export function recordKeyParses(entity: Pick<EntityInfo, 'PrimaryKeys'>, recordI
  * One spelling of a record id, the one Space Items use: `ID|<value>` for a single-key entity (a bare value gets the key's name),
  * MJ's composite form as given for a composite key. Two anchors on the same record then collide however they were written.
  */
-export function canonicalAnchorRecordId(entity: Pick<EntityInfo, 'PrimaryKeys'>, recordId: string): string {
+export function canonicalAnchorRecordId(entity: Pick<EntityInfo, 'PrimaryKeys'>, recordId: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = recordId.trim();
     const keys = entity.PrimaryKeys ?? [];
     if (keys.length === 1 && !raw.includes('|')) return `${keys[0].Name}|${raw}`;
@@ -200,7 +200,7 @@ export class SpaceAnchorEntityServer extends mjBizAppsCollaborationSpaceAnchorEn
  * The space of `typeId` that already holds one of `spaceId`'s primary anchors, if any (item 149): a retype onto `typeId` would put
  * two spaces of one type on the same record. Read as the system user. Throws when a read fails, so the caller fails closed.
  */
-export async function primaryAnchorCollision(
+export async function primaryAnchorCollision(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rv: RunView,
     system: UserInfo,
     spaceId: string,

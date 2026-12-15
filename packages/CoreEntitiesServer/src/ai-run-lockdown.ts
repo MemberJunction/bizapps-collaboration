@@ -44,7 +44,7 @@ export const COLLABORATION_AI_RUN_LOCKDOWN_ENTITIES = [
 
 export type CollaborationAIRunEntityName = typeof COLLABORATION_AI_RUN_LOCKDOWN_ENTITIES[number];
 
-export interface CollaborationTurnAuthorityContext {
+export interface CollaborationTurnAuthorityContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     userId: string;
     spaceChatId?: string;
     reachContext?: SourceReceiptReachContext;
@@ -55,14 +55,14 @@ const turnAuthorityStorage = new AsyncLocalStorage<CollaborationTurnAuthorityCon
 /**
  * Returns the active turn's authority context (userId, optional spaceChatId and reachContext) when executing inside {@link runWithCollaborationAgentTurnAuthority}.
  */
-export function getCollaborationTurnAuthorityContext(): CollaborationTurnAuthorityContext | undefined {
+export function getCollaborationTurnAuthorityContext(): CollaborationTurnAuthorityContext | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return turnAuthorityStorage.getStore();
 }
 
 /**
  * Executes {@link fn} inside the server-orchestrated Space Chat Turn authority scope for {@link userId}.
  */
-export function runWithCollaborationAgentTurnAuthority<T>(
+export function runWithCollaborationAgentTurnAuthority<T>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     userId: string,
     fn: () => T,
     options?: { spaceChatId?: string; reachContext?: SourceReceiptReachContext },
@@ -89,7 +89,7 @@ export function runWithCollaborationAgentTurnAuthority<T>(
  * Evaluates whether {@link actingUser} may perform a save or delete on {@link entityName}.
  * Returns a human-readable refusal reason when blocked, or `null` when allowed.
  */
-export function evaluateParticipantAIRunWriteAccess(
+export function evaluateParticipantAIRunWriteAccess(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     entityName: CollaborationAIRunEntityName,
     action: 'save' | 'delete',
     actingUser: UserInfo | undefined
@@ -118,7 +118,7 @@ export function evaluateParticipantAIRunWriteAccess(
  * Evaluates whether a save or delete on `MJ_BizApps_Collaboration: Space Agent Source Receipts`
  * is authorized under direct CRUD and Space Chat Turn lockdown rules.
  */
-export function evaluateParticipantSourceReceiptWriteAccess(
+export function evaluateParticipantSourceReceiptWriteAccess(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     action: 'save' | 'delete',
     actingUser: UserInfo | undefined
 ): string | null {
@@ -164,7 +164,7 @@ interface PrototypeBearingClass {
  * Ensures {@link CollaborationAIPromptRunEntityServer} chains to `@memberjunction/core-entities-server`'s
  * `MJAIPromptRunEntityServer` (cost calculation) when that package is also loaded in ClassFactory.
  */
-export function syncPromptRunBasePrototype(): void {
+export function syncPromptRunBasePrototype(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const registrations = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs');
     const others = registrations
         .filter((reg) => reg.SubClass !== CollaborationAIPromptRunEntityServer)

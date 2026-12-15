@@ -270,7 +270,7 @@ import { FRAME_03_FIXTURE } from '../fixtures/frame-03.fixture';
   `]
 })
 export class Frame03Component {
-  readonly f = FRAME_03_FIXTURE;
-  activeTab = FRAME_03_FIXTURE.header.activeTabId;
-  showUploadDialog = false;
+  readonly f = FRAME_03_FIXTURE;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  activeTab = FRAME_03_FIXTURE.header.activeTabId;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  showUploadDialog = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }

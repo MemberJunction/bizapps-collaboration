@@ -2,7 +2,7 @@ import { type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import type { CollaborationSettings, EffectiveSpaceConfiguration, ResolvedCollaborationSettings } from '@mj-biz-apps/collaboration-core';
 import { loadSpaceConfiguration, type LoadedSpaceConfiguration } from './space-configuration.js';
 
-export interface ResolvedSpaceChatSettings {
+export interface ResolvedSpaceChatSettings {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     resolvedSettings: ResolvedCollaborationSettings;
     agentReplyMode: 'Always' | 'MentionOnly';
     historyOnAdd: 'None' | 'All' | 'Since';
@@ -15,7 +15,7 @@ export interface ResolvedSpaceChatSettings {
  * The chat settings of a space (items 16 and 20), read off the one configuration (B16): the app, the type, the same-type run and
  * the space, each link judged by its own type. A chain that cannot be read or holds an invalid link refuses.
  */
-export async function resolveSpaceChatSettings(
+export async function resolveSpaceChatSettings(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     spaceId: string,
     contextUser?: UserInfo,

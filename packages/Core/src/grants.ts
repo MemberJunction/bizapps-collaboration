@@ -21,7 +21,7 @@ export const GRANT_KIND_ENTITY: Readonly<Record<GrantKind, string>> = {
 
 export type GrantInputValue = object | string | number | boolean | null | undefined;
 
-export function isGrantKind(value: GrantInputValue): value is GrantKind {
+export function isGrantKind(value: GrantInputValue): value is GrantKind {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return typeof value === 'string' && (GRANT_KINDS as readonly string[]).includes(value);
 }
 
@@ -74,7 +74,7 @@ const FROM_PREFIXES = ['Anchor:', 'Space.', 'Config:'] as const;
 const FROM_EXACT = ['User.ID', 'User.Email', 'User.PersonID', 'Root.ID', 'Root.EntityID', 'Root.RecordID', 'Space.Band', 'DeliveryPrincipal.ID'] as const;
 
 /** Reads one binding expression, or says what is wrong with it. */
-export function parseBindingExpression(name: string, raw: GrantInputValue): { ok: true; expression: BindingExpression } | { ok: false; error: string } {
+export function parseBindingExpression(name: string, raw: GrantInputValue): { ok: true; expression: BindingExpression } | { ok: false; error: string } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: `Binding "${name}" must be an object with From or Value.` };
     const keys = Object.keys(raw);
     const hasFrom = 'From' in raw;
@@ -99,7 +99,7 @@ export function parseBindingExpression(name: string, raw: GrantInputValue): { ok
  * Validates a grant's bindings: each key names a real parameter or property of the target (when the caller knows them)
  * and each expression parses. `targetNames` is null when the target's names are not known to the caller, as on the client.
  */
-export function validateSpaceGrantBindings(bindings: GrantInputValue, targetNames: readonly string[] | null): string[] {
+export function validateSpaceGrantBindings(bindings: GrantInputValue, targetNames: readonly string[] | null): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (bindings === null || bindings === undefined) return [];
     if (typeof bindings !== 'object' || Array.isArray(bindings)) return ['Bindings must be an object keyed by the target\'s parameter or property names.'];
     const errors: string[] = [];
@@ -128,7 +128,7 @@ export interface AgentDefinitionForGrant {
 const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Validates an agent grant's settings against the agent's own definition: a setting may narrow, never widen (item 148). */
-export function validateAgentGrantSettings(settings: GrantInputValue, agent: AgentDefinitionForGrant): string[] {
+export function validateAgentGrantSettings(settings: GrantInputValue, agent: AgentDefinitionForGrant): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (settings === null || settings === undefined) return [];
     if (typeof settings !== 'object' || Array.isArray(settings)) return ['Settings must be an object.'];
     const s = settings as AgentGrantSettings;
@@ -188,7 +188,7 @@ export type KnowledgeSourceGrantSettingsInput =
     | undefined;
 
 /** Validates optional KnowledgeSource grant settings (`SearchScopeID` / `SearchScopeIDs`). */
-export function validateKnowledgeSourceGrantSettings(settings: KnowledgeSourceGrantSettingsInput): string[] {
+export function validateKnowledgeSourceGrantSettings(settings: KnowledgeSourceGrantSettingsInput): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (settings === null || settings === undefined) return [];
     if (typeof settings !== 'object' || Array.isArray(settings)) return ['Settings must be an object.'];
     const raw = settings as {

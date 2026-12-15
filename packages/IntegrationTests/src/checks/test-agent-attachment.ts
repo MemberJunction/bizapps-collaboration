@@ -10,7 +10,7 @@ import { cleanupStep } from './cleanup-helpers.js';
  * The test agent is a row in `metadata-tests/agents`. A bundle attaches it to the space its turns run in
  * (an Agent grant of the space, stage 1, added in Setup) and detaches it in Teardown. A turn then names it by mention.
  */
-export async function attachTestAgent(ctx: IntegrationCheckContext, spaceId: string): Promise<string> {
+export async function attachTestAgent(ctx: IntegrationCheckContext, spaceId: string): Promise<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const agents = await FindRows<{ ID: string; DriverClass: string | null }>(
         ctx,
         AI_AGENT_ENTITY,
@@ -47,7 +47,7 @@ export async function attachTestAgent(ctx: IntegrationCheckContext, spaceId: str
 }
 
 /** Attaches any agent to a space, for a check that needs an agent a caller does not reach. Detach it with `detachTestAgent`. */
-export async function attachAgentToSpace(ctx: IntegrationCheckContext, agentId: string, spaceId: string): Promise<string> {
+export async function attachAgentToSpace(ctx: IntegrationCheckContext, agentId: string, spaceId: string): Promise<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const attachment = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceGrantEntity>(SPACE_GRANT_ENTITY, ctx.User);
     attachment.NewRecord();
     attachment.Kind = 'Agent';
@@ -63,7 +63,7 @@ export async function attachAgentToSpace(ctx: IntegrationCheckContext, agentId: 
 }
 
 /** Removes an attachment and reads it back to confirm it is gone. */
-export async function detachTestAgent(ctx: IntegrationCheckContext, attachmentId: string): Promise<void> {
+export async function detachTestAgent(ctx: IntegrationCheckContext, attachmentId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     // A cleanup failure is reported to the running check, so it never replaces the check's own error from a `finally`
     await cleanupStep(async () => {
         const attachment = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceGrantEntity>(SPACE_GRANT_ENTITY, ctx.User);

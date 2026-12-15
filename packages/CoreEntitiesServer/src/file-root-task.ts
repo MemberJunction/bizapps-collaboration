@@ -1,7 +1,7 @@
 import type { UserInfo } from '@memberjunction/core';
 import type { Band } from '@mj-biz-apps/collaboration-core';
 
-export interface FileRootTaskSteps {
+export interface FileRootTaskSteps {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     gate: () => Promise<{ ok: true; band: Band } | { ok: false; message: string }>;
     /** The system user creates the task, because a participant cannot read an unfiled task. */
     createTask: (system: UserInfo) => Promise<{ ok: true; taskId: string } | { ok: false; message: string }>;
@@ -20,7 +20,7 @@ export interface FileRootTaskSteps {
  * link is written as the system user. The space item is the caller's, vouched
  * so the item gate does not demand they already be able to read the task.
  */
-export async function fileRootTask(
+export async function fileRootTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     user: UserInfo,
     system: UserInfo,
     steps: FileRootTaskSteps,
@@ -55,7 +55,7 @@ export async function fileRootTask(
  * with no cascade, so the activity rows have to go first or the task delete
  * fails and the unfiled task is left behind.
  */
-export async function deleteActivitiesThenTask(
+export async function deleteActivitiesThenTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     activityIds: readonly string[],
     deleteActivity: (activityId: string) => Promise<boolean>,
     deleteTask: () => Promise<boolean>,

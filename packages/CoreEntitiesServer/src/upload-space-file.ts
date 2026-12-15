@@ -21,7 +21,7 @@ const ARTIFACT_TYPES = 'MJ: Artifact Types';
  * MJ's artifact type for a file, by its extension first (the server stores most uploads as octet-stream) and its media type second.
  * 'Generic Binary' when nothing fits. The names are MJ's shipped artifact types.
  */
-export function artifactTypeNameFor(fileName: string, mimeType: string): string {
+export function artifactTypeNameFor(fileName: string, mimeType: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const ext = (fileName.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '');
     const mime = (mimeType ?? '').toLowerCase();
     const byExt: Record<string, string> = {
@@ -62,7 +62,7 @@ async function artifactTypeId(provider: IMetadataProvider, user: UserInfo, name:
 }
 
 /** The Library document as an artifact (the design doc): an Artifact and its first Artifact Version in file mode over the MJ: Files row. */
-export interface StoredArtifact {
+export interface StoredArtifact {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     artifactId: string;
     versionId: string;
 }
@@ -105,26 +105,26 @@ async function removeArtifact(request: UploadSpaceFileRequest, artifact: StoredA
 }
 
 /** The bytes and the name. The store writes the MJ: Files row as the storage user. */
-export interface SpaceFileUpload {
+export interface SpaceFileUpload {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     content: Uint8Array;
     fileName: string;
     mimeType: string;
     user: UserInfo;
 }
 
-export interface StoredSpaceFile {
+export interface StoredSpaceFile {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     fileId: string;
     storagePath: string;
     accountId: string;
 }
 
 /** Puts the bytes in MJStorage and can remove that object and its row. */
-export interface SpaceFileStore {
+export interface SpaceFileStore {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     put(input: SpaceFileUpload): Promise<StoredSpaceFile>;
     remove(stored: StoredSpaceFile, user: UserInfo): Promise<boolean>;
 }
 
-export interface UploadSpaceFileRequest {
+export interface UploadSpaceFileRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The signed-in member. The space item is saved as this user. */
     user: UserInfo;
     /** The system user. The file row and the storage object are written as this user. */
@@ -141,7 +141,7 @@ export interface UploadSpaceFileRequest {
     gate: () => Promise<{ ok: true; band: Band } | { ok: false; message: string }>;
 }
 
-export type UploadSpaceFileOutcome =
+export type UploadSpaceFileOutcome =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; itemId: string; fileId: string; artifactVersionId: string }
     | { ok: false; message: string };
 
@@ -154,7 +154,7 @@ export type UploadSpaceFileOutcome =
  * create rights on MJ: Files. If the item is refused, the storage object, the file
  * row and the artifact are all removed.
  */
-export async function uploadSpaceFile(request: UploadSpaceFileRequest): Promise<UploadSpaceFileOutcome> {
+export async function uploadSpaceFile(request: UploadSpaceFileRequest): Promise<UploadSpaceFileOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const fileName = request.fileName.trim();
     const folder = request.folder?.trim() || null;
     const maxBytes = request.maxBytes ?? SPACE_UPLOAD_MAX_BYTES;

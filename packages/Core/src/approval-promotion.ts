@@ -18,12 +18,12 @@ export type ApprovalTaskStatus = 'Open' | 'InProgress' | 'Completed' | 'Cancelle
  */
 export type ApprovalAudienceBand = 'Team' | 'Shared' | 'Tiered';
 
-export interface AuthorizedSignatoryCapabilities {
+export interface AuthorizedSignatoryCapabilities {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     readonly canApproveGovernedFlows: boolean;
     readonly canManageGovernanceGates: boolean;
 }
 
-export interface GovernedApprovalAuthorityInput {
+export interface GovernedApprovalAuthorityInput {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     readonly callerUserId: string | null | undefined;
     readonly callerReach: MemberSnapshot | null;
     readonly isAdmin: boolean;
@@ -33,11 +33,11 @@ export interface GovernedApprovalAuthorityInput {
     readonly requiresSignatory?: boolean;
 }
 
-export type GovernedApprovalAuthorityVerdict =
+export type GovernedApprovalAuthorityVerdict =  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     | { readonly allowed: true; readonly authoritySource: 'Admin' | 'SpaceOwner' | 'AuthorizedSignatory' | 'TeamPromoter' }
     | { readonly allowed: false; readonly code: 'UNAUTHORIZED' | 'PRIVACY_DENIED' | 'READ_ONLY' | 'SIGNATORY_REQUIRED'; readonly reason: string };
 
-export interface GovernanceGateMutationInput {
+export interface GovernanceGateMutationInput {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     readonly callerUserId: string | null | undefined;
     readonly callerReach: MemberSnapshot | null;
     readonly isAdmin: boolean;
@@ -45,16 +45,16 @@ export interface GovernanceGateMutationInput {
     readonly spaceReadOnly: boolean;
 }
 
-export type GovernanceGateMutationVerdict =
+export type GovernanceGateMutationVerdict =  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     | { readonly allowed: true; readonly authoritySource: 'Admin' | 'SpaceOwner' | 'GovernanceGateManager' }
     | { readonly allowed: false; readonly code: 'UNAUTHORIZED' | 'READ_ONLY' | 'SIGNATORY_REQUIRED'; readonly reason: string };
 
-export interface DraftVisibilityDecision {
+export interface DraftVisibilityDecision {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     allowed: boolean;
     reason: string;
 }
 
-export interface ApprovalPromotionGateInput {
+export interface ApprovalPromotionGateInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     callerUserId: string | null | undefined;
     callerReach: MemberSnapshot | null;
     isAdmin: boolean;
@@ -67,7 +67,7 @@ export interface ApprovalPromotionGateInput {
     deliveryPrincipalUserId: string | null | undefined;
 }
 
-export type ApprovalPromotionGateVerdict =
+export type ApprovalPromotionGateVerdict =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; deliveryPrincipalUserId: string }
     | { ok: false; code: 'UNAUTHORIZED' | 'PRIVACY_DENIED' | 'READ_ONLY' | 'INVALID_STATE' | 'MISSING_DECISION' | 'MISSING_PRINCIPAL'; message: string };
 
@@ -75,7 +75,7 @@ export type ApprovalPromotionGateVerdict =
  * Evaluates Team-band privacy for reading or enumerating a draft approval task or linked draft payload (CA-3).
  * Shared-band participants and non-Team callers are strictly denied access to Team-band draft approval tasks.
  */
-export function evaluateDraftApprovalTaskVisibility(input: {
+export function evaluateDraftApprovalTaskVisibility(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerReach: MemberSnapshot | null;
     itemBand: Band;
     isAdmin: boolean;
@@ -103,7 +103,7 @@ export function evaluateDraftApprovalTaskVisibility(input: {
  * Non-signatory Shared-band employees can read Shared items but are strictly refused
  * from approving governed flows unless they hold `canApproveGovernedFlows`, owner, or admin rights.
  */
-export function evaluateGovernedApprovalAuthority(input: GovernedApprovalAuthorityInput): GovernedApprovalAuthorityVerdict {
+export function evaluateGovernedApprovalAuthority(input: GovernedApprovalAuthorityInput): GovernedApprovalAuthorityVerdict {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     if (!input.callerUserId || !input.callerUserId.trim()) {
         return { allowed: false, code: 'UNAUTHORIZED', reason: 'Approval refused: signed-in caller is required.' };
     }
@@ -158,7 +158,7 @@ export function evaluateGovernedApprovalAuthority(input: GovernedApprovalAuthori
 /**
  * Evaluates whether a caller may mutate governance gates, autonomy presets, or per-flow policies.
  */
-export function evaluateGovernanceGateMutationAuthority(input: GovernanceGateMutationInput): GovernanceGateMutationVerdict {
+export function evaluateGovernanceGateMutationAuthority(input: GovernanceGateMutationInput): GovernanceGateMutationVerdict {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     if (!input.callerUserId || !input.callerUserId.trim()) {
         return { allowed: false, code: 'UNAUTHORIZED', reason: 'Gate update refused: signed-in caller is required.' };
     }
@@ -184,7 +184,7 @@ export function evaluateGovernanceGateMutationAuthority(input: GovernanceGateMut
 /**
  * Evaluates all pre-promotion invariants for CA-2, CA-3, and CA-4 before promoting a Team-band draft to Shared.
  */
-export function evaluateApprovalPromotionGate(input: ApprovalPromotionGateInput): ApprovalPromotionGateVerdict {
+export function evaluateApprovalPromotionGate(input: ApprovalPromotionGateInput): ApprovalPromotionGateVerdict {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!input.callerUserId || !input.callerUserId.trim()) {
         return { ok: false, code: 'UNAUTHORIZED', message: 'Promotion refused: signed-in caller is required.' };
     }

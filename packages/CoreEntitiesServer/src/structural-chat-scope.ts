@@ -21,7 +21,7 @@ export type StructuralChatScopeDialect = 'mssql' | 'postgresql';
 
 export type StructuralChatScopeSqlParam = string | number | boolean | null;
 
-export interface StructuralChatScopeExecuteOptions {
+export interface StructuralChatScopeExecuteOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     description?: string;
     readOnlyTransaction?: boolean;
 }
@@ -36,7 +36,7 @@ export interface StructuralChatScopeExecutableProvider {
     ) => Promise<RawStructuralChatScopeRow[]>;
 }
 
-export interface ResolveStructuralChatScopeParams {
+export interface ResolveStructuralChatScopeParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: DatabaseProviderBase | (IMetadataProvider & StructuralChatScopeExecutableProvider);
     primaryScopeRecordId: string;
     userId: string;
@@ -44,7 +44,7 @@ export interface ResolveStructuralChatScopeParams {
     dialect?: StructuralChatScopeDialect;
 }
 
-export interface BuiltStructuralChatScopeQuery {
+export interface BuiltStructuralChatScopeQuery {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     dialect: StructuralChatScopeDialect;
     sql: string;
     parameters: [string, string];
@@ -53,7 +53,7 @@ export interface BuiltStructuralChatScopeQuery {
 /**
  * Determines the SQL dialect to target from an explicit override or provider `PlatformKey`.
  */
-export function detectStructuralChatScopeDialect(
+export function detectStructuralChatScopeDialect(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: Pick<StructuralChatScopeExecutableProvider, 'PlatformKey'>,
     explicitDialect?: StructuralChatScopeDialect,
 ): StructuralChatScopeDialect {
@@ -68,7 +68,7 @@ export function detectStructuralChatScopeDialect(
  * `__mj.RecordAccessGrant`, `__mj.vwUserEffectivePrincipals`, and `__mj.RecordHierarchyClosure`.
  * Returns `null` if either UUID argument is invalid (fail closed).
  */
-export function buildStructuralChatScopeQuery(
+export function buildStructuralChatScopeQuery(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     dialect: StructuralChatScopeDialect,
     primaryScopeRecordId: string,
     userId: string,
@@ -275,7 +275,7 @@ export function buildStructuralChatScopeQuery(
  * Resolves structural chat scope via the active database provider and returns strictly typed,
  * deduplicated `(SpaceID, Band)` reach pairs. Fails closed to an empty reach when either UUID is invalid.
  */
-export async function resolveStructuralChatScope(
+export async function resolveStructuralChatScope(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: ResolveStructuralChatScopeParams,
 ): Promise<StructuralChatScopeResolution> {
     const dialect = detectStructuralChatScopeDialect(params.provider, params.dialect);

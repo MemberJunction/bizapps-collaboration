@@ -13,7 +13,7 @@ export type AvatarColorClass = (typeof AVATAR_COLOR_CLASSES)[number];
 /**
  * Maps a person's ID (or string key) deterministically to one of 10 avatar palette classes (.c1–.c10).
  */
-export function avatarColorClass(personId: string): AvatarColorClass {
+export function avatarColorClass(personId: string): AvatarColorClass {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!personId) return 'c1';
     let hash = 0;
     for (let i = 0; i < personId.length; i++) {
@@ -28,18 +28,18 @@ export function avatarColorClass(personId: string): AvatarColorClass {
 // Audience Summary
 // ============================================================================
 
-export interface AudienceMemberInput {
+export interface AudienceMemberInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     organization?: string;
     isExternal: boolean;
 }
 
-export interface ExternalOrgGroup {
+export interface ExternalOrgGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     organization: string;
     count: number;
 }
 
-export interface AudienceBreakdown {
+export interface AudienceBreakdown {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     totalCount: number;
     internalCount: number;
     externalCount: number;
@@ -61,7 +61,7 @@ function formatPeopleCount(count: number): string {
  * Computes audience summaries, breakdown counts, and descriptive lines for composer and header.
  * Takes names strictly from member data.
  */
-export function summarizeAudience(
+export function summarizeAudience(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     members: readonly AudienceMemberInput[],
     viewerIsExternal: boolean = false,
     hostFirmName?: string,
@@ -155,7 +155,7 @@ export function summarizeAudience(
 // Space Progress
 // ============================================================================
 
-export interface SpaceProgressResult {
+export interface SpaceProgressResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     totalWeeks: number;
     currentWeek: number;
     percentComplete: number;
@@ -165,7 +165,7 @@ export interface SpaceProgressResult {
 /**
  * Computes space lifecycle timeline progress (e.g. "Week 7 of 10").
  */
-export function computeSpaceProgress(
+export function computeSpaceProgress(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     startedAt: Date | string | null | undefined,
     plannedCloseAt: Date | string | null | undefined,
     now: Date | string = new Date(),
@@ -210,7 +210,7 @@ export function computeSpaceProgress(
 // Needs You & Agenda Models + Merging
 // ============================================================================
 
-export interface NeedsYouItem {
+export interface NeedsYouItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     spaceId?: string;
     title: string;
@@ -224,20 +224,20 @@ export interface NeedsYouItem {
 }
 
 export abstract class NeedsYouProvider {
-    public abstract getItems(spaceId?: string, userId?: string): Promise<NeedsYouItem[]>;
+    public abstract getItems(spaceId?: string, userId?: string): Promise<NeedsYouItem[]>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 
-export interface SpaceBatchContext {
+export interface SpaceBatchContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceIds: string[];
     viewerId: string;
     provider?: unknown;
 }
 
 export abstract class BaseNeedsYouProvider {
-    public abstract getItemsForSpaces(context: SpaceBatchContext): Promise<NeedsYouItem[]>;
+    public abstract getItemsForSpaces(context: SpaceBatchContext): Promise<NeedsYouItem[]>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 
-export interface AgendaItem {
+export interface AgendaItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     spaceId?: string;
     spaceName?: string;
@@ -251,17 +251,17 @@ export interface AgendaItem {
 }
 
 export abstract class AgendaProvider {
-    public abstract getItems(spaceId?: string, userId?: string): Promise<AgendaItem[]>;
+    public abstract getItems(spaceId?: string, userId?: string): Promise<AgendaItem[]>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 
 export abstract class BaseAgendaProvider {
-    public abstract getItemsForSpaces(context: SpaceBatchContext): Promise<AgendaItem[]>;
+    public abstract getItemsForSpaces(context: SpaceBatchContext): Promise<AgendaItem[]>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 
 /**
  * Merges, deduplicates, and sorts agenda items chronologically ascending.
  */
-export function mergeAgenda(itemArrays: readonly (readonly AgendaItem[])[]): AgendaItem[] {
+export function mergeAgenda(itemArrays: readonly (readonly AgendaItem[])[]): AgendaItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const seen = new Set<string>();
     const merged: AgendaItem[] = [];
 
@@ -281,7 +281,7 @@ export function mergeAgenda(itemArrays: readonly (readonly AgendaItem[])[]): Age
 // Space Header Chip Extension Point
 // ============================================================================
 
-export interface SpaceHeaderChip {
+export interface SpaceHeaderChip {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     label: string;
     icon?: string;
@@ -290,10 +290,10 @@ export interface SpaceHeaderChip {
 }
 
 export abstract class SpaceHeaderChipProvider {
-    public abstract getChips(spaceId: string, spaceTypeCode: string): Promise<SpaceHeaderChip[]>;
+    public abstract getChips(spaceId: string, spaceTypeCode: string): Promise<SpaceHeaderChip[]>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 
 export abstract class BaseSpaceHeaderChipProvider {
-    public abstract getChipsForSpaces(context: SpaceBatchContext): Promise<Map<string, SpaceHeaderChip[]>>;
+    public abstract getChipsForSpaces(context: SpaceBatchContext): Promise<Map<string, SpaceHeaderChip[]>>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 

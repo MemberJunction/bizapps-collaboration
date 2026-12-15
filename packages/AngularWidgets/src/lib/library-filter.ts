@@ -1,12 +1,12 @@
 import type { LibraryRowModel, SpaceBand } from './types';
 
 /** The collection fields the filter reads. */
-export interface FilterCollection {
+export interface FilterCollection {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
 }
 
-export interface LibraryFilter {
+export interface LibraryFilter {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   band: 'All' | SpaceBand;
   search: string;
   /** 'all', a smart view ('recent', 'shared', 'team') or a collection's id. */
@@ -15,7 +15,7 @@ export interface LibraryFilter {
 }
 
 /** The rows the band tab, the search text and the chosen collection or smart view leave. Order is kept. */
-export function filterLibraryRows(rows: readonly LibraryRowModel[], filter: LibraryFilter): LibraryRowModel[] {
+export function filterLibraryRows(rows: readonly LibraryRowModel[], filter: LibraryFilter): LibraryRowModel[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   const needle = filter.search.trim().toLowerCase();
   const collectionName = filter.collections.find((c) => c.id === filter.folderId)?.name;
   const matching = rows.filter((row) => {

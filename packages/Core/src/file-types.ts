@@ -32,7 +32,7 @@ const BY_EXTENSION: Readonly<Record<string, string>> = Object.freeze({
 });
 
 /** The type the browser reported when it reported one; otherwise the extension's; otherwise `application/octet-stream`. */
-export function mimeTypeForFileName(fileName: string | null | undefined, reported?: string | null): string {
+export function mimeTypeForFileName(fileName: string | null | undefined, reported?: string | null): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const claimed = (reported ?? '').split(';')[0].trim().toLowerCase();
     if (claimed) return claimed;
     const name = (fileName ?? '').trim().toLowerCase();

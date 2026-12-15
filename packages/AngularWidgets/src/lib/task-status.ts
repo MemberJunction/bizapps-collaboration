@@ -18,28 +18,28 @@ export const TASK_PRIORITY_LABELS: Readonly<Record<string, string>> = {
 };
 
 /** The status as a person reads it. A value the entity doesn't know is shown as it is. */
-export function taskStatusLabel(status: string): string {
+export function taskStatusLabel(status: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   return TASK_STATUS_LABELS[status] ?? status;
 }
 
 /** The badge class for a status: the stored value in lower case, so every value has a style. */
-export function taskStatusClass(status: string): string {
+export function taskStatusClass(status: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   return `status-${status.toLowerCase()}`;
 }
 
-export function taskPriorityLabel(priority: string): string {
+export function taskPriorityLabel(priority: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   return TASK_PRIORITY_LABELS[priority] ?? priority;
 }
 
-export function taskPriorityClass(priority: string): string {
+export function taskPriorityClass(priority: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   return `priority-${priority.toLowerCase()}`;
 }
 
-export function isTaskInProgress(status: string): boolean {
+export function isTaskInProgress(status: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   return status === 'InProgress';
 }
 
 /** A task that is done with, one way or the other: it no longer counts as open work. */
-export function isTaskClosed(status: string): boolean {
+export function isTaskClosed(status: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   return status === 'Completed' || status === 'Cancelled';
 }

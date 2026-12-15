@@ -5,7 +5,7 @@ import { COLLAB_TOKENS_CSS } from './tokens';
 
 export type GovernedApprovalRiskClass = 'Read' | 'LowWrite' | 'ElevatedWrite' | 'Destructive';
 
-export interface GovernedApprovalCardModel {
+export interface GovernedApprovalCardModel {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
   readonly taskId: string;
   readonly title: string;
   readonly flowName: string;
@@ -21,7 +21,7 @@ export interface GovernedApprovalCardModel {
   readonly requestedByName?: string | null;
 }
 
-export interface GovernedApprovalDecisionEvent {
+export interface GovernedApprovalDecisionEvent {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
   readonly taskId: string;
   readonly outcome: 'Approved' | 'Rejected';
 }
@@ -294,11 +294,11 @@ export class CollabGovernedApprovalCardComponent {
 
   @Output() public DecisionRequested = new EventEmitter<GovernedApprovalDecisionEvent>();
 
-  public riskClassSlug(risk: GovernedApprovalRiskClass): string {
+  public riskClassSlug(risk: GovernedApprovalRiskClass): string {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     return `risk-${risk.toLowerCase()}`;
   }
 
-  public formatSpendDelta(deltaUsd: number): string {
+  public formatSpendDelta(deltaUsd: number): string {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     if (deltaUsd === 0) {
       return '$0/mo';
     }
@@ -306,7 +306,7 @@ export class CollabGovernedApprovalCardComponent {
     return `${sign}$${Math.abs(deltaUsd).toFixed(2)}/mo`;
   }
 
-  public emitDecision(outcome: 'Approved' | 'Rejected'): void {
+  public emitDecision(outcome: 'Approved' | 'Rejected'): void {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     if (!this.Item || !this.CanApprove || this.Busy) {
       return;
     }

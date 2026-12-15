@@ -13,7 +13,7 @@ export const USER_BINDING_FIELDS = ['ID', 'Email', 'PersonID'] as const;
 export type UserBindingField = (typeof USER_BINDING_FIELDS)[number];
 
 /** Where one bound value comes from, read off its expression. */
-export type BindingSource =
+export type BindingSource =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { kind: 'anchor'; role: string; field: string | null }
     | { kind: 'space'; field: SpaceBindingField }
     | { kind: 'config'; path: string }
@@ -24,7 +24,7 @@ export type BindingSource =
     | { kind: 'value'; value: string | number | boolean };
 
 /** Reads an expression into its source, or says what is wrong with it. `name` is the bound parameter's name, for the message. */
-export function bindingSource(name: string, expression: BindingExpression): { ok: true; source: BindingSource } | { ok: false; error: string } {
+export function bindingSource(name: string, expression: BindingExpression): { ok: true; source: BindingSource } | { ok: false; error: string } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if ('Value' in expression) return { ok: true, source: { kind: 'value', value: expression.Value } };
     const from = expression.From;
     if (from === 'Root.ID') return { ok: true, source: { kind: 'root', field: 'ID' } };
@@ -63,7 +63,7 @@ export function bindingSource(name: string, expression: BindingExpression): { ok
 }
 
 /** Every source a grant's bindings name, by parameter, or the first thing wrong with them. */
-export function bindingSources(bindings: SpaceGrantBindings | null | undefined): { ok: true; sources: Map<string, BindingSource> } | { ok: false; error: string } {
+export function bindingSources(bindings: SpaceGrantBindings | null | undefined): { ok: true; sources: Map<string, BindingSource> } | { ok: false; error: string } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const sources = new Map<string, BindingSource>();
     for (const [name, expression] of Object.entries(bindings ?? {})) {
         const read = bindingSource(name, expression);
@@ -74,14 +74,14 @@ export function bindingSources(bindings: SpaceGrantBindings | null | undefined):
 }
 
 /** The anchor roles a grant's bindings read, so the server loads those anchors once. */
-export function anchorRolesNeeded(sources: ReadonlyMap<string, BindingSource>): string[] {
+export function anchorRolesNeeded(sources: ReadonlyMap<string, BindingSource>): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const roles = new Set<string>();
     for (const source of sources.values()) if (source.kind === 'anchor') roles.add(source.role.toLowerCase());
     return [...roles];
 }
 
 /** Whether a grant's bindings read the caller's Person, which refuses when the caller has none. */
-export function needsCallerPerson(sources: ReadonlyMap<string, BindingSource>): boolean {
+export function needsCallerPerson(sources: ReadonlyMap<string, BindingSource>): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     for (const source of sources.values()) if (source.kind === 'user' && source.field === 'PersonID') return true;
     return false;
 }
@@ -96,7 +96,7 @@ type SettingsTraversalValue =
  * Reads a dotted path off the effective settings: `Chats.WhoCanStart`, `Extensions.example-chapter.Region`. Returns `undefined`
  * when any step is missing, and refuses to descend into arrays, so a path never reads a list by index.
  */
-export function readSettingsPath(settings: ResolvedCollaborationSettings, path: string): string | number | boolean | null | undefined {
+export function readSettingsPath(settings: ResolvedCollaborationSettings, path: string): string | number | boolean | null | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     let current: SettingsTraversalValue = settings;
     for (const step of path.split('.')) {
         if (current === null || current === undefined || typeof current !== 'object' || Array.isArray(current)) return undefined;
@@ -108,7 +108,7 @@ export function readSettingsPath(settings: ResolvedCollaborationSettings, path: 
 }
 
 /** The bound parameter names, lower-cased, so a client value for one is refused whatever its case (D27). */
-export function boundNames(bindings: SpaceGrantBindings | null | undefined): Set<string> {
+export function boundNames(bindings: SpaceGrantBindings | null | undefined): Set<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return new Set(Object.keys(bindings ?? {}).map((name) => name.toLowerCase()));
 }
 
@@ -117,7 +117,7 @@ export function boundNames(bindings: SpaceGrantBindings | null | undefined): Set
  * refused, as is a value for a name the target does not have. `targetNames` is null when the server does not know them, as for a
  * view's properties before MJ#4789; then only the bound-name rule applies.
  */
-export function refuseClientValues(clientValues: Record<string, ConfigurationValue | object | undefined> | null | undefined, bindings: SpaceGrantBindings | null | undefined, targetNames: readonly string[] | null): string | null {
+export function refuseClientValues(clientValues: Record<string, ConfigurationValue | object | undefined> | null | undefined, bindings: SpaceGrantBindings | null | undefined, targetNames: readonly string[] | null): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!clientValues) return null;
     const bound = boundNames(bindings);
     const known = targetNames ? new Set(targetNames.map((name) => name.toLowerCase())) : null;

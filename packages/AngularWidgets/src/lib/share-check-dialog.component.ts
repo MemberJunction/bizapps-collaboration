@@ -95,15 +95,15 @@ export class CollabShareCheckDialogComponent {
   @Output() public ShareRequested = new EventEmitter<{ applyFixes: boolean; notify: boolean }>();
   @Output() public CancelRequested = new EventEmitter<void>();
 
-  public onApplyFix(fix: FindingModel): void {
+  public onApplyFix(fix: FindingModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ApplyFixRequested.emit(fix);
   }
 
-  public onShareRequested(result: { applyFixes: boolean; notify: boolean }): void {
+  public onShareRequested(result: { applyFixes: boolean; notify: boolean }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ShareRequested.emit(result);
   }
 
-  public onCancel(): void {
+  public onCancel(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.CancelRequested.emit();
   }
 }

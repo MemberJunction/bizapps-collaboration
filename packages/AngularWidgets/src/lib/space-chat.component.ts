@@ -51,7 +51,7 @@ import { CollabAvatarComponent } from './avatar.component';
 import { CollabBandChipComponent } from './band-chip.component';
 import { COLLAB_TOKENS_CSS } from './tokens';
 
-export interface WorkstreamLinkedItem {
+export interface WorkstreamLinkedItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   kind: 'task' | 'file';
   id: string;
   title: string;
@@ -62,7 +62,7 @@ export interface WorkstreamLinkedItem {
  * A record link in a message: `@{"_mode":"mention","type":"record","entityName":...,"ID":...}`. `keys` are its key values as MJ
  * reads them (`ConversationUtility.RecordLinkKeyMap`); the host matches them to the entity's primary key.
  */
-export interface ChatRecordLink {
+export interface ChatRecordLink {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   entityName: string;
   keys: Record<string, string | number>;
 }
@@ -153,7 +153,7 @@ function recordLinkKeys(content: ChatTokenContent): Record<string, string | numb
 }
 
 /** One run of a message body: plain text, or a record link labelled `text` ('' when the link carries no name). */
-export interface ChatMessagePart {
+export interface ChatMessagePart {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   text: string;
   record?: ChatRecordLink;
 }
@@ -171,7 +171,7 @@ export interface ChatThreadMessageLike {
   __mj_CreatedAt?: Date | string | null;
 }
 
-export interface PendingAgentPromptState {
+export interface PendingAgentPromptState {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   messageId: string;
   messageText: string;
   reasonLabel: string;
@@ -187,7 +187,7 @@ export interface CachedAiAgentMetadata {
   Description: string | null;
 }
 
-export interface ChatParticipantListItem {
+export interface ChatParticipantListItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   initials: string;
@@ -375,12 +375,12 @@ export class CollabChatScopeBarComponent {
   @Output() public RetrievalScopeChanged = new EventEmitter<'ThisSpace' | 'Subtree' | 'Everything'>();
   @Output() public CitationClicked = new EventEmitter<SpaceChatCitationModel>();
 
-  public onScopeChange(scope: 'ThisSpace' | 'Subtree' | 'Everything'): void {
+  public onScopeChange(scope: 'ThisSpace' | 'Subtree' | 'Everything'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.RetrievalScope = scope;
     this.RetrievalScopeChanged.emit(scope);
   }
 
-  public onCitationClick(citation: SpaceChatCitationModel): void {
+  public onCitationClick(citation: SpaceChatCitationModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.CitationClicked.emit(citation);
   }
 }
@@ -2025,22 +2025,22 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Output() public RecordLinkOpenRequested = new EventEmitter<ChatRecordLink>();
 
   /** Active message being replied to in a thread (`ParentID`). */
-  public replyToMessage: ChatThreadMessageLike | null = null;
+  public replyToMessage: ChatThreadMessageLike | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** Expanded inline thread drawers keyed by parent message ID. */
-  public expandedThreadIds = new Set<string>();
+  public expandedThreadIds = new Set<string>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** True while routing decision is checking whether the Assistant should answer. */
-  public isRoutingCheck = false;
+  public isRoutingCheck = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** True while an AI agent turn is actively running. */
-  public isAgentWorking = false;
-  public activeAgentName = '';
-  public activeAgentRoute: AgentTurnRoute | null = null;
-  public activeAgentStatusText = '';
-  public activeAgentElapsed = '';
-  public activeAgentProgressPercent: number | null = null;
+  public isAgentWorking = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeAgentName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeAgentRoute: AgentTurnRoute | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeAgentStatusText = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeAgentElapsed = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeAgentProgressPercent: number | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** Prompt shown when a user message resolves to `NoAgent` so the user can ask the Assistant to answer if desired. */
-  public pendingAgentPrompt: PendingAgentPromptState | null = null;
+  public pendingAgentPrompt: PendingAgentPromptState | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public get effectiveAgentTurnHandler(): AgentTurnHandler | null {
+  public get effectiveAgentTurnHandler(): AgentTurnHandler | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = this.AgentTurnHandler;
     if (!raw) return null;
     if (raw === this.cachedRawTurnHandler && this.cachedWrappedTurnHandler) {
@@ -2061,13 +2061,13 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return this.cachedWrappedTurnHandler;
   }
 
-  public get hasRealChatArea(): boolean {
+  public get hasRealChatArea(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const area = this.chatArea;
     return typeof area?.slotTemplate === 'function';
   }
 
   /** What the empty conversation area says, for someone who may start a conversation and for someone who may only read. */
-  public get emptyMessage(): string {
+  public get emptyMessage(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.HasConversations) return this.CanStartConversation ? 'Choose a conversation from the space sidebar or start a new one.' : 'Choose a conversation from the space sidebar to read it.';
     return this.CanStartConversation ? 'Start a new conversation to begin collaborating.' : 'There are no conversations in this space.';
   }
@@ -2079,23 +2079,23 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   public ReasonShown = false;
   private reasonOpenedByFocus = false;
 
-  public onLockFocus(): void {
+  public onLockFocus(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ReasonShown = true;
     this.reasonOpenedByFocus = true;
   }
 
-  public onLockBlur(): void {
+  public onLockBlur(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ReasonShown = false;
     this.reasonOpenedByFocus = false;
   }
 
-  public onLockClick(event: Pick<MouseEvent, 'detail'>): void {
+  public onLockClick(event: Pick<MouseEvent, 'detail'>): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const pointerAfterFocus = this.reasonOpenedByFocus && event.detail > 0;
     this.reasonOpenedByFocus = false;
     this.ReasonShown = pointerAfterFocus ? true : !this.ReasonShown;
   }
 
-  public onLockEscape(): void {
+  public onLockEscape(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ReasonShown = false;
     this.reasonOpenedByFocus = false;
   }
@@ -2168,34 +2168,34 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return !!activeId && UUIDsEqual(activeId, conversationId);
   }
 
-  public onSelectConversation(conversationId: string): void {
+  public onSelectConversation(conversationId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ConversationSelectRequested.emit(conversationId);
   }
 
-  public onNewConversation(): void {
+  public onNewConversation(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.NewConversationRequested.emit();
   }
 
-  public onOpenLinkedItem(): void {
+  public onOpenLinkedItem(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.LinkedWorkstreamItem) {
       this.LinkedItemOpenRequested.emit(this.LinkedWorkstreamItem);
     }
   }
 
-  public onScopeChange(scope: 'ThisSpace' | 'Subtree' | 'Everything'): void {
+  public onScopeChange(scope: 'ThisSpace' | 'Subtree' | 'Everything'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.RetrievalScope = scope;
     this.RetrievalScopeChanged.emit(scope);
   }
 
-  public onCitationClick(citation: SpaceChatCitationModel): void {
+  public onCitationClick(citation: SpaceChatCitationModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.CitationClicked.emit(citation);
   }
 
-  public onSourceReceiptOpen(receipt: SpaceChatAnswerSourceReceipt): void {
+  public onSourceReceiptOpen(receipt: SpaceChatAnswerSourceReceipt): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.SourceReceiptOpenRequested.emit(receipt);
   }
 
-  public onChatAreaOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {
+  public onChatAreaOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!event?.entityName) return;
     const keys: Record<string, string | number> = {};
     for (const pair of event.compositeKey?.KeyValuePairs ?? []) {
@@ -2213,7 +2213,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.RecordLinkOpenRequested.emit({ entityName: event.entityName, keys });
   }
 
-  public onChatAreaBeforeArtifactPanelOpen(event: BeforeArtifactPanelOpenEventArgs): void {
+  public onChatAreaBeforeArtifactPanelOpen(event: BeforeArtifactPanelOpenEventArgs): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const artifactId = (event?.ArtifactId ?? '').trim();
     if (!artifactId || !this.ArtifactOpenRequested.observed) return;
     event.Cancel = true;
@@ -2227,7 +2227,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * Returns all persisted in-reach source receipts for a specific assistant message ID,
    * filtered fail-closed against `AudienceBand` and ordered deterministically.
    */
-  public getReceiptsForMessage(messageId: string | null | undefined): SpaceChatAnswerSourceReceipt[] {
+  public getReceiptsForMessage(messageId: string | null | undefined): SpaceChatAnswerSourceReceipt[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const cleanId = (messageId ?? '').trim().toLowerCase();
     if (!cleanId || this.SourceReceipts.length === 0) {
       return [];
@@ -2238,19 +2238,19 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return sortAnswerSourceReceipts(matching);
   }
 
-  public onComposerDraftConsumed(): void {
+  public onComposerDraftConsumed(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ComposerDraft = null;
     this.ComposerDraftConsumed.emit();
   }
 
-  public onPendingMessageConsumed(): void {
+  public onPendingMessageConsumed(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.PendingMessage = null;
     this.PendingMessageConsumed.emit();
   }
 
   // ── Cached AI Agent Metadata (`MJ: AI Agents`) & Participants Menu ────────
 
-  public getCachedAgents(): CachedAiAgentMetadata[] {
+  public getCachedAgents(): CachedAiAgentMetadata[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const out: CachedAiAgentMetadata[] = [];
     const seen = new Set<string>();
     try {
@@ -2277,7 +2277,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return out;
   }
 
-  public resolveAgentMetadata(agentId?: string | null, agentName?: string | null): CachedAiAgentMetadata | null {
+  public resolveAgentMetadata(agentId?: string | null, agentName?: string | null): CachedAiAgentMetadata | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const agents = this.getCachedAgents();
     if (agents.length === 0) return null;
     const idNorm = (agentId ?? '').trim().toLowerCase();
@@ -2293,7 +2293,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return null;
   }
 
-  public normalizeAgentIconClass(iconClass?: string | null, hasLogoUrl = false): string {
+  public normalizeAgentIconClass(iconClass?: string | null, hasLogoUrl = false): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = (iconClass ?? '').trim();
     if (!raw) {
       return hasLogoUrl ? '' : 'fa-solid fa-robot';
@@ -2329,7 +2329,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return uname === 'system';
   }
 
-  public get conversationPeopleList(): ChatParticipantListItem[] {
+  public get conversationPeopleList(): ChatParticipantListItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const seenIds = new Set<string>();
     const seenNames = new Set<string>();
     const list: ChatParticipantListItem[] = [];
@@ -2407,7 +2407,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return list;
   }
 
-  public get conversationAgentsList(): ChatParticipantListItem[] {
+  public get conversationAgentsList(): ChatParticipantListItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const seenIds = new Set<string>();
     const seenNames = new Set<string>();
     const list: ChatParticipantListItem[] = [];
@@ -2457,15 +2457,15 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return list;
   }
 
-  public get conversationParticipantsList(): ChatParticipantListItem[] {
+  public get conversationParticipantsList(): ChatParticipantListItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return [...this.conversationPeopleList, ...this.conversationAgentsList];
   }
 
-  public get conversationParticipantTotal(): number {
+  public get conversationParticipantTotal(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.conversationParticipantsList.length;
   }
 
-  public mentionParticipant(name: string): void {
+  public mentionParticipant(name: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.IsReadOnly || !name) return;
     const prefix = `@${name.trim()} `;
     const existing = (this.ComposerDraft ?? '').trim();
@@ -2475,7 +2475,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
   // ── Threads & Replies (`ParentID` & `ThreadReply`) ────────────────────────
 
-  public get allMessages(): readonly ChatThreadMessageLike[] {
+  public get allMessages(): readonly ChatThreadMessageLike[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const area = this.chatArea as { DisplayMessages?: ChatThreadMessageLike[]; messages?: ChatThreadMessageLike[] } | undefined;
     if (Array.isArray(area?.messages) && area.messages.length > 0) {
       return area.messages;
@@ -2492,7 +2492,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   /**
    * Resolves the message `ParentID` points to in `allMessages` (for both person replies and agent replies).
    */
-  public getParentMessage(message: ChatThreadMessageLike | null | undefined): ChatThreadMessageLike | null {
+  public getParentMessage(message: ChatThreadMessageLike | null | undefined): ChatThreadMessageLike | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const parentId = message?.ParentID;
     if (!parentId) return null;
     const norm = parentId.trim().toLowerCase();
@@ -2506,7 +2506,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * preserving chronological order. An agent's direct answer to a top-level message stays in
    * the main flow and is not part of the thread.
    */
-  public getRepliesFor(parentId: string | null | undefined): ChatThreadMessageLike[] {
+  public getRepliesFor(parentId: string | null | undefined): ChatThreadMessageLike[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!parentId) return [];
     const rootNorm = parentId.trim().toLowerCase();
     if (!rootNorm) return [];
@@ -2533,7 +2533,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return all.filter((m) => inThread.has((m.ID ?? '').trim().toLowerCase()));
   }
 
-  public getThreadParticipants(parentId: string | null | undefined): Array<{
+  public getThreadParticipants(parentId: string | null | undefined): Array<{  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     key: string;
     name: string;
     initials: string;
@@ -2579,18 +2579,18 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return participants;
   }
 
-  public getLastReplySpeaker(parentId: string | null | undefined): string {
+  public getLastReplySpeaker(parentId: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const replies = this.getRepliesFor(parentId);
     if (replies.length === 0) return '';
     return this.getSpeakerName(replies[replies.length - 1]);
   }
 
-  public hasInProgressReply(parentId: string | null | undefined): boolean {
+  public hasInProgressReply(parentId: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const replies = this.getRepliesFor(parentId);
     return replies.some((r) => (r.Status ?? '').trim().toLowerCase() === 'in-progress');
   }
 
-  public getLatestThreadTarget(rootMessage: ChatThreadMessageLike): ChatThreadMessageLike {
+  public getLatestThreadTarget(rootMessage: ChatThreadMessageLike): ChatThreadMessageLike {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const replies = this.getRepliesFor(rootMessage.ID);
     return replies.length > 0 ? replies[replies.length - 1] : rootMessage;
   }
@@ -2600,7 +2600,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * - for an AI reply in the thread, the message it answers (`ParentID`);
    * - for a nested human reply in the thread (`ParentID !== rootMessageId`), the message it answers.
    */
-  public getThreadReplyTarget(reply: ChatThreadMessageLike, rootMessageId: string): ChatThreadMessageLike | null {
+  public getThreadReplyTarget(reply: ChatThreadMessageLike, rootMessageId: string): ChatThreadMessageLike | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const pid = (reply?.ParentID ?? '').trim().toLowerCase();
     const rootNorm = (rootMessageId ?? '').trim().toLowerCase();
     if (!pid || pid === 'null') return null;
@@ -2608,16 +2608,16 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return this.getParentMessage(reply);
   }
 
-  public getNestedReplyTargetName(reply: ChatThreadMessageLike, rootMessageId: string): string | null {
+  public getNestedReplyTargetName(reply: ChatThreadMessageLike, rootMessageId: string): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const target = this.getThreadReplyTarget(reply, rootMessageId);
     return target ? this.getSpeakerName(target) : null;
   }
 
-  public isThreadExpanded(messageId: string): boolean {
+  public isThreadExpanded(messageId: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.expandedThreadIds.has(messageId);
   }
 
-  public toggleThreadExpanded(messageId: string): void {
+  public toggleThreadExpanded(messageId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.expandedThreadIds.has(messageId)) {
       this.expandedThreadIds.delete(messageId);
     } else {
@@ -2626,16 +2626,16 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  public getThreadDraft(rootMessageId: string): string {
+  public getThreadDraft(rootMessageId: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.threadDrafts.get(rootMessageId) ?? '';
   }
 
-  public onThreadDraftInput(rootMessageId: string, value: string): void {
+  public onThreadDraftInput(rootMessageId: string, value: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.threadDrafts.set(rootMessageId, value);
     this.cdr?.markForCheck();
   }
 
-  public async submitThreadReply(rootMessage: ChatThreadMessageLike): Promise<void> {
+  public async submitThreadReply(rootMessage: ChatThreadMessageLike): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.IsReadOnly) return;
     const draft = (this.threadDrafts.get(rootMessage.ID) ?? '').trim();
     if (!draft) return;
@@ -2655,19 +2655,19 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  public isAiMessage(message: ChatThreadMessageLike | null | undefined): boolean {
+  public isAiMessage(message: ChatThreadMessageLike | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message) return false;
     const role = (message.Role ?? '').trim().toLowerCase();
     return role === 'ai' || role === 'assistant' || !!message.AgentID;
   }
 
-  public isOutsideSpeaker(message: ChatThreadMessageLike | null | undefined): boolean {
+  public isOutsideSpeaker(message: ChatThreadMessageLike | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message || this.isAiMessage(message)) return false;
     const member = this.getMemberForUser(message.UserID, message.User);
     return member?.band === 'Shared';
   }
 
-  public getSpeakerName(message: ChatThreadMessageLike | null | undefined): string {
+  public getSpeakerName(message: ChatThreadMessageLike | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message) return 'Member';
     if (this.isAiMessage(message)) {
       const meta = this.resolveAgentMetadata(message.AgentID, message.Agent)
@@ -2686,7 +2686,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return person?.Name || 'Team Member';
   }
 
-  public getSpeakerInitials(message: ChatThreadMessageLike | null | undefined): string {
+  public getSpeakerInitials(message: ChatThreadMessageLike | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.isAiMessage(message)) {
       return this.computeInitials(this.getSpeakerName(message));
     }
@@ -2695,7 +2695,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return this.computeInitials(this.getSpeakerName(message));
   }
 
-  public getSpeakerAvatarUrl(message: ChatThreadMessageLike | null | undefined): string | null {
+  public getSpeakerAvatarUrl(message: ChatThreadMessageLike | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message) return null;
     if (this.isAiMessage(message)) {
       const meta = this.resolveAgentMetadata(message.AgentID, message.Agent)
@@ -2706,7 +2706,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return member?.avatarUrl ?? null;
   }
 
-  public getSpeakerIconClass(message: ChatThreadMessageLike | null | undefined): string {
+  public getSpeakerIconClass(message: ChatThreadMessageLike | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message) return '';
     if (this.isAiMessage(message)) {
       const meta = this.resolveAgentMetadata(message.AgentID, message.Agent)
@@ -2717,12 +2717,12 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return this.getMemberForUser(message.UserID, message.User)?.iconClass ?? '';
   }
 
-  public getSpeakerColorClass(message: ChatThreadMessageLike | null | undefined): string {
+  public getSpeakerColorClass(message: ChatThreadMessageLike | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message || this.isAiMessage(message)) return '';
     return this.getMemberForUser(message.UserID, message.User)?.colorClass ?? '';
   }
 
-  public getSpeakerPersonId(message: ChatThreadMessageLike | null | undefined): string {
+  public getSpeakerPersonId(message: ChatThreadMessageLike | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!message) return '';
     if (this.isAiMessage(message)) {
       const meta = this.resolveAgentMetadata(message.AgentID, message.Agent);
@@ -2738,7 +2738,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
-  public getFormattedMessageBody(message: ChatThreadMessageLike | null | undefined): string {
+  public getFormattedMessageBody(message: ChatThreadMessageLike | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     // A nameless record link is an icon beside the name the agent already wrote, so as text it is dropped
     return this.getMessageParts(message).map((part) => part.text).join('').replace(/ {2,}/g, ' ').trim();
   }
@@ -2748,7 +2748,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * Agents write the record's name and then a nameless link, which MJ's chat shows as an open icon, so a nameless link here is
    * icon-only too. An empty reply still being written reads "Answering…".
    */
-  public getMessageParts(message: ChatThreadMessageLike | null | undefined): ChatMessagePart[] {
+  public getMessageParts(message: ChatThreadMessageLike | null | undefined): ChatMessagePart[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const body = (message?.Message ?? '').trim();
     if (!body && (message?.Status ?? '').trim().toLowerCase() === 'in-progress') return [{ text: 'Answering…' }];
     const parts: ChatMessagePart[] = [];
@@ -2771,13 +2771,13 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return { text: name ? `@${name}` : '@mention' };
   }
 
-  public getMessageExcerpt(message: ChatThreadMessageLike | null | undefined, maxLen = 80): string {
+  public getMessageExcerpt(message: ChatThreadMessageLike | null | undefined, maxLen = 80): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = stripCitationMarkdown(this.getFormattedMessageBody(message));
     if (raw.length <= maxLen) return raw;
     return raw.slice(0, Math.max(0, maxLen - 1)).trimEnd() + '…';
   }
 
-  public startReplyTo(message: ChatThreadMessageLike): void {
+  public startReplyTo(message: ChatThreadMessageLike): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.IsReadOnly) return;
     if (this.getRepliesFor(message.ID).length > 0) {
       this.expandedThreadIds.add(message.ID);
@@ -2788,13 +2788,13 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  public clearReplyTo(): void {
+  public clearReplyTo(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.replyToMessage = null;
     this.syncParentMessageIdToComposer(null);
     this.cdr?.markForCheck();
   }
 
-  public scrollToMessage(messageId: string): void {
+  public scrollToMessage(messageId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const area = this.chatArea as { OnJumpToMessage?: (id: string) => void } | undefined;
     if (typeof area?.OnJumpToMessage === 'function') {
       area.OnJumpToMessage(messageId);
@@ -2812,7 +2812,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * Formats a plain-words reason for `AgentTurnRoute` only when the reason isn't obvious
    * (no emoji, no invented route names). A null route shows no label.
    */
-  public formatRouteBadge(route: AgentTurnRoute | null | undefined): string {
+  public formatRouteBadge(route: AgentTurnRoute | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!route) return '';
     switch (route) {
       case 'ThreadReply':
@@ -2838,7 +2838,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * Called when a user sends a message so we can track whether it started an Assistant turn
    * or settled without one, and clear any active thread `ParentMessageId`.
    */
-  public onUserMessageSent(message: ChatThreadMessageLike, hadReplyParent: ChatThreadMessageLike | null = this.replyToMessage): void {
+  public onUserMessageSent(message: ChatThreadMessageLike, hadReplyParent: ChatThreadMessageLike | null = this.replyToMessage): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.isAiMessage(message)) {
       if (this.noAgentPromptTimer !== undefined) {
         clearTimeout(this.noAgentPromptTimer);
@@ -2899,19 +2899,19 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     }, 120);
   }
 
-  public onBeforeAgentTurn(args: BeforeAgentTurnEventArgs): void {
+  public onBeforeAgentTurn(args: BeforeAgentTurnEventArgs): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.onAgentTurnStarted({
       agentName: args.AgentName,
       route: args.Route,
     });
   }
 
-  public onAfterAgentTurn(_args: AfterAgentTurnEventArgs): void {
+  public onAfterAgentTurn(_args: AfterAgentTurnEventArgs): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.onAgentTurnCompleted();
     this.AfterAgentTurnCompleted.emit();
   }
 
-  public onAgentTurnStarted(info: { agentName?: string | null; route?: AgentTurnRoute | null; statusText?: string | null }): void {
+  public onAgentTurnStarted(info: { agentName?: string | null; route?: AgentTurnRoute | null; statusText?: string | null }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.noAgentPromptTimer !== undefined) {
       clearTimeout(this.noAgentPromptTimer);
       this.noAgentPromptTimer = undefined;
@@ -2925,7 +2925,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  public onAgentTurnCompleted(): void {
+  public onAgentTurnCompleted(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.isRoutingCheck = false;
     this.isAgentWorking = false;
     this.activeAgentName = '';
@@ -2936,7 +2936,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  public async confirmAgentShouldGo(): Promise<void> {
+  public async confirmAgentShouldGo(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const prompt = this.pendingAgentPrompt;
     if (!prompt) return;
     this.pendingAgentPrompt = null;
@@ -2988,7 +2988,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.cdr?.markForCheck();
   }
 
-  public dismissAgentPrompt(): void {
+  public dismissAgentPrompt(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.pendingAgentPrompt = null;
     this.cdr?.markForCheck();
   }

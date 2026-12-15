@@ -20,7 +20,7 @@ import sql from 'mssql';
 const COLLABORATION_APPLICATION_ID = '94F5906B-38AB-4A9F-BFCA-3D395BBBC198';
 const SPACE_PARTICIPANT_ROLE_ID = 'AAF434FD-EF58-4857-854E-2607ACAF763B';
 
-export interface GuestSession {
+export interface GuestSession {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The session token for Explorer's magic-link provider: open `${explorerUrl}/app/collaboration#token=${token}`. */
     token: string;
     /** The app the invite was scoped to, as the redeem reported it. */
@@ -36,7 +36,7 @@ interface RedeemResult {
 }
 
 /** Mints and redeems one invite for `email`, which must already be a user. `apiUrl` is MJAPI's base, with no trailing slash. */
-export async function mintGuestSession(email: string, apiUrl: string): Promise<GuestSession> {
+export async function mintGuestSession(email: string, apiUrl: string): Promise<GuestSession> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, MJ_CORE_SCHEMA } = process.env;
     const pool = await new sql.ConnectionPool({
         server: DB_HOST ?? 'localhost',

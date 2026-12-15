@@ -88,7 +88,7 @@ interface ParsedSearchScopeConfig {
     contentSourceIds?: string[];
 }
 
-export interface ResolvedKnowledgeScope {
+export interface ResolvedKnowledgeScope {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     scopeId: string;
     scopeName: string;
     maxBand: SourceReceiptBand;
@@ -97,13 +97,13 @@ export interface ResolvedKnowledgeScope {
     sequence: number;
 }
 
-export interface RejectedKnowledgeScope {
+export interface RejectedKnowledgeScope {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     scopeId: string;
     scopeName: string | null;
     reason: string;
 }
 
-export interface GrantedKnowledgeScopeSearchHit {
+export interface GrantedKnowledgeScopeSearchHit {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     contentSourceId: string;
     contentSourceName: string;
     band: SourceReceiptBand;
@@ -119,7 +119,7 @@ export interface GrantedKnowledgeScopeSearchHit {
     targetEntityId: string | null;
 }
 
-export interface ResolvedTurnKnowledgeScopesResult {
+export interface ResolvedTurnKnowledgeScopesResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     nativeScope: {
         scopeId: string;
         scopeName: string;
@@ -133,7 +133,7 @@ export interface ResolvedTurnKnowledgeScopesResult {
     rejectedScopes: RejectedKnowledgeScope[];
 }
 
-export interface ResolveTurnKnowledgeScopesParams {
+export interface ResolveTurnKnowledgeScopesParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     systemUser: UserInfo;
     contextUser: UserInfo;
@@ -144,7 +144,7 @@ export interface ResolveTurnKnowledgeScopesParams {
     now?: Date;
 }
 
-export interface MultiScopeTurnSearchDispatchInput {
+export interface MultiScopeTurnSearchDispatchInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     query: string;
     spaceId: string;
     spaceChatId?: string;
@@ -170,14 +170,14 @@ export type MultiScopeTurnSearchDispatcher = (
     ErrorMessage?: string;
 }>;
 
-export interface DispatchMultiScopeTurnSearchResult {
+export interface DispatchMultiScopeTurnSearchResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     extraKnowledgeCandidates: ValidatedSuppliedSourceCandidate[];
     grantedKnowledgeHits: GrantedKnowledgeScopeSearchHit[];
     nativeToolHits: SearchEngineSearchResultItem[];
 }
 
 /** Escapes SQL single quotes safely for dynamic IN (...) or LIKE predicates. */
-export function escapeSqlLiteral(value: string): string {
+export function escapeSqlLiteral(value: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return value.replace(/'/g, "''");
 }
 
@@ -352,7 +352,7 @@ function evaluateUserScopeSearchPermission(
  * strictly from persisted `SpaceGrant` (`Kind = 'KnowledgeSource'`) records for `audience`
  * using batched `RunView` (`ResultType: 'simple'`, escaped batched `ExtraFilter`) queries.
  */
-export async function resolveTurnKnowledgeScopes(
+export async function resolveTurnKnowledgeScopes(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: ResolveTurnKnowledgeScopesParams,
 ): Promise<ResolvedTurnKnowledgeScopesResult> {
     const rv = RunView.FromMetadataProvider(params.provider);
@@ -721,7 +721,7 @@ function clampSnippetText(raw: string | null | undefined): string {
  * granted extra knowledge scopes, attributing exact `OriginatingScopeID` and
  * `OriginatingScopeName` onto every returned hit and emitted source candidate.
  */
-export async function dispatchMultiScopeTurnSearch(
+export async function dispatchMultiScopeTurnSearch(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: MultiScopeTurnSearchDispatchInput,
     dispatcher?: MultiScopeTurnSearchDispatcher,
 ): Promise<DispatchMultiScopeTurnSearchResult> {

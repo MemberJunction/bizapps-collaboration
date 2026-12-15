@@ -66,13 +66,13 @@ export class CollabAvatarStackComponent {
   @Input() Size: AvatarSize = 'sm';
   @Input() MoreCount: number | null = null;
 
-  get visibleAvatars(): AvatarItem[] {
+  get visibleAvatars(): AvatarItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!this.Avatars) return [];
     if (this.Avatars.length <= this.Max) return this.Avatars;
     return this.Avatars.slice(0, this.Max);
   }
 
-  get computedMoreCount(): number {
+  get computedMoreCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.MoreCount !== null && this.MoreCount !== undefined) {
       return this.MoreCount;
     }

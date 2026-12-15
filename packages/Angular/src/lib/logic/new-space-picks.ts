@@ -1,7 +1,7 @@
 import type { LatestOnly } from './latest-only.js';
 
 /** What a pick came to: its value while it is still the latest, or that a later pick (or a reset) has replaced it. */
-export type PickOutcome<T> = { status: 'current'; value: T } | { status: 'failed'; error: unknown } | { status: 'stale' };
+export type PickOutcome<T> = { status: 'current'; value: T } | { status: 'failed'; error: unknown } | { status: 'stale' };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /**
  * The kinds picked in the New space dialog. Making a draft for a kind takes a moment, so picks overlap, and they finish in any

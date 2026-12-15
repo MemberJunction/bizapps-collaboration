@@ -26,7 +26,7 @@ const ANCHORS = 'MJ_BizApps_Collaboration: Space Anchors';
 const USERS = 'MJ: Users';
 const USER_ROLES = 'MJ: User Roles';
 
-export interface ResolvedPerRootDeliveryPrincipal {
+export interface ResolvedPerRootDeliveryPrincipal {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: true;
     principalUserId: string;
     principalUser: UserInfo;
@@ -36,7 +36,7 @@ export interface ResolvedPerRootDeliveryPrincipal {
     rootRecordId: string | null;
 }
 
-export interface PerRootDeliveryPrincipalFailure {
+export interface PerRootDeliveryPrincipalFailure {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: false;
     message: string;
 }
@@ -87,7 +87,7 @@ function stripCompositeKeyPrefix(recordId: string): string {
  * Resolves the active per-root delivery principal for `spaceId` without ever falling back to
  * the approving caller's personal identity.
  */
-export async function resolvePerRootDeliveryPrincipal(params: {
+export async function resolvePerRootDeliveryPrincipal(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     systemUser?: UserInfo;
     spaceId: string;

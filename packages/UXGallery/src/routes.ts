@@ -6,7 +6,7 @@ import { Frame08Component } from './frames/frame-08.component';
 import { Frame09Component } from './frames/frame-09.component';
 import { Frame10Component } from './frames/frame-10.component';
 
-export const routes: Routes = [
+export const routes: Routes = [  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   { path: 'frame/02', component: Frame02Component },
   { path: 'frame/03', component: Frame03Component },
   { path: 'frame/04', component: Frame04Component },

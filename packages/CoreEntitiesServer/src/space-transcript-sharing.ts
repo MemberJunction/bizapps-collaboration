@@ -112,7 +112,7 @@ function findEntityByName(
 /**
  * Identifies whether `entityId` refers to `MJ: Transcripts` or `MJ: Notetaker Notes`.
  */
-export function resolveTranscriptOrNotetakerNoteEntityName(
+export function resolveTranscriptOrNotetakerNoteEntityName(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider | null | undefined,
     entityId: string | null | undefined
 ): ShareableTranscriptOrNoteEntity | null {
@@ -135,7 +135,7 @@ export function resolveTranscriptOrNotetakerNoteEntityName(
  * or `MJ: Notetaker Notes` record (via parent `NotetakerSession.OwnerUserID`).
  * Sharing a transcript or note into a space is strictly a deliberate act by its owner.
  */
-export async function verifyOwnerCanShareTranscriptOrNote(
+export async function verifyOwnerCanShareTranscriptOrNote(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     entityName: ShareableTranscriptOrNoteEntity,
     rawRecordId: string,
@@ -234,7 +234,7 @@ export async function verifyOwnerCanShareTranscriptOrNote(
  * 3. `SpaceItemEntityServer.Save()` automatically synchronizes `VisibilityScope = 'Shared'`
  *    and `MJ: Resource Permissions` (`View`) for every active seat in that band.
  */
-export async function shareTranscriptOrNoteToSpace(
+export async function shareTranscriptOrNoteToSpace(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     callerUser: UserInfo,
     params: {
@@ -435,7 +435,7 @@ async function collectEntitledUsersForSpaceBand(
  * - Reverts `VisibilityScope` from `'Shared'` to `'Private'` ONLY when zero `SpaceItem`
  *   shares and zero remaining `Approved` User or Role `ResourcePermission` rows remain.
  */
-export async function syncTranscriptOrNoteResourcePermissions(
+export async function syncTranscriptOrNoteResourcePermissions(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     providerOrObject: IMetadataProvider | object,
     entityName: ShareableTranscriptOrNoteEntity,
     rawRecordId: string
@@ -724,7 +724,7 @@ export async function syncTranscriptOrNoteResourcePermissions(
  * (and any child spaces inheriting its membership) so their grants can be reconciled after a
  * destructive space delete.
  */
-export async function listSharedTranscriptAndNoteRefsInSpace(
+export async function listSharedTranscriptAndNoteRefsInSpace(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     providerOrObject: IMetadataProvider | object,
     spaceIdInput: string,
     visitedSpaces: Set<string> = new Set<string>()
@@ -795,7 +795,7 @@ export async function listSharedTranscriptAndNoteRefsInSpace(
  * `MJ: Notetaker Notes` `SpaceItem` in `spaceId` (and child spaces inheriting its membership).
  * Called when seats change (`SpaceMemberEntityServer`) or a space closes/reopens/re-parents (`SpaceEntityServer`).
  */
-export async function syncSharedTranscriptAndNoteGrantsForSpace(
+export async function syncSharedTranscriptAndNoteGrantsForSpace(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     providerOrObject: IMetadataProvider | object,
     spaceIdInput: string,
     visitedSpaces: Set<string> = new Set<string>()

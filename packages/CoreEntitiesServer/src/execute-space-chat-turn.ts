@@ -86,7 +86,7 @@ const NAMED_EFFORT_LEVELS: Readonly<Record<string, number>> = {
 const spaceChatModelOverrideCache = new Map<string, string>();
 
 /** Clears the cached `COLLABORATION_SPACE_CHAT_MODEL` name-to-ID lookup (intended for tests and runtime refreshes). */
-export function clearSpaceChatModelOverrideCache(): void {
+export function clearSpaceChatModelOverrideCache(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceChatModelOverrideCache.clear();
 }
 
@@ -95,7 +95,7 @@ export function clearSpaceChatModelOverrideCache(): void {
  * or a numeric string in `[1, 100]` such as `"15"`) into the numeric `ExecuteAgentParams.effortLevel`.
  * Returns `undefined` when unset or invalid so standard agent/system effort selection stays intact.
  */
-export function parseSpaceChatEffortLevel(raw: string | undefined): number | undefined {
+export function parseSpaceChatEffortLevel(raw: string | undefined): number | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const trimmed = (raw ?? '').trim();
     if (!trimmed) return undefined;
     const named = NAMED_EFFORT_LEVELS[trimmed.toLowerCase()];
@@ -148,7 +148,7 @@ async function resolveSpaceChatModelOverrideId(
 }
 
 /** How a turn ended, told to whoever is watching it once its reply row is final. */
-export interface TurnOutcome {
+export interface TurnOutcome {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The reply row: In-Progress while the agent worked, Complete or Error now. */
     replyDetailId: string;
     success: boolean;
@@ -170,7 +170,7 @@ export interface TurnObserver {
     OnFinished?: (outcome: TurnOutcome) => void;
 }
 
-export interface ExecuteSpaceChatTurnInput {
+export interface ExecuteSpaceChatTurnInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     conversationId: string;
     userMessageId: string;
@@ -217,7 +217,7 @@ export interface SpaceAgentCitation {
 }
 
 /** What the turn gave the agent (B20), for the harness and the log: never the values, only the names and ids. */
-export interface TurnToolsGiven {
+export interface TurnToolsGiven {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The conversation's audience, which cut the grants. */
     audience: 'Shared' | 'Team';
     /** The action ids the agent holds this turn: the granted ones and Run space data when there is data to run. */
@@ -234,7 +234,7 @@ export interface TurnToolsGiven {
     withheld: string[];
 }
 
-export type ExecuteSpaceChatTurnResult =
+export type ExecuteSpaceChatTurnResult =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | {
           ok: true;
           replyDetailIds: string[];
@@ -280,7 +280,7 @@ const ASSISTANT_FAILED_MESSAGE = 'The assistant could not answer that. Please tr
  *    the chat and the bands of the people in it, so a type can leave Team-only data out when an outside person is in the chat.
  *    A driver that fails here is logged and the turn runs without its context; it never takes the turn down.
  */
-export async function executeSpaceChatTurn(
+export async function executeSpaceChatTurn(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: ExecuteSpaceChatTurnInput

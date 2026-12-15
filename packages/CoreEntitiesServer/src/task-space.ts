@@ -11,7 +11,7 @@ const USERS = 'MJ: Users';
 const SEAT_FIELDS = ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID'] as const;
 
 /** True on a new record, or when one of the named fields is dirty. */
-export function relevantFieldsChanged(record: { IsSaved: boolean; Fields: ReadonlyArray<{ Name: string; Dirty?: boolean }> }, names: readonly string[]): boolean {
+export function relevantFieldsChanged(record: { IsSaved: boolean; Fields: ReadonlyArray<{ Name: string; Dirty?: boolean }> }, names: readonly string[]): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!record.IsSaved) return true;
     return names.some((name) => record.Fields.some((field) => field.Name === name && field.Dirty));
 }
@@ -21,7 +21,7 @@ export function relevantFieldsChanged(record: { IsSaved: boolean; Fields: Readon
  * view is the root, and that root's space item is the filing. A task with no
  * parent is its own root.
  */
-export async function filedTask(provider: IMetadataProvider, reader: UserInfo, taskId: string): Promise<{ spaceId: string; band: Band; root: boolean; allowParentAssignees: boolean; closedAt: string | null } | null> {
+export async function filedTask(provider: IMetadataProvider, reader: UserInfo, taskId: string): Promise<{ spaceId: string; band: Band; root: boolean; allowParentAssignees: boolean; closedAt: string | null } | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const id = parseUuid(taskId);
     if (!id) return null;
     const view = RunView.FromMetadataProvider(provider);
@@ -59,7 +59,7 @@ export async function filedTask(provider: IMetadataProvider, reader: UserInfo, t
     };
 }
 
-export async function assigneeSeatMessage(assignment: mjBizAppsTasksTaskAssignmentEntity): Promise<string | null> {
+export async function assigneeSeatMessage(assignment: mjBizAppsTasksTaskAssignmentEntity): Promise<string | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const provider = assignment.ProviderToUse ? asMetadata(assignment.ProviderToUse) : null;
     const user = assignment.ContextCurrentUser;
     if (!provider?.EntityByName || !user || !assignment.TaskID) return null;

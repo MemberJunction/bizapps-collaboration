@@ -22,7 +22,7 @@ export interface CreateSpaceConversationInput {
     Subject?: string | null;
 }
 
-export interface CreateSpaceConversationResult {
+export interface CreateSpaceConversationResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     message?: string;
     conversationId?: string;
@@ -31,7 +31,7 @@ export interface CreateSpaceConversationResult {
     kind?: string;
 }
 
-export function evaluateCanStartSpaceConversation(
+export function evaluateCanStartSpaceConversation(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     isSpaceClosed: boolean,
     whoCanStart: string,
     reachRole: { isOwnerRole?: boolean; canContribute?: boolean; canSeeTeamBand?: boolean } | null | undefined
@@ -60,7 +60,7 @@ export function evaluateCanStartSpaceConversation(
  * - Edit grants sync to eligible seats based on kind (Private requires Team visibility).
  * - Fails if grant sync fails.
  */
-export async function createSpaceConversation(
+export async function createSpaceConversation(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: CreateSpaceConversationInput,

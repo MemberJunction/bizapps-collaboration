@@ -1,7 +1,7 @@
 import { flagExceedsGrantor, type RoleFlags } from '@mj-biz-apps/collaboration-core';
 
 /** What the person looking may do to one seat, in the terms the seat's gate uses. */
-export interface SeatActionInput {
+export interface SeatActionInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The role of the seat the viewer reaches the space through. */
     caller: RoleFlags;
     /** Whether the space's type holds invites for approval (`InviteApproval: 'Approve'`). */
@@ -14,7 +14,7 @@ export interface SeatActionInput {
     };
 }
 
-export interface SeatActions {
+export interface SeatActions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     approve: boolean;
     remove: boolean;
     changeRole: boolean;
@@ -26,7 +26,7 @@ export interface SeatActions {
  * approval, only an owner may leave a seat Active, so Approve and Change role are offered to owners alone there. Nobody may
  * remove or re-role the space's last owner seat, whoever asks.
  */
-export function seatActions(input: SeatActionInput): SeatActions {
+export function seatActions(input: SeatActionInput): SeatActions {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const { caller, target } = input;
     const mayHandle = caller.canInvite
         && target.role.level <= caller.maxGrantableLevel

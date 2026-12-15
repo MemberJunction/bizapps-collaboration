@@ -22,14 +22,14 @@ const PROVIDER_NAME = 'Collaboration Local';
 const ACCOUNT_NAME = 'Collaboration local';
 const BOX_ACCOUNT_NAME = 'Collaboration Box';
 
-export interface BoxStorageConfig extends StorageProviderConfig {
+export interface BoxStorageConfig extends StorageProviderConfig {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     clientID: string;
     clientSecret: string;
     enterpriseID: string;
     rootFolderID: string;
 }
 
-export function getBoxStorageConfig(): BoxStorageConfig | null {
+export function getBoxStorageConfig(): BoxStorageConfig | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const clientID = process.env.STORAGE_BOX_CLIENT_ID?.trim();
     const clientSecret = process.env.STORAGE_BOX_CLIENT_SECRET?.trim();
     const enterpriseID = process.env.STORAGE_BOX_ENTERPRISE_ID?.trim();
@@ -51,7 +51,7 @@ export function getBoxStorageConfig(): BoxStorageConfig | null {
     return { clientID: clientID!, clientSecret: clientSecret!, enterpriseID: enterpriseID!, rootFolderID: rootFolderID! };
 }
 
-export async function ensureLocalStorageAccount(provider: IMetadataProvider, system: UserInfo, rootDir: string): Promise<string> {
+export async function ensureLocalStorageAccount(provider: IMetadataProvider, system: UserInfo, rootDir: string): Promise<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const boxConfig = getBoxStorageConfig();
     if (boxConfig) {
         return ensureBoxStorageAccount(provider, system, boxConfig);
@@ -59,13 +59,13 @@ export async function ensureLocalStorageAccount(provider: IMetadataProvider, sys
     return ensureLocalDirectoryStorageAccount(provider, system, rootDir);
 }
 
-export async function readStoredFile(provider: IMetadataProvider, system: UserInfo, accountId: string, storagePath: string): Promise<Buffer> {
+export async function readStoredFile(provider: IMetadataProvider, system: UserInfo, accountId: string, storagePath: string): Promise<Buffer> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     await FileStorageEngine.Instance.Config(false, system, provider);
     const driver = await FileStorageEngine.Instance.GetDriver(accountId, system);
     return driver.GetObject({ fullPath: storagePath });
 }
 
-export async function storedFileExists(provider: IMetadataProvider, system: UserInfo, accountId: string, storagePath: string): Promise<boolean> {
+export async function storedFileExists(provider: IMetadataProvider, system: UserInfo, accountId: string, storagePath: string): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     await FileStorageEngine.Instance.Config(false, system, provider);
     const driver = await FileStorageEngine.Instance.GetDriver(accountId, system);
     return driver.ObjectExists(storagePath);

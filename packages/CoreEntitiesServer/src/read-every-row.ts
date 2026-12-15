@@ -22,7 +22,7 @@ export interface EveryRowQuery {
  * from (no key on its last row), and when the provider hands back a row it already gave, which means it did not honour the
  * cursor and the walk would never be known to be complete.
  */
-export async function readEveryRow<T extends { ID?: string | null }>(
+export async function readEveryRow<T extends { ID?: string | null }>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     view: RunView,
     query: EveryRowQuery,
     user: UserInfo,

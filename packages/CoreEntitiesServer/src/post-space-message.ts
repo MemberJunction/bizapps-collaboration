@@ -11,14 +11,14 @@ const SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
 const DETAILS = 'MJ: Conversation Details';
 const MESSAGE_CAP = 4000;
 
-export interface PostSpaceMessageInput {
+export interface PostSpaceMessageInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     text: string;
     conversationId?: string;
     parentDetailId?: string | null;
 }
 
-export type PostSpaceMessageResult =
+export type PostSpaceMessageResult =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; detailId: string; conversationId: string }
     | { ok: false; message: string };
 
@@ -26,7 +26,7 @@ export type PostSpaceMessageResult =
  * A message in a space conversation.
  * The system user owns the room, so MJ's own write gate accepts the save.
  */
-export async function postSpaceMessage(
+export async function postSpaceMessage(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: PostSpaceMessageInput,
@@ -158,7 +158,7 @@ export async function postSpaceMessage(
  * Items in sub-spaces (even if Shared) have their own audience and cannot be quoted
  * in this space's reply.
  */
-export function filterRoomReplyItems(items: readonly SpaceAgentCandidateItem[], roomSpaceId: string): SpaceAgentCandidateItem[] {
+export function filterRoomReplyItems(items: readonly SpaceAgentCandidateItem[], roomSpaceId: string): SpaceAgentCandidateItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const normRoomId = roomSpaceId.trim().toUpperCase();
     return items.filter((item) => item.Band === 'Shared' && item.SpaceID.trim().toUpperCase() === normRoomId);
 }

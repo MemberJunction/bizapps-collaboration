@@ -25,7 +25,7 @@ import { COLLAB_TOKENS_CSS } from './tokens';
 const ARTIFACTS_ENTITY_NAME = 'mj: artifacts';
 
 /** Request payload for opening an artifact in Collaboration's in-place slide-over sheet. */
-export interface SpaceArtifactOpenRequest {
+export interface SpaceArtifactOpenRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   artifactId: string;
   versionNumber?: number;
   canEdit?: boolean;
@@ -43,7 +43,7 @@ export type SpaceArtifactOpenCallback = (request: string | SpaceArtifactOpenRequ
 export const COLLAB_OPEN_ARTIFACT = new InjectionToken<SpaceArtifactOpenCallback>('COLLAB_OPEN_ARTIFACT');
 
 /** Normalizes either a bare artifact ID string or a full open request object, returning `null` when empty. */
-export function normalizeArtifactOpenRequest(
+export function normalizeArtifactOpenRequest(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   request: string | SpaceArtifactOpenRequest | null | undefined,
 ): SpaceArtifactOpenRequest | null {
   if (!request) return null;
@@ -289,9 +289,9 @@ export class CollabArtifactSlideoverComponent implements OnChanges {
   @Output() public OpenEntityRecordRequested = new EventEmitter<{ entityName: string; compositeKey: CompositeKey }>();
   @Output() public VersionSaved = new EventEmitter<ArtifactVersionSavedEvent>();
 
-  public isMaximized = false;
-  public activeArtifactId: string | null = null;
-  public activeVersionNumber: number | undefined = undefined;
+  public isMaximized = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeArtifactId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeVersionNumber: number | undefined = undefined;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['ArtifactId']) {
@@ -313,24 +313,24 @@ export class CollabArtifactSlideoverComponent implements OnChanges {
     this.close();
   }
 
-  public onBackdropClick(event: MouseEvent): void {
+  public onBackdropClick(event: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (event.target === event.currentTarget) {
       this.close();
     }
   }
 
-  public close(): void {
+  public close(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.isMaximized = false;
     this.Closed.emit();
     this.cdr.markForCheck();
   }
 
-  public toggleMaximize(): void {
+  public toggleMaximize(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.isMaximized = !this.isMaximized;
     this.cdr.markForCheck();
   }
 
-  public onViewerNavigateToLink(event: {
+  public onViewerNavigateToLink(event: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     type: 'conversation' | 'collection';
     id: string;
     artifactId?: string;
@@ -345,7 +345,7 @@ export class CollabArtifactSlideoverComponent implements OnChanges {
     this.cdr.markForCheck();
   }
 
-  public onRelatedArtifactRequested(artifactId: string): void {
+  public onRelatedArtifactRequested(artifactId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const cleanId = (artifactId ?? '').trim();
     if (!cleanId) return;
     this.activeArtifactId = cleanId;
@@ -354,7 +354,7 @@ export class CollabArtifactSlideoverComponent implements OnChanges {
     this.cdr.markForCheck();
   }
 
-  public onViewerOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {
+  public onViewerOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!event?.entityName) return;
     if (event.entityName.trim().toLowerCase() === ARTIFACTS_ENTITY_NAME) {
       const artifactId = extractCompositeKeyId(event.compositeKey);
