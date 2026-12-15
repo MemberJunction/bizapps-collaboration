@@ -987,6 +987,21 @@ const checks: NamedCheck[] = [
                 created.unshift(root.ID);
                 Assert(SameID(await storedOrganization(root.ID), MERIDIAN_ORG_ID), 'The root is stored with Meridian as its organization');
 
+                // Ada, of Meridian, takes the owner seat of her root: opening a sub-space and changing the space both need it, and the
+                // organization rules below are judged after that right.
+                const seatFor = async (roleId: string, band: 'Team' | 'Shared', userId: string = bea.ID) => {
+                    const seat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada);
+                    seat.NewRecord();
+                    seat.SpaceID = root.ID;
+                    seat.UserID = userId;
+                    seat.SpaceRoleTypeID = roleId;
+                    seat.Band = band;
+                    seat.Status = 'Active';
+                    return seat;
+                };
+                const ownerSeat = await seatFor(owner!, 'Team', ada.ID);
+                Assert(await ownerSeat.Save(), `Ada, of Meridian, takes the owner seat of her Meridian space: ${ownerSeat.LatestResult?.CompleteMessage ?? ''}`);
+
                 // 2. A sub-space belongs to its parent's organization
                 await refusedSave(
                     await newSpace(ada, 'Child-Northstar', root.ID, NORTHSTAR_ORG_ID),
@@ -1012,20 +1027,7 @@ const checks: NamedCheck[] = [
                 Assert((cleared.LatestResult?.CompleteMessage ?? '').includes(doesNotChange), `The refusal names the rule: ${cleared.LatestResult?.CompleteMessage ?? ''}`);
                 Assert(SameID(await storedOrganization(root.ID), MERIDIAN_ORG_ID), 'The root still belongs to Meridian');
 
-                // 4. Ada, of Meridian, holds a Team seat. Bea, of Northstar, is an outsider in a Meridian space: no seat that sees the
-                //    Team band, a Shared-band seat is fine
-                const seatFor = async (roleId: string, band: 'Team' | 'Shared', userId: string = bea.ID) => {
-                    const seat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada);
-                    seat.NewRecord();
-                    seat.SpaceID = root.ID;
-                    seat.UserID = userId;
-                    seat.SpaceRoleTypeID = roleId;
-                    seat.Band = band;
-                    seat.Status = 'Active';
-                    return seat;
-                };
-                const ownerSeat = await seatFor(owner!, 'Team', ada.ID);
-                Assert(await ownerSeat.Save(), `Ada, of Meridian, takes the owner seat of her Meridian space: ${ownerSeat.LatestResult?.CompleteMessage ?? ''}`);
+                // 4. Bea, of Northstar, is an outsider in a Meridian space: no seat that sees the Team band, a Shared-band seat is fine
                 const teamSeat = await seatFor(member!, 'Team');
                 Assert(!(await teamSeat.Save()), 'Seating Bea, of Northstar, as a Member of a Meridian space must be refused');
                 const whySeat = teamSeat.LatestResult?.CompleteMessage ?? '';
