@@ -4,6 +4,7 @@
   "version": "6.3.0-edge.1",
   "description": "BizApps Collaboration — shared spaces for collaborative team and outside work.",
   "license": "BUSL-1.1",
+  "packageManager": "pnpm@10.34.10",
   "devDependencies": {
     "@memberjunction/cli": "6.3.0-edge.4",
     "@memberjunction/core": "6.3.0-edge.4",
