@@ -1294,9 +1294,33 @@ export async function loadSpaceMeetingCards(
                 background: var(--mj-bg-surface-card);
             }
             @media (max-width: 768px) {
+                .meetings-tab {
+                    padding: 12px;
+                }
+                .search-wrap {
+                    margin-left: 0;
+                    max-width: 100%;
+                    flex: 1 1 100%;
+                }
+                .seg-group {
+                    width: 100%;
+                    overflow-x: auto;
+                }
+                .seg-btn {
+                    flex: 1 0 auto;
+                }
+                .band-filter {
+                    flex-wrap: wrap;
+                }
                 .mjc-meeting-sheet {
                     width: 100vw;
                     border-left: none;
+                }
+                .drawer-topbar {
+                    padding: 10px 12px;
+                }
+                .drawer-body {
+                    padding: 12px 12px 24px;
                 }
                 .form-row {
                     grid-template-columns: 1fr;

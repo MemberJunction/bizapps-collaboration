@@ -280,6 +280,55 @@ function normalizeWbsKindLabel(kind: string | null | undefined): TaskWbsKindLabe
         border-radius: 8px;
         padding: 12px;
       }
+
+      @media (max-width: 768px) {
+        .work-container {
+          padding: 14px;
+          gap: 14px;
+        }
+        .work-stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .stat-card {
+          padding: 12px 14px;
+          min-width: 0;
+        }
+        .search-box {
+          flex: 1 1 100%;
+          min-width: 0;
+        }
+        .search-input {
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .filter-group {
+          flex-wrap: wrap;
+        }
+        .spacer {
+          display: none;
+        }
+        .add-task-row {
+          flex-wrap: wrap;
+          padding: 10px 12px;
+          gap: 8px;
+        }
+        .new-task-input {
+          flex: 1 1 100%;
+          min-width: 0;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .new-task-select {
+          flex: 1 1 100%;
+          min-width: 0;
+          width: 100%;
+        }
+        .tasks-table-card {
+          overflow-x: auto;
+          padding: 8px;
+        }
+      }
     `,
   ],
 })

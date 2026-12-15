@@ -209,6 +209,12 @@ export function formatNotePreviewText(body: string | null | undefined): string {
     .callout.error { background: var(--mj-status-error-bg); color: var(--mj-status-error-text); }
     .confirm { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--mj-bg-surface-sunken); border: 1px dashed var(--mj-border-default); display: flex; flex-direction: column; gap: 6px; }
     .confirm-row { display: flex; gap: 8px; margin-top: 4px; }
+    @media (max-width: 640px) {
+      .notes { padding: 12px; }
+      .notes-head { flex-wrap: wrap; }
+      .note-h { flex-wrap: wrap; }
+      .confirm-row { flex-wrap: wrap; }
+    }
   `],
 })
 export class CollabSpaceNotesComponent implements OnInit {
