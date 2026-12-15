@@ -8,6 +8,47 @@ import type { Band, MemberSnapshot } from './rules.ts';
 
 export type ApprovalTaskStatus = 'Open' | 'InProgress' | 'Completed' | 'Cancelled' | 'Blocked';
 
+/**
+ * Audience routing band for approval tasks and governed flow decisions:
+ * - `'Team'`: visible and actionable only by internal Team-band staff (`canSeeTeamBand`).
+ * - `'Shared'`: visible to Shared-band participants; approving governed flows still requires
+ *   explicit authorized signatory authority (`canApproveGovernedFlows`, owner, or admin).
+ * - `'Tiered'`: visible on Shared band, requiring either an authorized client signatory or
+ *   internal Team promote authority (`canSeeTeamBand && canPromoteBand`).
+ */
+export type ApprovalAudienceBand = 'Team' | 'Shared' | 'Tiered';
+
+export interface AuthorizedSignatoryCapabilities {
+    readonly canApproveGovernedFlows: boolean;
+    readonly canManageGovernanceGates: boolean;
+}
+
+export interface GovernedApprovalAuthorityInput {
+    readonly callerUserId: string | null | undefined;
+    readonly callerReach: MemberSnapshot | null;
+    readonly isAdmin: boolean;
+    readonly isSpaceOwner: boolean;
+    readonly spaceReadOnly: boolean;
+    readonly audienceBand: ApprovalAudienceBand;
+    readonly requiresSignatory?: boolean;
+}
+
+export type GovernedApprovalAuthorityVerdict =
+    | { readonly allowed: true; readonly authoritySource: 'Admin' | 'SpaceOwner' | 'AuthorizedSignatory' | 'TeamPromoter' }
+    | { readonly allowed: false; readonly code: 'UNAUTHORIZED' | 'PRIVACY_DENIED' | 'READ_ONLY' | 'SIGNATORY_REQUIRED'; readonly reason: string };
+
+export interface GovernanceGateMutationInput {
+    readonly callerUserId: string | null | undefined;
+    readonly callerReach: MemberSnapshot | null;
+    readonly isAdmin: boolean;
+    readonly isSpaceOwner: boolean;
+    readonly spaceReadOnly: boolean;
+}
+
+export type GovernanceGateMutationVerdict =
+    | { readonly allowed: true; readonly authoritySource: 'Admin' | 'SpaceOwner' | 'GovernanceGateManager' }
+    | { readonly allowed: false; readonly code: 'UNAUTHORIZED' | 'READ_ONLY' | 'SIGNATORY_REQUIRED'; readonly reason: string };
+
 export interface DraftVisibilityDecision {
     allowed: boolean;
     reason: string;
@@ -38,6 +79,7 @@ export function evaluateDraftApprovalTaskVisibility(input: {
     callerReach: MemberSnapshot | null;
     itemBand: Band;
     isAdmin: boolean;
+    approvalAudienceBand?: ApprovalAudienceBand;
 }): DraftVisibilityDecision {
     if (input.isAdmin) {
         return { allowed: true, reason: 'Caller holds space administration authorization.' };
@@ -45,13 +87,98 @@ export function evaluateDraftApprovalTaskVisibility(input: {
     if (!input.callerReach) {
         return { allowed: false, reason: 'Access denied: caller does not hold an active seat reaching this space.' };
     }
-    if (input.itemBand === 'Team' && !input.callerReach.role.canSeeTeamBand) {
+    const effectiveAudience: ApprovalAudienceBand = input.approvalAudienceBand ?? (input.itemBand === 'Team' ? 'Team' : 'Shared');
+    if ((effectiveAudience === 'Team' || input.itemBand === 'Team') && effectiveAudience === 'Team' && !input.callerReach.role.canSeeTeamBand) {
         return {
             allowed: false,
             reason: 'Access denied: Team-band draft approval tasks and draft payloads are private to Team members prior to promotion.',
         };
     }
-    return { allowed: true, reason: `Caller reach permits ${input.itemBand}-band visibility.` };
+    return { allowed: true, reason: `Caller reach permits ${effectiveAudience}-band approval visibility.` };
+}
+
+/**
+ * Evaluates whether a caller may approve or reject a governed operational flow decision
+ * routed to `audienceBand` (`Team | Shared | Tiered`).
+ * Non-signatory Shared-band employees can read Shared items but are strictly refused
+ * from approving governed flows unless they hold `canApproveGovernedFlows`, owner, or admin rights.
+ */
+export function evaluateGovernedApprovalAuthority(input: GovernedApprovalAuthorityInput): GovernedApprovalAuthorityVerdict {
+    if (!input.callerUserId || !input.callerUserId.trim()) {
+        return { allowed: false, code: 'UNAUTHORIZED', reason: 'Approval refused: signed-in caller is required.' };
+    }
+    if (input.spaceReadOnly) {
+        return { allowed: false, code: 'READ_ONLY', reason: 'Approval refused: space is read-only or closed.' };
+    }
+    if (input.isAdmin) {
+        return { allowed: true, authoritySource: 'Admin' };
+    }
+    if (!input.callerReach) {
+        return { allowed: false, code: 'PRIVACY_DENIED', reason: 'Approval refused: caller does not hold an active seat reaching this space.' };
+    }
+    if (input.audienceBand === 'Team') {
+        if (!input.callerReach.role.canSeeTeamBand) {
+            return {
+                allowed: false,
+                code: 'PRIVACY_DENIED',
+                reason: 'Approval refused: Team-band approval decisions are restricted to Team members.',
+            };
+        }
+        if (input.isSpaceOwner) {
+            return { allowed: true, authoritySource: 'SpaceOwner' };
+        }
+        if (input.callerReach.role.canApproveGovernedFlows) {
+            return { allowed: true, authoritySource: 'AuthorizedSignatory' };
+        }
+        if (!input.requiresSignatory && input.callerReach.role.canPromoteBand) {
+            return { allowed: true, authoritySource: 'TeamPromoter' };
+        }
+        return {
+            allowed: false,
+            code: 'SIGNATORY_REQUIRED',
+            reason: 'Approval refused: caller lacks authorized signatory or Team approval authority.',
+        };
+    }
+    if (input.isSpaceOwner) {
+        return { allowed: true, authoritySource: 'SpaceOwner' };
+    }
+    if (input.callerReach.role.canApproveGovernedFlows) {
+        return { allowed: true, authoritySource: 'AuthorizedSignatory' };
+    }
+    if (input.audienceBand === 'Tiered' && input.callerReach.role.canSeeTeamBand && input.callerReach.role.canPromoteBand) {
+        return { allowed: true, authoritySource: 'TeamPromoter' };
+    }
+    return {
+        allowed: false,
+        code: 'SIGNATORY_REQUIRED',
+        reason: `Approval refused: ${input.audienceBand}-band governed flow decisions require an authorized signatory (CanApproveGovernedFlows).`,
+    };
+}
+
+/**
+ * Evaluates whether a caller may mutate governance gates, autonomy presets, or per-flow policies.
+ */
+export function evaluateGovernanceGateMutationAuthority(input: GovernanceGateMutationInput): GovernanceGateMutationVerdict {
+    if (!input.callerUserId || !input.callerUserId.trim()) {
+        return { allowed: false, code: 'UNAUTHORIZED', reason: 'Gate update refused: signed-in caller is required.' };
+    }
+    if (input.spaceReadOnly) {
+        return { allowed: false, code: 'READ_ONLY', reason: 'Gate update refused: space is read-only or closed.' };
+    }
+    if (input.isAdmin) {
+        return { allowed: true, authoritySource: 'Admin' };
+    }
+    if (input.isSpaceOwner) {
+        return { allowed: true, authoritySource: 'SpaceOwner' };
+    }
+    if (input.callerReach?.role.canManageGovernanceGates) {
+        return { allowed: true, authoritySource: 'GovernanceGateManager' };
+    }
+    return {
+        allowed: false,
+        code: 'SIGNATORY_REQUIRED',
+        reason: 'Gate update refused: modifying governance gates requires CanManageGovernanceGates, space owner, or admin authority.',
+    };
 }
 
 /**
