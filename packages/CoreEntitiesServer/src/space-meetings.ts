@@ -1,4 +1,5 @@
 import { type IMetadataProvider, LogError, RunView, type UserInfo } from '@memberjunction/core';
+import type { MJAccessControlRuleEntity } from '@memberjunction/core-entities';
 import { RegisterClassEx } from '@memberjunction/global';
 import {
     type AgendaItem,
@@ -622,73 +623,132 @@ export async function createSpaceMeeting(
         };
     }
 
-    const link = await provider.GetEntityObject<mjBizAppsTasksMeetingLinkEntity>(
-        'MJ_BizApps_Tasks: Meeting Links',
+    // Under bizapps-tasks v7.0+, Developer/Integration roles have CanRead=0 on Meetings so
+    // `system` is filtered by `Tasks: Visible Meetings` RLS when MeetingLinkEntityServer loads
+    // the new meeting (whose organizer is `user`, not `system`). Grant a transient user-scoped
+    // AccessControlRule to `system` while linking/filing and delete it in `finally` so zero
+    // residual system access remains.
+    const transientAcl = await grantTransientSystemMeetingAccess(
+        provider,
+        system,
+        meetingsInfo.ID,
+        meeting.ID
+    );
+
+    try {
+        const link = await provider.GetEntityObject<mjBizAppsTasksMeetingLinkEntity>(
+            'MJ_BizApps_Tasks: Meeting Links',
+            system
+        );
+        link.NewRecord();
+        link.MeetingID = meeting.ID;
+        link.EntityID = spacesInfo.ID || COLLABORATION_SPACES_ENTITY_ID;
+        link.RecordID = spaceId;
+        link.Description = 'Space';
+
+        if (!(await link.Save()) || !link.ID) {
+            await removeUnfiledMeeting(provider, system, meeting.ID);
+            return {
+                ok: false,
+                message:
+                    link.LatestResult?.CompleteMessage ??
+                    'Meeting scheduling refused: the meeting link could not be saved.',
+            };
+        }
+
+        const item = await provider.GetEntityObject<SpaceItemEntityServer>(
+            'MJ_BizApps_Collaboration: Space Items',
+            user
+        );
+        vouchStoredFile(item);
+        let itemSaved = false;
+        let itemRefusalMessage: string | undefined;
+        try {
+            item.NewRecord();
+            item.SpaceID = spaceId;
+            item.EntityID = meetingsInfo.ID;
+            item.RecordID = meeting.ID;
+            item.Band = band;
+            itemSaved = await item.Save();
+            if (!itemSaved) {
+                itemRefusalMessage = item.LatestResult?.CompleteMessage;
+            }
+        } finally {
+            releaseStoredFile(item);
+        }
+
+        if (!itemSaved || !item.ID) {
+            try {
+                await link.Delete();
+            } catch (linkDelErr) {
+                LogError(
+                    `createSpaceMeeting link cleanup failed for meeting ${meeting.ID}: ${
+                        linkDelErr instanceof Error ? linkDelErr.message : String(linkDelErr)
+                    }`
+                );
+            }
+            await removeUnfiledMeeting(provider, system, meeting.ID);
+            return {
+                ok: false,
+                message:
+                    itemRefusalMessage ??
+                    'Meeting scheduling refused: the space item could not be saved.',
+            };
+        }
+
+        return {
+            ok: true,
+            meetingId: meeting.ID,
+            linkId: link.ID,
+            itemId: item.ID,
+            band,
+        };
+    } finally {
+        if (transientAcl) {
+            try {
+                await transientAcl.Delete();
+            } catch (aclErr) {
+                LogError(
+                    `createSpaceMeeting transient ACL cleanup failed for meeting ${meeting.ID}: ${
+                        aclErr instanceof Error ? aclErr.message : String(aclErr)
+                    }`
+                );
+            }
+        }
+    }
+}
+
+/**
+ * Grants a short-lived `MJ: Access Control Rules` row for `system` on a newly created meeting
+ * so server-side `MeetingLink` validation and rollback cleanup pass `Tasks: Visible Meetings` RLS.
+ */
+async function grantTransientSystemMeetingAccess(
+    provider: IMetadataProvider,
+    system: UserInfo,
+    meetingsEntityId: string,
+    meetingId: string
+): Promise<MJAccessControlRuleEntity | null> {
+    if (!provider.EntityByName('MJ: Access Control Rules')) {
+        return null;
+    }
+    const rule = await provider.GetEntityObject<MJAccessControlRuleEntity>(
+        'MJ: Access Control Rules',
         system
     );
-    link.NewRecord();
-    link.MeetingID = meeting.ID;
-    link.EntityID = spacesInfo.ID || COLLABORATION_SPACES_ENTITY_ID;
-    link.RecordID = spaceId;
-    link.Description = 'Space';
-
-    if (!(await link.Save()) || !link.ID) {
-        await removeUnfiledMeeting(provider, system, meeting.ID);
-        return {
-            ok: false,
-            message:
-                link.LatestResult?.CompleteMessage ??
-                'Meeting scheduling refused: the meeting link could not be saved.',
-        };
-    }
-
-    const item = await provider.GetEntityObject<SpaceItemEntityServer>(
-        'MJ_BizApps_Collaboration: Space Items',
-        user
-    );
-    vouchStoredFile(item);
-    let itemSaved = false;
-    let itemRefusalMessage: string | undefined;
-    try {
-        item.NewRecord();
-        item.SpaceID = spaceId;
-        item.EntityID = meetingsInfo.ID;
-        item.RecordID = meeting.ID;
-        item.Band = band;
-        itemSaved = await item.Save();
-        if (!itemSaved) {
-            itemRefusalMessage = item.LatestResult?.CompleteMessage;
-        }
-    } finally {
-        releaseStoredFile(item);
-    }
-
-    if (!itemSaved || !item.ID) {
-        try {
-            await link.Delete();
-        } catch (linkDelErr) {
-            LogError(
-                `createSpaceMeeting link cleanup failed for meeting ${meeting.ID}: ${
-                    linkDelErr instanceof Error ? linkDelErr.message : String(linkDelErr)
-                }`
-            );
-        }
-        await removeUnfiledMeeting(provider, system, meeting.ID);
-        return {
-            ok: false,
-            message:
-                itemRefusalMessage ??
-                'Meeting scheduling refused: the space item could not be saved.',
-        };
-    }
-
-    return {
-        ok: true,
-        meetingId: meeting.ID,
-        linkId: link.ID,
-        itemId: item.ID,
-        band,
-    };
+    if (!rule) return null;
+    rule.NewRecord();
+    rule.EntityID = meetingsEntityId;
+    rule.RecordID = meetingId;
+    rule.GranteeType = 'User';
+    rule.GranteeID = system.ID;
+    rule.CanRead = true;
+    rule.CanCreate = false;
+    rule.CanUpdate = true;
+    rule.CanDelete = true;
+    rule.CanShare = false;
+    rule.GrantedByUserID = system.ID;
+    const saved = await rule.Save();
+    return saved ? rule : null;
 }
 
 /**

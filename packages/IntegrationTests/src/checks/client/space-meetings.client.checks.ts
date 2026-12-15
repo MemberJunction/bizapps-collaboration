@@ -135,7 +135,7 @@ const checks: NamedCheck[] = [
                 );
 
                 // Verify invited Space Participant (Casey) can save their own RSVP response over the wire
-                const caseyInvite = await ctx.Provider.GetEntityObject(MEETING_ATTENDEE_ENTITY, ctx.User);
+                const caseyInvite = await ada.Provider.GetEntityObject(MEETING_ATTENDEE_ENTITY, ada.User);
                 caseyInvite.NewRecord();
                 caseyInvite.Set('MeetingID', meetingId);
                 caseyInvite.Set('UserID', casey.User.ID);
@@ -152,11 +152,11 @@ const checks: NamedCheck[] = [
                 Assert(await caseyRsvpRow.Save(), `Casey saves own RSVP ResponseStatus=Accepted over the wire: ${caseyRsvpRow.LatestResult?.CompleteMessage ?? ''}`);
 
                 const [rsvpCheck] = await FindRows<{ ResponseStatus: string }>(
-                    ctx,
+                    asPersona(ctx, ada),
                     MEETING_ATTENDEE_ENTITY,
                     `ID = '${caseyAttendeeId}'`,
                     ['ResponseStatus'],
-                    undefined,
+                    ada.User,
                     { BypassCache: true },
                 );
                 Assert(rsvpCheck?.ResponseStatus === 'Accepted', `Casey RSVP persisted as Accepted (got ${rsvpCheck?.ResponseStatus})`);
