@@ -718,15 +718,11 @@ export async function decideAndPromoteSpaceDraft(params: {
         approverPersonId,
     );
 
-    // Execute atomic promotion using TransactionGroup when supported by provider
-    const tg: TransactionGroupBase | null =
-        typeof params.provider.CreateTransactionGroup === 'function'
-            ? await params.provider.CreateTransactionGroup()
-            : null;
-
-    // Record the TaskDecision under `params.approverUser` (never `system`) so bizapps-tasks'
-    // `TaskDecisionEntityServer` validates the human approver's identity, active assignment,
-    // and PreventSelfApproval rules.
+    // Record and commit the TaskDecision FIRST under `params.approverUser` (never `system`) so:
+    // 1. bizapps-tasks' `TaskDecisionEntityServer` validates the human approver's identity, active
+    //    assignment, and PreventSelfApproval rules; and
+    // 2. the standing approving TaskDecision is persisted in the DB before `TaskEntityServer`
+    //    validates `task.Status = 'Completed'` (ApprovalStatusChangeRefusal checks DecidedStatus).
     const decisionRec = await params.provider.GetEntityObject<mjBizAppsTasksTaskDecisionEntity>(
         TASK_DECISIONS_ENTITY,
         params.approverUser,
@@ -738,6 +734,42 @@ export async function decideAndPromoteSpaceDraft(params: {
     if (approverPersonId) decisionRec.DecidedByPersonID = approverPersonId;
     decisionRec.DecisionNotes = params.decisionNotes?.trim() || 'Approved for Shared band promotion';
 
+    if (!(await decisionRec.Save())) {
+        return {
+            ok: false,
+            code: 'FAILED',
+            message: decisionRec.LatestResult?.CompleteMessage ?? 'Failed to save approval TaskDecision.',
+        };
+    }
+
+    const rollbackDecision = async (): Promise<void> => {
+        try {
+            if (decisionRec.ID) {
+                const sysDecision = await params.provider.GetEntityObject<mjBizAppsTasksTaskDecisionEntity>(
+                    TASK_DECISIONS_ENTITY,
+                    system,
+                );
+                if (typeof sysDecision.Load === 'function' && (await sysDecision.Load(decisionRec.ID))) {
+                    await sysDecision.Delete();
+                    return;
+                }
+            }
+            await decisionRec.Delete();
+        } catch (delErr) {
+            LogError(
+                `decideAndPromoteSpaceDraft: failed to roll back TaskDecision ${decisionRec.ID}: ${
+                    delErr instanceof Error ? delErr.message : String(delErr)
+                }`,
+            );
+        }
+    };
+
+    // Execute atomic task completion + Shared band promotion + activity using TransactionGroup when supported
+    const tg: TransactionGroupBase | null =
+        typeof params.provider.CreateTransactionGroup === 'function'
+            ? await params.provider.CreateTransactionGroup()
+            : null;
+
     task.Status = 'Completed';
     task.CompletedAt = new Date();
     task.CompletionNotes = `Approved by ${params.approverUser.ID}; promoted under delivery principal ${principalOutcome.principalUserId}.`;
@@ -747,6 +779,7 @@ export async function decideAndPromoteSpaceDraft(params: {
         principalOutcome.principalUser,
     );
     if (!(await promotedItem.Load(draftSpaceItemId))) {
+        await rollbackDecision();
         return { ok: false, code: 'NOT_FOUND', message: `Draft item ${draftSpaceItemId} could not be loaded under delivery principal.` };
     }
     vouchStoredFile(promotedItem);
@@ -761,43 +794,39 @@ export async function decideAndPromoteSpaceDraft(params: {
 
     const promotedAt = new Date();
     if (tg) {
-        decisionRec.TransactionGroup = tg;
         task.TransactionGroup = tg;
         promotedItem.TransactionGroup = tg;
         activity.TransactionGroup = tg;
-        if (!(await decisionRec.Save())) {
-            return { ok: false, code: 'FAILED', message: decisionRec.LatestResult?.CompleteMessage ?? 'Failed to save approval TaskDecision.' };
-        }
         if (!(await task.Save())) {
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: task.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: promotedItem.LatestResult?.CompleteMessage ?? 'Failed to promote draft item to Shared band.' };
         }
         if (!(await activity.Save())) {
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: activity.LatestResult?.CompleteMessage ?? 'Failed to record approval TaskActivity.' };
         }
         const committed = await tg.Submit();
         if (!committed) {
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: 'Atomic promotion transaction failed to commit.' };
         }
-        decisionRec.TransactionGroup = null;
         task.TransactionGroup = null;
         promotedItem.TransactionGroup = null;
         activity.TransactionGroup = null;
     } else {
-        if (!(await decisionRec.Save())) {
-            return { ok: false, code: 'FAILED', message: decisionRec.LatestResult?.CompleteMessage ?? 'Failed to save approval TaskDecision.' };
-        }
         if (!(await task.Save())) {
-            await decisionRec.Delete();
+            await rollbackDecision();
             return { ok: false, code: 'FAILED', message: task.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
             task.Status = 'Open';
             task.CompletedAt = null;
             await task.Save();
-            await decisionRec.Delete();
+            await rollbackDecision();
             return {
                 ok: false,
                 code: 'FAILED',
