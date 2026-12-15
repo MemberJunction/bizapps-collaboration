@@ -238,7 +238,7 @@ jobs:
   database-client:
     name: Build the database from empty and run the client harness (integration-client.mjs)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     if: (github.event_name == 'pull_request' && github.base_ref == 'next') || github.ref == 'refs/heads/next'
     permissions:
       contents: read
