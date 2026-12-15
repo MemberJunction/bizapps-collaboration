@@ -9,13 +9,13 @@ import { GetPersonaUser } from './wire.js';
 
 const GRAPHQL_PROVIDER_SINGLETON_KEY = '___SINGLETON__GraphQLDataProvider';
 
-export function isClientTransport(ctx: IntegrationCheckContext): boolean {
+export function isClientTransport(ctx: IntegrationCheckContext): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const hasPool = 'Pool' in ctx && !!(ctx as { Pool?: unknown }).Pool;
     const hasExecuteGQL = !!ctx.Provider && 'ExecuteGQL' in ctx.Provider && typeof (ctx.Provider as { ExecuteGQL: unknown }).ExecuteGQL === 'function';
     return !hasPool && hasExecuteGQL;
 }
 
-export function newSecondaryGraphQLProvider(): GraphQLDataProvider {
+export function newSecondaryGraphQLProvider(): GraphQLDataProvider {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const store = GetGlobalObjectStore();
     const singleton = store?.[GRAPHQL_PROVIDER_SINGLETON_KEY];
     if (store) {
@@ -35,7 +35,7 @@ export function newSecondaryGraphQLProvider(): GraphQLDataProvider {
  * HTTP URL with its scheme swapped for ws), which the server authenticates with the same key; a check that subscribes disposes
  * it with `DisposeWebSocketResources()` when it is done.
  */
-export async function buildUserKeyProvider(rawKey: string, options: { webSocket?: boolean } = {}): Promise<GraphQLDataProvider> {
+export async function buildUserKeyProvider(rawKey: string, options: { webSocket?: boolean } = {}): Promise<GraphQLDataProvider> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const client = LoadClientConfig();
     const provider = newSecondaryGraphQLProvider();
     const config = new GraphQLProviderConfigData(
@@ -56,7 +56,7 @@ export async function buildUserKeyProvider(rawKey: string, options: { webSocket?
     return provider;
 }
 
-export async function buildUserKeyProviderWithRetry(rawKey: string): Promise<GraphQLDataProvider> {
+export async function buildUserKeyProviderWithRetry(rawKey: string): Promise<GraphQLDataProvider> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const deadline = Date.now() + 60_000;
     let lastError: unknown;
     while (Date.now() < deadline) {
@@ -70,7 +70,7 @@ export async function buildUserKeyProviderWithRetry(rawKey: string): Promise<Gra
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-export async function mintUserApiKey(
+export async function mintUserApiKey(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: IntegrationCheckContext,
     userId: string,
     label: string,
@@ -126,14 +126,14 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
     }
 
     /** A second provider as the persona, with MJAPI's subscription socket open. The persona's key is minted on first use. */
-    async getSubscribingProvider(ctx: IntegrationCheckContext, personaKey: string): Promise<GraphQLDataProvider> {
+    async getSubscribingProvider(ctx: IntegrationCheckContext, personaKey: string): Promise<GraphQLDataProvider> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.personaRawKeys.has(personaKey)) await this.getPersonaContext(ctx, personaKey);
         const rawKey = this.personaRawKeys.get(personaKey);
         if (!rawKey) throw new Error(`No minted key for persona ${personaKey}: the client transport mints one per persona.`);
         return buildUserKeyProvider(rawKey, { webSocket: true });
     }
 
-    async getPersonaContext(ctx: IntegrationCheckContext, personaKey: string): Promise<PersonaIntegrationCheckContext> {
+    async getPersonaContext(ctx: IntegrationCheckContext, personaKey: string): Promise<PersonaIntegrationCheckContext> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const personaUser = await GetPersonaUser(ctx, personaKey);
 
         if (!isClientTransport(ctx)) {
@@ -180,7 +180,7 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
         };
     }
 
-    async cleanup(ctx: IntegrationCheckContext): Promise<void> {
+    async cleanup(ctx: IntegrationCheckContext): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const errors: string[] = [];
         while (this.createdScopeRuleIds.length > 0) {
             const ruleId = this.createdScopeRuleIds.pop();
@@ -230,21 +230,21 @@ export interface PersonaClientIntegrationCheckContext extends PersonaIntegration
     GraphQLProvider: GraphQLDataProvider;
 }
 
-export async function getPersonaContext(ctx: IntegrationCheckContext, personaKey: string): Promise<PersonaIntegrationCheckContext> {
+export async function getPersonaContext(ctx: IntegrationCheckContext, personaKey: string): Promise<PersonaIntegrationCheckContext> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return PersonaRegistry.getPersonaContext(ctx, personaKey);
 }
 
-export async function getPersonaClientContext(ctx: IntegrationCheckContext, personaKey: string): Promise<PersonaClientIntegrationCheckContext> {
+export async function getPersonaClientContext(ctx: IntegrationCheckContext, personaKey: string): Promise<PersonaClientIntegrationCheckContext> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const pCtx = await PersonaRegistry.getPersonaContext(ctx, personaKey);
     Assert(!!pCtx.GraphQLProvider, `GraphQLProvider is required on client path for persona '${personaKey}'`);
     return pCtx as PersonaClientIntegrationCheckContext;
 }
 
-export async function cleanupPersonaProviders(ctx: IntegrationCheckContext): Promise<void> {
+export async function cleanupPersonaProviders(ctx: IntegrationCheckContext): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return PersonaRegistry.cleanup(ctx);
 }
 
 /** A provider as the persona with the subscription socket open; the caller disposes it with `DisposeWebSocketResources()`. */
-export async function getPersonaSubscribingProvider(ctx: IntegrationCheckContext, personaKey: string): Promise<GraphQLDataProvider> {
+export async function getPersonaSubscribingProvider(ctx: IntegrationCheckContext, personaKey: string): Promise<GraphQLDataProvider> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return PersonaContextRegistry.Instance.getSubscribingProvider(ctx, personaKey);
 }

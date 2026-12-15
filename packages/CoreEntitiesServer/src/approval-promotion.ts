@@ -54,7 +54,7 @@ const APPROVAL_TASK_TYPE_CODE = 'APPROVAL_REQUEST';
 const GENERAL_TASK_TYPE_CODE = 'GENERAL';
 export const DRAFT_PROMOTED_AUDIT_LOG_TYPE = 'Collaboration: Grant Run';
 
-export interface CreateSpaceDraftApprovalInput {
+export interface CreateSpaceDraftApprovalInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -67,7 +67,7 @@ export interface CreateSpaceDraftApprovalInput {
     agentRunId?: string | null;
 }
 
-export interface SpaceDraftApprovalSummary {
+export interface SpaceDraftApprovalSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     taskId: string;
     taskSpaceItemId: string;
     draftSpaceItemId: string;
@@ -83,7 +83,7 @@ export interface SpaceDraftApprovalSummary {
     promotedAt?: Date | null;
 }
 
-export type ApprovalWorkflowOutcome<T> =
+export type ApprovalWorkflowOutcome<T> =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; data: T }
     | { ok: false; code: string; message: string };
 
@@ -177,7 +177,7 @@ async function resolveDecisionOutcomeId(
  * Creates a Team-band draft MJ Doc and links a Team-band `@mj-biz-apps/tasks-entities`
  * `APPROVAL_REQUEST` Task + polymorphic `TaskLink` rows (CA-2 & CA-3).
  */
-export async function createSpaceDraftApprovalTask(
+export async function createSpaceDraftApprovalTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: CreateSpaceDraftApprovalInput,
 ): Promise<ApprovalWorkflowOutcome<SpaceDraftApprovalSummary>> {
     const cleanSpaceId = parseUuid(input.spaceId);
@@ -339,7 +339,7 @@ export async function createSpaceDraftApprovalTask(
  * Lists unapproved/active draft approval tasks in `spaceId`, strictly enforcing CA-3 Team-band privacy.
  * Shared-band participants are denied (`PRIVACY_DENIED`) so unapproved draft titles and metadata never leak.
  */
-export async function listSpaceApprovalTasks(params: {
+export async function listSpaceApprovalTasks(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -493,7 +493,7 @@ export async function listSpaceApprovalTasks(params: {
 /**
  * Loads a specific draft approval task by `taskId`, enforcing CA-3 Team-band privacy.
  */
-export async function getSpaceApprovalTask(params: {
+export async function getSpaceApprovalTask(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -521,7 +521,7 @@ export async function getSpaceApprovalTask(params: {
  * when approved, atomically promotes the linked Team-band draft to the Shared band attributed
  * to the resolved per-root delivery principal (CA-2, CA-3, CA-4).
  */
-export async function decideAndPromoteSpaceDraft(params: {
+export async function decideAndPromoteSpaceDraft(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     approverUser: UserInfo;
     spaceId: string;

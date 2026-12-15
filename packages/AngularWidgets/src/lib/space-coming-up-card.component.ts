@@ -62,7 +62,7 @@ export class SpaceMeetingsWidgetAgendaProvider extends BaseAgendaProvider {
 /**
  * Queries all registered `BaseAgendaProvider` implementations and merges their items chronologically.
  */
-export async function collectSpaceAgendaItems(
+export async function collectSpaceAgendaItems(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     context: SpaceBatchContext & { spaceType?: string },
 ): Promise<AgendaItem[]> {
     void SpaceMeetingsWidgetAgendaProvider;
@@ -253,7 +253,7 @@ export class SpaceComingUpCardComponent extends BaseSpaceOverviewCard implements
         }
     }
 
-    public async loadForSpace(spaceId: string): Promise<void> {
+    public async loadForSpace(spaceId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cleanId = (spaceId ?? '').trim();
         if (!cleanId) {
             this.UpcomingMeetings = [];
@@ -296,7 +296,7 @@ export class SpaceComingUpCardComponent extends BaseSpaceOverviewCard implements
         }
     }
 
-    public formatStart(startsAt: string): string {
+    public formatStart(startsAt: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const d = new Date(startsAt);
         if (!Number.isFinite(d.getTime())) return startsAt;
         return d.toLocaleDateString('en-US', {

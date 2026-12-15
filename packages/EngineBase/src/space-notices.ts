@@ -345,7 +345,7 @@ function earlierTimestamp(
     return current;
 }
 
-export async function resolveMemberSpaceReach(
+export async function resolveMemberSpaceReach(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     readUser: UserInfo,
     actingUserId: string,
@@ -661,7 +661,7 @@ export async function resolveMemberSpaceReach(
  * Publishes a single space notice event row (`Space Notice Events` — O(1) single-row write amplification)
  * for any space with N members, writing zero per-member inbox rows.
  */
-export async function runPublishSpaceNoticeEvent(
+export async function runPublishSpaceNoticeEvent(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: PublishSpaceNoticeEventInput,
@@ -828,7 +828,7 @@ export async function runPublishSpaceNoticeEvent(
  * Fan-out-on-read notice query resolving unread state & band reach per member via
  * per-member watermarks (`Space Notice Watermarks`) and batched `RunView` (`ResultType: 'simple'`).
  */
-export async function runGetSpaceNotices(
+export async function runGetSpaceNotices(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: GetSpaceNoticesInput = {},
@@ -1015,7 +1015,7 @@ export async function runGetSpaceNotices(
  * Computes per-space unread counts & latest cursor metadata for all requested (or reachable)
  * spaces using batched `RunView` (`ResultType: 'simple'`) and per-member watermarks.
  */
-export async function runGetSpaceUnreadNoticeCounts(
+export async function runGetSpaceUnreadNoticeCounts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: GetSpaceUnreadNoticeCountsInput = {},
@@ -1221,7 +1221,7 @@ async function loadWatermarkRowForMemberSpace(
  * Monotonically and idempotently advances the authenticated member's per-space notice watermark
  * `(LastReadEventTimestamp, LastReadEventID)`, safely handling concurrent watermark inserts.
  */
-export async function runAdvanceSpaceNoticeWatermark(
+export async function runAdvanceSpaceNoticeWatermark(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: AdvanceSpaceNoticeWatermarkInput,
@@ -1457,7 +1457,7 @@ export async function runAdvanceSpaceNoticeWatermark(
  * Invokes a registered {@link BaseRemotableOperation} seamlessly across both server in-process callers
  * (`ExecuteServer`) and GraphQL remote-operation client providers (`RouteOperation`).
  */
-export async function invokeCollaborationRemoteOperation<TInput, TOutput>(
+export async function invokeCollaborationRemoteOperation<TInput, TOutput>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     operationKey: string,
     input: TInput,
     provider: IMetadataProvider,

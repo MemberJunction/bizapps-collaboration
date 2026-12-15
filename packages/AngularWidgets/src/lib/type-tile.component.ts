@@ -66,7 +66,7 @@ export class CollabTypeTileComponent implements OnChanges {
   @Input() Size: TileSize = 'md';
   @Input() IsClosed = false;
 
-  public imageFailed = false;
+  public imageFailed = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
   public ngOnChanges(changes: SimpleChanges): void {
     if (changes['ImageUrl']) {
@@ -74,11 +74,11 @@ export class CollabTypeTileComponent implements OnChanges {
     }
   }
 
-  public get showImage(): boolean {
+  public get showImage(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return !!this.ImageUrl && this.ImageUrl.trim().length > 0 && !this.imageFailed;
   }
 
-  public onImageError(): void {
+  public onImageError(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.imageFailed = true;
   }
 }

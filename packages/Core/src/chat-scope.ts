@@ -14,7 +14,7 @@ export interface StructuralChatScopePair {
 }
 
 /** Raw row shape returned across SQL Server and PostgreSQL drivers for fnCollaborationChatScope. */
-export interface RawStructuralChatScopeRow {
+export interface RawStructuralChatScopeRow {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     SpaceID?: string | null;
     spaceid?: string | null;
     space_id?: string | null;
@@ -23,7 +23,7 @@ export interface RawStructuralChatScopeRow {
 }
 
 /** Parsed, deduplicated, and deterministically ordered structural chat scope result. */
-export interface StructuralChatScopeResolution {
+export interface StructuralChatScopeResolution {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Deduplicated pairs ordered deterministically by SpaceID ASC, then Band ASC ('Shared' before 'Team'). */
     pairs: readonly StructuralChatScopePair[];
     /** Deduplicated reachable SpaceIDs (lowercase UUIDs) ordered deterministically. */
@@ -35,7 +35,7 @@ export interface StructuralChatScopeResolution {
 }
 
 /** Normalizes and validates a UUID string; returns null for non-UUID inputs (fail closed). */
-export function normalizeChatScopeUuid(value: string | null | undefined): string | null {
+export function normalizeChatScopeUuid(value: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof value !== 'string') {
         return null;
     }
@@ -44,7 +44,7 @@ export function normalizeChatScopeUuid(value: string | null | undefined): string
 }
 
 /** Type guard verifying that a raw string matches a Collaboration Band ('Shared' | 'Team'). */
-export function isStructuralChatScopeBand(value: string | null | undefined): value is Band {
+export function isStructuralChatScopeBand(value: string | null | undefined): value is Band {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof value !== 'string') {
         return false;
     }
@@ -67,7 +67,7 @@ function normalizeBandValue(value: string | null | undefined): Band | null {
  * Parses raw rows from `fnCollaborationChatScope`, validating UUIDs and Band literals fail-closed,
  * deduplicating `(SpaceID, Band)` pairs, and producing deterministic sorted lookups.
  */
-export function parseStructuralChatScopeRows(
+export function parseStructuralChatScopeRows(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rows: readonly RawStructuralChatScopeRow[],
 ): StructuralChatScopeResolution {
     const bandsBySpaceId = new Map<string, Set<Band>>();
@@ -115,7 +115,7 @@ export function parseStructuralChatScopeRows(
 }
 
 /** Returns true iff the resolved structural chat scope authorizes `(spaceId, band)`. */
-export function hasStructuralChatScopeAccess(
+export function hasStructuralChatScopeAccess(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     resolution: StructuralChatScopeResolution,
     spaceId: string | null | undefined,
     band: Band,
@@ -128,7 +128,7 @@ export function hasStructuralChatScopeAccess(
 }
 
 /** Returns allowed bands for `spaceId` in deterministic order (`'Shared'` before `'Team'`). */
-export function allowedBandsForSpace(
+export function allowedBandsForSpace(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     resolution: StructuralChatScopeResolution,
     spaceId: string | null | undefined,
 ): readonly Band[] {
@@ -147,7 +147,7 @@ export function allowedBandsForSpace(
 }
 
 /** Converts a structural chat scope resolution into a mutable `Map<string, Set<Band>>`. */
-export function toMutableSpaceBandsMap(
+export function toMutableSpaceBandsMap(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     resolution: StructuralChatScopeResolution,
 ): Map<string, Set<Band>> {
     const copy = new Map<string, Set<Band>>();

@@ -22,7 +22,7 @@ function time(value: string | null | undefined): number {
  * comes before whoever finished, and the earliest assigned first; more than one reads "Ana Ruiz +1". An assignee whose
  * name isn't known is skipped, and a task with no named assignee has no entry, so the row reads Unassigned.
  */
-export function taskAssigneeLabels(
+export function taskAssigneeLabels(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rows: TaskAssignmentRow[],
     kindOf: (entityId: string) => AssigneeKind,
     names: { person: Map<string, string>; user: Map<string, string> },

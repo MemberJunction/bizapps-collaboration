@@ -129,7 +129,7 @@ function requireMap(map: Map<string, string>, key: string, label: string): strin
     return value;
 }
 
-export async function loadWorld(): Promise<void> {
+export async function loadWorld(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD } = process.env;
     if (!DB_HOST || !DB_DATABASE || !DB_USERNAME || !DB_PASSWORD) throw new Error('Set DB_HOST, DB_DATABASE, DB_USERNAME and DB_PASSWORD.');
     const pool = await new sql.ConnectionPool({

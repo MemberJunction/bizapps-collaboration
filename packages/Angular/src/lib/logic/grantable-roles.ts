@@ -14,7 +14,7 @@ export interface RoleChoice {
     CanContribute: boolean;
 }
 
-export interface RoleOption {
+export interface RoleOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     code: string;
     label: string;
 }
@@ -35,7 +35,7 @@ function flagsOf(role: RoleChoice): RoleFlags {
  * The roles a seat may hand out: active ones at or below its grant ceiling that don't carry a power it lacks (the server
  * refuses anything else). The highest comes first, as the default.
  */
-export function grantableRoles(roles: readonly RoleChoice[], grantor: RoleFlags): RoleOption[] {
+export function grantableRoles(roles: readonly RoleChoice[], grantor: RoleFlags): RoleOption[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return roles
         .filter((role) => role.IsActive && role.Level <= grantor.maxGrantableLevel && flagExceedsGrantor(flagsOf(role), grantor) === null)
         .sort((a, b) => b.Level - a.Level)

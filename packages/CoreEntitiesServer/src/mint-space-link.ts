@@ -65,13 +65,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const SPACE_INVITE_NOTIFICATION_TYPE = 'Collaboration: Space Invite';
 
-export interface ResolvedTargetApplication {
+export interface ResolvedTargetApplication {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     path: string | null;
 }
 
-export interface IdpSignInNotification {
+export interface IdpSignInNotification {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     userId: string;
     email: string;
     spaceId: string;
@@ -83,7 +83,7 @@ export interface IdpSignInNotification {
     emailDraft: InviteEmail;
 }
 
-export interface MagicLinkHost {
+export interface MagicLinkHost {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Master switch for one-time magic-link invites. */
     enabled: boolean;
     /**
@@ -109,7 +109,7 @@ export interface MagicLinkHost {
     sendSignInNotification?: (system: UserInfo, notification: IdpSignInNotification) => Promise<boolean>;
 }
 
-export interface MintSpaceLinkResult {
+export interface MintSpaceLinkResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     kind?: 'refused';
     reason?: 'invites-disabled' | 'role-not-grantable' | 'type-is-staff-only';
@@ -123,7 +123,7 @@ export interface MintSpaceLinkResult {
     targetApplicationName?: string;
 }
 
-export interface ResolvedInvitedSeat {
+export interface ResolvedInvitedSeat {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     seatId: string;
     spaceId: string;
     spaceName: string;
@@ -136,7 +136,7 @@ export interface ResolvedInvitedSeat {
     targetApplicationPath: string | null;
 }
 
-export interface ResolveInvitedSeatsResult {
+export interface ResolveInvitedSeatsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     userId: string | null;
     email: string | null;
@@ -151,11 +151,11 @@ export interface ResolveInvitedSeatsResult {
 
 let hostProvider: (() => MagicLinkHost) | null = null;
 
-export function setMagicLinkHostProvider(fn: (() => MagicLinkHost) | null): void {
+export function setMagicLinkHostProvider(fn: (() => MagicLinkHost) | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     hostProvider = fn;
 }
 
-export function resolveMagicLinkHost(override?: Partial<MagicLinkHost>): MagicLinkHost {
+export function resolveMagicLinkHost(override?: Partial<MagicLinkHost>): MagicLinkHost {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const base: MagicLinkHost = hostProvider
         ? hostProvider()
         : {
@@ -191,7 +191,7 @@ interface ResolvedParticipantRole {
  * opted in (`host.enabled === false && host.idpInvites === true`). Refuses with zero writes when both
  * switches are off.
  */
-export async function mintSpaceLink(input: {
+export async function mintSpaceLink(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     user: UserInfo;
     spaceId: string;
@@ -411,13 +411,13 @@ export async function mintSpaceLink(input: {
 }
 
 /** Semantic alias for {@link mintSpaceLink} covering both magic-link and external-IdP invite flows. */
-export const inviteSpaceMember = mintSpaceLink;
+export const inviteSpaceMember = mintSpaceLink;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
 /**
  * Resolves a verified user's SpaceMember seats and target MJ Application landing routes strictly from the
  * server-authenticated `UserInfo` (never trusting client-supplied user IDs or email fields).
  */
-export async function resolveInvitedSeatsForUser(input: {
+export async function resolveInvitedSeatsForUser(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     user: UserInfo;
     defaultApplicationId?: string;

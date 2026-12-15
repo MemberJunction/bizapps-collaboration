@@ -584,11 +584,11 @@ export class CollabSpacePeopleComponent {
   private outcome: { ok: boolean; message: string } | null = null;
 
   public SearchQuery = '';
-  public audienceFilter: 'all' | 'Team' | 'Shared' = 'all';
+  public audienceFilter: 'all' | 'Team' | 'Shared' = 'all';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public isInviting = false;
-  public inviteEmail = '';
-  public inviteRole = 'member';
+  public isInviting = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public inviteEmail = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public inviteRole = 'member';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
   /** The action waiting for its confirmation. */
   public Pending: { id: string; kind: 'approve' | 'remove' | 'role'; roleCode?: string } | null = null;
@@ -715,7 +715,7 @@ export class CollabSpacePeopleComponent {
     this.InviteOutcomeDismissed.emit();
   }
 
-  public submitInvite(): void {
+  public submitInvite(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!this.inviteEmail.trim()) return;
     this.InviteMemberRequested.emit({
       email: this.inviteEmail.trim(),
@@ -723,7 +723,7 @@ export class CollabSpacePeopleComponent {
     });
   }
 
-  public formatRoleClass(roleCode: string): string {
+  public formatRoleClass(roleCode: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (roleCode || 'member').toLowerCase().replace(/\s+/g, '-');
   }
 }

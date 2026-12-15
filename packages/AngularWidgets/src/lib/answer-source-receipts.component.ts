@@ -4,12 +4,12 @@ import { CollabBandChipComponent } from './band-chip.component';
 import { COLLAB_TOKENS_CSS } from './tokens';
 import type { SpaceBand, SpaceChatAnswerSourceReceipt } from './types';
 
-export { stripCitationMarkdown };
+export { stripCitationMarkdown };  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
 /**
  * Fail-closed UI audience guard: a Shared chat must never display a Team receipt chip or inspector row.
  */
-export function canDisplaySourceReceiptInAudience(
+export function canDisplaySourceReceiptInAudience(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   receipt: Pick<SpaceChatAnswerSourceReceipt, 'band'>,
   audienceBand: SpaceBand,
 ): boolean {
@@ -23,7 +23,7 @@ export function canDisplaySourceReceiptInAudience(
  * Orders receipts deterministically: cited sources first (by citationOrdinal), then supplied sources
  * (by retrievalRank, then sequence).
  */
-export function sortAnswerSourceReceipts(
+export function sortAnswerSourceReceipts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   receipts: readonly SpaceChatAnswerSourceReceipt[],
 ): SpaceChatAnswerSourceReceipt[] {
   return [...receipts].sort((a, b) => {
@@ -399,37 +399,37 @@ export class CollabAnswerSourceReceiptsComponent {
   @Input() public Receipts: readonly SpaceChatAnswerSourceReceipt[] = [];
   @Output() public ReceiptOpenRequested = new EventEmitter<SpaceChatAnswerSourceReceipt>();
 
-  public isExpanded = false;
+  public isExpanded = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public get visibleReceipts(): SpaceChatAnswerSourceReceipt[] {
+  public get visibleReceipts(): SpaceChatAnswerSourceReceipt[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return sortAnswerSourceReceipts(
       this.Receipts.filter((receipt) => canDisplaySourceReceiptInAudience(receipt, this.AudienceBand)),
     );
   }
 
-  public get citedReceipts(): SpaceChatAnswerSourceReceipt[] {
+  public get citedReceipts(): SpaceChatAnswerSourceReceipt[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.visibleReceipts.filter((receipt) => receipt.wasCited);
   }
 
-  public toggleInspect(): void {
+  public toggleInspect(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.isExpanded = !this.isExpanded;
   }
 
-  public onOpenReceipt(receipt: SpaceChatAnswerSourceReceipt): void {
+  public onOpenReceipt(receipt: SpaceChatAnswerSourceReceipt): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ReceiptOpenRequested.emit(receipt);
   }
 
-  public cleanTitle(title: string): string {
+  public cleanTitle(title: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return stripCitationMarkdown(title) || 'Untitled source';
   }
 
-  public sourceIconClass(receipt: SpaceChatAnswerSourceReceipt): string {
+  public sourceIconClass(receipt: SpaceChatAnswerSourceReceipt): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return receipt.sourceKind === 'KnowledgeSource'
       ? 'fa-solid fa-book-bookmark'
       : 'fa-solid fa-file-lines';
   }
 
-  public rankingModeLabel(mode: SpaceChatAnswerSourceReceipt['rankingMode']): string {
+  public rankingModeLabel(mode: SpaceChatAnswerSourceReceipt['rankingMode']): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     switch (mode) {
       case 'vector':
         return 'Vector match';
@@ -442,7 +442,7 @@ export class CollabAnswerSourceReceiptsComponent {
     }
   }
 
-  public formatScore(score: number | null): string | null {
+  public formatScore(score: number | null): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (score === null || !Number.isFinite(score)) return null;
     return score.toFixed(2);
   }

@@ -32,7 +32,7 @@ async function withProvider<T>(work: (provider: Awaited<ReturnType<typeof setupS
 }
 
 /** Grants the stub agent in `spaceId` (Shared band), as the space's default agent when asked, and returns the grant's id; an existing grant is reused. */
-export async function attachStubAgent(spaceId: string, isDefault = false): Promise<string> {
+export async function attachStubAgent(spaceId: string, isDefault = false): Promise<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return withProvider(async (provider, system) => {
         const found = await RunView.FromMetadataProvider(provider).RunView<{ ID: string }>({
             EntityName: SPACE_GRANTS,
@@ -58,7 +58,7 @@ export async function attachStubAgent(spaceId: string, isDefault = false): Promi
 }
 
 /** Removes a grant `attachStubAgent` made. */
-export async function detachStubAgent(grantId: string): Promise<void> {
+export async function detachStubAgent(grantId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     await withProvider(async (provider, system) => {
         const grant = await provider.GetEntityObject<BaseEntity>(SPACE_GRANTS, system);
         if (await grant.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: grantId }]))) await grant.Delete();

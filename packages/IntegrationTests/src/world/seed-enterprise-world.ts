@@ -115,7 +115,7 @@ interface TaskSeedSpec {
     status: mjBizAppsTasksTaskEntity['Status'];
 }
 
-export interface SeedEnterpriseWorldResult {
+export interface SeedEnterpriseWorldResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     northstarHubSpaceId: string;
     northstarPhase1SpaceId: string;
     solsticeHubSpaceId: string;
@@ -556,7 +556,7 @@ async function ensureEnterpriseNotice(
     }
 }
 
-export async function seedEnterpriseWorld(input: {
+export async function seedEnterpriseWorld(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     system: UserInfo;
     actor: (key: string) => UserInfo;

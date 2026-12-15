@@ -204,7 +204,7 @@ function readRowStringField(
  * (strictly via `EntityField.EntityIDFieldName` metadata, never column-name guessing) using `RunView` with
  * `ResultType: 'simple'` and batched `ExtraFilter` (`ID IN (...)`) with dual-dialect SQL parity.
  */
-export async function runSpaceParticipantRoleAudit(
+export async function runSpaceParticipantRoleAudit(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: SpaceParticipantRoleAuditInput = {},

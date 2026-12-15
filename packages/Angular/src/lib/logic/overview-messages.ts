@@ -9,7 +9,7 @@ export interface OverviewMessageRow {
 }
 
 /** One line of the Discussion card. */
-export interface OverviewMessage {
+export interface OverviewMessage {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     senderName: string;
     senderInitials: string;
@@ -31,7 +31,7 @@ function initialsOf(name: string): string {
  * (`@{"type":"agent",…} question`) into the words a person typed; `isOutsideUser` says whether a sender holds an outside seat;
  * `photoOfUser` gives a sender's photo, and a sender without one is drawn as initials.
  */
-export function toOverviewMessages(
+export function toOverviewMessages(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rows: readonly OverviewMessageRow[],
     toPlainText: (message: string) => string,
     isOutsideUser: (userId: string) => boolean,

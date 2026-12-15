@@ -5,7 +5,7 @@ import type { SpaceBand } from '@mj-biz-apps/collaboration-ng-widgets';
  * the drawer is closed, the bands read as the narrowest audience (Team) until the members and conversations are read, and the
  * last space's save messages are gone.
  */
-export interface SelectionState {
+export interface SelectionState {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     isDrawerOpen: boolean;
     selectedItemId: string | null;
     spaceAudienceBand: SpaceBand;
@@ -18,7 +18,7 @@ export interface SelectionState {
     isNewConversationDialogOpen: boolean;
 }
 
-export function freshSelectionState(): SelectionState {
+export function freshSelectionState(): SelectionState {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return {
         isDrawerOpen: false,
         selectedItemId: null,

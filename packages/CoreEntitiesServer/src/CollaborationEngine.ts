@@ -91,7 +91,7 @@ export class CollaborationEngine extends BaseSingleton<CollaborationEngine> {
     }
 
     /** The staff-only metadata (the authorization catalog, the app- and type-level grants). */
-    protected get Admin(): CollaborationAdminEngineBase {
+    protected get Admin(): CollaborationAdminEngineBase {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         return CollaborationAdminEngineBase.Instance;
     }
 

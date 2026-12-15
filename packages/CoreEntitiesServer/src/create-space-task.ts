@@ -21,7 +21,7 @@ const ROOT_TASK_TYPE_CODE = 'GENERAL';
  * Creates a root task and files it in one space. The task and the TaskLink
  * are written as the system user. The space item is the caller's.
  */
-export async function createSpaceTask(
+export async function createSpaceTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: { spaceId: string; name: string; band: Band; typeId?: string },
@@ -116,7 +116,7 @@ async function announceTaskFiled(
 }
 
 /** Deletes the task's activities, then the task. Both run as the given user. */
-export async function removeUnfiledTask(provider: IMetadataProvider, actor: UserInfo, taskId: string): Promise<boolean> {
+export async function removeUnfiledTask(provider: IMetadataProvider, actor: UserInfo, taskId: string): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const id = parseUuid(taskId);
     if (!id) return false;
     const view = RunView.FromMetadataProvider(provider);

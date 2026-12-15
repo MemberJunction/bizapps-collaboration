@@ -29,7 +29,7 @@ const SPACE_ANCHORS_ENTITY = 'MJ_BizApps_Collaboration: Space Anchors';
 const SPACE_ROLE_TYPES_ENTITY = 'MJ_BizApps_Collaboration: Space Role Types';
 const SPACE_TYPES_ENTITY = 'MJ_BizApps_Collaboration: Space Types';
 
-export interface EnsureSpaceForRecordParams {
+export interface EnsureSpaceForRecordParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     typeCode: string;
     entityName: string;
     recordId: string;

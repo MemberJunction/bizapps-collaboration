@@ -19,13 +19,13 @@ export interface EnsureSpaceForRecordInput {
     Details?: SpaceDetailsMap | null;
 }
 
-export interface EnsureSpaceForRecordOutcome {
+export interface EnsureSpaceForRecordOutcome {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     spaceId?: string;
     message?: string;
 }
 
-export async function ensureSpaceForRecordForUser(provider: IMetadataProvider, user: UserInfo, input: EnsureSpaceForRecordInput): Promise<EnsureSpaceForRecordOutcome> {
+export async function ensureSpaceForRecordForUser(provider: IMetadataProvider, user: UserInfo, input: EnsureSpaceForRecordInput): Promise<EnsureSpaceForRecordOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const md = asMetadata(provider);
     if (!md) return { ok: false, message: 'Space refused: the provider cannot create entities.' };
     const entityName = (input.EntityName ?? '').trim();

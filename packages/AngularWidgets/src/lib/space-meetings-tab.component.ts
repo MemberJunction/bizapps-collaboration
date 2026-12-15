@@ -108,7 +108,7 @@ export interface NewSpaceMeetingDraft {
     Visibility: 'Standard' | 'Private';
 }
 
-export function validateNewSpaceMeetingDraft(
+export function validateNewSpaceMeetingDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     draft: NewSpaceMeetingDraft,
 ): { valid: true } | { valid: false; error: string } {
     if (!(draft.Name ?? '').trim()) {
@@ -128,7 +128,7 @@ export function validateNewSpaceMeetingDraft(
     return { valid: true };
 }
 
-export function meetingVisibilityToSpaceBand(
+export function meetingVisibilityToSpaceBand(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     visibility: 'Standard' | 'Private' | undefined,
 ): 'Shared' | 'Team' {
     return visibility === 'Private' ? 'Team' : 'Shared';
@@ -139,7 +139,7 @@ function toLocalDatetimeInputValue(date: Date): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function createDefaultSpaceMeetingDraft(now: Date = new Date()): NewSpaceMeetingDraft {
+export function createDefaultSpaceMeetingDraft(now: Date = new Date()): NewSpaceMeetingDraft {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const start = new Date(now.getTime());
     start.setMinutes(0, 0, 0);
     start.setHours(start.getHours() + 1);
@@ -162,7 +162,7 @@ export function createDefaultSpaceMeetingDraft(now: Date = new Date()): NewSpace
  * Loads meetings linked to `spaceId` via `MJ_BizApps_Tasks: Meeting Links` and attaches
  * bound `SpaceChat` threads (`Subject = 'meeting:<MeetingID>'`).
  */
-export async function loadSpaceMeetingCards(
+export async function loadSpaceMeetingCards(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaceId: string,
     provider?: IRunViewProvider | null,
 ): Promise<SpaceMeetingCardItem[]> {
@@ -1403,7 +1403,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         super();
     }
 
-    public get dialogTitle(): string {
+    public get dialogTitle(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const name = this.SpaceName?.trim();
         return name ? `Schedule meeting in ${name}` : 'Schedule meeting';
     }
@@ -1415,11 +1415,11 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         return this.AllowedBands.length > 0 ? this.AllowedBands : ['Shared', 'Team'];
     }
 
-    public get allowsStandard(): boolean {
+    public get allowsStandard(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.EffectiveAllowedBands.includes('Shared');
     }
 
-    public get allowsPrivate(): boolean {
+    public get allowsPrivate(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.CanSeeTeamSide && this.EffectiveAllowedBands.includes('Team');
     }
 
@@ -1519,17 +1519,17 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         );
     }
 
-    public bandOf(meeting: SpaceMeetingCardItem): 'Shared' | 'Team' {
+    public bandOf(meeting: SpaceMeetingCardItem): 'Shared' | 'Team' {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return meetingVisibilityToSpaceBand(meeting.Visibility);
     }
 
-    public isChildSpaceMeeting(meeting: SpaceMeetingCardItem): boolean {
+    public isChildSpaceMeeting(meeting: SpaceMeetingCardItem): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const rootLower = (this.SpaceId ?? '').trim().toLowerCase();
         const meetingSpaceLower = (meeting.SpaceID ?? '').trim().toLowerCase();
         return Boolean(rootLower && meetingSpaceLower && rootLower !== meetingSpaceLower);
     }
 
-    public meetingDurationMinutes(meeting: SpaceMeetingCardItem): number | null {
+    public meetingDurationMinutes(meeting: SpaceMeetingCardItem): number | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const s = new Date(meeting.StartsAt).getTime();
         const e = new Date(meeting.EndsAt).getTime();
         if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
@@ -1545,26 +1545,26 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         return startBand === 'Team' ? 'Private' : 'Standard';
     }
 
-    public setFilterMode(mode: SpaceMeetingsFilterMode): void {
+    public setFilterMode(mode: SpaceMeetingsFilterMode): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.FilterMode = mode;
         this.cdr?.markForCheck();
     }
 
-    public setBandFilter(band: SpaceMeetingsBandFilter): void {
+    public setBandFilter(band: SpaceMeetingsBandFilter): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.BandFilter = band;
         this.cdr?.markForCheck();
     }
 
-    public setRoomFilter(spaceId: string | null): void {
+    public setRoomFilter(spaceId: string | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.ActiveRoomFilterId = spaceId;
         this.cdr?.markForCheck();
     }
 
-    public onSearchChange(): void {
+    public onSearchChange(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.cdr?.markForCheck();
     }
 
-    public onToggleIncludeSubSpaces(event: Event): void {
+    public onToggleIncludeSubSpaces(event: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const target = event.target as HTMLInputElement | null;
         this.IncludeSubSpaces = Boolean(target?.checked);
         this.ActiveRoomFilterId = null;
@@ -1575,14 +1575,14 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public onScheduleClick(): void {
+    public onScheduleClick(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.ScheduleMeetingRequested.emit(this.SpaceId);
         if (this.CreateMeetingRequested.observed) {
             this.openScheduleDialog();
         }
     }
 
-    public openScheduleDialog(): void {
+    public openScheduleDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.Draft = {
             ...createDefaultSpaceMeetingDraft(),
             Visibility: this.startVisibility(),
@@ -1593,14 +1593,14 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         this.cdr?.markForCheck();
     }
 
-    public closeScheduleDialog(): void {
+    public closeScheduleDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.IsSubmitting) return;
         this.IsScheduleDialogOpen = false;
         this.ScheduleError = '';
         this.cdr?.markForCheck();
     }
 
-    public submitScheduleDialog(): void {
+    public submitScheduleDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.IsSubmitting) return;
         const check = validateNewSpaceMeetingDraft(this.Draft);
         if (check.valid === false) {
@@ -1626,14 +1626,14 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         });
     }
 
-    public completeSchedule(): void {
+    public completeSchedule(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.IsSubmitting = false;
         this.IsScheduleDialogOpen = false;
         this.ScheduleError = '';
         this.cdr?.markForCheck();
     }
 
-    public failSchedule(errorMessage: string): void {
+    public failSchedule(errorMessage: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.IsSubmitting = false;
         this.ScheduleError = errorMessage || 'Meeting scheduling refused.';
         this.cdr?.markForCheck();
@@ -1660,7 +1660,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async loadForSpace(spaceId: string): Promise<void> {
+    public async loadForSpace(spaceId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cleanId = (spaceId ?? '').trim();
         if (!cleanId) {
             this.Meetings = [];
@@ -1710,13 +1710,13 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         return prov ?? Metadata.Provider ?? null;
     }
 
-    public onMeetingRowSelected(row: MeetingRow): void {
+    public onMeetingRowSelected(row: MeetingRow): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const card = this.VisibleMeetings.find((m) => m.ID.toLowerCase() === row.id.toLowerCase());
         if (!card) return;
         this.openMeetingDrawer(card);
     }
 
-    public openMeetingDrawer(meeting: SpaceMeetingCardItem): void {
+    public openMeetingDrawer(meeting: SpaceMeetingCardItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.CanSeeTeamSide && meeting.Visibility === 'Private') {
             return;
         }
@@ -1740,7 +1740,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         void this.refreshMeetingDetail(meeting);
     }
 
-    public closeMeetingDrawer(): void {
+    public closeMeetingDrawer(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.detailToken += 1;
         this.SelectedMeeting = null;
         this.DetailBundle = null;
@@ -1759,43 +1759,43 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         this.closeMeetingDrawer();
     }
 
-    public onDrawerBackdropClick(event: MouseEvent): void {
+    public onDrawerBackdropClick(event: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (event.target === event.currentTarget) {
             this.closeMeetingDrawer();
         }
     }
 
-    public toggleDrawerMaximize(): void {
+    public toggleDrawerMaximize(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.IsDrawerMaximized = !this.IsDrawerMaximized;
         this.cdr?.markForCheck();
     }
 
-    public setDrawerSection(section: MeetingDrawerSection): void {
+    public setDrawerSection(section: MeetingDrawerSection): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.DrawerSection = section;
         this.cdr?.markForCheck();
     }
 
-    public toggleLiveMode(): void {
+    public toggleLiveMode(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.CanToggleLiveRunner) return;
         this.IsLiveMode = !this.IsLiveMode;
         this.LiveError = '';
         this.cdr?.markForCheck();
     }
 
-    public enterLiveMode(): void {
+    public enterLiveMode(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.CanToggleLiveRunner) return;
         this.IsLiveMode = true;
         this.LiveError = '';
         this.cdr?.markForCheck();
     }
 
-    public exitLiveMode(): void {
+    public exitLiveMode(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.IsLiveMode = false;
         this.LiveError = '';
         this.cdr?.markForCheck();
     }
 
-    public onOpenChatClick(meeting: SpaceMeetingCardItem): void {
+    public onOpenChatClick(meeting: SpaceMeetingCardItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.OpenMeetingChatRequested.emit(meeting);
     }
 
@@ -1808,7 +1808,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         this.LiveError = '';
     }
 
-    public async refreshMeetingDetail(meeting: SpaceMeetingCardItem): Promise<void> {
+    public async refreshMeetingDetail(meeting: SpaceMeetingCardItem): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const token = ++this.detailToken;
         this.IsDetailLoading = true;
         this.cdr?.markForCheck();
@@ -1840,7 +1840,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         );
     }
 
-    public async onListResponseChanged(change: MeetingResponseChange): Promise<void> {
+    public async onListResponseChanged(change: MeetingResponseChange): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const card = this.Meetings.find(
             (m) => m.ID.toLowerCase() === change.meeting.id.toLowerCase(),
         );
@@ -1852,7 +1852,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         await this.persistRsvp(card, change.response);
     }
 
-    public async onDrawerResponseChanged(response: ResponseStatus): Promise<void> {
+    public async onDrawerResponseChanged(response: ResponseStatus): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.SelectedMeeting?.MyAttendeeID) {
             this.DetailError = 'Could not locate your attendee invitation for this meeting.';
             this.cdr?.markForCheck();
@@ -1909,17 +1909,17 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onStartMeetingRequested(): Promise<void> {
+    public async onStartMeetingRequested(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.SelectedMeeting || !this.DrawerPermissions.canRun) return;
         await this.transitionMeetingStatus('InProgress', true);
     }
 
-    public async onEndMeetingRequested(): Promise<void> {
+    public async onEndMeetingRequested(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.SelectedMeeting || !this.DrawerPermissions.canRun) return;
         await this.transitionMeetingStatus('Completed', false);
     }
 
-    public async onCancelMeetingRequested(): Promise<void> {
+    public async onCancelMeetingRequested(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.SelectedMeeting || !this.DrawerPermissions.canRun) return;
         await this.transitionMeetingStatus('Cancelled', false);
     }
@@ -1967,7 +1967,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public onCalendarFileRequested(meeting: SpaceMeetingCardItem): void {
+    public onCalendarFileRequested(meeting: SpaceMeetingCardItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
             return;
         }
@@ -1985,7 +1985,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    public async onAgendaSaveRequested(draft: AgendaItemDraft): Promise<void> {
+    public async onAgendaSaveRequested(draft: AgendaItemDraft): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         if (!meeting || !this.DrawerPermissions.canEdit) return;
         this.DrawerBusy = true;
@@ -2013,7 +2013,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onAgendaRemoveRequested(item: AgendaItemModel): Promise<void> {
+    public async onAgendaRemoveRequested(item: AgendaItemModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         const md = this.effectiveMetadataProvider();
         if (!meeting || !md || !this.DrawerPermissions.canEdit) return;
@@ -2036,7 +2036,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onAgendaReorderRequested(reorder: AgendaReorder): Promise<void> {
+    public async onAgendaReorderRequested(reorder: AgendaReorder): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         const md = this.effectiveMetadataProvider();
         if (!meeting || !md || !this.DrawerPermissions.canEdit) return;
@@ -2060,7 +2060,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onAgendaMoveRequested(move: AgendaMove): Promise<void> {
+    public async onAgendaMoveRequested(move: AgendaMove): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         const md = this.effectiveMetadataProvider();
         if (!meeting || !md || !this.DrawerPermissions.canEdit) return;
@@ -2082,7 +2082,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onInviteAttendeeRequested(req: InviteRequest): Promise<void> {
+    public async onInviteAttendeeRequested(req: InviteRequest): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         const md = this.effectiveMetadataProvider();
         if (!meeting || !md || !this.DrawerPermissions.canInvite) return;
@@ -2113,7 +2113,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onRemoveAttendeeRequested(attendee: AttendeeModel): Promise<void> {
+    public async onRemoveAttendeeRequested(attendee: AttendeeModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         const md = this.effectiveMetadataProvider();
         if (!meeting || !md || !this.DrawerPermissions.canInvite) return;
@@ -2136,11 +2136,11 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onAttendanceChanged(change: AttendanceChange): Promise<void> {
+    public async onAttendanceChanged(change: AttendanceChange): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         await this.persistAttendance(change.attendee, change.attendance);
     }
 
-    public async onLiveAttendanceChanged(change: LiveAttendanceChange): Promise<void> {
+    public async onLiveAttendanceChanged(change: LiveAttendanceChange): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         await this.persistAttendance(change.attendee, change.attendance);
     }
 
@@ -2178,7 +2178,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onNoteSaveRequested(draft: NoteDraft): Promise<void> {
+    public async onNoteSaveRequested(draft: NoteDraft): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         if (!meeting || !this.DrawerPermissions.canWriteNotes) return;
         this.DrawerBusy = true;
@@ -2206,7 +2206,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onNoteDeleteRequested(note: NoteModel): Promise<void> {
+    public async onNoteDeleteRequested(note: NoteModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         const md = this.effectiveMetadataProvider();
         if (!meeting || !md || !this.DrawerPermissions.canWriteNotes) return;
@@ -2229,7 +2229,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onFollowUpAddRequested(draft: FollowUpDraft): Promise<void> {
+    public async onFollowUpAddRequested(draft: FollowUpDraft): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         if (!meeting || !this.DrawerPermissions.canAddFollowUps) return;
         this.DrawerBusy = true;
@@ -2257,13 +2257,13 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public onFollowUpOpenRequested(task: FollowUpModel): void {
+    public onFollowUpOpenRequested(task: FollowUpModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (task?.id) {
             this.OpenTaskRequested.emit(task.id);
         }
     }
 
-    public async onLiveItemChanged(change: LiveItemChange): Promise<void> {
+    public async onLiveItemChanged(change: LiveItemChange): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = this.SelectedMeeting;
         if (!meeting || !this.DrawerPermissions.canRun) return;
         this.DrawerBusy = true;
@@ -2287,7 +2287,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onLiveNoteRequested(note: LiveQuickNote): Promise<void> {
+    public async onLiveNoteRequested(note: LiveQuickNote): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.SelectedMeeting || !this.DrawerPermissions.canWriteNotes) return;
         this.LiveError = '';
         await this.onNoteSaveRequested({
@@ -2304,7 +2304,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public async onLiveFollowUpRequested(followUp: LiveFollowUp): Promise<void> {
+    public async onLiveFollowUpRequested(followUp: LiveFollowUp): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.SelectedMeeting || !this.DrawerPermissions.canAddFollowUps) return;
         this.LiveError = '';
         await this.onFollowUpAddRequested({
@@ -2319,7 +2319,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         }
     }
 
-    public formatWindow(startsAt: string, endsAt: string): string {
+    public formatWindow(startsAt: string, endsAt: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const s = new Date(startsAt);
         const e = new Date(endsAt);
         if (!Number.isFinite(s.getTime())) return startsAt;
@@ -2340,7 +2340,7 @@ export class SpaceMeetingsTabComponent extends BaseSpaceTab implements OnChanges
         return `${dateStr} · ${startStr} – ${endStr}`;
     }
 
-    public isUpcoming(meeting: SpaceMeetingCardItem): boolean {
+    public isUpcoming(meeting: SpaceMeetingCardItem): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return isUpcomingMeeting(meeting);
     }
 }

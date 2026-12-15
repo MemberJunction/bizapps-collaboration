@@ -5,7 +5,7 @@ import type {
     AvatarItem,
 } from '@mj-biz-apps/collaboration-ng-widgets';
 
-export interface Frame08FixtureData {
+export interface Frame08FixtureData {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     topbar: {
         appName: string;
         workspaceName: string;

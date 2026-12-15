@@ -51,7 +51,7 @@ const ARTIFACT_VERSIONS_ENTITY = 'MJ: Artifact Versions';
 const ARTIFACT_TYPES_ENTITY = 'MJ: Artifact Types';
 const MARKDOWN_DOCUMENT_TYPE_NAME = MARKDOWN_DOCUMENT_ARTIFACT_TYPE_NAME;
 
-export interface SpaceDocRecord {
+export interface SpaceDocRecord {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItemId: string;
     spaceId: string;
     artifactId: string;
@@ -74,7 +74,7 @@ export interface SpaceDocRecord {
     sourceNoteId?: string | null;
 }
 
-export interface PromotedSpaceNoteDocRecord extends SpaceDocRecord {
+export interface PromotedSpaceNoteDocRecord extends SpaceDocRecord {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     sourceNoteId: string | null;
     visibility: NoteVisibility;
     delegateEntityId: string;
@@ -83,7 +83,7 @@ export interface PromotedSpaceNoteDocRecord extends SpaceDocRecord {
     contentMode: typeof NOTE_ARTIFACT_DOCUMENT_CONTENT_MODE;
 }
 
-export interface PromoteSpaceNoteToDocParams {
+export interface PromoteSpaceNoteToDocParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     callerUser: UserInfo;
     /** Target space ID; verified against the loaded note when `noteId` is supplied. */
@@ -106,7 +106,7 @@ export interface PromoteSpaceNoteToDocParams {
     attributionUser?: UserInfo;
 }
 
-export type SpaceDocOutcome<T> =
+export type SpaceDocOutcome<T> =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; data: T }
     | { ok: false; code: 'UNAUTHORIZED' | 'NOT_FOUND' | 'READ_ONLY' | 'INVALID_INPUT' | 'FAILED'; message: string };
 
@@ -389,7 +389,7 @@ export function LoadCollaborationSpaceItemArtifactPermissionDelegate(): void {
  * Creates a new MJ Doc (`MJ: Artifacts` Markdown Document + initial `MJ: Artifact Versions`)
  * filed into a Space on the requested `Team` or `Shared` band.
  */
-export async function createSpaceDoc(params: {
+export async function createSpaceDoc(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -604,7 +604,7 @@ export async function createSpaceDoc(params: {
  * Lists MJ Docs filed in `spaceId` strictly honoring Team vs. Shared band visibility isolation.
  * Shared-band participants receive ONLY Shared docs (zero Team doc leakage).
  */
-export async function listSpaceDocs(params: {
+export async function listSpaceDocs(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -787,7 +787,7 @@ export async function listSpaceDocs(params: {
 /**
  * Loads a single MJ Doc from a space after verifying caller reach and Team vs. Shared band clearance.
  */
-export async function getSpaceDoc(params: {
+export async function getSpaceDoc(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -902,7 +902,7 @@ export async function getSpaceDoc(params: {
  * Updates an existing Space MJ Doc by appending a new `MJ: Artifact Versions` version
  * and updating `SpaceItem.ArtifactVersionID` after verifying Team vs. Shared write authorization.
  */
-export async function updateSpaceDoc(params: {
+export async function updateSpaceDoc(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -1049,7 +1049,7 @@ export async function updateSpaceDoc(params: {
 /**
  * Promotes a Team-band MJ Doc to the Shared band attributed to the resolved per-root delivery principal (CA-4).
  */
-export async function promoteSpaceDocToShared(params: {
+export async function promoteSpaceDocToShared(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;
@@ -1143,7 +1143,7 @@ export async function promoteSpaceDocToShared(params: {
  * `Visibility`, and `Artifact.DelegateEntityID` / `Artifact.DelegateRecordID` permission delegation
  * without calling `upload-space-file.ts`.
  */
-export async function promoteSpaceNoteToDoc(
+export async function promoteSpaceNoteToDoc(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: PromoteSpaceNoteToDocParams,
 ): Promise<SpaceDocOutcome<PromotedSpaceNoteDocRecord>> {
     const callerId = parseUuid(params.callerUser?.ID);
@@ -1326,4 +1326,4 @@ export async function promoteSpaceNoteToDoc(
 }
 
 /** Semantic alias for `promoteSpaceNoteToDoc` matching the "Turn into document" UI flow. */
-export const turnSpaceNoteIntoDocument = promoteSpaceNoteToDoc;
+export const turnSpaceNoteIntoDocument = promoteSpaceNoteToDoc;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility

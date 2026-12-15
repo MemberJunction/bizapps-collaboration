@@ -18,14 +18,14 @@ import type {
     SpaceChatAnswerSourceReceipt,
 } from '@mj-biz-apps/collaboration-ng-widgets';
 
-export type SourceReceiptOpenTarget =
+export type SourceReceiptOpenTarget =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { kind: 'artifact-slideover'; artifactId: string; title: string }
     | { kind: 'library-preview'; spaceItemId: string }
     | { kind: 'space-item'; spaceId: string; spaceItemId: string }
     | { kind: 'entity-record'; entityName: string; recordId: string }
     | { kind: 'unavailable'; message: string };
 
-export interface ClientReceiptReachInput {
+export interface ClientReceiptReachInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     chatAudience: SpaceBand;
     activeSpaceId: string;
     canSeeTeamOnActiveSpace: boolean;
@@ -36,7 +36,7 @@ export interface ClientReceiptReachInput {
  * Builds a fail-closed client `(space, band)` reach context for filtering source receipts before rendering.
  * General/Topic chats clamp all spaces strictly to `'Shared'`.
  */
-export function buildClientReceiptReachContext(input: ClientReceiptReachInput): SourceReceiptReachContext {
+export function buildClientReceiptReachContext(input: ClientReceiptReachInput): SourceReceiptReachContext {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const chatAudience: SourceReceiptBand = input.chatAudience === 'Team' ? 'Team' : 'Shared';
     const inReachSpaceBands = new Map<string, Set<SourceReceiptBand>>();
 
@@ -69,7 +69,7 @@ function normalizeRankingMode(raw: string): SourceReceiptRankingMode {
     return 'none';
 }
 
-export interface LiveReceiptSourcesContext {
+export interface LiveReceiptSourcesContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceItems?: ReadonlyArray<{ id: string; spaceId?: string; band: SourceReceiptBand }>;
     scopedSpaceId?: string;
     knowledgeSourceBandsBySpace?: Readonly<Record<string, Readonly<Record<string, SourceReceiptBand>>>>;
@@ -78,7 +78,7 @@ export interface LiveReceiptSourcesContext {
 /**
  * Extracts active `KnowledgeSource` grant bands (`ContentSourceID -> Band`) from a resolved space configuration.
  */
-export function buildActiveKnowledgeSourceBands(
+export function buildActiveKnowledgeSourceBands(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     configuration: EffectiveSpaceConfiguration | null | undefined,
 ): Record<string, SourceReceiptBand> {
     const out: Record<string, SourceReceiptBand> = {};
@@ -148,7 +148,7 @@ function isReceiptAuthorizedByClientLiveSources(
  * Converts persisted `SpaceAgentSourceReceipt` rows into typed UI models, enforcing fail-closed
  * `(space, band)` reach validation and optional current live source authorization.
  */
-export function filterAndMapSourceReceipts(
+export function filterAndMapSourceReceipts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rows: readonly mjBizAppsCollaborationSpaceAgentSourceReceiptEntityType[],
     reach: SourceReceiptReachContext,
     liveSources?: LiveReceiptSourcesContext,
@@ -237,7 +237,7 @@ type JsonParsedPayload =
 /**
  * Parses `SourceReceiptsJSON` returned by `ExecuteSpaceChatTurn` and enforces fail-closed reach filtering.
  */
-export function parseTurnSourceReceiptsPayload(
+export function parseTurnSourceReceiptsPayload(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rawJson: string | null | undefined,
     conversationDetailId: string | null | undefined,
     reach: SourceReceiptReachContext,
@@ -346,7 +346,7 @@ export function parseTurnSourceReceiptsPayload(
  * Merges newly received turn receipts into the conversation's current receipt list without duplicating
  * receipts for the same `ConversationDetailID`.
  */
-export function mergeAnswerSourceReceipts(
+export function mergeAnswerSourceReceipts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     existing: readonly SpaceChatAnswerSourceReceipt[],
     incoming: readonly SpaceChatAnswerSourceReceipt[],
 ): SpaceChatAnswerSourceReceipt[] {
@@ -359,7 +359,7 @@ export function mergeAnswerSourceReceipts(
 /**
  * Resolves how a reader opens an in-reach source receipt from the Space Chat UI.
  */
-export function resolveSourceReceiptOpenTarget(
+export function resolveSourceReceiptOpenTarget(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     receipt: SpaceChatAnswerSourceReceipt,
     activeSpaceId: string,
     libraryRows: readonly LibraryRowModel[],

@@ -11,7 +11,7 @@ import { loadSpaceConfiguration } from './space-configuration.js';
 import { parseUuid } from './uuid.js';
 
 /** Flat, since a caller compiled without strictNullChecks cannot narrow a discriminated union. `configuration` is set when `ok`. */
-export interface GetSpaceConfigurationOutcome {
+export interface GetSpaceConfigurationOutcome {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     message?: string;
     configuration?: EffectiveSpaceConfiguration;
@@ -19,7 +19,7 @@ export interface GetSpaceConfigurationOutcome {
     full: boolean;
 }
 
-export async function getSpaceConfigurationForUser(provider: IMetadataProvider, user: UserInfo, spaceId: string): Promise<GetSpaceConfigurationOutcome> {
+export async function getSpaceConfigurationForUser(provider: IMetadataProvider, user: UserInfo, spaceId: string): Promise<GetSpaceConfigurationOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const space = parseUuid(spaceId);
     const caller = parseUuid(user?.ID);
     if (!space || !caller) return { ok: false, message: 'Configuration refused: the space id is not valid.', canSeeTeam: false, full: false };

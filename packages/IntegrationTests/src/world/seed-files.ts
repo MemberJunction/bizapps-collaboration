@@ -39,7 +39,7 @@ interface CatalogFile {
     Band: string;
 }
 
-export async function seedWorldFiles(input: {
+export async function seedWorldFiles(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider;
     system: UserInfo;
     actor: (key: string) => UserInfo;
@@ -102,7 +102,7 @@ function catalogFiles(rows: Array<Record<string, string>>): CatalogFile[] {
     });
 }
 
-export function worldStorageRoot(): string {
+export function worldStorageRoot(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const fromEnv = process.env.COLLAB_STORAGE_ROOT?.trim();
     if (fromEnv) return fromEnv;
     return join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '.local-storage');

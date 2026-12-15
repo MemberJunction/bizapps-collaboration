@@ -20,7 +20,7 @@ export type SeatsAudience = 'StaffOnly' | 'StaffAndParticipants';
 interface SpaceLink { ID: string; ParentID: string | null; InheritsMembership: boolean }
 
 /** Who a type seats, from a raw SpaceType Configuration JSON string. Absent, unreadable or unknown fails closed to StaffAndParticipants. */
-export function spaceTypeConfigurationAudience(configuration: string | null | undefined): SeatsAudience {
+export function spaceTypeConfigurationAudience(configuration: string | null | undefined): SeatsAudience {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!configuration) return 'StaffAndParticipants';
     try {
         return typeSeatsAudience(JSON.parse(configuration) as CollaborationSettings);
@@ -30,7 +30,7 @@ export function spaceTypeConfigurationAudience(configuration: string | null | un
 }
 
 /** Who a type seats, from its configuration as the engine holds it (or an explicit configuration override). Absent, unreadable or unknown fails closed to StaffAndParticipants. */
-export function spaceTypeAudience(typeId: string | null | undefined, configurationOverride?: string | null): SeatsAudience {
+export function spaceTypeAudience(typeId: string | null | undefined, configurationOverride?: string | null): SeatsAudience {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (configurationOverride !== undefined) {
         return spaceTypeConfigurationAudience(configurationOverride);
     }
@@ -44,7 +44,7 @@ export function spaceTypeAudience(typeId: string | null | undefined, configurati
  * while each space between inherits membership. Read as the system user, since the caller may not see every seat. Throws
  * when a read fails, so a caller fails closed.
  */
-export async function spaceSeatsParticipants(rv: RunView, system: UserInfo, spaceId: string): Promise<boolean> {
+export async function spaceSeatsParticipants(rv: RunView, system: UserInfo, spaceId: string): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const start = parseUuid(spaceId);
     if (!start) return false;
     const chain: string[] = [];

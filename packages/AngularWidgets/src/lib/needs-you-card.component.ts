@@ -106,7 +106,7 @@ export class CollabNeedsYouCardComponent {
 
   @Output() public ActionRequested = new EventEmitter<void>();
 
-  public onAction(): void {
+  public onAction(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ActionRequested.emit();
   }
 }

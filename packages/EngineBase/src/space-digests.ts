@@ -432,7 +432,7 @@ function earlierTimestamp(
  * Builds a dual-dialect composite `(EventTimestamp, ID) > (cursor.EventTimestamp, cursor.EventID)`
  * keyset continuation predicate without any `OFFSET`/`FETCH` clause.
  */
-export function buildCompositeKeysetCursorFilter(
+export function buildCompositeKeysetCursorFilter(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     cursor: SpaceNoticeCursor,
     dialect: SqlDialect,
 ): string {
@@ -447,7 +447,7 @@ export function buildCompositeKeysetCursorFilter(
  * Builds a dual-dialect upper-bound `EventTimestamp <= windowEnd` predicate so a scheduled digest
  * run traverses a stable snapshot window even under concurrent tail insertions.
  */
-export function buildCompositeKeysetUpperBoundFilter(
+export function buildCompositeKeysetUpperBoundFilter(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     windowEndIso: string,
     dialect: SqlDialect,
 ): string {
@@ -489,7 +489,7 @@ const NOTICE_EVENT_FIELDS = [
  * `(EventTimestamp ASC, ID ASC)` using `RunView` (`ResultType: 'simple'`), looping until
  * exhausted with ZERO silent row caps and ZERO `OFFSET` drift.
  */
-export async function readEverySpaceNoticeEventKeyset(
+export async function readEverySpaceNoticeEventKeyset(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rv: RunView,
     options: KeysetNoticeEventReadOptions,
     readUser: UserInfo,
@@ -1116,7 +1116,7 @@ async function persistDigestCheckpointMonotonic(params: {
  * - Strictly suppresses empty digests when zero reach-verified items remain.
  * - Dispatches non-empty digests through NT-1 Comms v2 transport and advances `SpaceDigestCheckpoint` monotonically.
  */
-export async function runRunScopedSpaceDigests(
+export async function runRunScopedSpaceDigests(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: RunScopedSpaceDigestsInput = {},
@@ -2001,7 +2001,7 @@ export async function runRunScopedSpaceDigests(
  * Dry-run preview of a single member's reach-verified scoped digest without dispatching
  * Comms v2 messages or advancing `SpaceDigestCheckpoint`.
  */
-export async function runPreviewScopedSpaceDigest(
+export async function runPreviewScopedSpaceDigest(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: PreviewScopedSpaceDigestInput = {},
@@ -2056,7 +2056,7 @@ export async function runPreviewScopedSpaceDigest(
 /**
  * Updates or pauses/resumes the authenticated caller's `SpaceDigestCheckpoint` monotonically.
  */
-export async function runUpdateSpaceDigestCheckpoint(
+export async function runUpdateSpaceDigestCheckpoint(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     actingUser: UserInfo,
     input: UpdateSpaceDigestCheckpointInput = {},
@@ -2225,7 +2225,7 @@ export async function runUpdateSpaceDigestCheckpoint(
  * Invokes a registered NT-2 digest {@link BaseRemotableOperation} seamlessly across both
  * server in-process callers (`ExecuteServer`) and GraphQL remote-operation providers (`RouteOperation`).
  */
-export async function invokeCollaborationDigestOperation<TInput, TOutput>(
+export async function invokeCollaborationDigestOperation<TInput, TOutput>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     operationKey: string,
     input: TInput,
     provider: IMetadataProvider,

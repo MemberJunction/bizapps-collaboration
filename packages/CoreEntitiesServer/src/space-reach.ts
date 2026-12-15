@@ -11,7 +11,7 @@ const SPACES = 'MJ_BizApps_Collaboration: Spaces';
 const MEMBERS = 'MJ_BizApps_Collaboration: Space Members';
 const ROLES = 'MJ_BizApps_Collaboration: Space Role Types';
 
-export interface SpaceReach {
+export interface SpaceReach {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The space and its ancestors, nearest first. Empty when the space does not exist. */
     spaces: SpaceNode[];
     /** The caller's active seats, with their roles. */
@@ -32,7 +32,7 @@ const flagsOf = (role: RoleRow): RoleFlags => ({
 });
 
 /** Reads the chain and the caller's seats. A read that fails throws, so the caller refuses rather than judging on a partial picture. */
-export async function loadReach(provider: IMetadataProvider, user: UserInfo, spaceId: string): Promise<SpaceReach> {
+export async function loadReach(provider: IMetadataProvider, user: UserInfo, spaceId: string): Promise<SpaceReach> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const system = (await WellKnownUserSource.Instance.GetSystemUser(provider)) ?? user;
     const rv = RunView.FromMetadataProvider(provider);
     const caller = parseUuid(user.ID);

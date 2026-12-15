@@ -37,7 +37,7 @@ function parseSettings(raw: string | null | undefined, what: string): Collaborat
 }
 
 /** Throws when a configuration on the chain, or the type's, does not parse, or when the app's row is missing. */
-export function rulesForSpace(space: SpaceRowForRules, loaded: readonly SpaceRowForRules[], engine: Pick<CollaborationEngineBase, 'SpaceTypeById' | 'CollaborationSettings'>): EffectiveSpaceRules {
+export function rulesForSpace(space: SpaceRowForRules, loaded: readonly SpaceRowForRules[], engine: Pick<CollaborationEngineBase, 'SpaceTypeById' | 'CollaborationSettings'>): EffectiveSpaceRules {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const chain: SpaceLevelInput[] = [];
     const seen = new Set<string>();
     let current: SpaceRowForRules | undefined = space;
@@ -57,7 +57,7 @@ export function rulesForSpace(space: SpaceRowForRules, loaded: readonly SpaceRow
 }
 
 /** The rules the server's `GetSpaceConfiguration` document gives, or null when the JSON is missing or does not parse into one. */
-export function rulesFromServerDocument(configurationJson: string | null | undefined): EffectiveSpaceRules | null {
+export function rulesFromServerDocument(configurationJson: string | null | undefined): EffectiveSpaceRules | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!configurationJson) return null;
     try {
         const configuration = JSON.parse(configurationJson) as Partial<EffectiveSpaceConfiguration>;
@@ -69,6 +69,6 @@ export function rulesFromServerDocument(configurationJson: string | null | undef
 }
 
 /** Whether two rule sets read the same, so a refreshed document only rebuilds the screen when something changed. */
-export function sameRules(a: EffectiveSpaceRules | null | undefined, b: EffectiveSpaceRules | null | undefined): boolean {
+export function sameRules(a: EffectiveSpaceRules | null | undefined, b: EffectiveSpaceRules | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }

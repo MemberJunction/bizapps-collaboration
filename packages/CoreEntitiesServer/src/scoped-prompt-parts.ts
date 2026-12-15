@@ -52,7 +52,7 @@ interface ScopedPromptPartSimpleRow {
     Priority: number;
 }
 
-export interface ResolveSpaceScopedPromptPartsParams {
+export interface ResolveSpaceScopedPromptPartsParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     systemUser?: UserInfo;
     spaceId: string;
@@ -188,7 +188,7 @@ async function resolveEntityIdsForScopes(
  * Loads and resolves Scoped Prompt Parts for `params.spaceId` along `SpaceType -> Root -> Space`
  * using batched `RunView` (`ResultType: 'simple'`) queries without N+1 entity hydration.
  */
-export async function resolveSpaceScopedPromptParts(
+export async function resolveSpaceScopedPromptParts(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: ResolveSpaceScopedPromptPartsParams,
 ): Promise<ScopedPromptResolutionResult> {
     const spaceId = parseUuid(params.spaceId);

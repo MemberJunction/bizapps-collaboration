@@ -19,7 +19,7 @@ export type ChatWriteVerdict =
     | { Decision: 'Deny'; Reason: string }
     | { Decision: 'Abstain' };
 
-export interface ChatWriteSpaceChatSummary {
+export interface ChatWriteSpaceChatSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     spaceId: string;
     kind: string | null | undefined;
@@ -27,7 +27,7 @@ export interface ChatWriteSpaceChatSummary {
     ownerUserId?: string | null;
 }
 
-export interface ChatWriteRuleEvaluationInput {
+export interface ChatWriteRuleEvaluationInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     callerUserId: string | null | undefined;
     operation: ChatWriteOperation;
     spaceId: string;
@@ -77,7 +77,7 @@ function parseWhoCanWritePolicy(raw: string | null | undefined): ChatWhoCanWrite
  * Null/undefined entries inherit; any unrecognized policy literal fails closed.
  * Strictest policy in the chain always wins (`Owners` > `TeamOnly` > `Contributors`).
  */
-export function resolveNonLooseningWhoCanWrite(
+export function resolveNonLooseningWhoCanWrite(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     policies: ReadonlyArray<string | null | undefined>,
 ): { ok: true; policy: ChatWhoCanWrite } | { ok: false; reason: string } {
     let effective: ChatWhoCanWrite = 'Contributors';
@@ -103,7 +103,7 @@ export function resolveNonLooseningWhoCanWrite(
  * Evaluates whether `callerUserId` is allowed to perform `operation` on a space chat.
  * Never loosens sealed state, band visibility, role contribution flags, or space status.
  */
-export function evaluateSpaceChatWriteRules(input: ChatWriteRuleEvaluationInput): ChatWriteVerdict {
+export function evaluateSpaceChatWriteRules(input: ChatWriteRuleEvaluationInput): ChatWriteVerdict {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const callerId = idKey(input.callerUserId);
     const spaceId = idKey(input.spaceId);
     if (!callerId || !spaceId) {

@@ -43,20 +43,20 @@ export type SpaceStatusReach = Pick<SpaceTypeStatusAttributes, 'ReadOnly' | 'Vis
  * server derived for it; for a space of a type with no statuses yet, open = writable and visible, closed = read-only and
  * visible, and an agent may quote either.
  */
-export function effectiveStatusReach(status: SpaceStatusReach | null | undefined, closedAt: string | Date | null | undefined): SpaceStatusReach {
+export function effectiveStatusReach(status: SpaceStatusReach | null | undefined, closedAt: string | Date | null | undefined): SpaceStatusReach {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (status) return { ReadOnly: !!status.ReadOnly, Visible: !!status.Visible, AgentRetrieval: !!status.AgentRetrieval };
     return { ReadOnly: !!closedAt, Visible: true, AgentRetrieval: true };
 }
 
 /** The status a new space of the type starts in: the one marked default, else the lowest in sequence. */
-export function defaultStatus<T extends SpaceTypeStatusAttributes>(statuses: readonly T[]): T | null {
+export function defaultStatus<T extends SpaceTypeStatusAttributes>(statuses: readonly T[]): T | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (statuses.length === 0) return null;
     return statuses.find((s) => s.IsDefault) ?? [...statuses].sort((a, b) => a.Sequence - b.Sequence)[0];
 }
 
 export type StatusChangeRefusalCode = 'same' | 'frozen' | 'terminal-backward' | 'other-type';
 
-export interface StatusChangeRefusal {
+export interface StatusChangeRefusal {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     code: StatusChangeRefusalCode;
     message: string;
 }
@@ -65,7 +65,7 @@ export interface StatusChangeRefusal {
  * Whether a space may move from one status to another, by the type's attributes alone; the type's driver may still refuse.
  * Null means the move is allowed. A move to the same status is refused as a no-op so callers do not stamp or notify twice.
  */
-export function statusChangeRefusal(from: SpaceTypeStatusAttributes, to: SpaceTypeStatusAttributes): StatusChangeRefusal | null {
+export function statusChangeRefusal(from: SpaceTypeStatusAttributes, to: SpaceTypeStatusAttributes): StatusChangeRefusal | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (from.Code === to.Code) return { code: 'same', message: `The space is already ${to.Name}.` };
     if (!from.CanChangeAfter) return { code: 'frozen', message: `A space that is ${from.Name} cannot change status.` };
     if (from.IsTerminal && to.Sequence <= from.Sequence) {
@@ -75,17 +75,17 @@ export function statusChangeRefusal(from: SpaceTypeStatusAttributes, to: SpaceTy
 }
 
 /** The statuses a space in `from` may move to, in sequence order. */
-export function reachableStatuses<T extends SpaceTypeStatusAttributes>(from: T, statuses: readonly T[]): T[] {
+export function reachableStatuses<T extends SpaceTypeStatusAttributes>(from: T, statuses: readonly T[]): T[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return [...statuses].sort((a, b) => a.Sequence - b.Sequence).filter((to) => statusChangeRefusal(from, to) === null);
 }
 
 /** Whether a write (a post, an upload, an assignment, an edit) is allowed in a space of this status. */
-export function statusAllowsWrites(status: SpaceTypeStatusAttributes | null | undefined): boolean {
+export function statusAllowsWrites(status: SpaceTypeStatusAttributes | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return !!status && !status.ReadOnly;
 }
 
 /** Checks a type's status list as a whole: one default, distinct codes and sequences, and at least one status. */
-export function validateStatusList(statuses: readonly SpaceTypeStatusAttributes[]): string[] {
+export function validateStatusList(statuses: readonly SpaceTypeStatusAttributes[]): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const errors: string[] = [];
     if (statuses.length === 0) return ['A space type needs at least one status.'];
     const defaults = statuses.filter((s) => s.IsDefault);

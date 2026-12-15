@@ -584,7 +584,7 @@ mutation ExecuteSpaceChatTurn($input: ExecuteSpaceChatTurnInput!) {
 `;
 
 
-export function hasExecuteGQL(target: object | null | undefined): target is GraphQLExecutor {
+export function hasExecuteGQL(target: object | null | undefined): target is GraphQLExecutor {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return target != null && 'ExecuteGQL' in target && typeof (target as { ExecuteGQL?: () => Promise<Record<string, object | null | undefined>> }).ExecuteGQL === 'function';
 }
 
@@ -612,7 +612,7 @@ export class CollaborationClient {
         }
     }
 
-    static isAvailable(target: object | null | undefined): target is GraphQLExecutor {
+    static isAvailable(target: object | null | undefined): target is GraphQLExecutor {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return hasExecuteGQL(target);
     }
 

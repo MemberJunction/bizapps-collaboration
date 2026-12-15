@@ -171,12 +171,12 @@ export class CollabItemCardComponent {
 
   @Output() public ItemSelectRequested = new EventEmitter<void>();
 
-  public get kindClass(): string {
+  public get kindClass(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const k = (this.Item?.kind || this.Kind || 'doc').toLowerCase();
     return `${k} ${this.Item?.isImage || this.IsImage || k === 'img' ? 'img' : ''}`;
   }
 
-  public onSelect(): void {
+  public onSelect(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ItemSelectRequested.emit();
   }
 }

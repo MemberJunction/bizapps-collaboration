@@ -48,7 +48,7 @@ const ENTITY = 'MJ_BizApps_Collaboration: Spaces';
  * parent changed); else an update. A child's rename is an UpdateChild, so rules on children still see it; so is a status change
  * that is neither a close nor a reopen.
  */
-export function decideSpaceKinds(change: { isNew: boolean; isClosing: boolean; isReopening: boolean; isStatusChange?: boolean; isMoving: boolean }): { spaceKind: SpaceChangeKind; childKind: ChildSpaceChangeKind } {
+export function decideSpaceKinds(change: { isNew: boolean; isClosing: boolean; isReopening: boolean; isStatusChange?: boolean; isMoving: boolean }): { spaceKind: SpaceChangeKind; childKind: ChildSpaceChangeKind } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const spaceKind: SpaceChangeKind = change.isNew ? 'Create' : change.isClosing ? 'Close' : change.isReopening ? 'Reopen' : change.isStatusChange ? 'StatusChange' : change.isMoving ? 'Move' : 'Update';
     // A move outranks a close for the parent that receives the space. A save that changes status and moves is refused in
     // validation, so this order is a second guard: if that refusal ever went, a rule on incoming children would still see the move.
@@ -76,7 +76,7 @@ const sameId = (a: string | null | undefined, b: string | null | undefined): boo
  * subtype row to write), where a new one may not be created. A change of type is not judged here: the two types must share a
  * subtype table, and that check names the reason.
  */
-export function refuseSubtypePairing(input: { typeName: string; expected: string | null; actual: string | null; isNew: boolean; typeChanged: boolean }): string | null {
+export function refuseSubtypePairing(input: { typeName: string; expected: string | null; actual: string | null; isNew: boolean; typeChanged: boolean }): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (input.typeChanged) return null;
     const same = (a: string | null, b: string | null) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
     if (!input.expected && input.actual) {

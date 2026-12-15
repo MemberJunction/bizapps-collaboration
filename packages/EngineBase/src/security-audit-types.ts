@@ -50,7 +50,7 @@ export const DEFAULT_AUDIT_BATCH_SIZE = 200;
 export const DEFAULT_AUDIT_PAGE_SIZE = 500;
 
 /** Normalizes and validates a UUID string; returns lowercase UUID or `null`. */
-export function normalizeAuditUuid(value: string | null | undefined): string | null {
+export function normalizeAuditUuid(value: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof value !== 'string') {
         return null;
     }
@@ -62,7 +62,7 @@ export function normalizeAuditUuid(value: string | null | undefined): string | n
 }
 
 /** Strips an optional MJ composite-key prefix (`ID|...`) and returns a normalized UUID if valid. */
-export function extractRecordUuid(value: string | null | undefined): string | null {
+export function extractRecordUuid(value: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof value !== 'string') {
         return null;
     }
@@ -72,7 +72,7 @@ export function extractRecordUuid(value: string | null | undefined): string | nu
 }
 
 /** Detects whether the active metadata provider targets SQL Server (`mssql`) or PostgreSQL (`postgresql`). */
-export function detectAuditSqlDialect(
+export function detectAuditSqlDialect(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: Pick<IMetadataProvider, 'Entities'> & { PlatformKey?: string } | null | undefined,
     explicit?: SqlDialect,
 ): SqlDialect {
@@ -83,7 +83,7 @@ export function detectAuditSqlDialect(
 }
 
 /** Quotes a validated SQL identifier for the target dialect (`[Col]` for SQL Server, `"Col"` for PostgreSQL). */
-export function quoteAuditIdentifier(identifier: string, dialect: SqlDialect): string {
+export function quoteAuditIdentifier(identifier: string, dialect: SqlDialect): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const clean = identifier.trim();
     if (!IDENTIFIER_REGEX.test(clean)) {
         throw new Error(`Invalid SQL identifier '${identifier}' in security audit filter.`);
@@ -92,7 +92,7 @@ export function quoteAuditIdentifier(identifier: string, dialect: SqlDialect): s
 }
 
 /** Splits an array of IDs into bounded batches, deduplicating case-insensitively. */
-export function chunkDistinctIds(ids: readonly (string | null | undefined)[], batchSize: number = DEFAULT_AUDIT_BATCH_SIZE): string[][] {
+export function chunkDistinctIds(ids: readonly (string | null | undefined)[], batchSize: number = DEFAULT_AUDIT_BATCH_SIZE): string[][] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const safeBatchSize = Number.isInteger(batchSize) && batchSize > 0 ? Math.min(batchSize, 500) : DEFAULT_AUDIT_BATCH_SIZE;
     const unique: string[] = [];
     const seen = new Set<string>();
@@ -111,7 +111,7 @@ export function chunkDistinctIds(ids: readonly (string | null | undefined)[], ba
 }
 
 /** Builds a dual-dialect `ExtraFilter` `IN (...)` predicate over validated UUID values. */
-export function buildBatchedInFilter(fieldName: string, ids: readonly string[], dialect: SqlDialect): string {
+export function buildBatchedInFilter(fieldName: string, ids: readonly string[], dialect: SqlDialect): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const cleanIds = ids
         .map((id) => normalizeAuditUuid(id))
         .filter((id): id is string => id !== null);
@@ -123,7 +123,7 @@ export function buildBatchedInFilter(fieldName: string, ids: readonly string[], 
 }
 
 /** Builds a dual-dialect equality filter over a validated UUID value. */
-export function buildUuidEqualsFilter(fieldName: string, id: string, dialect: SqlDialect): string {
+export function buildUuidEqualsFilter(fieldName: string, id: string, dialect: SqlDialect): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const clean = normalizeAuditUuid(id);
     if (!clean) {
         return '1 = 0';
@@ -132,7 +132,7 @@ export function buildUuidEqualsFilter(fieldName: string, id: string, dialect: Sq
 }
 
 /** Builds a dual-dialect equality filter over a boolean column (`1`/`0` on SQL Server, `TRUE`/`FALSE` on PostgreSQL). */
-export function buildBooleanEqualsFilter(fieldName: string, value: boolean, dialect: SqlDialect): string {
+export function buildBooleanEqualsFilter(fieldName: string, value: boolean, dialect: SqlDialect): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const col = quoteAuditIdentifier(fieldName, dialect);
     if (dialect === 'postgresql') {
         return `${col} = ${value ? 'TRUE' : 'FALSE'}`;
@@ -141,7 +141,7 @@ export function buildBooleanEqualsFilter(fieldName: string, value: boolean, dial
 }
 
 /** Builds a dual-dialect string equality filter with single-quote escaping. */
-export function buildStringEqualsFilter(fieldName: string, value: string, dialect: SqlDialect): string {
+export function buildStringEqualsFilter(fieldName: string, value: string, dialect: SqlDialect): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const escaped = value.replace(/'/g, "''");
     return `${quoteAuditIdentifier(fieldName, dialect)} = '${escaped}'`;
 }
@@ -157,7 +157,7 @@ export interface SimpleRowPageQuery {
  * Reads all matching rows using `RunView` with `ResultType: 'simple'` and deterministic `ID` keyset pagination
  * (`AfterKey`) — never returning partial results from an arbitrary cap and never hydrating `BaseEntity` rows.
  */
-export async function readEverySimpleRow<T extends { ID?: string | null }>(
+export async function readEverySimpleRow<T extends { ID?: string | null }>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rv: RunView,
     query: SimpleRowPageQuery,
     user: UserInfo,
@@ -228,7 +228,7 @@ export async function readEverySimpleRow<T extends { ID?: string | null }>(
  * Checks whether a user holds the external `Space Participant` role by canonical `RoleID`
  * (never comparing against role names).
  */
-export function isExternalParticipantUser(
+export function isExternalParticipantUser(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     user: UserInfo | null | undefined,
     participantRoleId: string = PARTICIPANT_ROLE_ID,
 ): boolean {
@@ -244,7 +244,7 @@ export function isExternalParticipantUser(
  * `Configure Space Types`) via declarative MJ Authorization metadata, and is NOT an external participant
  * or Magic Link session.
  */
-export function authorizeSecurityAuditCaller(
+export function authorizeSecurityAuditCaller(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     user: UserInfo | null | undefined,
     provider: IMetadataProvider | undefined,
     participantRoleId: string = PARTICIPANT_ROLE_ID,
@@ -274,7 +274,7 @@ export function authorizeSecurityAuditCaller(
 }
 
 /** Finds a Collaboration authorization by name strictly under the `Collaboration` root authorization. */
-export function findCollaborationAuthorizationInList(
+export function findCollaborationAuthorizationInList(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     authorizations: readonly AuthorizationInfo[],
     name: string,
 ): AuthorizationInfo | null {

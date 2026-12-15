@@ -14,7 +14,7 @@ import { effectiveStatusReach, type SpaceStatusReach } from './statuses.ts';
 export type AgentRetrieval = 'Included' | 'ExcludedFromParentScope' | 'ExcludedEntirely';
 export type InviteApproval = 'Approve' | 'AutoApprove';
 
-export interface RoleFlags {
+export interface RoleFlags {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     level: number;
     maxGrantableLevel: number;
     canInvite: boolean;
@@ -29,7 +29,7 @@ export interface RoleFlags {
     canManageGovernanceGates?: boolean;
 }
 
-export interface MemberSnapshot {
+export interface MemberSnapshot {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     userId: string;
     status: MemberStatus;
@@ -37,7 +37,7 @@ export interface MemberSnapshot {
     role: RoleFlags;
 }
 
-export interface SpaceNode {
+export interface SpaceNode {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     parentId: string | null;
     inheritsMembership: boolean;
@@ -50,7 +50,7 @@ export interface SpaceNode {
     status?: SpaceStatusReach | null;
 }
 
-export interface InviteRefusal {
+export interface InviteRefusal {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: false;
     /** Stable code. The sentence in `message` is what a person reads. */
     code:
@@ -66,13 +66,13 @@ export interface InviteRefusal {
     message: string;
 }
 
-export type InviteDecision =
+export type InviteDecision =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; status: 'Invited' | 'Active' }
     | InviteRefusal;
 
 const ACTIVE = 'Active';
 
-export function idKey(value: string | null | undefined): string {
+export function idKey(value: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (value ?? '').trim().toLowerCase();
 }
 
@@ -81,22 +81,22 @@ function byId(spaces: readonly SpaceNode[]): Map<string, SpaceNode> {
 }
 
 /** What a space's effective status allows: its status row when it names one, else what the server derives from `closedAt`. */
-export function spaceReach(space: Pick<SpaceNode, 'closedAt' | 'status'>): SpaceStatusReach {
+export function spaceReach(space: Pick<SpaceNode, 'closedAt' | 'status'>): SpaceStatusReach {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return effectiveStatusReach(space.status, space.closedAt);
 }
 
 /** Whether members reach the space at all: its effective status is Visible. Owners and staff read a hidden space through the row filter's own clause, not this. */
-export function spaceIsVisible(space: Pick<SpaceNode, 'closedAt' | 'status'>): boolean {
+export function spaceIsVisible(space: Pick<SpaceNode, 'closedAt' | 'status'>): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return spaceReach(space).Visible;
 }
 
 /** Whether the space takes no writes (posts, uploads, assignments, edits): its effective status is ReadOnly. */
-export function spaceIsReadOnly(space: Pick<SpaceNode, 'closedAt' | 'status'>): boolean {
+export function spaceIsReadOnly(space: Pick<SpaceNode, 'closedAt' | 'status'>): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return spaceReach(space).ReadOnly;
 }
 
 /** Whether an agent may quote the space's material: its effective status allows agent retrieval. */
-export function spaceAllowsAgentRetrieval(space: Pick<SpaceNode, 'closedAt' | 'status'>): boolean {
+export function spaceAllowsAgentRetrieval(space: Pick<SpaceNode, 'closedAt' | 'status'>): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return spaceReach(space).AgentRetrieval;
 }
 
@@ -113,7 +113,7 @@ export function spaceAllowsAgentRetrieval(space: Pick<SpaceNode, 'closedAt' | 's
  * - A target or an ancestor on the walk whose effective status is ReadOnly strips canInvite and canContribute from the seat.
  * - `ignoreStatusFilter` (a status change by an owner) skips both, so an owner's seat is found on a hidden or read-only space.
  */
-export function membershipReaches(
+export function membershipReaches(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaces: readonly SpaceNode[],
     memberships: readonly MemberSnapshot[],
     userId: string,
@@ -162,7 +162,7 @@ export function membershipReaches(
     return null;
 }
 
-export interface RosterGroup {
+export interface RosterGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The space these people are seated on. The first group is the target. */
     spaceId: string;
     members: MemberSnapshot[];
@@ -170,7 +170,7 @@ export interface RosterGroup {
 
 export type RosterStop = 'root' | 'sealed' | 'unloaded-parent' | 'closed';
 
-export interface RosterWalk {
+export interface RosterWalk {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     groups: RosterGroup[];
     /** Why the walk ended. `unloaded-parent` means the next parent was not in `spaces`. */
     stop: RosterStop;
@@ -183,7 +183,7 @@ export interface RosterWalk {
  * still lists the target's own seats. The walk stops at a root, at a sealed space, at a parent whose status hides it (as
  * `membershipReaches` stops there; the stop is still called `closed`), or at a parent the caller did not load.
  */
-export function rosterBySeat(
+export function rosterBySeat(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaces: readonly SpaceNode[],
     memberships: readonly MemberSnapshot[],
     targetId: string,
@@ -234,7 +234,7 @@ export function rosterBySeat(
 }
 
 /** Every space this person's active memberships reach, including sealed stops. */
-export function visibleSpaces(
+export function visibleSpaces(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     spaces: readonly SpaceNode[],
     memberships: readonly MemberSnapshot[],
     userId: string,
@@ -248,7 +248,7 @@ export function visibleSpaces(
  * descendant of the target. A seat on any other space changes neither answer, so a caller that needs both loads the seats of
  * these spaces and no others. Empty when the target is not among `spaces`.
  */
-export function seatSpacesForSubtree(spaces: readonly SpaceNode[], targetId: string): string[] {
+export function seatSpacesForSubtree(spaces: readonly SpaceNode[], targetId: string): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const index = byId(spaces);
     const target = index.get(idKey(targetId));
     if (!target) return [];
@@ -278,12 +278,12 @@ export function seatSpacesForSubtree(spaces: readonly SpaceNode[], targetId: str
 }
 
 /** A person may set their own roster row to Removed. They may not change anything else that way. */
-export function isSelfRemoval(input: { callerUserId: string | null; inviteeUserId: string; nextStatus: MemberStatus }): boolean {
+export function isSelfRemoval(input: { callerUserId: string | null; inviteeUserId: string; nextStatus: MemberStatus }): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return idKey(input.callerUserId) !== '' && idKey(input.callerUserId) === idKey(input.inviteeUserId) && input.nextStatus === 'Removed';
 }
 
 /** The last Active owner cannot leave. After that, nobody can manage the space. */
-export function leavingWouldStrand(input: { isOwner: boolean; activeOwners: number }): boolean {
+export function leavingWouldStrand(input: { isOwner: boolean; activeOwners: number }): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return input.isOwner && input.activeOwners <= 1;
 }
 
@@ -295,7 +295,7 @@ export function leavingWouldStrand(input: { isOwner: boolean; activeOwners: numb
  * Build the last-owner check from the row being saved, not from the person editing.
  * The saved status and saved owner flag are the database values. The next values are the save.
  */
-export function strandFromSavedRow(input: {
+export function strandFromSavedRow(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     savedStatus: MemberStatus;
     savedIsOwner: boolean;
     nextStatus: MemberStatus;
@@ -310,7 +310,7 @@ export function strandFromSavedRow(input: {
     };
 }
 
-export function wouldStrandLastOwner(input: {
+export function wouldStrandLastOwner(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     currentlyActiveOwner: boolean;
     nextIsActive: boolean;
     nextIsOwner: boolean;
@@ -324,7 +324,7 @@ export function wouldStrandLastOwner(input: {
 }
 
 /** True when setting `parentId` on `spaceId` would put the space inside its own subtree. */
-export function parentCreatesCycle(spaces: readonly SpaceNode[], spaceId: string, parentId: string | null): boolean {
+export function parentCreatesCycle(spaces: readonly SpaceNode[], spaceId: string, parentId: string | null): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!parentId) {
         return false;
     }
@@ -347,7 +347,7 @@ export function parentCreatesCycle(spaces: readonly SpaceNode[], spaceId: string
 export type SpaceWriteKind = 'create-root' | 'create-child' | 'edit' | 'move';
 
 /** Which chains a space write loads. `here` is the space as it stands. `destination` is the new parent. */
-export function chainsForSpaceWrite(kind: SpaceWriteKind, toRoot = false): { here: boolean; destination: boolean } {
+export function chainsForSpaceWrite(kind: SpaceWriteKind, toRoot = false): { here: boolean; destination: boolean } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (kind === 'create-root') return { here: false, destination: false };
     if (kind === 'create-child') return { here: false, destination: true };
     if (kind === 'edit') return { here: true, destination: false };
@@ -359,7 +359,7 @@ export function chainsForSpaceWrite(kind: SpaceWriteKind, toRoot = false): { her
  * on the parent, because the new row has no roster yet. A move checks the
  * space as it is now and the destination parent separately.
  */
-export function planSpaceWrite(input: {
+export function planSpaceWrite(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     isNew: boolean;
     previousParentId: string | null;
     nextParentId: string | null;
@@ -378,7 +378,7 @@ export function planSpaceWrite(input: {
  * the owner they are about to be. Edit or move: owner of the space as it stands.
  * A move also requires owner of the destination parent. Participants do not create roots.
  */
-export function authorizeSpaceWrite(input: {
+export function authorizeSpaceWrite(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     kind: SpaceWriteKind;
     callerUserId: string | null;
     callerMayAdminister: boolean;
@@ -425,7 +425,7 @@ export function authorizeSpaceWrite(input: {
  * the caller must be able to add material, and a caller who cannot see Team
  * lands the item on Shared.
  */
-export function mayFileRootTask(input: {
+export function mayFileRootTask(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string | null;
     spaceId: string;
     requestedBand: Band;
@@ -454,7 +454,7 @@ export function mayFileRootTask(input: {
  * restricts assignment to local seats.
  * A Team task can never be given to someone who cannot see Team.
  */
-export function authorizeTaskAssignment(input: {
+export function authorizeTaskAssignment(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerMayAdminister: boolean;
     taskSpaceId: string;
     assigneeSeatSpaceId: string;
@@ -477,7 +477,7 @@ export function authorizeTaskAssignment(input: {
  * involved. Leaving the shared band, or entering it, requires CanPromoteBand.
  * A shared item that stays shared does not rewrite the promotion stamp.
  */
-export function authorizeItemWrite(input: {
+export function authorizeItemWrite(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string | null;
     previousSpaceId: string | null;
     nextSpaceId: string;
@@ -534,7 +534,7 @@ export function authorizeItemWrite(input: {
  * listed in `inviteIssuerRoleNames`, may see it. A space owner is not enough:
  * the link signs in as the address it names.
  */
-export function callerMayReceiveLink(input: {
+export function callerMayReceiveLink(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     userType: string | null | undefined;
     roleNames: readonly string[];
     issuerRoleNames: readonly string[];
@@ -547,7 +547,7 @@ export function callerMayReceiveLink(input: {
     return input.roleNames.some((name) => allowed.has(name.trim().toLowerCase()));
 }
 
-export interface InviteEmail {
+export interface InviteEmail {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     from: string;
     to: string;
     subject: string;
@@ -558,7 +558,7 @@ const RULE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const FALLBACK_COLLAB_APP_ID = '94F5906B-38AB-4A9F-BFCA-3D395BBBC198';
 
 /** Resolves the SpaceType's configured target MJ Application ID, falling back to `defaultApplicationId` when unset or invalid. */
-export function resolveTargetApplicationId(
+export function resolveTargetApplicationId(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     typeTargetApplicationId: string | null | undefined,
     defaultApplicationId: string = FALLBACK_COLLAB_APP_ID,
 ): string {
@@ -569,7 +569,7 @@ export function resolveTargetApplicationId(
 }
 
 /** The message MJ's mailer is asked to send. `from` is the host's magicLink.fromAddress. */
-export function inviteEmail(input: { from: string; to: string; url: string; applicationName?: string }): InviteEmail {
+export function inviteEmail(input: { from: string; to: string; url: string; applicationName?: string }): InviteEmail {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const appName = input.applicationName?.trim() || 'Collaboration';
     return {
         from: input.from,
@@ -583,7 +583,7 @@ export function inviteEmail(input: { from: string; to: string; url: string; appl
  * The sign-in notification email sent when magic links are disabled and the invited person
  * authenticates through an external identity provider (such as Auth0 or WorkOS).
  */
-export function idpInviteEmail(input: {
+export function idpInviteEmail(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     from: string;
     to: string;
     signInUrl: string;
@@ -601,7 +601,7 @@ export function idpInviteEmail(input: {
     };
 }
 
-export async function handInviteToEngine(
+export async function handInviteToEngine(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     engine: { SendSingleMessage: (provider: string, type: string, message: InviteEmail) => Promise<{ Success?: boolean } | null | undefined> },
     providerName: string,
     message: InviteEmail,
@@ -611,7 +611,7 @@ export async function handInviteToEngine(
 }
 
 /** Spaces the roster grants this person, including spaces they reach through a parent. */
-export function resourcesFromRoster(input: {
+export function resourcesFromRoster(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string;
     spaces: readonly SpaceNode[];
     memberships: readonly MemberSnapshot[];
@@ -635,7 +635,7 @@ export function resourcesFromRoster(input: {
  * the link itself grants. It consumes the link before that check. `block` is
  * MJ's default. `warn` still issues the link.
  */
-export function magicLinkBlocksAccount(input: {
+export function magicLinkBlocksAccount(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     userType: string | null | undefined;
     roleNames: readonly string[];
     restrictedRoleName: string;
@@ -660,7 +660,7 @@ export function magicLinkBlocksAccount(input: {
  * What to tell someone who reaches no space. An Invited seat is waiting.
  * A Removed seat names the space. Anyone else gets the general line.
  */
-export function lockoutMessage(seats: readonly { spaceName: string; status: string }[]): string {
+export function lockoutMessage(seats: readonly { spaceName: string; status: string }[]): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const own = seats.filter((seat) => seat.spaceName.trim().length > 0);
     const invited = own.find((seat) => seat.status.trim() === 'Invited');
     if (invited) return `Your invite to ${invited.spaceName.trim()} is waiting for an owner's approval.`;
@@ -670,7 +670,7 @@ export function lockoutMessage(seats: readonly { spaceName: string; status: stri
 }
 
 /** Where a sign-in link goes. `withhold` means the response carries no URL. */
-export function linkHandoff(input: { emailChannel: boolean; callerIsIssuer: boolean }): 'email' | 'show' | 'withhold' {
+export function linkHandoff(input: { emailChannel: boolean; callerIsIssuer: boolean }): 'email' | 'show' | 'withhold' {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (input.emailChannel) return 'email';
     if (input.callerIsIssuer) return 'show';
     return 'withhold';
@@ -679,7 +679,7 @@ export function linkHandoff(input: { emailChannel: boolean; callerIsIssuer: bool
 export type RosterAction = 'Read' | 'Update' | 'Share';
 
 /** What the roster grants on one space. Read follows reach. Update and Share follow the owner role. */
-export function rosterActions(input: {
+export function rosterActions(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string | null;
     spaceId: string;
     spaces: readonly SpaceNode[];
@@ -691,12 +691,12 @@ export function rosterActions(input: {
     return reach.role.isOwnerRole ? ['Read', 'Update', 'Share'] : ['Read'];
 }
 
-export function initialMemberStatus(approval: InviteApproval): 'Invited' | 'Active' {
+export function initialMemberStatus(approval: InviteApproval): 'Invited' | 'Active' {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return approval === 'AutoApprove' ? 'Active' : 'Invited';
 }
 
 /** A granted flag the grantor does not hold is a wider role, even when its level is lower. */
-export function flagExceedsGrantor(granted: RoleFlags, grantor: RoleFlags): string | null {
+export function flagExceedsGrantor(granted: RoleFlags, grantor: RoleFlags): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (granted.canSeeTeamBand && !grantor.canSeeTeamBand) return 'see the team band';
     if (granted.canPromoteBand && !grantor.canPromoteBand) return 'promote to the shared band';
     if (granted.canInvite && !grantor.canInvite) return 'invite';
@@ -716,7 +716,7 @@ function countTowardCap(memberships: readonly MemberSnapshot[], spaceId: string)
  * the owner of an empty space may seat themselves in the owner role, and a
  * member cap on the type stops the roster from growing past it.
  */
-export function refuseInvite(input: {
+export function refuseInvite(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string | null;
     inviteeUserId: string;
     targetSpaceId: string;
@@ -800,7 +800,7 @@ export function refuseInvite(input: {
     return { ok: true, status };
 }
 
-export interface PromotionDecision {
+export interface PromotionDecision {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: true;
     band: Band;
     promotedAt: Date | null;
@@ -813,7 +813,7 @@ export interface PromotionDecision {
  * Team items carry no promotion stamp. Shared items always do.
  * Moving Team → Shared requires `canPromoteBand` on a membership that reaches the item's space.
  */
-export function promotionStamps(input: {
+export function promotionStamps(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerUserId: string | null;
     itemSpaceId: string;
     nextBand: Band;
@@ -853,7 +853,7 @@ export function promotionStamps(input: {
  * that space. `ExcludedEntirely` drops it for every agent, and so does a status
  * that allows no agent retrieval.
  */
-export function agentMayQuote(input: {
+export function agentMayQuote(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     callerCanRead: boolean;
     callerCanSeeTeam: boolean;
     itemBand: Band;

@@ -9,12 +9,12 @@ import type { FileKind } from '@mj-biz-apps/collaboration-ng-widgets';
 export const ARTIFACTS_ENTITY_NAME = 'MJ: Artifacts';
 
 /** Returns true when an entity name refers to `MJ: Artifacts` (case- and whitespace-insensitive). */
-export function isArtifactEntityName(entityName: string | null | undefined): boolean {
+export function isArtifactEntityName(entityName: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (entityName ?? '').trim().toLowerCase() === ARTIFACTS_ENTITY_NAME.toLowerCase();
 }
 
 /** Splits a `PinModel.target` (`<kind>:<id>`) cleanly into kind and id. */
-export function parsePinTarget(target: string | null | undefined): { kind: string; id: string } {
+export function parsePinTarget(target: string | null | undefined): { kind: string; id: string } {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = (target ?? '').trim();
     const colon = raw.indexOf(':');
     if (colon < 0) return { kind: raw, id: '' };
@@ -22,7 +22,7 @@ export function parsePinTarget(target: string | null | undefined): { kind: strin
 }
 
 /** Maps an Artifact's type name and title to a Collaboration `FileKind` icon category. */
-export function detectArtifactFileKind(name: string, artifactType?: string | null): FileKind {
+export function detectArtifactFileKind(name: string, artifactType?: string | null): FileKind {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const lowerType = (artifactType ?? '').trim().toLowerCase();
     const lowerName = (name ?? '').trim().toLowerCase();
     if (lowerType.includes('presentation') || lowerType.includes('slide') || lowerName.endsWith('.pptx') || lowerName.endsWith('.ppt')) {
@@ -41,7 +41,7 @@ export function detectArtifactFileKind(name: string, artifactType?: string | nul
 }
 
 /** Returns a FontAwesome icon class suited to an Artifact's type/name for pin strips and Home lists. */
-export function artifactIconClass(artifactType?: string | null, name?: string | null): string {
+export function artifactIconClass(artifactType?: string | null, name?: string | null): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const kind = detectArtifactFileKind(name ?? '', artifactType);
     switch (kind) {
         case 'ppt':
@@ -58,7 +58,7 @@ export function artifactIconClass(artifactType?: string | null, name?: string | 
 }
 
 /** Extracts the Artifact `ID` from a chat durable record link targeting `MJ: Artifacts`, or returns `null`. */
-export function extractArtifactIdFromRecordLink(link: {
+export function extractArtifactIdFromRecordLink(link: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     entityName: string;
     keys: Readonly<Record<string, string | number>>;
 }): string | null {

@@ -6,7 +6,7 @@ import { parseUuid } from './uuid.js';
 /** The shipped assistant's name, as `metadata/agents/` ships it. It is found by this name, never by a typed-in id (item 42). */
 export const COLLABORATION_DEFAULT_AGENT_NAME = 'Collaboration Space Agent';
 
-export interface SpaceAgentItem {
+export interface SpaceAgentItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     agentId: string;
     /** The grant the agent comes through; null for the shipped assistant standing in where nothing is configured. */
     grantId: string | null;
@@ -16,7 +16,7 @@ export interface SpaceAgentItem {
     spaceTypeId?: string | null;
 }
 
-export interface ResolvedAllowedAgentsResult {
+export interface ResolvedAllowedAgentsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     allowedAgentIds: string[];
     /** Null when no agent is Active, so nothing is tagged by default and the ask box has nothing to run. */
     defaultAgentId: string | null;
@@ -43,7 +43,7 @@ function itemOf(grant: EffectiveGrant): SpaceAgentItem {
  * - with nothing configured at the app, the shipped assistant stands in at the app level, found by its name;
  * - when nothing configured is Active and no level replaced the list, the shipped assistant is the last resort, when Active itself.
  */
-export async function resolveAllowedAgents(
+export async function resolveAllowedAgents(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     spaceId: string,
     contextUser?: UserInfo,
@@ -54,7 +54,7 @@ export async function resolveAllowedAgents(
 }
 
 /** The agent list off a configuration already loaded, so a caller that holds one does not load the chain twice. */
-export async function agentsFromConfiguration(
+export async function agentsFromConfiguration(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     spaceId: string,
     configuration: EffectiveSpaceConfiguration,

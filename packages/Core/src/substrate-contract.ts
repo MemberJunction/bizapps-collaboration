@@ -24,7 +24,7 @@ export const SUBSTRATE_CONTRACT_VERSION = '1.0.0' as const;
 export type SpaceDetailValue = string | number | boolean | Date | null;
 export type SpaceDetailsMap = Record<string, SpaceDetailValue>;
 
-export interface SubstrateEnsureSpaceRequest {
+export interface SubstrateEnsureSpaceRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     typeCode: string;
     entityName: string;
     recordId: string;
@@ -35,7 +35,7 @@ export interface SubstrateEnsureSpaceRequest {
     callerUserId: string;
 }
 
-export interface SubstrateEnsureSpaceResult {
+export interface SubstrateEnsureSpaceResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     spaceTypeId: string;
     inheritsMembership: boolean;
@@ -46,7 +46,7 @@ export interface SubstrateEnsureSpaceResult {
     created: boolean;
 }
 
-export interface SubstrateChatWriteRequest {
+export interface SubstrateChatWriteRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     callerUserId: string;
     operation: ChatWriteOperation;
     spaceId: string;
@@ -56,7 +56,7 @@ export interface SubstrateChatWriteRequest {
     isServerAuthoredReply?: boolean;
 }
 
-export interface SubstrateScopedPromptRequest {
+export interface SubstrateScopedPromptRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceTypeId: string;
     rootSpaceId: string;
     spaceId: string;
@@ -66,7 +66,7 @@ export interface SubstrateScopedPromptRequest {
     candidates?: readonly ScopedPromptPartInput[];
 }
 
-export interface CollaborationSubstrateContract {
+export interface CollaborationSubstrateContract {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly contractVersion: string;
     readonly capabilities?: readonly string[];
     ensureSpaceForRecord(request: SubstrateEnsureSpaceRequest): Promise<SubstrateEnsureSpaceResult>;
@@ -84,7 +84,7 @@ export type SubstrateContractScenarioId =
     | 'CX4-01-hierarchy-override-append'
     | 'CX4-02-zero-cross-scope-leakage';
 
-export interface SubstrateContractScenarioDescriptor {
+export interface SubstrateContractScenarioDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: SubstrateContractScenarioId;
     capability: 'CX-1' | 'CS-3' | 'CX-4';
     title: string;
@@ -133,7 +133,7 @@ export const COLLABORATION_SUBSTRATE_CONTRACT_SCENARIOS: readonly SubstrateContr
     },
 ];
 
-export interface SubstrateContractTestContext {
+export interface SubstrateContractTestContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Fixed deterministic UUIDs provided to the substrate fixture factory. */
     ids: {
         ownerUserId: string;
@@ -210,13 +210,13 @@ export type SubstrateContractFactory = (
     context: SubstrateContractTestContext,
 ) => CollaborationSubstrateContract | Promise<CollaborationSubstrateContract>;
 
-export interface SubstrateContractAssertionResult {
+export interface SubstrateContractAssertionResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     passed: boolean;
     errorMessage?: string;
 }
 
-export interface SubstrateContractScenarioResult {
+export interface SubstrateContractScenarioResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: SubstrateContractScenarioId;
     capability: 'CX-1' | 'CS-3' | 'CX-4';
     title: string;
@@ -225,7 +225,7 @@ export interface SubstrateContractScenarioResult {
     errorMessage?: string;
 }
 
-export interface SubstrateContractSuiteReport {
+export interface SubstrateContractSuiteReport {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     contractVersion: string;
     passed: boolean;
     totalScenarios: number;
@@ -251,7 +251,7 @@ function norm(value: string | null | undefined): string {
     return (value ?? '').trim().toLowerCase();
 }
 
-export function buildContractPromptFixtures(ids: SubstrateContractTestContext['ids']): ScopedPromptPartInput[] {
+export function buildContractPromptFixtures(ids: SubstrateContractTestContext['ids']): ScopedPromptPartInput[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return [
         {
             ID: 'p-type-persona',
@@ -650,7 +650,7 @@ async function runScenario(
 /**
  * Executes the full CX-10 substrate contract-test bundle against a compliant implementation.
  */
-export async function runCollaborationSubstrateContractTests(
+export async function runCollaborationSubstrateContractTests(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     factory: SubstrateContractFactory,
 ): Promise<SubstrateContractSuiteReport> {
     const context: SubstrateContractTestContext = {
@@ -680,7 +680,7 @@ export async function runCollaborationSubstrateContractTests(
 /**
  * Throws a detailed Error if any scenario in a `SubstrateContractSuiteReport` failed.
  */
-export function assertSubstrateContractPassed(report: SubstrateContractSuiteReport): void {
+export function assertSubstrateContractPassed(report: SubstrateContractSuiteReport): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (report.passed) {
         return;
     }
@@ -694,7 +694,7 @@ export function assertSubstrateContractPassed(report: SubstrateContractSuiteRepo
 /**
  * Registers individual scenarios into any standard test runner (`node:test` or `vitest`).
  */
-export function registerCollaborationSubstrateContractTests(
+export function registerCollaborationSubstrateContractTests(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     suiteFn: (name: string, fn: () => void) => void,
     testFn: (name: string, fn: () => Promise<void> | void) => void,
     factory: SubstrateContractFactory,

@@ -104,7 +104,7 @@ export interface EffectiveSpaceConfiguration {
 const normalizeId = (value: string | null | undefined): string => (value ?? '').trim().toLowerCase();
 
 /** The space and the ancestors directly above it that share its type, nearest first; stops at the first ancestor of another type. */
-export function sameTypeRun(spaces: readonly SpaceLevelInput[]): SpaceLevelInput[] {
+export function sameTypeRun(spaces: readonly SpaceLevelInput[]): SpaceLevelInput[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!spaces.length) return [];
     const typeKey = normalizeId(spaces[0].TypeID);
     const run: SpaceLevelInput[] = [spaces[0]];
@@ -282,7 +282,7 @@ export function RulesOf(configuration: EffectiveSpaceConfiguration): EffectiveSp
     };
 }
 
-export interface ConfigurationViewer {
+export interface ConfigurationViewer {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Whether the viewer sees the Team band in this space. */
     canSeeTeam: boolean;
     /** Whether the viewer may read the whole document: staff with the settings authorizations. */

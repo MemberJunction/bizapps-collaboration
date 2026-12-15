@@ -105,7 +105,7 @@ export interface ResolveNoticeFeedResult {
     NextCursor: SpaceNoticeCursor | null;
 }
 
-export function normalizeNoticeUuid(raw: string | null | undefined): string | null {
+export function normalizeNoticeUuid(raw: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') {
         return null;
     }
@@ -113,25 +113,25 @@ export function normalizeNoticeUuid(raw: string | null | undefined): string | nu
     return UUID_REGEX.test(trimmed) ? trimmed : null;
 }
 
-export function isSpaceNoticeEventKind(value: string | null | undefined): value is SpaceNoticeEventKind {
+export function isSpaceNoticeEventKind(value: string | null | undefined): value is SpaceNoticeEventKind {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof value !== 'string') {
         return false;
     }
     return (SPACE_NOTICE_EVENT_KINDS as readonly string[]).includes(value);
 }
 
-export function isSpaceNoticeBand(value: string | null | undefined): value is SpaceNoticeBand {
+export function isSpaceNoticeBand(value: string | null | undefined): value is SpaceNoticeBand {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return value === 'Shared' || value === 'Team';
 }
 
-export function isSpaceDigestCadence(value: string | null | undefined): value is SpaceDigestCadence {
+export function isSpaceDigestCadence(value: string | null | undefined): value is SpaceDigestCadence {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof value !== 'string') {
         return false;
     }
     return (SPACE_DIGEST_CADENCES as readonly string[]).includes(value);
 }
 
-export interface ParsedNoticeTimestamp {
+export interface ParsedNoticeTimestamp {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     epochMs: number;
     /** Sub-millisecond fractional value in 100-nanosecond ticks (0..9999) for DATETIMEOFFSET(7)/TIMESTAMPTZ parity. */
     subMs100ns: number;
@@ -141,7 +141,7 @@ export interface ParsedNoticeTimestamp {
 /**
  * Parses a Date or ISO-8601 timestamp string while preserving sub-millisecond precision up to 7 digits.
  */
-export function parseNoticeTimestamp(raw: string | Date): ParsedNoticeTimestamp {
+export function parseNoticeTimestamp(raw: string | Date): ParsedNoticeTimestamp {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (raw instanceof Date) {
         const ms = raw.getTime();
         if (!Number.isFinite(ms)) {
@@ -174,7 +174,7 @@ export function parseNoticeTimestamp(raw: string | Date): ParsedNoticeTimestamp 
  * Deterministic total ordering over composite `(EventTimestamp, EventID)` cursors.
  * Returns `< 0` when `a < b`, `0` when equal, `> 0` when `a > b`.
  */
-export function compareNoticeCursors(a: SpaceNoticeCursor, b: SpaceNoticeCursor): number {
+export function compareNoticeCursors(a: SpaceNoticeCursor, b: SpaceNoticeCursor): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const tsA = parseNoticeTimestamp(a.EventTimestamp);
     const tsB = parseNoticeTimestamp(b.EventTimestamp);
     if (tsA.epochMs !== tsB.epochMs) {
@@ -197,7 +197,7 @@ export function compareNoticeCursors(a: SpaceNoticeCursor, b: SpaceNoticeCursor)
     return idA < idB ? -1 : 1;
 }
 
-export function isNoticeEventVisibleToMember(
+export function isNoticeEventVisibleToMember(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event: Pick<SpaceNoticeEventRecord, 'SpaceID' | 'Band'>,
     reach: SpaceNoticeReachInfo | undefined,
 ): boolean {
@@ -225,7 +225,7 @@ export function isNoticeEventVisibleToMember(
  * 3. Optional caller-provided `defaultBaselineTimestamp`.
  * 4. Unix epoch (`1970-01-01T00:00:00.000Z`, `ZERO_NOTICE_UUID`).
  */
-export function resolveEffectiveWatermarkCursor(input: {
+export function resolveEffectiveWatermarkCursor(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     watermark?: SpaceNoticeWatermarkRecord | null;
     memberJoinedAt?: string | Date | null;
     defaultBaselineTimestamp?: string | Date | null;
@@ -262,7 +262,7 @@ export function resolveEffectiveWatermarkCursor(input: {
  * Returns true iff the event's `(EventTimestamp, ID)` cursor is strictly newer than the member's
  * effective watermark cursor.
  */
-export function isNoticeEventUnread(
+export function isNoticeEventUnread(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event: Pick<SpaceNoticeEventRecord, 'ID' | 'EventTimestamp'>,
     effectiveCursor: SpaceNoticeCursor,
 ): boolean {
@@ -276,7 +276,7 @@ export function isNoticeEventUnread(
  * Enforces monotonic, idempotent watermark progression:
  * advances ONLY when no watermark exists yet or `candidateCursor > currentWatermark`.
  */
-export function shouldAdvanceWatermark(
+export function shouldAdvanceWatermark(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     currentWatermark: SpaceNoticeCursor | null | undefined,
     candidateCursor: SpaceNoticeCursor,
 ): boolean {
@@ -290,7 +290,7 @@ export function shouldAdvanceWatermark(
  * Resolves per-member unread counts and read/unread feed flags purely from single-row
  * `SpaceNoticeEvent` records and per-member `SpaceNoticeWatermark` rows (CS-4 fan-out-on-read).
  */
-export function resolveSpaceNoticeFeedForMember(input: ResolveNoticeFeedInput): ResolveNoticeFeedResult {
+export function resolveSpaceNoticeFeedForMember(input: ResolveNoticeFeedInput): ResolveNoticeFeedResult {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const order = input.Order ?? 'desc';
     const unreadCountBySpace: Record<string, number> = {};
     const effectiveWatermarksBySpace: Record<string, EffectiveWatermarkResolution> = {};

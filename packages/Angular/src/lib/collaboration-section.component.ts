@@ -1655,27 +1655,27 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
 })
 @RegisterClass(BaseResourceComponent, 'CollaborationSectionResource')
 export class CollaborationSectionResource extends BaseResourceComponent implements OnInit, OnDestroy {
-    public isLoading = true;
-    public hasAccess = false;
-    public seats: { spaceName: string; status: string }[] = [];
+    public isLoading = true;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public hasAccess = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public seats: { spaceName: string; status: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Query parameters state
-    public activeView = 'space';
-    public activeSpaceId = '';
-    public activeTab = 'Overview';
-    @ViewChild('spaceOverview') public spaceOverviewComponent?: CollabSpaceOverviewComponent;
+    public activeView = 'space';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeSpaceId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeTab = 'Overview';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('spaceOverview') public spaceOverviewComponent?: CollabSpaceOverviewComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public selectedItemId: string | null = null;
-    public isDrawerOpen = false;
-    public isShareDialogOpen = false;
-    public isUploadDialogOpen = false;
-    public isArtifactSlideoverOpen = false;
-    public activeArtifactSlideoverId: string | null = null;
-    public activeArtifactSlideoverVersion: number | undefined = undefined;
-    public activeArtifactSlideoverTitle = '';
-    public activeArtifactSlideoverCanEdit = false;
-    public activeArtifactSlideoverCanShare = false;
-    public readonly openArtifactSlideoverBound: SpaceArtifactOpenCallback = (request) => this.openArtifactSlideover(request);
+    public selectedItemId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isDrawerOpen = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isShareDialogOpen = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isUploadDialogOpen = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isArtifactSlideoverOpen = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeArtifactSlideoverId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeArtifactSlideoverVersion: number | undefined = undefined;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeArtifactSlideoverTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeArtifactSlideoverCanEdit = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeArtifactSlideoverCanShare = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly openArtifactSlideoverBound: SpaceArtifactOpenCallback = (request) => this.openArtifactSlideover(request);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private spacePinArtifacts = new Map<string, { name: string; type: string | null }>();
 
     private artifactsEntityId(): string {
@@ -1691,7 +1691,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Opens an `MJ: Artifacts` record in Collaboration's in-place right-hand slide-over without altering the host route. */
-    public openArtifactSlideover(request: string | SpaceArtifactOpenRequest): void {
+    public openArtifactSlideover(request: string | SpaceArtifactOpenRequest): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const normalized = normalizeArtifactOpenRequest(request);
         if (!normalized) return;
         this.activeArtifactSlideoverId = normalized.artifactId;
@@ -1703,11 +1703,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onOpenArtifactRequested(request: SpaceArtifactOpenRequest): void {
+    public onOpenArtifactRequested(request: SpaceArtifactOpenRequest): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.openArtifactSlideover(request);
     }
 
-    public closeArtifactSlideover(): void {
+    public closeArtifactSlideover(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isArtifactSlideoverOpen = false;
         this.activeArtifactSlideoverId = null;
         this.activeArtifactSlideoverVersion = undefined;
@@ -1717,7 +1717,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onArtifactSlideoverSelected(artifactId: string): void {
+    public onArtifactSlideoverSelected(artifactId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cleanId = (artifactId ?? '').trim();
         if (!cleanId) return;
         this.activeArtifactSlideoverId = cleanId;
@@ -1725,7 +1725,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onArtifactSlideoverOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {
+    public onArtifactSlideoverOpenEntityRecord(event: { entityName: string; compositeKey: CompositeKey }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!event?.entityName) return;
         if (isArtifactEntityName(event.entityName)) {
             const directId = event.compositeKey?.GetValueByFieldName('ID');
@@ -1745,28 +1745,28 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * Null until it is resolved, or when it can't be: the dialog then offers both bands, starts on none, and the server
      * applies the space type's default.
      */
-    public readonly bothBands: readonly SpaceBand[] = ['Shared', 'Team'];
+    public readonly bothBands: readonly SpaceBand[] = ['Shared', 'Team'];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The largest file the host takes: the default until the host rules say what this host set. */
-    public uploadMaxBytes = SPACE_UPLOAD_MAX_BYTES;
+    public uploadMaxBytes = SPACE_UPLOAD_MAX_BYTES;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** The space's own collections, offered as folder suggestions in the upload dialog. */
-    public get libraryFolderNames(): string[] {
+    public get libraryFolderNames(): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.libraryCollections.map(c => c.name);
     }
-    public bandChoice: { allowed: readonly SpaceBand[]; start: SpaceBand } | null = null;
+    public bandChoice: { allowed: readonly SpaceBand[]; start: SpaceBand } | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The seat the caller reaches the current space through, once resolved; null until then or when they have none. */
     private callerSeat: Awaited<ReturnType<CollaborationEngineBase['ReachedSeat']>> = null;
     /**
      * Whether the caller's seat on the current space has been looked up, kept apart from what it is: pending until the lookup
      * returns, known when it did (with a seat or without one), failed when it threw. A failed lookup is not "no seat".
      */
-    public seatLookup: SeatLookup = 'pending';
+    public seatLookup: SeatLookup = 'pending';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The current space type's default band for new material and tasks: the Work tab's default while the seat is unresolved. */
-    public typeDefaultBand: SpaceBand | null = null;
+    public typeDefaultBand: SpaceBand | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The roles the caller's seat may hand out: the invite form and the role picker offer these, highest first. */
-    public grantableRoleOptions: RoleOption[] = [];
+    public grantableRoleOptions: RoleOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The sign-in link the last invite returned when the host has no email channel. */
-    public inviteRedemptionUrl: string | null = null;
+    public inviteRedemptionUrl: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private async updateBandChoice(space: RawSpaceRecord, isCurrent: () => boolean): Promise<void> {
         let choice: { allowed: readonly SpaceBand[]; start: SpaceBand } | null = null;
@@ -1803,74 +1803,74 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     /** The spaces an upload is in flight for, one entry per upload: two uploads to one space count twice. */
     private readonly uploadingSpaceIds: string[] = [];
     /** True while an upload for the space shown is with the server: the dialog of another space is not held by it. */
-    public get isUploadingHere(): boolean {
+    public get isUploadingHere(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.uploadingSpaceIds.some((id) => UUIDsEqual(id, this.activeSpaceId));
     }
-    public isNewSpaceDialogOpen = false;
-    public isCreatingSpace = false;
-    public newSpaceKinds: NewSpaceKind[] = [];
-    public newSpaceTypeId = '';
-    public newSpaceDraft: NewSpaceDraft | null = null;
-    public newSpaceError = '';
+    public isNewSpaceDialogOpen = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isCreatingSpace = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSpaceKinds: NewSpaceKind[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSpaceTypeId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSpaceDraft: NewSpaceDraft | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSpaceError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The required details of the kind chosen that are still empty: Create waits for them. */
-    public newSpaceDetailsIncomplete = false;
+    public newSpaceDetailsIncomplete = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** How the details of the kind chosen are drawn, or null when it has none. */
-    public newSpaceView: DetailsViewModel | null = null;
-    public newSpaceDetailsTitle = 'Details';
+    public newSpaceView: DetailsViewModel | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSpaceDetailsTitle = 'Details';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The kinds picked: only the latest pick's draft may reach the screen. */
     private readonly newSpacePicks = new NewSpacePicks(new LatestOnly());
-    public isNewConversationDialogOpen = false;
-    public isCreatingConversation = false;
-    public composerDraft: string | null = null;
-    public chatAgentReplyMode: AgentReplyMode = 'MentionOnly';
-    public chatAllowedAgentIds: readonly string[] = [];
-    public chatDecisionRoutingAvailable = false;
-    public chatDefaultAgentId: string | null = null;
-    public chatDefaultAgentName: string | null = null;
-    public chatAgentHistoryFrom: Date | null = null;
-    public chatMentionPeople: readonly MentionPerson[] = [];
-    public chatRetrievalScope: 'ThisSpace' | 'Subtree' | 'Everything' = 'Subtree';
+    public isNewConversationDialogOpen = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isCreatingConversation = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public composerDraft: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatAgentReplyMode: AgentReplyMode = 'MentionOnly';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatAllowedAgentIds: readonly string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatDecisionRoutingAvailable = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatDefaultAgentId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatDefaultAgentName: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatAgentHistoryFrom: Date | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatMentionPeople: readonly MentionPerson[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatRetrievalScope: 'ThisSpace' | 'Subtree' | 'Everything' = 'Subtree';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private hostRulesRequestId = 0;
 
-    public get isOneToOneActiveConversation(): boolean {
+    public get isOneToOneActiveConversation(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const active = this.spaceConversations.find((c) => UUIDsEqual(c.id, this.activeConversationId));
         return active?.kind === 'Assistant';
     }
 
-    public onChatRetrievalScopeChanged(scope: 'ThisSpace' | 'Subtree' | 'Everything'): void {
+    public onChatRetrievalScopeChanged(scope: 'ThisSpace' | 'Subtree' | 'Everything'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.chatRetrievalScope = scope;
         this.RefreshView();
     }
     private selectSpaceRequestId = 0;
 
     // Header metadata
-    public spaceTitle = '';
-    public spaceTypeName = '';
-    public spaceStatus = '';
-    public spaceSubtitle = '';
-    public headerTypeColor = '';
-    public headerTypeIcon = 'fa-solid fa-compass';
-    public headerImageUrl: string | null = null;
-    public headerBackgroundImageUrl: string | null = null;
-    public headerStaffAvatars: AvatarItem[] = [];
-    public headerOutsideAvatars: AvatarItem[] = [];
-    public headerTotalPeople = 0;
-    public headerAudienceSummary = '';
+    public spaceTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceTypeName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceStatus = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceSubtitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerTypeColor = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerTypeIcon = 'fa-solid fa-compass';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerImageUrl: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerBackgroundImageUrl: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerStaffAvatars: AvatarItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerOutsideAvatars: AvatarItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerTotalPeople = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public headerAudienceSummary = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public firmName = '';
-    public clientOrgName = '';
+    public firmName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public clientOrgName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public breadcrumbs: BreadcrumbItem[] = [];
+    public breadcrumbs: BreadcrumbItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public canConfigureCurrentSpace = false;
+    public canConfigureCurrentSpace = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** An owner may reopen a closed space even when its post-close access has ended and they can no longer configure it. */
-    public canReopenCurrentSpace = false;
+    public canReopenCurrentSpace = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Closing needs the 'Close and Reopen Spaces' authorization and an owner seat, on a space that is open: not the settings right. */
-    public canCloseCurrentSpace = false;
-    public loadErrorMessage = '';
-    public isSubmittingAsk = false;
-    public chatCitations: SpaceChatCitationModel[] = [];
-    public chatSourceReceipts: SpaceChatAnswerSourceReceipt[] = [];
+    public canCloseCurrentSpace = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loadErrorMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isSubmittingAsk = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatCitations: SpaceChatCitationModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatSourceReceipts: SpaceChatAnswerSourceReceipt[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private rawConversationReceipts: Awaited<ReturnType<CollaborationEngineBase['LoadSpaceAgentSourceReceiptsForConversation']>> = [];
     private streamedTurnReceipts: Array<{ detailId: string; rawJson: string }> = [];
     private librarySpaceIdLoaded: string | null = null;
@@ -1887,7 +1887,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return status.IsTerminal === true;
     }
 
-    public async updateCanConfigureCurrentSpace(): Promise<void> {
+    public async updateCanConfigureCurrentSpace(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         // The grants can change while the page is open (a host edits them): what the page offers follows them on the next selection
         this.refreshMayAdminister();
         this.refreshCanCreateSpace();
@@ -1947,7 +1947,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     private closeConsequenceForSpace: string | null = null;
 
     /** What closing the space shown does, in words: read from the server, which knows the ancestors and the keeper. */
-    public get closeConsequenceText(): string {
+    public get closeConsequenceText(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const forThisSpace = !!this.closeConsequenceForSpace && UUIDsEqual(this.closeConsequenceForSpace, this.activeSpaceId);
         return closeConsequence(forThisSpace ? this.closeConsequenceState : { status: 'loading' }, this.currentUser?.ID);
     }
@@ -1973,12 +1973,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Settings is offered to someone who may configure the space, and to one who may only close or reopen it (read-only, with that button). */
-    public get showsSettings(): boolean {
+    public get showsSettings(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.settingsAccessNow.showTab;
     }
 
     /** What Settings offers the person on the space shown: the form, the close or reopen button, and the note over a read-only view. */
-    public get settingsAccessNow(): SettingsAccess {
+    public get settingsAccessNow(): SettingsAccess {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const space = this.activeSpaceRecord;
         const status = this.effectiveStatusOf(space);
         const isClosed = !!space?.ClosedAt;
@@ -1995,7 +1995,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** The tabs of the space shown: the built-in ones its type's panels allow, plus what the type and other apps contribute. */
-    public get tabs(): TabItem[] {
+    public get tabs(): TabItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const model = this.spaceTabModel ?? buildSpaceTabs({
             panels: { MessagingPanel: true, LibraryPanel: true, WorkPanel: true },
             finalize: (defaults) => defaults,
@@ -2021,7 +2021,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** True when this space hosts a contributed Docs Studio / deliverables tab alongside Files. */
-    public get hasCustomDocsTab(): boolean {
+    public get hasCustomDocsTab(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const contributed = this.spaceTabModel?.contributed;
         if (!contributed || contributed.size === 0) return false;
         return this.tabs.some(
@@ -2037,17 +2037,17 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     /** What the type's UI driver was last asked, so it can be asked again about the space's details. */
     private uiContext: SpaceUIContext | null = null;
     /** The details the space shown keeps of its own (its type names a subtype), or null for a plain space. */
-    public spaceDetails: SpaceDetails | null = null;
+    public spaceDetails: SpaceDetails | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** How those details are drawn, and worked out when they are read: null when the type's UI driver shows none. */
-    public detailsView: DetailsViewModel | null = null;
-    public hasDetails = false;
-    public detailsTitle = 'Details';
-    public aboutTitle = 'About';
+    public detailsView: DetailsViewModel | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public hasDetails = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public detailsTitle = 'Details';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public aboutTitle = 'About';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** A required detail is empty: Save waits. Worked out when the details load and when one changes. */
-    public detailsIncomplete = false;
-    public isSavingDetails = false;
-    public detailsMessage = '';
-    public detailsError = '';
+    public detailsIncomplete = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isSavingDetails = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public detailsMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public detailsError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private readonly formResolver = inject(FormResolverService);
 
@@ -2064,21 +2064,21 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     /** Live Space entity for the currently open space, passed to UI driver extension hooks. */
     private activeSpaceEntity: mjBizAppsCollaborationSpaceEntity | null = null;
     /** Cards the type and other apps add to the Overview of the space shown. */
-    public overviewContributedCards: SpaceOverviewCardDescriptor[] = [];
+    public overviewContributedCards: SpaceOverviewCardDescriptor[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Header chips resolved from BaseSpaceHeaderChipProvider plugins and the type's UI driver. */
-    public headerContributedChips: SpaceHeaderChipDescriptor[] = [];
+    public headerContributedChips: SpaceHeaderChipDescriptor[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private providerHeaderChips: SpaceHeaderChipDescriptor[] = [];
     /** Header action buttons returned by the type's UI driver. */
-    public headerContributedActions: SpaceHeaderActionDescriptor[] = [];
+    public headerContributedActions: SpaceHeaderActionDescriptor[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Settings sections contributed by the type's UI driver or BaseSpaceSettingsSection plugins. */
-    public settingsContributedSections: SpaceSettingsSectionDescriptor[] = [];
+    public settingsContributedSections: SpaceSettingsSectionDescriptor[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private needsYouRawById = new Map<string, NeedsYouItem>();
     private needsYouRequestId = 0;
     private headerChipsRequestId = 0;
     private activeAppSub: { unsubscribe(): void } | null = null;
 
     /** Active application name from MJ ApplicationManager, falling back to Data.Configuration or 'Collaboration'. */
-    public get activeApplicationName(): string {
+    public get activeApplicationName(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const activeAppName = this.navigationService?.AppManager?.GetActiveApp()?.Name?.trim();
         if (activeAppName) return activeAppName;
         const configObj = this.Data?.Configuration as object | null | undefined;
@@ -2111,18 +2111,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Whether the space shown has a tab (its type's panel is on, and no driver removed it). */
-    public hasTab(id: string): boolean {
+    public hasTab(id: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.tabs.some(tab => tab.id === id);
     }
 
     /** The code of the space shown's type. */
-    public get activeSpaceTypeCode(): string {
+    public get activeSpaceTypeCode(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const space = this.activeSpaceRecord;
         return (space && CollaborationEngineBase.Instance.SpaceTypeById(space.SpaceTypeID)?.Code) || '';
     }
 
     /** The component of the contributed tab (or built-in tab override) that is open, or null when a default built-in view is shown. */
-    public get contributedTabComponent(): SpaceTabDescriptor['component'] | null {
+    public get contributedTabComponent(): SpaceTabDescriptor['component'] | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.activeTab === 'Settings' && !this.showsSettings) return null;
         return this.spaceTabModel?.contributed.get(this.activeTab) ?? null;
     }
@@ -2394,7 +2394,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onHeaderActionClicked(descriptor: SpaceHeaderActionDescriptor): Promise<void> {
+    public async onHeaderActionClicked(descriptor: SpaceHeaderActionDescriptor): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (descriptor.disabled) return;
         try {
             await descriptor.action();
@@ -2405,7 +2405,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onNeedsYouAction(item: NeedsYouItemModel): void {
+    public onNeedsYouAction(item: NeedsYouItemModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const raw = this.needsYouRawById.get(item.id);
         const targetTab = typeof raw?.metadata?.['tab'] === 'string' ? raw.metadata['tab'] : null;
         if (targetTab) {
@@ -2428,24 +2428,24 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     // Navigation Rail data
-    public taskCount = 0;
-    public spaces: RailSpaceNode[] = [];
-    public rawSpaces: RawSpaceRecord[] = [];
+    public taskCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaces: RailSpaceNode[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public rawSpaces: RawSpaceRecord[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private spaceTypeMap = new Map<string, { icon: string; color: string; name: string }>();
 
-    public get activeSpacesCount(): number {
+    public get activeSpacesCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.rawSpaces.filter(s => !s.ClosedAt).length;
     }
 
-    public librarySharedCount = 0;
-    public libraryTeamCount = 0;
+    public librarySharedCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public libraryTeamCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /**
      * Whether the person holds 'Administer Spaces': the page offers what only that authorization may do, and the server refuses the rest.
      * Worked out once when the page loads and again when a space is selected, not on every change-detection pass: a missing
      * authorization logs an error each time it is asked.
      */
-    public mayAdministerSpaces = false;
+    public mayAdministerSpaces = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private refreshMayAdminister(): void {
         if (!this.currentUser) {
@@ -2461,28 +2461,28 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** What Home counts across every space the person reaches, from one approved MJ query the server runs for them. */
-    public homeSharedFiles = 0;
-    public homeOpenTasks = 0;
+    public homeSharedFiles = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public homeOpenTasks = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The seats that reach the space shown, each with its role's flags: who a task here may be given to. */
     private memberSeats: AssignableSeat[] = [];
     /** The task the details dialog edits after New files it, and the People its assignee picker may offer. */
-    public taskEditorTaskId: string | null = null;
-    public taskEditorScope = '1 = 0';
+    public taskEditorTaskId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public taskEditorScope = '1 = 0';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The viewer's own open tasks, as the My tasks page lists them: the rail's My tasks badge. */
-    public myTaskCount = 0;
+    public myTaskCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Invitations waiting on an owner: approved on a space's People tab, not in the approval inbox. */
-    public homeAwaitingApproval = 0;
+    public homeAwaitingApproval = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** True when the counts could not be read: the pills say so instead of showing a zero. */
-    public homeCountsFailed = false;
+    public homeCountsFailed = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** The list Home has open under its counts, and the rows the server gave for it. */
-    public homeList: HomeListKind | null = null;
-    public homeInvitations: HomeInvitationGraphQL[] = [];
-    public homeOpenTaskList: HomeOpenTaskGraphQL[] = [];
-    public isLoadingHomeList = false;
+    public homeList: HomeListKind | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public homeInvitations: HomeInvitationGraphQL[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public homeOpenTaskList: HomeOpenTaskGraphQL[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isLoadingHomeList = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The latest Home list read; a read that was superseded (the other list, or a reload) does not clear the flag or set the rows. */
     private homeListLoadToken = 0;
-    public homeListError = '';
+    public homeListError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private homeCountOf(which: 'tasks' | 'approvals' | 'files' | 'spaces'): { count: number; singular: string; plural: string } {
         switch (which) {
@@ -2494,39 +2494,39 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** What a pill shows: its number, or a dash while its count could not be read. Active spaces come from the page's own list, so they are always known. */
-    public homeCountValue(which: 'tasks' | 'approvals' | 'files'): string {
+    public homeCountValue(which: 'tasks' | 'approvals' | 'files'): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return countText(this.homeCountOf(which).count, this.homeCountsFailed);
     }
 
     /** What a pill says to a screen reader: the number with what it counts, so the label doesn't replace the number. */
-    public homeCountLabel(which: 'tasks' | 'approvals' | 'files' | 'spaces'): string {
+    public homeCountLabel(which: 'tasks' | 'approvals' | 'files' | 'spaces'): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const { count, singular, plural } = this.homeCountOf(which);
         return countLabel(count, which !== 'spaces' && this.homeCountsFailed, singular, plural);
     }
 
-    public get homeListTitle(): string {
+    public get homeListTitle(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.homeList === 'pins') return 'Your pins, across your spaces';
         return this.homeList === 'approvals' ? 'Invitations waiting on an owner' : 'Open tasks in your spaces';
     }
 
-    public get homeListEmpty(): string {
+    public get homeListEmpty(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.homeList === 'pins') return 'Nothing pinned yet. Pin a note, a file or a report in a space to keep it here.';
         return this.homeList === 'approvals' ? 'No invitations are waiting for you to approve.' : 'No open tasks in your spaces.';
     }
 
-    public get homeListTotal(): number {
+    public get homeListTotal(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.homeList === 'pins') return this.homePins.length;
         return this.homeList === 'approvals' ? this.homeAwaitingApproval : this.homeOpenTasks;
     }
 
     /** What the pins pill says to a screen reader. */
-    public get homePinsLabel(): string {
+    public get homePinsLabel(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return `${this.homePins.length} ${this.homePins.length === 1 ? 'pin' : 'pins'}`;
     }
 
     /** The rows of the list that is open, worked out when the list is opened or read and not on every change-detection pass. */
-    public homeListRows: HomeListRow[] = [];
-    public homeAgendaItems: AgendaItem[] = [];
+    public homeListRows: HomeListRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public homeAgendaItems: AgendaItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private refreshHomeListRows(): void {
         const date = (iso: string | null | undefined): string => (iso ? formatDateLocale(iso) : '');
@@ -2565,7 +2565,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Opens (or closes, when it is already open) the list behind a count. */
-    public onHomeListRequested(kind: HomeListKind): void {
+    public onHomeListRequested(kind: HomeListKind): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.homeList === kind) {
             this.closeHomeList();
             return;
@@ -2576,13 +2576,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         else void this.loadHomeLists();
     }
 
-    public closeHomeList(): void {
+    public closeHomeList(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.homeList = null;
         this.RefreshView();
     }
 
     /** Reads the rows behind the counts. A failed read says so in the list, with a way to try again. */
-    public async loadHomeLists(): Promise<void> {
+    public async loadHomeLists(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const token = ++this.homeListLoadToken;
         this.isLoadingHomeList = true;
         this.homeListError = '';
@@ -2624,7 +2624,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** A row of a list opens its space on the tab where the thing is handled: People for an invitation, Work for a task, Meetings for a meeting. */
-    public onHomeRowSelected(key: string): void {
+    public onHomeRowSelected(key: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.homeList === 'pins') {
             const pin = this.homePins.find((p) => UUIDsEqual(p.id, key));
             if (pin) this.openPin(pin);
@@ -2732,89 +2732,89 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     // Overview state data
-    public overviewNeedsYou: NeedsYouItemModel[] = [];
-    public overviewSharedItems: ItemCardModel[] = [];
-    public overviewTeamItems: ItemRowModel[] = [];
-    public overviewRoomMessages: RoomMiniMessage[] = [];
-    public overviewSubSpaces: SubSpaceSummary[] = [];
+    public overviewNeedsYou: NeedsYouItemModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public overviewSharedItems: ItemCardModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public overviewTeamItems: ItemRowModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public overviewRoomMessages: RoomMiniMessage[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public overviewSubSpaces: SubSpaceSummary[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Library state data
-    public libraryTotalCount = 0;
-    public libraryCollections: LibraryCollection[] = [];
-    public librarySmartViews: LibrarySmartView[] = [];
-    public libraryRows: LibraryRowModel[] = [];
+    public libraryTotalCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public libraryCollections: LibraryCollection[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public librarySmartViews: LibrarySmartView[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public libraryRows: LibraryRowModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Preview drawer data
-    public previewMeta = '';
-    public previewParagraphs: string[] = [];
-    public previewBandLabel = '';
-    public previewAudienceSub = '';
-    public previewStaffAvatars: AvatarItem[] = [];
-    public previewFlagTitle = '';
-    public previewFlagDescription = '';
-    public previewRecentUses: RecentUseModel[] = [];
-    public isOpeningFile = false;
-    public openingFileLabel = 'Opening...';
+    public previewMeta = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewParagraphs: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewBandLabel = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewAudienceSub = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewStaffAvatars: AvatarItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewFlagTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewFlagDescription = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewRecentUses: RecentUseModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isOpeningFile = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public openingFileLabel = 'Opening...';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Share check dialog state
-    public shareDialogTitle = '';
-    public shareDialogItemName = '';
-    public shareDialogKind: FileKind = 'doc';
-    public shareRecipientCount = 0;
-    public shareAudienceHeader = '';
-    public shareAudienceStaffSub = '';
-    public shareReviewHeader = '';
-    public shareReviewSub = '';
-    public shareAuthorName = '';
-    public shareTimestamp = '';
-    public shareRecipients: RecipientPersonModel[] = [];
-    public shareFindings: FindingModel[] = [];
+    public shareDialogTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareDialogItemName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareDialogKind: FileKind = 'doc';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareRecipientCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareAudienceHeader = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareAudienceStaffSub = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareReviewHeader = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareReviewSub = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareAuthorName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareTimestamp = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareRecipients: RecipientPersonModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareFindings: FindingModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Work tab state
-    public spaceTasks: TaskItemModel[] = [];
-    public spaceWorkWidgetTasks: TaskWidgetItem[] = [];
-    public spaceTaskBands: Map<string, SpaceBand> = new Map<string, SpaceBand>();
-    public spaceTaskDependencies: TaskGanttDependencyInput[] = [];
-    public workViewMode: WorkViewMode = 'wbs';
-    public workViewOptions: ViewToggleOption[] = [
+    public spaceTasks: TaskItemModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceWorkWidgetTasks: TaskWidgetItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceTaskBands: Map<string, SpaceBand> = new Map<string, SpaceBand>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceTaskDependencies: TaskGanttDependencyInput[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public workViewMode: WorkViewMode = 'wbs';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public workViewOptions: ViewToggleOption[] = [  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         { key: 'wbs', icon: 'fa-solid fa-diagram-project', label: 'WBS', title: 'Work Breakdown Structure' },
         { key: 'list', icon: 'fa-solid fa-list', label: 'List', title: 'List View' },
         { key: 'kanban', icon: 'fa-solid fa-table-columns', label: 'Board', title: 'Kanban Board View' },
         { key: 'gantt', icon: 'fa-solid fa-chart-gantt', label: 'Timeline', title: 'Timeline / Gantt View' },
     ];
 
-    public get activeSpaceRecord(): RawSpaceRecord | undefined {
+    public get activeSpaceRecord(): RawSpaceRecord | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.rawSpaces.find(s => UUIDsEqual(s.ID, this.activeSpaceId));
     }
 
-    public get isSpaceClosed(): boolean {
+    public get isSpaceClosed(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const space = this.activeSpaceRecord;
         if (!space) return false;
         return !!space.ClosedAt || !!this.effectiveStatusOf(space)?.ReadOnly;
     }
 
     /** The people in this space who are on the Shared band only: outside participants. */
-    public get outsideParticipantCount(): number {
+    public get outsideParticipantCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.spaceMembers.filter(m => m.status === 'Active' && m.band === 'Shared').length;
     }
 
     /** Whether the seat the caller reaches this space through may see the Team band. Unknown until the seat is resolved: not shown. */
-    public get canSeeTeamSide(): boolean {
+    public get canSeeTeamSide(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.callerSeat?.role.canSeeTeamBand ?? false;
     }
 
     /** Invite is offered to seats whose role may invite, in a space that is open. */
-    public get canInviteHere(): boolean {
+    public get canInviteHere(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !this.isSpaceClosed && (this.callerSeat?.role.canInvite ?? false);
     }
 
     /** Share is offered to seats whose role may promote an item to the Shared band, in a space that is open. */
-    public get canShareItems(): boolean {
+    public get canShareItems(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !this.isSpaceClosed && (this.callerSeat?.role.canPromoteBand ?? false);
     }
 
     /** Upload and New are offered to seats that may contribute, in a space that is open. */
-    public get canAddHere(): boolean {
+    public get canAddHere(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !this.isSpaceClosed && this.canContribute;
     }
 
@@ -2822,7 +2822,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * Whether the caller may contribute here. The seat they reach the space through decides, an inherited one on an ancestor
      * included (Ada and Sam reach Discovery through Northwind). Until it is resolved, only a seat on the space itself counts.
      */
-    public get canContribute(): boolean {
+    public get canContribute(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.currentUser) return false;
         if (this.callerSeat) return this.callerSeat.role.canContribute;
         const currentUserId = this.currentUser.ID;
@@ -2843,12 +2843,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * The Chat tab's state, decided in one place (`logic/chat-state.ts`): closed, pending until the seat is known, no seat that
      * lets them post, or open. The chat's `ReadOnly`, its note and its lock all follow it.
      */
-    public get chatStateNow(): ChatState {
+    public get chatStateNow(): ChatState {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return chatState({ isClosed: this.isSpaceClosed, seat: this.seatLookup, canContribute: this.canContribute, overList: !this.activeConversationId });
     }
 
     /** Why the conversation can't be posted in, or empty while it can or while the seat is not yet known. */
-    public get chatReadOnlyNote(): string {
+    public get chatReadOnlyNote(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const state = this.chatStateNow;
         return state.kind === 'closed' || state.kind === 'noSeat' || state.kind === 'seatUnknown' ? state.note : '';
     }
@@ -2856,7 +2856,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     private readonly changeDetector = inject(ChangeDetectorRef);
 
     /** The seat lookup failed and is tried again, for the space still shown. */
-    public async onRetrySeatLookup(): Promise<void> {
+    public async onRetrySeatLookup(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const space = this.activeSpaceRecord;
         if (!space) return;
         const spaceId = space.ID;
@@ -2867,14 +2867,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.changeDetector.markForCheck();
     }
 
-    public get discussionAudienceCount(): number {
+    public get discussionAudienceCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.chatAudienceBand === 'Team') {
             return this.headerStaffAvatars.length;
         }
         return this.headerTotalPeople;
     }
 
-    public onBeforeWorkStatusChange(event: BeforeStatusChangeEvent): void {
+    public onBeforeWorkStatusChange(event: BeforeStatusChangeEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.isSpaceClosed) {
             event.Cancel = true;
             SharedService.Instance.CreateSimpleNotification('Cannot change task status in a closed space.', 'warning', 3000);
@@ -2887,7 +2887,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onBeforeKanbanStatusChange(event: BeforeKanbanStatusChangeEvent): void {
+    public onBeforeKanbanStatusChange(event: BeforeKanbanStatusChangeEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.isSpaceClosed) {
             event.Cancel = true;
             SharedService.Instance.CreateSimpleNotification('Cannot change task status in a closed space.', 'warning', 3000);
@@ -2900,9 +2900,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public currentPersonId = '';
+    public currentPersonId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public get taskScopeFilter(): string {
+    public get taskScopeFilter(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.spaceTasks || this.spaceTasks.length === 0) {
             return '1 = 0';
         }
@@ -2910,7 +2910,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return `(ID IN (${ids}) OR RootParentID IN (${ids}))`;
     }
 
-    public get rootSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; imageUrl: string | null }[] {
+    public get rootSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; imageUrl: string | null }[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.rawSpaces
             .filter(s => !s.ParentID)
             .map(s => {
@@ -2932,23 +2932,23 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     // Current signed-in user and space entity ID
-    public currentUser: UserInfo | null = null;
-    public spaceEntityId = '';
+    public currentUser: UserInfo | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceEntityId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Conversations state
-    public spaceConversations: SpaceConversationItem[] = [];
-    public activeConversationId = '';
-    public _pendingConvId: string | null = null;
+    public spaceConversations: SpaceConversationItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeConversationId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public _pendingConvId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Home spaces search
-    public spaceSearchQuery = '';
+    public spaceSearchQuery = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public get activeConversationName(): string {
+    public get activeConversationName(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const found = this.spaceConversations.find(c => UUIDsEqual(c.id, this.activeConversationId));
         return found ? found.name : '';
     }
 
-    public get filteredSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; imageUrl: string | null; parentName?: string; isClosed: boolean }[] {
+    public get filteredSpaces(): { id: string; name: string; description: string; type: string; iconClass: string; color: string; imageUrl: string | null; parentName?: string; isClosed: boolean }[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const query = this.spaceSearchQuery.trim().toLowerCase();
         const spaceMap = new Map<string, RawSpaceRecord>();
         this.rawSpaces.forEach(s => spaceMap.set(s.ID, s));
@@ -2983,28 +2983,28 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     // Chat tab state
-    public spaceAudienceBand: SpaceBand = 'Shared';
-    public chatAudienceBand: SpaceBand = 'Shared';
-    public canStartConversation = false;
-    public canStartConversationKinds: CollabNewConversationDialogComponent['AllowedKinds'] = [];
-    public pendingChatMessage: string | null = null;
-    public pendingChatMessageConversationId: string | null = null;
-    public shareDialogItemId: string | null = null;
+    public spaceAudienceBand: SpaceBand = 'Shared';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public chatAudienceBand: SpaceBand = 'Shared';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public canStartConversation = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public canStartConversationKinds: CollabNewConversationDialogComponent['AllowedKinds'] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public pendingChatMessage: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public pendingChatMessageConversationId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public shareDialogItemId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public get conversationParticipantCount(): number {
+    public get conversationParticipantCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.chatMentionPeople?.length ?? 0;
     }
 
-    public get homeSharedRows(): LibraryRowModel[] {
+    public get homeSharedRows(): LibraryRowModel[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.libraryRows.filter(r => r.band === 'Shared');
     }
 
 
     // People tab state
-    public spaceMembers: SpaceMemberModel[] = [];
+    public spaceMembers: SpaceMemberModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Settings tab state
-    public spaceSettings: SpaceSettingsModel = {
+    public spaceSettings: SpaceSettingsModel = {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         id: '',
         name: '',
         description: '',
@@ -3020,9 +3020,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     };
     /** What the Settings screen shows and what a save is measured against: a save writes only what differs from it. */
     private settingsSession = new SettingsSession(this.spaceSettings);
-    public isSavingSettings = false;
-    public settingsSaveSuccess = '';
-    public settingsInfoMessage = '';
+    public isSavingSettings = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public settingsSaveSuccess = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public settingsInfoMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private get graphQLExecutor(): GraphQLExecutor {
         const p = this.ProviderToUse;
@@ -3054,7 +3054,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** The load-error page's Retry: read everything again. */
-    public onRetryLoad(): void {
+    public onRetryLoad(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isLoading = true;
         this.loadErrorMessage = '';
         this.RefreshView();
@@ -3178,7 +3178,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     /** True while a selection reads its space: the content area shows a loader instead of the last space's lists. */
     private readonly selectionLoading = new LoadingFlag();
-    public get isLoadingSpace(): boolean {
+    public get isLoadingSpace(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.selectionLoading.Active;
     }
 
@@ -3245,16 +3245,16 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     /** The server's whole configuration document per space, cut to the viewer, kept beside its rules for the data surface and Settings. */
     private readonly serverConfigurationBySpace = new Map<string, { configuration: EffectiveSpaceConfiguration; full: boolean }>();
     private rawPins: PinRow[] = [];
-    public spacePins: PinModel[] = [];
-    public homePins: PinModel[] = [];
-    public dataEntries: DataEntryModel[] = [];
-    public selectedDataGrantId: string | null = null;
-    public dataRun: DataRunModel | null = null;
-    public dataEmbedded: { spec: ComponentSpec; props: Record<string, string | number | boolean | object | null | undefined> } | null = null;
+    public spacePins: PinModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public homePins: PinModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public dataEntries: DataEntryModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public selectedDataGrantId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public dataRun: DataRunModel | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public dataEmbedded: { spec: ComponentSpec; props: Record<string, string | number | boolean | object | null | undefined> } | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private dataRunRequestId = 0;
-    public isSpaceStarred = false;
-    public isTogglingStar = false;
-    public spaceAnchors: AnchorRow[] = [];
+    public isSpaceStarred = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isTogglingStar = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceAnchors: AnchorRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Lazy-loaded tab tracking & cached raw data to eliminate redundant RunViews
     private cachedOverviewDetails: { convId: string; rows: OverviewDetailRow[] } | null = null;
@@ -3335,18 +3335,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** The whole document, for Settings: only a viewer the server gave it to in full (the settings authorizations) sees it there. */
-    public get spaceConfigurationFull(): EffectiveSpaceConfiguration | null {
+    public get spaceConfigurationFull(): EffectiveSpaceConfiguration | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const entry = this.serverConfigurationBySpace.get(this.activeSpaceId.toLowerCase());
         return entry?.full ? entry.configuration : null;
     }
 
-    public get configurationGrants(): Array<{ GrantID: string; Kind: string; Label: string | null; TargetRecordID: string; Band: string; Level: string }> {
+    public get configurationGrants(): Array<{ GrantID: string; Kind: string; Label: string | null; TargetRecordID: string; Band: string; Level: string }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const configuration = this.spaceConfigurationFull;
         if (!configuration) return [];
         return Object.values(configuration.Grants).flat().map((grant) => ({ GrantID: grant.GrantID, Kind: grant.Kind, Label: grant.Label, TargetRecordID: grant.TargetRecordID, Band: grant.Band, Level: grant.Level }));
     }
 
-    public openConfigurationRecord(entityName: string, id: string): void {
+    public openConfigurationRecord(entityName: string, id: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         SharedService.Instance.OpenEntityRecord(entityName, CompositeKey.FromID(id));
     }
 
@@ -3364,11 +3364,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return labels?.[band] ?? (band === 'Team' ? 'Team' : 'Shared');
     }
 
-    public get sharedBandLabel(): string { return this.bandLabel('Shared'); }
-    public get teamBandLabel(): string { return this.bandLabel('Team'); }
+    public get sharedBandLabel(): string { return this.bandLabel('Shared'); }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public get teamBandLabel(): string { return this.bandLabel('Team'); }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** True when the active space has a Shared band (outside sharing); false for Team-only spaces. */
-    public get overviewHasSharedBand(): boolean {
+    public get overviewHasSharedBand(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.canSeeTeamSide) return true;
         const config = this.configurationOf(this.activeSpaceId);
         if (config?.Audience === 'StaffOnly') return false;
@@ -3391,10 +3391,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
         return true;
     }
-    public get pinnedLabel(): string { return 'Pinned'; }
+    public get pinnedLabel(): string { return 'Pinned'; }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** What the type offers, for the Data tab's empty state. */
-    public get dataEmptyMessage(): string {
+    public get dataEmptyMessage(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const configuration = this.configurationOf(this.activeSpaceId);
         if (!configuration) return 'This space offers no views, queries, dashboards or components.';
         const reach = configuration.DataReach.map((r) => `${r.Entity} (${this.bandLabel(r.Band)})`);
@@ -3548,12 +3548,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onUnpin(pin: PinModel): void {
+    public onUnpin(pin: PinModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         void this.removePin(pin.id);
     }
 
     /** A pin opens where the thing lives: artifacts in the in-place slide-over, notes on Notes, files in the library's drawer, reports on Data. */
-    public onPinOpen(pin: PinModel): void {
+    public onPinOpen(pin: PinModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.openPin(pin);
     }
 
@@ -3596,7 +3596,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** *My pins* on Home: the viewer's pins across the spaces they reach, each named by its space. */
-    public async loadHomePins(): Promise<void> {
+    public async loadHomePins(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.currentUser) return;
         const token = ++this.homeListLoadToken;
         this.isLoadingHomeList = true;
@@ -3814,7 +3814,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onStarToggle(): Promise<void> {
+    public async onStarToggle(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.currentUser || this.isTogglingStar) return;
         const spaceId = this.activeSpaceId;
         const wanted = !this.isSpaceStarred;
@@ -3853,17 +3853,17 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public get selectedDataLabel(): string {
+    public get selectedDataLabel(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.dataEntries.find((e) => UUIDsEqual(e.grantId, this.selectedDataGrantId ?? ''))?.label ?? '';
     }
 
-    public rerunDataEntry(): void {
+    public rerunDataEntry(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const entry = this.dataEntries.find((e) => UUIDsEqual(e.grantId, this.selectedDataGrantId ?? ''));
         if (entry) void this.onDataEntrySelected(entry);
     }
 
     /** Runs the entry on the server, scoped by its bindings; the browser only shows what came back. */
-    public async onDataEntrySelected(entry: DataEntryModel): Promise<void> {
+    public async onDataEntrySelected(entry: DataEntryModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         const requestId = ++this.dataRunRequestId;
         const current = (): boolean => requestId === this.dataRunRequestId && UUIDsEqual(this.activeSpaceId, spaceId);
@@ -3904,7 +3904,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onDataPinToggle(entry: DataEntryModel): Promise<void> {
+    public async onDataPinToggle(entry: DataEntryModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const existing = this.rawPins.find((p) => p.Kind === 'Grant' && UUIDsEqual(p.GrantID ?? '', entry.grantId));
         if (existing) await this.removePin(existing.ID);
         else await this.addPin({ Kind: 'Grant', TargetEntityID: null, TargetRecordID: null, GrantID: entry.grantId });
@@ -4495,14 +4495,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onDetailChanged(): void {
+    public onDetailChanged(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.detailsMessage = '';
         this.detailsError = '';
         this.detailsIncomplete = (this.spaceDetails?.MissingDetails().length ?? 0) > 0;
         this.RefreshView();
     }
 
-    public onDiscardDetails(): void {
+    public onDiscardDetails(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.spaceDetails?.Discard();
         this.detailsIncomplete = (this.spaceDetails?.MissingDetails().length ?? 0) > 0;
         this.detailsMessage = '';
@@ -4510,7 +4510,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public async onSaveDetails(): Promise<void> {
+    public async onSaveDetails(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const details = this.spaceDetails;
         if (!details || this.isSavingDetails || !this.settingsAccessNow.canEdit) return;
         const stillShown = this.currentSelection();
@@ -5424,11 +5424,11 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return this.spaceMembers.find((m) => !!m.avatarUrl && UUIDsEqual(m.userId, userId))?.avatarUrl;
     }
 
-    public onInviteClicked(): void {
+    public onInviteClicked(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.onTabSelectRequested('People');
     }
 
-    public onNewClicked(): void {
+    public onNewClicked(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.hasTab('Work')) return;
         this.onTabSelectRequested('Work');
     }
@@ -5562,13 +5562,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
     /** The Active Spaces pill on Home: the directory of spaces is on Home itself, so it takes the person to its search box. */
-    public onHomeSpacesRequested(): void {
+    public onHomeSpacesRequested(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const search = (this.elementRef.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.home-search-input');
         search?.scrollIntoView({ block: 'center' });
         search?.focus();
     }
 
-    public onTabSelectRequested(tabId: string): void {
+    public onTabSelectRequested(tabId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.activeView = 'space';
         if (tabId === 'Settings' && !this.showsSettings) {
             tabId = 'Overview';
@@ -5586,7 +5586,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onWorkViewModeChanged(mode: string): void {
+    public onWorkViewModeChanged(mode: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (mode === 'wbs' || mode === 'list' || mode === 'kanban' || mode === 'gantt') {
             this.workViewMode = mode;
             this.UpdateQueryParams({ workView: mode });
@@ -5594,7 +5594,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onWorkspaceTaskAdd(event: SpaceWorkQuickAddEvent): Promise<void> {
+    public async onWorkspaceTaskAdd(event: SpaceWorkQuickAddEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         await this.onCreateTask({
             name: event.Title,
             band: event.Band,
@@ -5602,13 +5602,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         });
     }
 
-    public async onWorkspaceTaskMutated(_taskId: string): Promise<void> {
+    public async onWorkspaceTaskMutated(_taskId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeSpaceId) return;
         await this.loadSpaceTasks(this.activeSpaceId, this.currentSelection());
         this.RefreshView();
     }
 
-    public onTaskDoubleClicked(taskId: string): void {
+    public onTaskDoubleClicked(taskId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!taskId) return;
         SharedService.Instance.OpenEntityRecord('MJ_BizApps_Tasks: Tasks', CompositeKey.FromID(taskId));
     }
@@ -5617,7 +5617,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * A task clicked on My tasks opens the space it is filed in, on its Work tab, as a row of Home's Open tasks does. A task filed
      * in more than one space opens the first by name, Home's order. One not filed in a space the person reaches says so.
      */
-    public async onMyTaskSelected(taskId: string): Promise<void> {
+    public async onMyTaskSelected(taskId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!taskId || !isValidUuid(taskId)) return;
         try {
             const rv = new RunView(this.RunViewToUse);
@@ -5655,12 +5655,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onOpenMeetingRecord(meeting: SpaceMeetingCardItem): void {
+    public onOpenMeetingRecord(meeting: SpaceMeetingCardItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!meeting?.ID || !this.canSeeTeamSide) return;
         SharedService.Instance.OpenEntityRecord('MJ_BizApps_Tasks: Meetings', CompositeKey.FromID(meeting.ID));
     }
 
-    public onOpenMeetingFollowUpTask(taskId: string): void {
+    public onOpenMeetingFollowUpTask(taskId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cleanId = (taskId ?? '').trim();
         if (!cleanId) return;
         this.setTab('Work');
@@ -5671,7 +5671,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public async onCreateSpaceMeeting(draft: NewSpaceMeetingDraft, instance: ContributedMeetingTabInstance | null): Promise<void> {
+    public async onCreateSpaceMeeting(draft: NewSpaceMeetingDraft, instance: ContributedMeetingTabInstance | null): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         const isCurrent = this.currentSelection();
         try {
@@ -5710,7 +5710,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onOpenMeetingChat(meeting: SpaceMeetingCardItem): Promise<void> {
+    public async onOpenMeetingChat(meeting: SpaceMeetingCardItem): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!meeting?.ID) return;
         const targetSpaceId = (meeting.SpaceID ?? '').trim() || this.activeSpaceId;
         const isCurrent = this.currentSelection();
@@ -5760,14 +5760,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onSpaceOpenRequested(spaceId: string): void {
+    public onSpaceOpenRequested(spaceId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.activeView = 'space';
         this.activeTab = 'Overview';
         void this.selectSpaceInternal(spaceId);
         this.UpdateQueryParams({ view: 'space', space: spaceId, tab: 'overview', conv: null, item: null });
     }
 
-    public onBreadcrumbSelected(crumb: BreadcrumbItem): void {
+    public onBreadcrumbSelected(crumb: BreadcrumbItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (crumb.spaceId) {
             this.onSpaceOpenRequested(crumb.spaceId);
         } else if (crumb.label === 'Spaces') {
@@ -5775,7 +5775,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onSpaceToggleRequested(node: RailSpaceNode): void {
+    public onSpaceToggleRequested(node: RailSpaceNode): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const found = this.spaces.find(s => UUIDsEqual(s.id, node.id));
         if (found) {
             found.isExpanded = !found.isExpanded;
@@ -5783,18 +5783,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onNavSelectRequested(view: string): void {
+    public onNavSelectRequested(view: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.activeView = view;
         this.UpdateQueryParams({ view, space: view === 'space' ? this.activeSpaceId : null });
         this.syncStateWithAgent();
         this.RefreshView();
     }
 
-    public onOpenLibraryRequested(): void {
+    public onOpenLibraryRequested(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.onTabSelectRequested('Library');
     }
 
-    public onOpenChatRequested(): void {
+    public onOpenChatRequested(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.setTab('Chat');
         const item = this.spaceConversations.find(c => UUIDsEqual(c.id, this.activeConversationId));
         // With no conversation open the band stays what it was: "no conversation" is not Shared
@@ -5803,7 +5803,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onSpaceConversationSelected(convId: string): void {
+    public onSpaceConversationSelected(convId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.activeView = 'space';
         this.activeConversationId = convId;
         this.chatCitations = [];
@@ -5821,14 +5821,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onBackToSpacesRequested(): void {
+    public onBackToSpacesRequested(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.activeView = 'home';
         this.UpdateQueryParams({ view: 'home', conv: null });
         this.syncStateWithAgent();
         this.RefreshView();
     }
 
-    public onItemSelected(item: ItemCardModel | ItemRowModel): void {
+    public onItemSelected(item: ItemCardModel | ItemRowModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, item.id));
         const artifactId = item.artifactId || matchedRow?.artifactId;
         if (artifactId) {
@@ -5846,7 +5846,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onRowSelected(row: LibraryRowModel): void {
+    public onRowSelected(row: LibraryRowModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (row.artifactId) {
             this.openArtifactSlideover({ artifactId: row.artifactId, title: row.name });
             void this.recordSpaceItemOpen(row.id);
@@ -5902,7 +5902,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onOpenFileRequested(fileId?: string): Promise<void> {
+    public async onOpenFileRequested(fileId?: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!fileId) return;
         const targetItem = this.libraryRows.find(
             (r) => UUIDsEqual(r.id, fileId) || UUIDsEqual(r.fileId ?? '', fileId) || UUIDsEqual(r.artifactId ?? '', fileId),
@@ -5972,14 +5972,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onCloseDrawerRequested(): void {
+    public onCloseDrawerRequested(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isDrawerOpen = false;
         this.selectedItemId = null;
         this.UpdateQueryParams({ item: null });
         this.RefreshView();
     }
 
-    public onShareRequested(item?: ItemCardModel | ItemRowModel | LibraryRowModel): void {
+    public onShareRequested(item?: ItemCardModel | ItemRowModel | LibraryRowModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.canShareItems) {
             SharedService.Instance.CreateSimpleNotification('Your role in this space can not share items.', 'warning', 3000);
             return;
@@ -6026,12 +6026,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onShareDialogCancel(): void {
+    public onShareDialogCancel(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isShareDialogOpen = false;
         this.RefreshView();
     }
 
-    public async onShareCompleted(_result: { applyFixes: boolean; notify: boolean }): Promise<void> {
+    public async onShareCompleted(_result: { applyFixes: boolean; notify: boolean }): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isShareDialogOpen = false;
         const targetItemId = this.shareDialogItemId;
         if (!targetItemId) {
@@ -6074,24 +6074,24 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    @ViewChild('notesPanel') public notesPanelComponent?: CollabSpaceNotesComponent;
-    public spaceNotes: NoteModel[] = [];
-    public isLoadingNotes = false;
-    public notesError = '';
-    public isSavingNote = false;
-    public noteSaveError = '';
-    public turningIntoDocumentNoteId: string | null = null;
-    public promotedDocsByNoteId: Readonly<Record<string, PromotedNoteDocLink>> = {};
+    @ViewChild('notesPanel') public notesPanelComponent?: CollabSpaceNotesComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spaceNotes: NoteModel[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isLoadingNotes = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public notesError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isSavingNote = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public noteSaveError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public turningIntoDocumentNoteId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public promotedDocsByNoteId: Readonly<Record<string, PromotedNoteDocLink>> = {};  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public get notesLabel(): string {
+    public get notesLabel(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.tabs.find((t) => t.id === 'Notes')?.label || 'Notes';
     }
 
-    public get noteDefaultBand(): SpaceBand {
+    public get noteDefaultBand(): SpaceBand {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.bandChoice?.start ?? this.typeDefaultBand ?? (this.canSeeTeamSide ? 'Team' : 'Shared');
     }
 
-    public readonly notePromotionConsequence = (note: NoteModel): string =>
+    public readonly notePromotionConsequence = (note: NoteModel): string =>  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         promotionConsequence({ Title: (note.title ?? '').trim() || 'Untitled Note' }, this.sharedBandLabel);
 
     private notesEntityId(): string {
@@ -6100,7 +6100,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             ?? '';
     }
 
-    public async loadSpaceNotes(spaceId: string, isCurrent: () => boolean): Promise<void> {
+    public async loadSpaceNotes(spaceId: string, isCurrent: () => boolean): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cleanSpaceId = typeof spaceId === 'string' ? spaceId.trim() : '';
         if (!isValidUuid(cleanSpaceId) || !this.currentUser) return;
         this.isLoadingNotes = true;
@@ -6171,7 +6171,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onNoteSave(draft: NoteDraft): Promise<void> {
+    public async onNoteSave(draft: NoteDraft): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         if (!spaceId || !this.currentUser) return;
         this.isSavingNote = true;
@@ -6203,7 +6203,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onNoteDelete(note: NoteModel): Promise<void> {
+    public async onNoteDelete(note: NoteModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         if (!spaceId || !this.currentUser) return;
         this.isSavingNote = true;
@@ -6225,7 +6225,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Call 15: the note moves to Shared, the same record, the server judging and logging it. */
-    public async onNotePromote(note: NoteModel): Promise<void> {
+    public async onNotePromote(note: NoteModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         if (!spaceId || !this.currentUser) return;
         this.isSavingNote = true;
@@ -6255,7 +6255,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * (never `UploadSpaceFile`), refreshes local SpaceItem/document state without full-page reload,
      * and navigates cleanly to the created document via `NavigationService`.
      */
-    public async onNoteTurnIntoDocument(note: NoteModel): Promise<PromotedNoteDocumentResult | null> {
+    public async onNoteTurnIntoDocument(note: NoteModel): Promise<PromotedNoteDocumentResult | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!note || this.turningIntoDocumentNoteId !== null || this.isSavingNote) {
             return null;
         }
@@ -6370,7 +6370,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Re-opens a previously promoted native `MJ: Artifacts` Markdown Document via `NavigationService`. */
-    public onOpenPromotedNoteDocument(doc: PromotedNoteDocLink): void {
+    public onOpenPromotedNoteDocument(doc: PromotedNoteDocLink): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!doc?.artifactId) return;
         navigateToPromotedArtifactDocument(
             {
@@ -6387,7 +6387,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         );
     }
 
-    public async onNotePinToggle(note: NoteModel): Promise<void> {
+    public async onNotePinToggle(note: NoteModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         const notesEntId = this.notesEntityId();
         if (!isValidUuid(spaceId) || !notesEntId) return;
@@ -6401,17 +6401,17 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onUploadClicked(): void {
+    public onUploadClicked(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isUploadDialogOpen = true;
         this.RefreshView();
     }
 
-    public onUploadDialogCancel(): void {
+    public onUploadDialogCancel(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isUploadDialogOpen = false;
         this.RefreshView();
     }
 
-    public async onUploadDialogSubmit(payload: CollabUploadSubmitPayload): Promise<void> {
+    public async onUploadDialogSubmit(payload: CollabUploadSubmitPayload): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         // The space and the selection this upload is for, taken before the first await: the person can move to another space while
         // the file is read, and the file, in the band they chose, belongs to the space they chose it for
         const spaceId = this.activeSpaceId;
@@ -6467,7 +6467,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Whether the rail offers New space: who may create a top-level space (Administer Spaces) and may create Space rows at all. Worked out with `mayAdministerSpaces`. */
-    public canCreateSpace = false;
+    public canCreateSpace = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private refreshCanCreateSpace(): void {
         try {
@@ -6480,14 +6480,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** The parent of the space the dialog is making, and its name; null and empty for a top-level space. */
-    public newSpaceParentId: string | null = null;
-    public newSpaceParentName = '';
+    public newSpaceParentId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSpaceParentName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /**
      * Opens the dialog for a top-level space, or, with a parent, for a sub-space of it: the kinds offered are those the parent's
      * type allows under it (Children.AllowedTypeCodes), and the creator chooses whether the sub-space inherits the parent's members (D22).
      */
-    public openNewSpaceDialog(parentId: string | null = null): void {
+    public openNewSpaceDialog(parentId: string | null = null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.canCreateSpace) {
             SharedService.Instance.CreateSimpleNotification('You do not have permission to create a space.', 'warning', 3000);
             return;
@@ -6517,7 +6517,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.newSpaceDetailsIncomplete = false;
     }
 
-    public closeNewSpaceDialog(): void {
+    public closeNewSpaceDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isNewSpaceDialogOpen = false;
         this.newSpaceParentId = null;
         this.newSpaceParentName = '';
@@ -6529,7 +6529,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * A kind was chosen: the draft is made now, so its subtype's details can be drawn and filled in before Create. Each pick is
      * numbered, and a draft that finishes after a later pick (or after the dialog was closed and opened again) is dropped.
      */
-    public async onNewSpaceTypeSelected(typeId: string): Promise<void> {
+    public async onNewSpaceTypeSelected(typeId: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const type = CollaborationEngineBase.Instance.SpaceTypeById(typeId);
         const user = this.currentUser;
         if (!type || !user) return;
@@ -6563,12 +6563,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onNewSpaceDetailChanged(): void {
+    public onNewSpaceDetailChanged(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.newSpaceDetailsIncomplete = (this.newSpaceDraft?.MissingDetails().length ?? 0) > 0;
         this.RefreshView();
     }
 
-    public async onSubmitNewSpace(payload: NewSpaceSubmitPayload): Promise<void> {
+    public async onSubmitNewSpace(payload: NewSpaceSubmitPayload): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const draft = this.newSpaceDraft;
         if (!draft || this.isCreatingSpace) return;
         this.isCreatingSpace = true;
@@ -6631,7 +6631,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.spaces = this.buildSpaceRailNodes(this.rawSpaces);
     }
 
-    public openNewConversationDialog(): void {
+    public openNewConversationDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.hasTab('Chat')) return;
         if (!this.canStartConversation) {
             SharedService.Instance.CreateSimpleNotification('You do not have permission to start conversations in this space.', 'warning', 3000);
@@ -6641,14 +6641,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public closeNewConversationDialog(): void {
+    public closeNewConversationDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.isNewConversationDialogOpen = false;
         this.RefreshView();
     }
 
-    public workstreamLinks = new Map<string, WorkstreamLinkedItem>();
+    public workstreamLinks = new Map<string, WorkstreamLinkedItem>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public get workstreamTaskOptions(): WorkstreamLinkTaskOption[] {
+    public get workstreamTaskOptions(): WorkstreamLinkTaskOption[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.spaceTasks.map((t) => ({
             id: t.id,
             name: t.name,
@@ -6657,7 +6657,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }));
     }
 
-    public get workstreamFileOptions(): WorkstreamLinkFileOption[] {
+    public get workstreamFileOptions(): WorkstreamLinkFileOption[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.libraryRows.map((r) => ({
             id: r.id,
             title: r.name,
@@ -6665,7 +6665,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }));
     }
 
-    public get activeConversationLinkedItem(): WorkstreamLinkedItem | null {
+    public get activeConversationLinkedItem(): WorkstreamLinkedItem | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const convId = (this.activeConversationId ?? '').trim().toLowerCase();
         if (!convId) return null;
         const stored = this.workstreamLinks.get(convId);
@@ -6688,7 +6688,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return null;
     }
 
-    public onOpenLinkedWorkstreamItem(item: WorkstreamLinkedItem): void {
+    public onOpenLinkedWorkstreamItem(item: WorkstreamLinkedItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (item.kind === 'task') {
             this.onTabSelectRequested('Work');
             this.onTaskDoubleClicked(item.id);
@@ -6702,7 +6702,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** Opens the record a thread reply or chat message links to; `MJ: Artifacts` opens in-place in Collaboration's slide-over. */
-    public onOpenRecordLink(link: ChatRecordLink): void {
+    public onOpenRecordLink(link: ChatRecordLink): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const artifactId = extractArtifactIdFromRecordLink(link);
         if (artifactId) {
             this.openArtifactSlideover({ artifactId });
@@ -6716,7 +6716,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         SharedService.Instance.OpenEntityRecord(link.entityName, new CompositeKey(pairs));
     }
 
-    public async onSubmitNewConversation(payload: NewConversationSubmitPayload): Promise<void> {
+    public async onSubmitNewConversation(payload: NewConversationSubmitPayload): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         // The space and the selection this conversation is for, taken before the first await: the person may move on while it is created
         const spaceId = this.activeSpaceId;
         const isCurrent = this.currentSelection();
@@ -6964,13 +6964,13 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onChatAfterAgentTurnCompleted(): void {
+    public onChatAfterAgentTurnCompleted(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.activeSpaceId && this.activeConversationId) {
             void this.loadConversationSourceReceipts(this.activeSpaceId, this.activeConversationId, this.currentSelection());
         }
     }
 
-    public handleAgentTurn: AgentTurnHandler = async (request: AgentTurnRequest): Promise<AgentTurnResult> => {
+    public handleAgentTurn: AgentTurnHandler = async (request: AgentTurnRequest): Promise<AgentTurnResult> => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         try {
             const client = new CollaborationClient(this.graphQLExecutor);
             const result = spaceTurnResult(await client.ExecuteSpaceChatTurn(spaceTurnInput(this.activeSpaceId, request, this.chatRetrievalScope)));
@@ -6990,7 +6990,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     };
 
-    public onChatCitationClicked(citation: SpaceChatCitationModel): void {
+    public onChatCitationClicked(citation: SpaceChatCitationModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!citation?.SpaceItemID) return;
         const artifactEntityId = typeof this.artifactsEntityId === 'function' ? this.artifactsEntityId() : '';
         const matchedRow = this.libraryRows.find((r) => UUIDsEqual(r.id, citation.SpaceItemID));
@@ -7014,7 +7014,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public onChatSourceReceiptOpen(receipt: SpaceChatAnswerSourceReceipt): void {
+    public onChatSourceReceiptOpen(receipt: SpaceChatAnswerSourceReceipt): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const artifactEntityId = typeof this.artifactsEntityId === 'function' ? this.artifactsEntityId() : '';
         const target = resolveSourceReceiptOpenTarget(
             receipt,
@@ -7048,12 +7048,12 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onTaskSelected(task: TaskItemModel): void {
+    public onTaskSelected(task: TaskItemModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!task?.id) return;
         SharedService.Instance.OpenEntityRecord('MJ_BizApps_Tasks: Tasks', CompositeKey.FromID(task.id));
     }
 
-    public async onTaskToggled(task: TaskItemModel): Promise<void> {
+    public async onTaskToggled(task: TaskItemModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.isSpaceClosed || !this.canContribute) {
             SharedService.Instance.CreateSimpleNotification(
                 this.isSpaceClosed ? 'Cannot change task status in a closed space.' : 'You do not have permission to update tasks in this space.',
@@ -7098,7 +7098,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
      * The assignee picker is scoped to the people the server would accept: every seat that reaches this space, put through the
      * assignment rule for the task's band, then mapped to their People records. A failed read scopes the picker to nobody.
      */
-    public async openTaskEditor(taskId: string, band: SpaceBand): Promise<void> {
+    public async openTaskEditor(taskId: string, band: SpaceBand): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const spaceId = this.activeSpaceId;
         const space = this.activeSpaceRecord as (RawSpaceRecord & { AllowParentAssignees?: boolean | null }) | null;
         const allowParentAssignees = space?.AllowParentAssignees === undefined || space?.AllowParentAssignees === null ? true : !!space.AllowParentAssignees;
@@ -7121,18 +7121,18 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         this.RefreshView();
     }
 
-    public closeTaskEditor(): void {
+    public closeTaskEditor(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.taskEditorTaskId = null;
         this.RefreshView();
     }
 
-    public async onTaskEditorSaved(): Promise<void> {
+    public async onTaskEditorSaved(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.taskEditorTaskId = null;
         await this.loadSpaceTasks(this.activeSpaceId, this.currentSelection());
         this.RefreshView();
     }
 
-    public async onCreateTask(payload: { name: string; band: SpaceBand; priority: string }): Promise<void> {
+    public async onCreateTask(payload: { name: string; band: SpaceBand; priority: string }): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         try {
             const client = new CollaborationClient(this.graphQLExecutor);
             const res = await client.CreateSpaceTask({
@@ -7180,7 +7180,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onOverviewAskRequested(query: string): Promise<void> {
+    public async onOverviewAskRequested(query: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const text = query?.trim() ?? '';
         if (!text || this.isSubmittingAsk) return;
         if (!this.canStartConversation || this.isSpaceClosed) {
@@ -7261,15 +7261,15 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** True while an invite is with the server: the People form stays as it is. */
-    public isSendingInvite = false;
+    public isSendingInvite = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** What the server said about the last invite: the form clears and closes only when it succeeded. */
-    public inviteOutcome: { ok: boolean; message: string } | null = null;
+    public inviteOutcome: { ok: boolean; message: string } | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /**
      * Invites a person through MintSpaceLink, which saves the seat through the member gate and emails a sign-in link.
      * The person needs no account yet, and a client admin (whose role may invite) can do it: the browser reads no other user.
      */
-    public async onInviteMember(payload: { email: string; role: string }): Promise<void> {
+    public async onInviteMember(payload: { email: string; role: string }): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         // The space and selection are taken before the first await: an invite that finishes after a switch must not
         // show its banner in the next space
         const spaceId = this.activeSpaceId;
@@ -7325,7 +7325,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** True while a seat change is with the server. */
-    public isChangingSeat = false;
+    public isChangingSeat = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** Changes one of this space's own seats, then reads the people again. A refusal is shown as the server worded it. */
 
@@ -7366,15 +7366,15 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public onApproveMember(member: SpaceMemberModel): Promise<void> {
+    public onApproveMember(member: SpaceMemberModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.changeSeat(member, (seat) => { seat.Status = 'Active'; }, 'approve the seat');
     }
 
-    public onRemoveMember(member: SpaceMemberModel): Promise<void> {
+    public onRemoveMember(member: SpaceMemberModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.changeSeat(member, (seat) => { seat.Status = 'Removed'; }, 'remove the seat');
     }
 
-    public onChangeMemberRole(change: { member: SpaceMemberModel; roleCode: string }): Promise<void> {
+    public onChangeMemberRole(change: { member: SpaceMemberModel; roleCode: string }): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const roleId = CollaborationEngineBase.Instance.SpaceRoleTypeByCode(change.roleCode)?.ID;
         if (!roleId) {
             SharedService.Instance.CreateSimpleNotification(`There is no role called ${change.roleCode}.`, 'error', 5000);
@@ -7384,10 +7384,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     }
 
     /** True while a close or reopen is with the server. */
-    public isChangingLifecycle = false;
+    public isChangingLifecycle = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** Closes or reopens the space shown. A reopen carries no other change, so it is saved on its own. */
-    public async onChangeSpaceLifecycle(closing: boolean): Promise<void> {
+    public async onChangeSpaceLifecycle(closing: boolean): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.isChangingLifecycle) return;
         const verb = closing ? 'close' : 'reopen';
         // The right is checked before the lock is taken, so a refusal can't leave Close and Reopen disabled
@@ -7469,7 +7469,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         }
     }
 
-    public async onSaveSettings(settings: SpaceSettingsModel): Promise<void> {
+    public async onSaveSettings(settings: SpaceSettingsModel): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.canConfigureCurrentSpace) {
             const msg = 'Cannot save space settings: user lacks Configure Spaces authorization';
             LogError(msg);

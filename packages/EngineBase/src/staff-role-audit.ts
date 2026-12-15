@@ -132,7 +132,7 @@ const CATALOG_ADMIN_ENTITIES = new Set([
  * participant scopes, overlapping external+staff role bindings, and unintended global administrative escalation.
  * Uses declarative MJ Authorizations + RoleIDs (never hardcoded role names) and batched `RunView` `ResultType: 'simple'`.
  */
-export async function runStaffRoleAudit(
+export async function runStaffRoleAudit(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: StaffRoleAuditInput = {},

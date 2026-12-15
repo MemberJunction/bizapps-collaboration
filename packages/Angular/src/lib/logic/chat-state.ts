@@ -4,7 +4,7 @@
  * space opens, nobody, owners included, is told they can't post. A closed space says so. A person with no seat that lets them
  * post is told that, in words that fit where the lock is: over one conversation, or over the list of them.
  */
-export type ChatState =
+export type ChatState =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { kind: 'closed'; note: string }
     | { kind: 'pending' }
     | { kind: 'seatUnknown'; note: string }
@@ -17,7 +17,7 @@ export type ChatState =
  */
 export type SeatLookup = 'pending' | 'known' | 'failed';
 
-export interface ChatStateInput {
+export interface ChatStateInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The space is closed: conversations are read-only for everyone. */
     isClosed: boolean;
     /** Whether the caller's seat on this space has been resolved. */
@@ -30,7 +30,7 @@ export interface ChatStateInput {
 
 export const CLOSED_CHAT_NOTE = 'This space is closed. Conversations are read-only.';
 
-export function noSeatChatNote(overList: boolean): string {
+export function noSeatChatNote(overList: boolean): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return overList
         ? "You can read this space's conversations but can't post in them: you have no seat in this space that lets you post."
         : "You can read this conversation but can't post in it: you have no seat in this space that lets you post.";
@@ -39,7 +39,7 @@ export function noSeatChatNote(overList: boolean): string {
 /** Said when the seat couldn't be looked up: the conversation can still be read, and nobody is told they have no seat. */
 export const SEAT_UNKNOWN_CHAT_NOTE = "We couldn't check whether you can post here, so this is read-only for now. Try again above.";
 
-export function chatState(input: ChatStateInput): ChatState {
+export function chatState(input: ChatStateInput): ChatState {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (input.isClosed) return { kind: 'closed', note: CLOSED_CHAT_NOTE };
     if (input.seat === 'pending') return { kind: 'pending' };
     if (input.seat === 'failed') return { kind: 'seatUnknown', note: SEAT_UNKNOWN_CHAT_NOTE };

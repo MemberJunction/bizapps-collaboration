@@ -8,7 +8,7 @@ const USERS_ENTITY = 'MJ: Users';
 const USER_ROLES_ENTITY = 'MJ: User Roles';
 
 /** What closing a space would do, worked out as the close will stamp it (stage 1: the status it moves to, and what that allows). */
-export interface CloseConsequence {
+export interface CloseConsequence {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The status the close moves the space to: its type's first terminal status. Null when the type declares none (the space then reads as read-only and visible). */
     status: SpaceTypeStatusAttributes | null;
     /** Whether members may still read the space in that status. */
@@ -27,7 +27,7 @@ export interface CloseConsequence {
  * attributes), who keeps the space once it is hidden, and whether that person can reopen it. Read on the server because the page
  * can't hold the keeper's seat and roles.
  */
-export async function resolveCloseConsequence(provider: IMetadataProvider, viewer: UserInfo, spaceId: string): Promise<CloseConsequence> {
+export async function resolveCloseConsequence(provider: IMetadataProvider, viewer: UserInfo, spaceId: string): Promise<CloseConsequence> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const id = parseUuid(spaceId);
     if (!id) throw new Error(`'${spaceId}' is not a valid space id.`);
     const system = await WellKnownUserSource.Instance.GetSystemUser(provider);

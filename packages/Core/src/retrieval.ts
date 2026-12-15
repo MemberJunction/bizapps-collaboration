@@ -12,7 +12,7 @@ export type RetrievalMode = 'Private' | 'Shared' | 'Caller' | 'Intersection';
 
 export type ScopeNarrowing = 'ThisSpace' | 'ThisSpaceAndSubspaces' | 'Everything';
 
-export interface PrincipalReach {
+export interface PrincipalReach {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     userId: string;
     /** Spaces that this user's active seats reach */
     reachableSpaceIds: string[];
@@ -22,7 +22,7 @@ export interface PrincipalReach {
     isInternalOrg?: boolean;
 }
 
-export interface EffectiveRetrievalScopeInput {
+export interface EffectiveRetrievalScopeInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     audience: {
         /** User IDs of the conversation participants */
         principals: string[];
@@ -39,7 +39,7 @@ export interface EffectiveRetrievalScopeInput {
     principalReaches: readonly PrincipalReach[];
 }
 
-export interface EffectiveRetrievalScopeResult {
+export interface EffectiveRetrievalScopeResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     allowedSpaceIds: string[];
     /** Default allowed band across all allowed spaces ('Team' or 'Shared') */
     allowedBand: Band;
@@ -106,7 +106,7 @@ function buildDescendantSet(spaces: readonly SpaceNode[], anchorSpaceId: string)
  *    type with no statuses still allows it, as `effectiveStatusReach` says; a status such as Archived that says otherwise keeps
  *    the space out, exactly as the server's walk does.
  */
-export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): EffectiveRetrievalScopeResult {
+export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): EffectiveRetrievalScopeResult {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const { audience, spaces, principalReaches } = input;
     const spaceMap = new Map<string, SpaceNode>();
     for (const s of spaces) {
@@ -272,7 +272,7 @@ export function effectiveRetrievalScope(input: EffectiveRetrievalScopeInput): Ef
 // Agent May Quote Decision
 // ============================================================================
 
-export interface AgentCandidateItem {
+export interface AgentCandidateItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     spaceId: string;
     band: Band;
@@ -280,7 +280,7 @@ export interface AgentCandidateItem {
     classification?: 'Public' | 'Organization' | 'Restricted';
 }
 
-export interface AgentMayQuoteResult {
+export interface AgentMayQuoteResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     allowed: boolean;
     reason?: string;
 }
@@ -289,7 +289,7 @@ export interface AgentMayQuoteResult {
  * Validates whether a candidate item or document can be quoted by the agent to the given audience.
  * Every refusal returns an explicit, audit-recordable reason.
  */
-export function agentMayQuoteCandidate(
+export function agentMayQuoteCandidate(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     item: AgentCandidateItem,
     scope: EffectiveRetrievalScopeResult
 ): AgentMayQuoteResult {

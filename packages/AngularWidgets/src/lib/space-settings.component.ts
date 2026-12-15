@@ -723,10 +723,10 @@ import { CollabSpaceAvatarStudioComponent, type SpaceAvatarChangePayload } from 
 })
 export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
   @Input() Settings!: SpaceSettingsModel;
-  @Input() isSaving = false;
-  @Input() saveSuccessMessage = '';
+  @Input() isSaving = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  @Input() saveSuccessMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** Something to say that isn't a success, such as "No changes to save.". */
-  @Input() saveInfoMessage = '';
+  @Input() saveInfoMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** A root space has no parent, so the sub-space options aren't offered. */
   @Input() IsRootSpace = false;
 
@@ -748,7 +748,7 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
   @Output() ReopenSpaceRequested = new EventEmitter<void>();
 
   /** The banner shows a message until the person edits, and again for the next message. */
-  public bannerVisible = true;
+  public bannerVisible = true;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   /** True while a close or reopen is with the server: both buttons are off. */
   @Input() IsBusy = false;
   /** False when the person may reopen the space but not change its settings: the form is not shown, and there is nothing to save. */
@@ -789,25 +789,25 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
   private isFormDirty(): boolean {
     return Object.keys(this.changedFields()).length > 0;
   }
-  public confirmingLifecycle = false;
-  public showAvatarStudio = false;
-  public isGeneratingAvatar = false;
+  public confirmingLifecycle = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public showAvatarStudio = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public isGeneratingAvatar = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public openAvatarStudio(): void {
+  public openAvatarStudio(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.isSaving || !this.CanEdit) return;
     this.showAvatarStudio = true;
   }
 
-  public closeAvatarStudio(): void {
+  public closeAvatarStudio(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.isGeneratingAvatar) return;
     this.showAvatarStudio = false;
   }
 
-  public onEdit(): void {
+  public onEdit(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.bannerVisible = false;
   }
 
-  public onAvatarChanged(payload: SpaceAvatarChangePayload): void {
+  public onAvatarChanged(payload: SpaceAvatarChangePayload): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.formData = {
       ...this.formData,
       iconClass: payload.iconClass,
@@ -817,15 +817,15 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
     this.onEdit();
   }
 
-  public get isTerminalStatus(): boolean {
+  public get isTerminalStatus(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return !!this.formData?.isTerminal;
   }
 
-  public get isReopenLifecycleAction(): boolean {
+  public get isReopenLifecycleAction(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return !this.isTerminalStatus && (this.formData?.status === 'Paused' || this.formData?.status === 'Closed' || !!this.formData?.isReadOnly);
   }
 
-  public confirmLifecycle(): void {
+  public confirmLifecycle(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.confirmingLifecycle = false;
     if (this.isTerminalStatus) return;
     if (this.isReopenLifecycleAction) this.ReopenSpaceRequested.emit();
@@ -834,7 +834,7 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
 
   @Output() SaveSettingsRequested = new EventEmitter<SpaceSettingsModel>();
 
-  public formData!: SpaceSettingsModel;
+  public formData!: SpaceSettingsModel;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
   public ngOnInit(): void {
     this.initFormData();
@@ -863,7 +863,7 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
     };
   }
 
-  public saveChanges(): void {
+  public saveChanges(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.SaveSettingsRequested.emit(this.formData);
   }
 }

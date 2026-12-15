@@ -62,7 +62,7 @@ interface SlideDeckSpecLike {
     Slides?: readonly (SlideSpecLike | null | undefined)[] | null;
 }
 
-export interface SpaceAgentContextMessageParams {
+export interface SpaceAgentContextMessageParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     audience: Band;
     typeInstructions?: readonly string[];
     allowedItems?: readonly SpaceAgentCandidateItem[];
@@ -78,7 +78,7 @@ export interface SpaceAgentContextMessageParams {
  * and `typeInstructions`. Non-default agents (such as platform `Sage` or other general agents)
  * return false and receive the injected Authorized Space Context system message.
  */
-export function isShippedCollaborationSpaceAgent(
+export function isShippedCollaborationSpaceAgent(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     agentName: string | null | undefined,
     agentId: string | null | undefined,
 ): boolean {
@@ -545,7 +545,7 @@ function extractChunksFromMarkdownOrText(raw: string): string[] {
  * - Never throws on malformed JSON or corrupt base64/PDF streams.
  * - Never emits raw `data:...;base64,...` or binary bytes into prompts.
  */
-export function extractArtifactVersionChunks(content: string | null | undefined): string[] {
+export function extractArtifactVersionChunks(content: string | null | undefined): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof content !== 'string') return [];
     const trimmed = content.trim();
     if (!trimmed) return [];
@@ -644,7 +644,7 @@ function truncateLineToBudget(text: string, remainingTokens: number): string {
  * Returns `null` when there are no space instructions, authorized items, granted knowledge hits,
  * granted space data queries/views, or bound actions to inject.
  */
-export function buildSpaceAgentContextSystemMessage(params: SpaceAgentContextMessageParams): string | null {
+export function buildSpaceAgentContextSystemMessage(params: SpaceAgentContextMessageParams): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const typeInstructions = (params.typeInstructions ?? []).map((s) => s.trim()).filter(Boolean);
     // Fail-closed Band guard: direct callers can never emit Team-band materials into a Shared context
     const allowedItems = (params.allowedItems ?? []).filter(

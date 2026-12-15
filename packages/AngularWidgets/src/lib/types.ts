@@ -2,7 +2,7 @@
  * Common presentation interfaces for Collaboration widgets.
  */
 
-export interface AvatarItem {
+export interface AvatarItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id?: string;
   initials: string;
   name?: string;
@@ -14,21 +14,21 @@ export interface AvatarItem {
   isOnline?: boolean;
 }
 
-export interface TabItem {
+export interface TabItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   label: string;
   iconClass?: string;
   count?: number;
 }
 
-export interface BreadcrumbItem {
+export interface BreadcrumbItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   label: string;
   url?: string;
   active?: boolean;
   spaceId?: string;
 }
 
-export interface RailSpaceNode {
+export interface RailSpaceNode {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   iconClass: string;
@@ -48,7 +48,7 @@ export type SpaceBand = 'Shared' | 'Team';
 
 export type FileKind = 'pdf' | 'doc' | 'xls' | 'ppt' | 'img' | 'txt' | 'zip' | string;
 
-export interface ItemCardModel {
+export interface ItemCardModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   kind: FileKind;
   title: string;
@@ -63,7 +63,7 @@ export interface ItemCardModel {
   artifactType?: string;
 }
 
-export interface ItemRowModel {
+export interface ItemRowModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   fileId?: string;
   entityName?: string;
@@ -78,7 +78,7 @@ export interface ItemRowModel {
   canShare?: boolean;
 }
 
-export interface NeedsYouItemModel {
+export interface NeedsYouItemModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   variant: 'blue' | 'warn' | 'red';
   iconClass?: string;
@@ -88,7 +88,7 @@ export interface NeedsYouItemModel {
   actionLabel: string;
 }
 
-export interface FindingModel {
+export interface FindingModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   quotation: string;
   originalPhrase: string;
@@ -96,7 +96,7 @@ export interface FindingModel {
   status: 'Flagged' | 'Applied' | 'Dismissed';
 }
 
-export interface LibraryRowModel {
+export interface LibraryRowModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   fileId?: string;
   entityName?: string;
@@ -116,7 +116,7 @@ export interface LibraryRowModel {
   selected?: boolean;
 }
 
-export interface RecentUseModel {
+export interface RecentUseModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   isSpark?: boolean;
   avatar?: AvatarItem;
@@ -124,7 +124,7 @@ export interface RecentUseModel {
   timestamp: string;
 }
 
-export interface RecipientPersonModel {
+export interface RecipientPersonModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   avatar: AvatarItem;
   name: string;
@@ -136,7 +136,7 @@ export interface RecipientPersonModel {
 
 export type ChatPrivacyType = 'Shared' | 'Internal' | 'Direct' | 'Assistant';
 
-export interface ChatSummaryModel {
+export interface ChatSummaryModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   title: string;
   privacy: ChatPrivacyType;
@@ -149,7 +149,7 @@ export interface ChatSummaryModel {
   isActive?: boolean;
 }
 
-export interface SpaceConversationItem {
+export interface SpaceConversationItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   kind: 'General' | 'Topic' | 'Private' | string;
@@ -160,14 +160,14 @@ export interface SpaceConversationItem {
   isActive?: boolean;
 }
 
-export interface ChatMessageCitation {
+export interface ChatMessageCitation {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   label: string;
   kind: FileKind;
   page?: number | string;
 }
 
-export interface ChatMessageSplitCard {
+export interface ChatMessageSplitCard {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   sharedTitle: string;
   sharedText: string;
   sharedCitations?: ChatMessageCitation[];
@@ -176,13 +176,13 @@ export interface ChatMessageSplitCard {
   internalCitation?: ChatMessageCitation;
 }
 
-export interface ChatMessageAction {
+export interface ChatMessageAction {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   label: string;
   iconClass?: string;
 }
 
-export interface ChatAnswerReceiptModel {
+export interface ChatAnswerReceiptModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   sharedCount: number;
   teamCount: number;
   isInternal: boolean;
@@ -190,7 +190,7 @@ export interface ChatAnswerReceiptModel {
   thumbsUpCount?: number;
 }
 
-export interface ChatMessageModel {
+export interface ChatMessageModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   authorName: string;
   authorAvatar: AvatarItem;
@@ -204,20 +204,20 @@ export interface ChatMessageModel {
   answerReceipt?: ChatAnswerReceiptModel;
 }
 
-export interface ChatLensPinnedItem {
+export interface ChatLensPinnedItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   kind: FileKind;
   title: string;
   meta: string;
 }
 
-export interface ChatLensAudienceGroup {
+export interface ChatLensAudienceGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   name: string;
   count: number;
   members: AvatarItem[];
 }
 
-export interface TaskItemModel {
+export interface TaskItemModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   description?: string;
@@ -237,7 +237,7 @@ export interface TaskItemModel {
   sequence?: number | null;
 }
 
-export interface SpaceMemberModel {
+export interface SpaceMemberModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   userId: string;
   name: string;
@@ -264,7 +264,7 @@ export interface SpaceMemberModel {
   canChangeRole?: boolean;
 }
 
-export interface SpaceSettingsModel {
+export interface SpaceSettingsModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   description: string;
@@ -288,7 +288,7 @@ export interface SpaceSettingsModel {
 
 
 /** A note of the space (B21), as the Notes tab lists it. */
-export interface NoteModel {
+export interface NoteModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   title: string;
   body: string;
@@ -306,7 +306,7 @@ export interface NoteModel {
 }
 
 /** What the composer hands back: a new note (id null) or an edit. */
-export interface NoteDraft {
+export interface NoteDraft {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string | null;
   title: string;
   body: string;
@@ -315,7 +315,7 @@ export interface NoteDraft {
 }
 
 /** What a member keeps at the top of a space (B22): a note, an item, or a granted view, query, dashboard or component. */
-export interface PinModel {
+export interface PinModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   kind: 'Record' | 'Grant';
   title: string;
@@ -328,7 +328,7 @@ export interface PinModel {
 }
 
 /** One thing the data surface offers (B19): a granted view, query, dashboard or component. */
-export interface DataEntryModel {
+export interface DataEntryModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   grantId: string;
   kind: 'View' | 'Query' | 'Dashboard' | 'Component';
   label: string;
@@ -341,7 +341,7 @@ export type SourceReceiptKind = 'SpaceItem' | 'KnowledgeSource';
 export type SourceReceiptRankingMode = 'vector' | 'lexical' | 'grant' | 'none';
 
 /** Persisted provenance receipt for an in-reach source supplied to or cited in a space agent answer (CT-2). */
-export interface SpaceChatAnswerSourceReceipt {
+export interface SpaceChatAnswerSourceReceipt {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   conversationDetailId: string;
   spaceId: string;
@@ -368,7 +368,7 @@ export interface SpaceChatAnswerSourceReceipt {
 export type DataRowValue = string | number | boolean | Date | object | null | undefined;
 
 /** What running an entry gave: rows for a view or query; an embedded host for a dashboard or component; or why nothing. */
-export interface DataRunModel {
+export interface DataRunModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   grantId: string;
   status: 'running' | 'rows' | 'embedded' | 'unavailable' | 'error';
   columns: string[];

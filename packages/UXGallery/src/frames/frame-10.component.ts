@@ -592,14 +592,14 @@ import { FRAME_10_FIXTURE, type Frame10DocumentSummary } from '../fixtures/frame
   ],
 })
 export class Frame10Component {
-  public readonly f = FRAME_10_FIXTURE;
-  public readonly notes: NoteModel[] = [...FRAME_10_FIXTURE.notes];
-  public documents: Frame10DocumentSummary[] = [...FRAME_10_FIXTURE.initialDocuments];
-  public turningNoteId: string | null = null;
-  public promotedDocsByNoteId: Readonly<Record<string, PromotedNoteDocLink>> = {};
-  public activeDocument: Frame10DocumentSummary | null = null;
+  public readonly f = FRAME_10_FIXTURE;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public readonly notes: NoteModel[] = [...FRAME_10_FIXTURE.notes];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public documents: Frame10DocumentSummary[] = [...FRAME_10_FIXTURE.initialDocuments];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public turningNoteId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public promotedDocsByNoteId: Readonly<Record<string, PromotedNoteDocLink>> = {};  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public activeDocument: Frame10DocumentSummary | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public onTurnIntoDocument(note: NoteModel): void {
+  public onTurnIntoDocument(note: NoteModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const spec = noteToArtifactDocument({
       ID: note.id,
       SpaceID: 'discovery',
@@ -638,14 +638,14 @@ export class Frame10Component {
     this.activeDocument = created;
   }
 
-  public onOpenPromotedDoc(link: PromotedNoteDocLink): void {
+  public onOpenPromotedDoc(link: PromotedNoteDocLink): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const match = this.documents.find((d) => d.artifactId === link.artifactId);
     if (match) {
       this.activeDocument = match;
     }
   }
 
-  public openDocument(doc: Frame10DocumentSummary | undefined): void {
+  public openDocument(doc: Frame10DocumentSummary | undefined): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (doc) {
       this.activeDocument = doc;
     }

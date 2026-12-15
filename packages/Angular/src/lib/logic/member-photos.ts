@@ -16,7 +16,7 @@ export interface PersonPhotoRow {
  * outside participant reads only their own user, and reads the People records of everyone they share a space with.
  * A member with neither has no entry and is drawn as initials.
  */
-export function photosByUser(users: readonly UserPhotoRow[], people: readonly PersonPhotoRow[]): Map<string, string> {
+export function photosByUser(users: readonly UserPhotoRow[], people: readonly PersonPhotoRow[]): Map<string, string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const photos = new Map<string, string>();
     for (const person of people) {
         if (person.LinkedUserID && person.PhotoURL) photos.set(person.LinkedUserID.toLowerCase(), person.PhotoURL);

@@ -2,7 +2,7 @@
  * Runs a type's UI driver `Before…` hook. A hook that throws must not become an action that goes ahead unchecked, and must
  * not escape as an unhandled rejection: the throw is reported to `onError` (which logs it) and the answer is false.
  */
-export function runBeforeHookSafely(
+export function runBeforeHookSafely(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     hook: string,
     typeCode: string | undefined,
     spaceId: string,

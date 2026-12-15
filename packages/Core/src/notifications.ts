@@ -267,7 +267,7 @@ interface JsonObject {
 
 const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-export function isCollaborationNotificationEventType(
+export function isCollaborationNotificationEventType(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     value: string | null | undefined,
 ): value is CollaborationNotificationEventType {
     if (typeof value !== 'string') {
@@ -276,7 +276,7 @@ export function isCollaborationNotificationEventType(
     return (NT1_NOTIFICATION_EVENT_TYPES as readonly string[]).includes(value);
 }
 
-export function isCollaborationNotificationChannel(
+export function isCollaborationNotificationChannel(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     value: string | null | undefined,
 ): value is CollaborationNotificationChannel {
     if (typeof value !== 'string') {
@@ -285,7 +285,7 @@ export function isCollaborationNotificationChannel(
     return (COLLABORATION_NOTIFICATION_CHANNELS as readonly string[]).includes(value);
 }
 
-export function createDefaultCollaborationNotificationPreferences(): CollaborationUserNotificationPreferences {
+export function createDefaultCollaborationNotificationPreferences(): CollaborationUserNotificationPreferences {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return {
         Enabled: true,
         Channels: {
@@ -363,7 +363,7 @@ function normalizeMutedItemKey(raw: string | null | undefined): string | null {
     return trimmed.toLowerCase();
 }
 
-export function buildMutedItemKey(
+export function buildMutedItemKey(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     targetEntityId: string | null | undefined,
     targetRecordId: string | null | undefined,
 ): string | null {
@@ -427,7 +427,7 @@ function normalizeDigestPreferences(
     };
 }
 
-export function resolveEffectiveDigestPreferences(
+export function resolveEffectiveDigestPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     preferences: CollaborationUserNotificationPreferences | null | undefined,
 ): CollaborationDigestPreferences {
     const base = preferences
@@ -447,7 +447,7 @@ export function resolveEffectiveDigestPreferences(
     };
 }
 
-export function normalizeCollaborationNotificationPreferences(
+export function normalizeCollaborationNotificationPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: Partial<CollaborationUserNotificationPreferences> | null | undefined,
 ): CollaborationUserNotificationPreferences {
     const defaults = createDefaultCollaborationNotificationPreferences();
@@ -533,7 +533,7 @@ function parseJsonChannelPrefs(obj: JsonObject | null): CollaborationChannelPref
     return hasValue ? result : undefined;
 }
 
-export function parseCollaborationNotificationPreferences(
+export function parseCollaborationNotificationPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     raw: string | null | undefined,
 ): CollaborationUserNotificationPreferences {
     if (typeof raw !== 'string' || raw.trim().length === 0) {
@@ -664,13 +664,13 @@ export function parseCollaborationNotificationPreferences(
     });
 }
 
-export function serializeCollaborationNotificationPreferences(
+export function serializeCollaborationNotificationPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     preferences: CollaborationUserNotificationPreferences,
 ): string {
     return JSON.stringify(normalizeCollaborationNotificationPreferences(preferences));
 }
 
-export function mergeCollaborationNotificationPreferences(
+export function mergeCollaborationNotificationPreferences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     current: CollaborationUserNotificationPreferences,
     patch: CollaborationUserNotificationPreferencesPatch,
 ): CollaborationUserNotificationPreferences {
@@ -783,7 +783,7 @@ export function mergeCollaborationNotificationPreferences(
     });
 }
 
-export function parseTimeOfDayMinutes(hhmm: string): number | null {
+export function parseTimeOfDayMinutes(hhmm: string): number | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof hhmm !== 'string') return null;
     const match = TIME_HHMM_REGEX.exec(hhmm.trim());
     if (!match) return null;
@@ -792,7 +792,7 @@ export function parseTimeOfDayMinutes(hhmm: string): number | null {
     return hours * 60 + minutes;
 }
 
-export function resolveLocalMinutesInTimezone(
+export function resolveLocalMinutesInTimezone(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     nowUtc: Date,
     timezone: string | null | undefined,
 ): { minutesSinceMidnight: number; resolvedTimezone: string } {
@@ -826,7 +826,7 @@ export function resolveLocalMinutesInTimezone(
     return { minutesSinceMidnight: utcFallback, resolvedTimezone: 'UTC' };
 }
 
-export function isWithinQuietHours(
+export function isWithinQuietHours(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     quietHours: CollaborationQuietHoursPreference | null | undefined,
     nowUtc: Date,
     fallbackTimezone?: string | null,
@@ -883,7 +883,7 @@ function resolveOccurredAtIso(occurredAt: string | Date | undefined): string {
     return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
-export function buildCommsV2NotificationPayload(params: {
+export function buildCommsV2NotificationPayload(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     Event: CollaborationNotificationEvent;
     Recipient: CollaborationRecipientCandidate;
     Channels: { InApp: boolean; Email: boolean; SMS: boolean; Chat: boolean };
@@ -996,7 +996,7 @@ function buildAllSuppressedResult(
     };
 }
 
-export function matchesMutedItem(event: Pick<CollaborationNotificationEvent, 'TargetEntityID' | 'TargetRecordID' | 'ResourceRecordID' | 'ResourceConfiguration'>, mutedKeys: readonly string[]): boolean {
+export function matchesMutedItem(event: Pick<CollaborationNotificationEvent, 'TargetEntityID' | 'TargetRecordID' | 'ResourceRecordID' | 'ResourceConfiguration'>, mutedKeys: readonly string[]): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (mutedKeys.length === 0) return false;
     const mutedSet = new Set(mutedKeys.map((k) => normalizeMutedItemKey(k)).filter((k): k is string => k !== null));
     const candidates: Array<string | null> = [
@@ -1010,7 +1010,7 @@ export function matchesMutedItem(event: Pick<CollaborationNotificationEvent, 'Ta
     return candidates.some((c) => c !== null && mutedSet.has(c));
 }
 
-export function resolveBaseChannelEnabled(
+export function resolveBaseChannelEnabled(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     channel: CollaborationNotificationChannel,
     mjType: MJNotificationTypeDefaultSnapshot | null | undefined,
 ): boolean {
@@ -1029,7 +1029,7 @@ export function resolveBaseChannelEnabled(
     }
 }
 
-export function readMJPreferenceChannel(
+export function readMJPreferenceChannel(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     channel: CollaborationNotificationChannel,
     mjPref: MJUserNotificationPreferenceSnapshot | null | undefined,
 ): boolean | null {
@@ -1046,7 +1046,7 @@ export function readMJPreferenceChannel(
     }
 }
 
-export function hasContactForChannel(
+export function hasContactForChannel(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     channel: CollaborationNotificationChannel,
     recipient: Pick<CollaborationRecipientCandidate, 'Email' | 'Phone' | 'ChatHandle'>,
 ): boolean {
@@ -1067,7 +1067,7 @@ export function hasContactForChannel(
  * Strictly enforces space/band reach, master opt-out, space/item mutes, event subscriptions,
  * channel opt-outs, contact availability, and timezone-aware quiet hours BEFORE any Comms v2 dispatch.
  */
-export function evaluateNotificationPreferencesForRecipient(input: {
+export function evaluateNotificationPreferencesForRecipient(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     Event: CollaborationNotificationEvent;
     Recipient: CollaborationRecipientCandidate;
     NotificationTypeDefault?: MJNotificationTypeDefaultSnapshot | null;

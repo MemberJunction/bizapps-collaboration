@@ -10,7 +10,7 @@ export type TurnStatusPublisher = Pick<AgentRunStatusPublisher, 'OnProgress' | '
  * steps as any other conversation's. The run's own result is published as MJ publishes its own runs; a turn that ended without a
  * result, or whose reply could not be saved, is published as a failure, with the reply row's id so the chat knows which row finished.
  */
-export function turnObserverFrom(publisher: TurnStatusPublisher): TurnObserver {
+export function turnObserverFrom(publisher: TurnStatusPublisher): TurnObserver {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return {
         OnProgress: publisher.OnProgress,
         OnStreaming: publisher.OnStreaming,

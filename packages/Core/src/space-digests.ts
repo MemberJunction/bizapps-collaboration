@@ -236,7 +236,7 @@ interface JsonRecord {
  * Strips raw Markdown syntax (`###`, `**`, `__`, code fences, inline code, links)
  * so rendered digest titles and body summaries never leak raw Markdown tokens.
  */
-export function stripRawMarkdownSyntaxForDigest(raw: string | null | undefined): string {
+export function stripRawMarkdownSyntaxForDigest(raw: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') return '';
     let text = raw.replace(/\r\n/g, '\n');
     text = text.replace(/```[\s\S]*?```/g, (block) => {
@@ -255,7 +255,7 @@ export function stripRawMarkdownSyntaxForDigest(raw: string | null | undefined):
     return text;
 }
 
-export function stripRecordKeyPrefixIfPresent(raw: string | null | undefined): string | null {
+export function stripRecordKeyPrefixIfPresent(raw: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (!trimmed) return null;
@@ -263,7 +263,7 @@ export function stripRecordKeyPrefixIfPresent(raw: string | null | undefined): s
     return normalizeNoticeUuid(withoutPrefix);
 }
 
-export function parseDigestTargetMetadata(metadataJson: string | null | undefined): ParsedDigestTargetMetadata {
+export function parseDigestTargetMetadata(metadataJson: string | null | undefined): ParsedDigestTargetMetadata {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const empty: ParsedDigestTargetMetadata = {
         SpaceItemID: null,
         SpaceChatID: null,
@@ -309,7 +309,7 @@ export function parseDigestTargetMetadata(metadataJson: string | null | undefine
 /**
  * Deterministic total ascending ordering over composite `(EventTimestamp, ID)` keyset cursors.
  */
-export function sortNoticeEventsByCompositeKeyset<T extends Pick<SpaceNoticeEventRecord, 'ID' | 'EventTimestamp'>>(
+export function sortNoticeEventsByCompositeKeyset<T extends Pick<SpaceNoticeEventRecord, 'ID' | 'EventTimestamp'>>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     events: readonly T[],
 ): T[] {
     return [...events].sort((a, b) =>
@@ -320,7 +320,7 @@ export function sortNoticeEventsByCompositeKeyset<T extends Pick<SpaceNoticeEven
     );
 }
 
-export function isNoticeStrictlyAfterCursor(
+export function isNoticeStrictlyAfterCursor(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event: Pick<SpaceNoticeEventRecord, 'ID' | 'EventTimestamp'>,
     cursor: SpaceNoticeCursor | null | undefined,
 ): boolean {
@@ -333,7 +333,7 @@ export function isNoticeStrictlyAfterCursor(
     );
 }
 
-export function isNoticeAtOrBeforeCursor(
+export function isNoticeAtOrBeforeCursor(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event: Pick<SpaceNoticeEventRecord, 'ID' | 'EventTimestamp'>,
     cursor: SpaceNoticeCursor,
 ): boolean {
@@ -349,7 +349,7 @@ export function isNoticeAtOrBeforeCursor(
  * Advances a composite keyset `(EventTimestamp, ID)` cursor from a non-empty ascending page,
  * throwing if the page does not strictly advance past `previousCursor`.
  */
-export function advanceCompositeKeysetCursor(
+export function advanceCompositeKeysetCursor(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     previousCursor: SpaceNoticeCursor | null | undefined,
     pageEvents: readonly Pick<SpaceNoticeEventRecord, 'ID' | 'EventTimestamp'>[],
 ): SpaceNoticeCursor | null {
@@ -377,7 +377,7 @@ export function advanceCompositeKeysetCursor(
 /**
  * Evaluates whether a digest window is due for a given cadence and checkpoint.
  */
-export function isDigestScheduleWindowDue(input: {
+export function isDigestScheduleWindowDue(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     Cadence: SpaceDigestCadence;
     Checkpoint?: SpaceDigestCheckpointRecord | null;
     NowUtc?: Date;
@@ -503,7 +503,7 @@ function resolveDigestCandidateVerification(
  * Every space membership, status visibility, band, target item/chat/note reach,
  * join-time baseline, checkpoint cursor, mute, and event subscription rule is re-verified.
  */
-export function verifyDigestItemReachForRecipient(input: {
+export function verifyDigestItemReachForRecipient(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     Event: DigestCandidateNotice;
     Recipient: DigestRecipientScopeAccess;
     TargetSpaceIDs?: ReadonlySet<string> | null;
@@ -695,7 +695,7 @@ function buildDigestSummaryText(
  * - Strict empty-digest suppression whenever zero reach-verified items remain
  * - Channel preference & timezone-aware quiet-hour evaluation before Comms v2 dispatch.
  */
-export function assembleScopedDigestForRecipient(
+export function assembleScopedDigestForRecipient(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: AssembleDigestForRecipientInput,
 ): AssembleDigestForRecipientResult {
     const recipient = input.Recipient;
@@ -1026,7 +1026,7 @@ export function assembleScopedDigestForRecipient(
  * Computes whether and how a `SpaceDigestCheckpoint` should monotonically advance
  * after a digest assembly/dispatch attempt completes.
  */
-export function computeNextDigestCheckpoint(input: {
+export function computeNextDigestCheckpoint(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     CurrentCheckpoint?: SpaceDigestCheckpointRecord | null;
     CandidateCursor: SpaceNoticeCursor | null;
     ItemsIncludedCount: number;

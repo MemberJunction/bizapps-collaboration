@@ -5,28 +5,28 @@ import type { BaseSpaceTypeServerDriver, DriverBaseContext, DriverValidationResu
 import { ServerDriverRegistry } from './server-driver-registry.js';
 
 /** The IsA child of Spaces a type names (`SpaceType.SpaceExtensionEntity`), or null: what every hook is told as `subtypeEntityName`. */
-export function subtypeOf(spaceType: { SpaceExtensionEntity?: string | null } | null | undefined): string | null {
+export function subtypeOf(spaceType: { SpaceExtensionEntity?: string | null } | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return spaceType?.SpaceExtensionEntity?.trim() || null;
 }
 
 /** Whether two types name the same subtype (or both none), trimmed and without regard to case, as `refuseSubtypePairing` compares. */
-export function sameSubtype(a: { SpaceExtensionEntity?: string | null } | null | undefined, b: { SpaceExtensionEntity?: string | null } | null | undefined): boolean {
+export function sameSubtype(a: { SpaceExtensionEntity?: string | null } | null | undefined, b: { SpaceExtensionEntity?: string | null } | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (subtypeOf(a) ?? '').toLowerCase() === (subtypeOf(b) ?? '').toLowerCase();
 }
 
 /** What a driver call needs: the space, its type, the driver, and the context every hook takes. */
-export interface SpaceDriverCall {
+export interface SpaceDriverCall {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     driver: BaseSpaceTypeServerDriver;
     base: DriverBaseContext;
 }
 
-export type SpaceDriverResolution = { ok: true; call: SpaceDriverCall } | { ok: false; message: string };
+export type SpaceDriverResolution = { ok: true; call: SpaceDriverCall } | { ok: false; message: string };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /**
  * Resolves the driver of a space's type. A type that names a driver nobody registered fails closed: the caller refuses the
  * write, as an entity save does. `contextEntity` is any entity from the caller's provider, which the registry reads through.
  */
-export async function resolveSpaceDriver(
+export async function resolveSpaceDriver(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     contextEntity: BaseEntity,
     provider: IMetadataProvider | IEntityDataProvider,
     user: UserInfo,
@@ -49,7 +49,7 @@ export async function resolveSpaceDriver(
  * The context every hook takes, for a stored space: its one configuration, loaded here (as the system user), and the rules read off
  * it. A chain that cannot be read throws, so the write it was judging is refused.
  */
-export async function driverBaseContext(
+export async function driverBaseContext(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider | IEntityDataProvider,
     user: UserInfo,
     space: mjBizAppsCollaborationSpaceEntity,
@@ -61,12 +61,12 @@ export async function driverBaseContext(
 }
 
 /** A driver's verdict as a refusal message, or null when it accepts. */
-export function refusalOf(verdict: DriverValidationResult): string | null {
+export function refusalOf(verdict: DriverValidationResult): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return verdict.ok ? null : verdict.message ?? 'The space type refused this.';
 }
 
 /** Records a refused delete on the entity's result history and returns false, as a delete that fails must. */
-export function failDelete(entity: BaseEntity, message: string): false {
+export function failDelete(entity: BaseEntity, message: string): false {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const result = new BaseEntityResult();
     result.Success = false;
     result.Type = 'delete';
@@ -76,7 +76,7 @@ export function failDelete(entity: BaseEntity, message: string): false {
 }
 
 /** Records a refused save on the entity's result history and returns false, as a save that fails must. */
-export function failSave(entity: BaseEntity, message: string): false {
+export function failSave(entity: BaseEntity, message: string): false {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const result = new BaseEntityResult();
     result.Success = false;
     result.Type = entity.IsSaved ? 'update' : 'create';

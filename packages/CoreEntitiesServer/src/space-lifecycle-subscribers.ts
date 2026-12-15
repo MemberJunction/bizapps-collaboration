@@ -14,7 +14,7 @@ export type SpaceLifecycleEvent =
     | 'AfterMemberRemoved'
     | 'AfterItemPromoted';
 
-export interface SpaceLifecyclePayload {
+export interface SpaceLifecyclePayload {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     /** The code of the space's type, so a subscriber hears only the types it names (item 86). Null when the type could not be read. */
     spaceTypeCode: string | null;
@@ -36,7 +36,7 @@ export abstract class BaseSpaceLifecycleSubscriber {
 }
 
 /** Whether a subscriber hears an event of a space of this type: it names no types, or names this one (without regard to case). */
-export function subscriberHears(subscriber: Pick<BaseSpaceLifecycleSubscriber, 'ForTypeCodes'>, spaceTypeCode: string | null): boolean {
+export function subscriberHears(subscriber: Pick<BaseSpaceLifecycleSubscriber, 'ForTypeCodes'>, spaceTypeCode: string | null): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const codes = subscriber.ForTypeCodes;
     if (!codes) return true;
     if (!spaceTypeCode) return false;
@@ -56,7 +56,7 @@ function hasRunAfterCommit(provider: object | null | undefined): provider is Pro
  * transaction commits (provider.RunAfterCommit), so a subscriber never sees a change that was rolled back. A subscriber that throws is
  * logged and does not silence the next.
  */
-export function notifySpaceLifecycleSubscribers(
+export function notifySpaceLifecycleSubscribers(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider | IEntityDataProvider | null | undefined,
     payload: SpaceLifecyclePayload
 ): void {

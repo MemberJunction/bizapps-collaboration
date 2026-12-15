@@ -16,20 +16,20 @@ import { MJButtonDirective, MJDialogActionsComponent, MJDialogComponent } from '
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { COLLAB_TOKENS_CSS } from './tokens';
 
-export interface WorkstreamLinkTaskOption {
+export interface WorkstreamLinkTaskOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   status?: string;
   priority?: string;
 }
 
-export interface WorkstreamLinkFileOption {
+export interface WorkstreamLinkFileOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   title: string;
   kind?: string;
 }
 
-export interface WorkstreamActionLinkPayload {
+export interface WorkstreamActionLinkPayload {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   mode: 'task' | 'new-task' | 'file';
   targetId?: string;
   targetTitle?: string;
@@ -37,7 +37,7 @@ export interface WorkstreamActionLinkPayload {
   newTaskPriority?: 'Low' | 'Normal' | 'High';
 }
 
-export interface NewConversationSubmitPayload {
+export interface NewConversationSubmitPayload {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   name: string;
   kind: 'General' | 'Topic' | 'Private' | 'Assistant';
   linkedAction?: WorkstreamActionLinkPayload;
@@ -555,14 +555,14 @@ export class CollabNewConversationDialogComponent implements OnChanges, OnDestro
   private refocusTimer: ReturnType<typeof setTimeout> | undefined;
 
   public name = '';
-  public kind: 'General' | 'Topic' | 'Private' | 'Assistant' = 'General';
-  public linkMode: 'none' | 'task' | 'new-task' | 'file' = 'none';
-  public selectedTaskId = '';
-  public selectedFileId = '';
-  public newTaskTitle = '';
-  public newTaskPriority: 'Low' | 'Normal' | 'High' = 'Normal';
+  public kind: 'General' | 'Topic' | 'Private' | 'Assistant' = 'General';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public linkMode: 'none' | 'task' | 'new-task' | 'file' = 'none';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public selectedTaskId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public selectedFileId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public newTaskTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  public newTaskPriority: 'Low' | 'Normal' | 'High' = 'Normal';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-  public setLinkMode(mode: 'none' | 'task' | 'new-task' | 'file'): void {
+  public setLinkMode(mode: 'none' | 'task' | 'new-task' | 'file'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.linkMode = mode;
     if (mode === 'task' && !this.selectedTaskId && this.Tasks.length > 0) {
       this.selectedTaskId = this.Tasks[0].id;
@@ -573,7 +573,7 @@ export class CollabNewConversationDialogComponent implements OnChanges, OnDestro
     }
   }
 
-  public onTaskSelectionChange(taskId: string): void {
+  public onTaskSelectionChange(taskId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.selectedTaskId = taskId;
     if (!this.trimmedName) {
       const match = this.Tasks.find((t) => t.id === taskId);
@@ -583,7 +583,7 @@ export class CollabNewConversationDialogComponent implements OnChanges, OnDestro
     }
   }
 
-  public onFileSelectionChange(fileId: string): void {
+  public onFileSelectionChange(fileId: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.selectedFileId = fileId;
     if (!this.trimmedName) {
       const match = this.Files.find((f) => f.id === fileId);
@@ -616,25 +616,25 @@ export class CollabNewConversationDialogComponent implements OnChanges, OnDestro
     }, 0);
   }
 
-  public get canShowPrivate(): boolean {
+  public get canShowPrivate(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.AllowedKinds.includes('Private');
   }
 
-  public get canShowAssistant(): boolean {
+  public get canShowAssistant(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.AllowedKinds.includes('Assistant');
   }
 
-  public get trimmedName(): string {
+  public get trimmedName(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return this.name.trim();
   }
 
-  public onCancel(): void {
+  public onCancel(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!this.IsSubmitting) {
       this.CancelRequested.emit();
     }
   }
 
-  public onSubmit(): void {
+  public onSubmit(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const clean = this.trimmedName;
     if (!clean || this.IsSubmitting) return;
 

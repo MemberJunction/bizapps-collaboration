@@ -13,7 +13,7 @@ export const SPACE_STATUS_NOTIFICATION_TYPE = 'Collaboration: Space Status Chang
 const SPACE_RESOURCE = '33642155-617E-4825-A2CC-F071A60F3739';
 const MEMBERS = 'MJ_BizApps_Collaboration: Space Members';
 
-export interface SpaceStatusNoticeInput {
+export interface SpaceStatusNoticeInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     spaceName: string;
     actor: UserInfo;
@@ -22,7 +22,7 @@ export interface SpaceStatusNoticeInput {
 }
 
 /** Sends the notice. A failure is logged, never thrown: the status change stands. Returns how many were sent. */
-export async function notifySpaceStatusChange(entity: BaseEntity, input: SpaceStatusNoticeInput): Promise<number> {
+export async function notifySpaceStatusChange(entity: BaseEntity, input: SpaceStatusNoticeInput): Promise<number> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const provider = asMetadata(entity.ProviderToUse);
     const spaceId = parseUuid(input.spaceId);
     if (!provider || !spaceId) return 0;

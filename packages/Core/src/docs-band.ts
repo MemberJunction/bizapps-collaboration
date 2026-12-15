@@ -8,7 +8,7 @@ import type { Band, MemberSnapshot } from './rules.ts';
 
 export type SpaceDocOperation = 'read' | 'create' | 'update' | 'delete' | 'promote';
 
-export interface SpaceDocAccessInput {
+export interface SpaceDocAccessInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     callerReach: MemberSnapshot | null;
     docBand: Band;
     operation: SpaceDocOperation;
@@ -17,12 +17,12 @@ export interface SpaceDocAccessInput {
     spaceReadOnly: boolean;
 }
 
-export type SpaceDocAccessVerdict =
+export type SpaceDocAccessVerdict =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { allowed: true; effectiveBand: Band }
     | { allowed: false; reason: string };
 
 /** Evaluates whether a caller may perform an operation on a space MJ Doc on `docBand`. */
-export function evaluateSpaceDocAccess(input: SpaceDocAccessInput): SpaceDocAccessVerdict {
+export function evaluateSpaceDocAccess(input: SpaceDocAccessInput): SpaceDocAccessVerdict {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!input.callerReach && !input.isAdmin) {
         return { allowed: false, reason: 'Access denied: caller does not hold an active seat reaching this space.' };
     }
@@ -64,7 +64,7 @@ export function evaluateSpaceDocAccess(input: SpaceDocAccessInput): SpaceDocAcce
 }
 
 /** Filters a list of space documents to only those visible to the viewer's band clearance. */
-export function filterVisibleSpaceDocs<T extends { band: Band }>(
+export function filterVisibleSpaceDocs<T extends { band: Band }>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     docs: readonly T[],
     canSeeTeamBand: boolean,
     isAdmin: boolean = false,

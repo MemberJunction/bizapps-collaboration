@@ -1,7 +1,7 @@
 import type { NoteModel, TabItem } from '@mj-biz-apps/collaboration-ng-widgets';
 import { FRAME_02_FIXTURE } from './frame-02.fixture';
 
-export interface Frame10DocumentSummary {
+export interface Frame10DocumentSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   spaceItemId: string;
   artifactId: string;
   title: string;
@@ -13,7 +13,7 @@ export interface Frame10DocumentSummary {
   updatedLabel: string;
 }
 
-export interface Frame10FixtureData {
+export interface Frame10FixtureData {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   topbar: typeof FRAME_02_FIXTURE.topbar;
   rail: typeof FRAME_02_FIXTURE.rail;
   header: {

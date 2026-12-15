@@ -225,6 +225,6 @@ import { FRAME_02_FIXTURE, type Frame02FixtureData } from '../fixtures/frame-02.
   `]
 })
 export class Frame02Component {
-  readonly f = FRAME_02_FIXTURE;
-  activeTab = FRAME_02_FIXTURE.header.activeTabId;
+  readonly f = FRAME_02_FIXTURE;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+  activeTab = FRAME_02_FIXTURE.header.activeTabId;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }

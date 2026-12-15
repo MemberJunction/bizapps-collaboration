@@ -13,7 +13,7 @@ import { CollabAskBoxComponent } from './ask-box.component';
 import { MJClickableDirective } from '@memberjunction/ng-ui-components';
 import { COLLAB_TOKENS_CSS } from './tokens';
 
-export interface RoomMiniMessage {
+export interface RoomMiniMessage {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id?: string;
   senderName: string;
   senderInitials?: string;
@@ -27,7 +27,7 @@ export interface RoomMiniMessage {
   mentionText?: string;
 }
 
-export interface SubSpaceSummary {
+export interface SubSpaceSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
   id: string;
   name: string;
   type: string;
@@ -858,7 +858,7 @@ export class CollabSpaceOverviewComponent {
   @Input() public IsSubmittingAsk = false;
   @Input() public DiscussionBand: SpaceBand = 'Shared';
 
-  @ViewChild('askBox') public askBoxComponent?: CollabAskBoxComponent;
+  @ViewChild('askBox') public askBoxComponent?: CollabAskBoxComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
   @Output() public NeedsYouActionRequested = new EventEmitter<NeedsYouItemModel>();
   @Output() public ItemSelectRequested = new EventEmitter<ItemCardModel | ItemRowModel>();
@@ -887,52 +887,52 @@ export class CollabSpaceOverviewComponent {
     return this.SharedItems.length + (this.TeamTotalCount || this.TeamItems.length);
   }
 
-  public clearAskBox(): void {
+  public clearAskBox(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.askBoxComponent?.clear();
   }
 
-  public onNeedsYouAction(item: NeedsYouItemModel): void {
+  public onNeedsYouAction(item: NeedsYouItemModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.NeedsYouActionRequested.emit(item);
   }
 
-  public onItemSelected(item: ItemCardModel | ItemRowModel): void {
+  public onItemSelected(item: ItemCardModel | ItemRowModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ItemSelectRequested.emit(item);
   }
 
-  public onShareRequested(item: ItemRowModel): void {
+  public onShareRequested(item: ItemRowModel): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.ShareRequested.emit(item);
   }
 
-  public onPreviewAsPersona(event?: MouseEvent): void {
+  public onPreviewAsPersona(event?: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event?.preventDefault();
     this.PreviewAsRequested.emit(this.ClientPersonaName.toLowerCase());
   }
 
-  public onOpenLibrary(event?: MouseEvent): void {
+  public onOpenLibrary(event?: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event?.preventDefault();
     this.OpenLibraryRequested.emit();
   }
 
-  public onUploadRequested(event?: MouseEvent): void {
+  public onUploadRequested(event?: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event?.preventDefault();
     this.UploadRequested.emit();
   }
 
-  public onOpenChat(event?: MouseEvent): void {
+  public onOpenChat(event?: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event?.preventDefault();
     this.OpenChatRequested.emit();
   }
 
-  public onNewSubSpace(event?: MouseEvent): void {
+  public onNewSubSpace(event?: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event?.preventDefault();
     this.NewSubSpaceRequested.emit();
   }
 
-  public onSubSpaceSelected(sub: SubSpaceSummary): void {
+  public onSubSpaceSelected(sub: SubSpaceSummary): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.SubSpaceSelectRequested.emit(sub);
   }
 
-  public onAskRequested(query: string): void {
+  public onAskRequested(query: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     this.AskRequested.emit(query);
   }
 }

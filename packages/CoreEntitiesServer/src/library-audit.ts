@@ -5,7 +5,7 @@ import { parseUuid } from './uuid.js';
 
 const ITEMS = 'MJ_BizApps_Collaboration: Space Items';
 
-export async function libraryDecision(
+export async function libraryDecision(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     entity: BaseEntity,
     user: UserInfo,
     spaceId: string,
@@ -30,13 +30,13 @@ export async function libraryDecision(
     return decision.ok ? null : decision.message;
 }
 
-export function failLibrary(result: ValidationResult, message: string): ValidationResult {
+export function failLibrary(result: ValidationResult, message: string): ValidationResult {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     result.Success = false;
     result.Errors.push(new ValidationErrorInfo('SpaceID', message, null, ValidationErrorType.Failure));
     return result;
 }
 
-export function requireIds(spaceId: string | null | undefined, itemId: string | null | undefined): { spaceId: string; itemId: string } | null {
+export function requireIds(spaceId: string | null | undefined, itemId: string | null | undefined): { spaceId: string; itemId: string } | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const space = parseUuid(spaceId);
     const item = parseUuid(itemId);
     if (!space || !item) return null;

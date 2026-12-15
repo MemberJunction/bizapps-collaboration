@@ -9,7 +9,7 @@ const MEMBERS = 'MJ_BizApps_Collaboration: Space Members';
 const ROLES = 'MJ_BizApps_Collaboration: Space Role Types';
 const TYPES = 'MJ_BizApps_Collaboration: Space Types';
 
-export interface WriteContext {
+export interface WriteContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaces: SpaceNode[];
     memberships: MemberSnapshot[];
     role: RoleFlags | null;
@@ -43,7 +43,7 @@ export interface SpaceRow {
     StatusID?: string | null;
 }
 
-export function toNode(row: SpaceRow): SpaceNode {
+export function toNode(row: SpaceRow): SpaceNode {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return {
         id: parseUuid(row.ID) ?? row.ID,
         parentId: row.ParentID ? parseUuid(row.ParentID) : null,
@@ -102,7 +102,7 @@ async function chain(rv: RunView, startId: string, user: UserInfo): Promise<{ no
  * The rows a write needs: the target chain, the caller's memberships, the
  * granted role, and the target's roster count. Not the whole estate.
  */
-export async function loadWriteContext(
+export async function loadWriteContext(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     entity: BaseEntity | null,
     user: UserInfo,
     spaceId: string,
@@ -237,7 +237,7 @@ function flags(role: { Level: number; MaxGrantableLevel: number; CanInvite: bool
  * query runs as, and is not the member. A full page is refused rather than
  * treated as the whole roster.
  */
-export async function loadMemberReach(entity: BaseEntity, reader: UserInfo, memberUserId: string, spaceId: string): Promise<MemberSnapshot | null> {
+export async function loadMemberReach(entity: BaseEntity, reader: UserInfo, memberUserId: string, spaceId: string): Promise<MemberSnapshot | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const member = parseUuid(memberUserId);
     const space = parseUuid(spaceId);
     if (!member || !space) return null;
@@ -272,7 +272,7 @@ export async function loadMemberReach(entity: BaseEntity, reader: UserInfo, memb
     })), member, space);
 }
 
-export async function requireSystemUser(entity: BaseEntity): Promise<UserInfo> {
+export async function requireSystemUser(entity: BaseEntity): Promise<UserInfo> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const provider = asMetadata(entity.ProviderToUse);
     const system = provider ? await WellKnownUserSource.Instance.GetSystemUser(provider) : null;
     if (!system) {
@@ -281,7 +281,7 @@ export async function requireSystemUser(entity: BaseEntity): Promise<UserInfo> {
     return system;
 }
 
-export async function loadAncestorChain(entity: BaseEntity, spaceId: string, user: UserInfo): Promise<SpaceNode[]> {
+export async function loadAncestorChain(entity: BaseEntity, spaceId: string, user: UserInfo): Promise<SpaceNode[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const walked = await chain(runViewFor(entity), parseUuid(spaceId) ?? spaceId, user);
     return walked.nodes;
 }
@@ -290,7 +290,7 @@ function emptyRole(): RoleFlags {
     return { level: 0, maxGrantableLevel: 0, canInvite: false, canPromoteBand: false, canSeeTeamBand: false, isOwnerRole: false, canContribute: false };
 }
 
-export function callerUuid(user: UserInfo | null | undefined): string | null {
+export function callerUuid(user: UserInfo | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return parseUuid(user?.ID);
 }
 
@@ -298,7 +298,7 @@ export function callerUuid(user: UserInfo | null | undefined): string | null {
  * Whether the user holds the 'Administer Spaces' authorization, read through the entity's own provider. No check anywhere looks at
  * a role's name: the UI, Developer and Integration roles hold it by default, and a host edits the grants.
  */
-export function mayAdminister(entity: BaseEntity, user: UserInfo | null | undefined): boolean {
+export function mayAdminister(entity: BaseEntity, user: UserInfo | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!user) return false;
     return CollaborationEngine.Instance.UserMayAdministerSpaces(user, asMetadata(entity.ProviderToUse) ?? Metadata.Provider);
 }

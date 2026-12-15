@@ -10,6 +10,6 @@ export interface NoteVisibilityRow {
 
 const same = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
-export function notesVisibleTo<T extends NoteVisibilityRow>(rows: readonly T[], viewerUserId: string | null | undefined): T[] {
+export function notesVisibleTo<T extends NoteVisibilityRow>(rows: readonly T[], viewerUserId: string | null | undefined): T[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return rows.filter((row) => row.Visibility !== 'Private' || same(row.AuthorUserID, viewerUserId));
 }

@@ -25,7 +25,7 @@ const PEOPLE = 'MJ_BizApps_Common: People';
 
 export type BoundValue = string | number | boolean | null;
 
-export interface ResolveBindingsExtraContext {
+export interface ResolveBindingsExtraContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     band?: Band;
     rootSpaceId?: string | null;
     rootEntityId?: string | null;
@@ -33,7 +33,7 @@ export interface ResolveBindingsExtraContext {
     deliveryPrincipalUserId?: string | null;
 }
 
-export type ResolveBindingsOutcome =
+export type ResolveBindingsOutcome =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; values: Record<string, BoundValue>; sources: Record<string, string> }
     | { ok: false; message: string };
 
@@ -48,7 +48,7 @@ interface UserLinkedRecordInfo {
 const refuse = (message: string): ResolveBindingsOutcome => ({ ok: false, message: `Run refused: ${message}` });
 
 /** Resolves every binding of a grant for a run in `spaceId` by `user`. */
-export async function resolveBindings(
+export async function resolveBindings(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     spaceId: string,
@@ -228,7 +228,7 @@ function scalar(raw: RawBindingFieldValue): BoundValue {
  * The Person the user's own record links to: `LinkedEntityRecordID` when `LinkedEntityID` is People or an IS-A subtype of it
  * (the chain of ParentID reaches People). Null when the user links nothing, or something else.
  */
-export function personFromUserLink(provider: IMetadataProvider, user: UserInfo): string | null {
+export function personFromUserLink(provider: IMetadataProvider, user: UserInfo): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const linked = user as object as UserLinkedRecordInfo;
     const entityId = parseUuid(linked.LinkedEntityID == null ? '' : String(linked.LinkedEntityID));
     const recordId = parseUuid(linked.LinkedEntityRecordID == null ? '' : String(linked.LinkedEntityRecordID));

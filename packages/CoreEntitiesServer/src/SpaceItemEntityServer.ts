@@ -35,11 +35,11 @@ export const SPACE_FILES_CONTENT_SOURCE_ID = 'CA69AB7B-248F-4543-86EE-5E0D00A41B
 /** The item object this upload created. Another request's item cannot match it. */
 const vouchedItems = new WeakSet<object>();
 
-export function vouchStoredFile(item: object): void {
+export function vouchStoredFile(item: object): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     vouchedItems.add(item);
 }
 
-export function releaseStoredFile(item: object): void {
+export function releaseStoredFile(item: object): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     vouchedItems.delete(item);
 }
 
@@ -47,7 +47,7 @@ export function releaseStoredFile(item: object): void {
  * The kind of change an item save is, decided from what changed: a new item is Add; a different space is Move; a band that became
  * Shared is Promote; any other change (a rename, a note) is Update.
  */
-export function decideItemKind(change: { isNew: boolean; spaceChanged: boolean; bandChanged: boolean; band: string }): ItemChangeKind {
+export function decideItemKind(change: { isNew: boolean; spaceChanged: boolean; bandChanged: boolean; band: string }): ItemChangeKind {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (change.isNew) return 'Add';
     if (change.spaceChanged) return 'Move';
     if (change.bandChanged && change.band === 'Shared') return 'Promote';

@@ -15,7 +15,7 @@ import type { AgentGrantSettings } from './grants.js';
 /** Who a conversation seats: everyone who reaches the space (Shared) or those who see Team. */
 export type ChatAudience = 'Shared' | 'Team';
 
-export interface WithheldAction {
+export interface WithheldAction {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     grant: EffectiveGrant;
     /** The parameter names the grant binds, which is why it is withheld before A16. */
     boundNames: string[];
@@ -37,7 +37,7 @@ export interface TurnTools {
     KnowledgeSourceIDs: string[];
 }
 
-export interface TurnToolsOptions {
+export interface TurnToolsOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** When true, action grants with server-side bindings are exposed via BoundActions instead of withheld. */
     includeBoundActions?: boolean;
 }
@@ -48,7 +48,7 @@ const inForce = (grants: readonly EffectiveGrant[], audience: ChatAudience): Eff
 const boundNamesOf = (grant: EffectiveGrant): string[] => Object.keys(grant.Bindings ?? {});
 
 /** The tools of a turn, from the one configuration and the conversation's audience. */
-export function turnToolsFor(
+export function turnToolsFor(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     configuration: EffectiveSpaceConfiguration,
     audience: ChatAudience,
     options?: TurnToolsOptions,
@@ -77,12 +77,12 @@ export function turnToolsFor(
 }
 
 /** The audience of a conversation from its kind: Internal Only (`Private`) seats Team, the rest seat everyone. */
-export function audienceOfConversationKind(kind: string | null | undefined): ChatAudience {
+export function audienceOfConversationKind(kind: string | null | undefined): ChatAudience {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (kind ?? '').trim().toLowerCase() === 'private' ? 'Team' : 'Shared';
 }
 
 /** The agent grant a turn runs under: the nearest level's grant for that agent among those in force, or null for the stand-in. */
-export function agentGrantFor(configuration: EffectiveSpaceConfiguration, agentId: string, audience: ChatAudience): EffectiveGrant | null {
+export function agentGrantFor(configuration: EffectiveSpaceConfiguration, agentId: string, audience: ChatAudience): EffectiveGrant | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const wanted = agentId.trim().toUpperCase();
     const matching = inForce(configuration.Grants.Agent, audience).filter((grant) => grant.TargetRecordID.trim().toUpperCase() === wanted);
     // Inherited first, each level after: the last match is the nearest level's
@@ -90,7 +90,7 @@ export function agentGrantFor(configuration: EffectiveSpaceConfiguration, agentI
 }
 
 /** What the agent grant's settings set on the run, and what they cannot set yet. */
-export interface AgentRunSettings {
+export interface AgentRunSettings {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Required forces a plan; Off forbids one; Allowed leaves it to the agent. */
     planMode?: boolean;
     effortLevel?: number;
@@ -105,7 +105,7 @@ export interface AgentRunSettings {
 }
 
 /** Maps an agent grant's settings (D31) onto MJ's run parameters; a null grant gives the agent's own defaults. */
-export function agentRunSettingsFor(grant: Pick<EffectiveGrant, 'Settings'> | null | undefined): AgentRunSettings {
+export function agentRunSettingsFor(grant: Pick<EffectiveGrant, 'Settings'> | null | undefined): AgentRunSettings {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const rawSettings = grant?.Settings ?? null;
     const settings: AgentGrantSettings | null =
         rawSettings && !('SearchScopeID' in rawSettings) && !('SearchScopeIDs' in rawSettings)

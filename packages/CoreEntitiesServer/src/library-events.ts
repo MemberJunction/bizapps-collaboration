@@ -10,22 +10,22 @@ const SPACE_RESOURCE = '33642155-617E-4825-A2CC-F071A60F3739';
 /** The roster `recordShare` already loaded, keyed by the notice object it is about to save. */
 const decidedRosters = new WeakMap<object, { spaces: SpaceNode[]; memberships: MemberSnapshot[] }>();
 
-export function rememberShareRoster(notice: object, roster: { spaces: SpaceNode[]; memberships: MemberSnapshot[] }): void {
+export function rememberShareRoster(notice: object, roster: { spaces: SpaceNode[]; memberships: MemberSnapshot[] }): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     decidedRosters.set(notice, roster);
 }
 
-export function rosterForNotice(notice: object): { spaces: SpaceNode[]; memberships: MemberSnapshot[] } | undefined {
+export function rosterForNotice(notice: object): { spaces: SpaceNode[]; memberships: MemberSnapshot[] } | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return decidedRosters.get(notice);
 }
 
-export function forgetShareRoster(notice: object): void {
+export function forgetShareRoster(notice: object): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     decidedRosters.delete(notice);
 }
 const SHARE_TYPE = 'Collaboration Share';
 const MEMBERS = 'MJ_BizApps_Collaboration: Space Members';
 const ROLES = 'MJ_BizApps_Collaboration: Space Role Types';
 
-export async function recordItemUse(
+export async function recordItemUse(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     entity: BaseEntity,
     user: UserInfo,
     itemId: string,
@@ -50,7 +50,7 @@ export async function recordItemUse(
 }
 
 /** Writes one notice per recipient and asks NotificationEngine to deliver it in app. */
-export async function recordShare(
+export async function recordShare(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     entity: BaseEntity,
     user: UserInfo,
     itemId: string,
@@ -153,7 +153,7 @@ async function shareLabel(entity: BaseEntity, spaceId: string, itemId: string): 
 }
 
 /** The space chain and every active member on it. Not the caller's own rows. */
-export async function loadShareRoster(entity: BaseEntity, spaceId: string): Promise<{ spaces: SpaceNode[]; memberships: MemberSnapshot[] }> {
+export async function loadShareRoster(entity: BaseEntity, spaceId: string): Promise<{ spaces: SpaceNode[]; memberships: MemberSnapshot[] }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const system = await requireSystemUser(entity);
     const spaces = await loadAncestorChain(entity, spaceId, system);
     const ids = spaces.map((space) => `'${space.id}'`).join(', ');

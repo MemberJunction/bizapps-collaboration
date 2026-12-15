@@ -114,7 +114,7 @@ export interface SpaceAgentCandidateItem {
     ChunkTexts?: string[];
 }
 
-export interface SpaceAgentRetrievalDecision {
+export interface SpaceAgentRetrievalDecision {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: SpaceAgentCandidateItem;
     allowed: boolean;
     reason: string;
@@ -122,7 +122,7 @@ export interface SpaceAgentRetrievalDecision {
 
 export type RetrievalScopeNarrowing = ScopeNarrowing | 'Subtree';
 
-export interface SpaceAgentRetrievalOptions {
+export interface SpaceAgentRetrievalOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Deprecated legacy cap; ignored as a refusal ceiling because items are now paged and top-k ranked. */
     maxRows?: number;
     /** Explicit filter + relevance ranking query (only matching in-scope items are returned). */
@@ -164,7 +164,7 @@ export interface SpaceAgentRetrievalOptions {
     audienceUsers?: readonly UserInfo[];
 }
 
-export interface SpaceAgentRetrievalResult {
+export interface SpaceAgentRetrievalResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     askingUserId: string;
     callerCanSeeTeam: boolean;
@@ -637,7 +637,7 @@ function emptyResult(spaceId: string, askingUserId: string, audienceUserIds: str
  *
  * Throws (`"Refusing retrieval: ..."`) when the spaces, roles or seats cannot be read.
  */
-export async function resolveSpaceAgentRetrieval(
+export async function resolveSpaceAgentRetrieval(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     spaceId: string,

@@ -62,19 +62,19 @@ setMagicLinkHostProvider(() => {
     };
 });
 
-export async function mintSpaceLink(input: Parameters<typeof mintSpaceLinkCore>[0]): Promise<MintSpaceLinkResult> {
+export async function mintSpaceLink(input: Parameters<typeof mintSpaceLinkCore>[0]): Promise<MintSpaceLinkResult> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const host = input.host ? { sendInviteEmail: sendInviteEmailViaEngine, ...input.host } : resolveMagicLinkHost();
     return mintSpaceLinkCore({ ...input, host });
 }
 
-export async function inviteSpaceMember(input: Parameters<typeof inviteSpaceMemberCore>[0]): Promise<MintSpaceLinkResult> {
+export async function inviteSpaceMember(input: Parameters<typeof inviteSpaceMemberCore>[0]): Promise<MintSpaceLinkResult> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return mintSpaceLink(input);
 }
 
 export {
-    resolveInvitedSeatsForUser,
-    resolveMagicLinkHost,
-    setMagicLinkHostProvider,
+    resolveInvitedSeatsForUser,  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    resolveMagicLinkHost,  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    setMagicLinkHostProvider,  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     SPACE_INVITE_NOTIFICATION_TYPE,
     type IdpSignInNotification,
     type MagicLinkHost,

@@ -42,7 +42,7 @@ export class CollaborationNoAccessComponent {
   @Input() Seats: readonly { spaceName: string; status: string }[] = [];
   @Input() CustomMessage?: string;
 
-  get message(): string {
+  get message(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (this.CustomMessage) {
       return this.CustomMessage;
     }

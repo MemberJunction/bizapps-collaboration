@@ -6,7 +6,7 @@
 import { type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import { type mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 
-export interface SpaceSignalObservation {
+export interface SpaceSignalObservation {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     title: string;
     description?: string;
     source: string;

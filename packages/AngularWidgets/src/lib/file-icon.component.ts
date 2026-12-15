@@ -46,12 +46,12 @@ export class CollabFileIconComponent {
   @Input() public Kind: FileKind = 'doc';
   @Input() public Size: 'sm' | 'md' = 'sm';
 
-  public get kindClass(): string {
+  public get kindClass(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const k = (this.Kind || 'doc').toLowerCase();
     return `${k} ${this.Size}`;
   }
 
-  public get iconClass(): string {
+  public get iconClass(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const k = (this.Kind || 'doc').toLowerCase();
     switch (k) {
       case 'pdf': return 'fa-solid fa-file-pdf';

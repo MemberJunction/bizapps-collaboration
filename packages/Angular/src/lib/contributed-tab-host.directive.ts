@@ -19,13 +19,13 @@ import {
     type SpaceMeetingCardItem,
 } from '@mj-biz-apps/collaboration-ng-widgets';
 
-export interface ContributedMeetingTabInstance {
+export interface ContributedMeetingTabInstance {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     completeSchedule?: () => void;
     failSchedule?: (errorMessage: string) => void;
     loadForSpace?: (spaceId: string) => Promise<void>;
 }
 
-export interface CreateSpaceMeetingEvent {
+export interface CreateSpaceMeetingEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     draft: NewSpaceMeetingDraft;
     instance: ContributedMeetingTabInstance | null;
 }

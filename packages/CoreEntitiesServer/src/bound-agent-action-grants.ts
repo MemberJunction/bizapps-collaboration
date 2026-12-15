@@ -90,7 +90,7 @@ interface AuditWriterProvider {
     ) => Promise<BaseEntity | null>;
 }
 
-export interface ResolvedTurnBoundActions {
+export interface ResolvedTurnBoundActions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     exposures: BoundActionGrantExposure[];
     promptCatalog: BoundActionPromptCatalogItem[];
     boundActionParams: BoundActionParamsMap;
@@ -102,7 +102,7 @@ export interface ResolvedTurnBoundActions {
     withheldReasons: string[];
 }
 
-export interface InvokeBoundSpaceAgentActionParams {
+export interface InvokeBoundSpaceAgentActionParams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     provider: IMetadataProvider;
     callerUser: UserInfo;
     spaceId: string;

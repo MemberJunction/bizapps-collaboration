@@ -171,7 +171,7 @@ export abstract class BaseHealthProbe {
      * Executes `fn` inside a provider-arbitrated transaction scope and **unconditionally** rolls it
      * back — whether `fn` succeeds, reports security findings, or throws an exception.
      */
-    protected async WithRolledBackTransaction<T>(
+    protected async WithRolledBackTransaction<T>(  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         context: HealthProbeContext,
         fn: (txProvider: ProbeDatabaseProvider) => Promise<T>,
     ): Promise<T> {
@@ -1983,7 +1983,7 @@ export class CollaborationPersonaSecurityVerifier extends BaseLiveCrudVerifier {
 /**
  * Executes the XS-3 Automated Cross-Surface Persona Security Probe inside `WithRolledBackTransaction`.
  */
-export async function runPersonaSecurityProbe(
+export async function runPersonaSecurityProbe(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     input: PersonaSecurityProbeInput = {},

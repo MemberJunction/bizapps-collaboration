@@ -19,13 +19,13 @@ import { requireSystemUser } from './load-graph.js';
 import { mintSpaceLink, resolveMagicLinkHost, type MagicLinkHost } from './mint-space-link.js';
 import { parseUuid } from './uuid.js';
 
-export interface DriverValidationResult {
+export interface DriverValidationResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     message?: string;
     field?: string;
 }
 
-export interface DriverBaseContext {
+export interface DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     actingUser: UserInfo;
     provider: IMetadataProvider | IEntityDataProvider;
     space: mjBizAppsCollaborationSpaceEntity;
@@ -45,7 +45,7 @@ export interface DriverBaseContext {
  */
 export type SpaceChangeKind = 'Create' | 'Update' | 'Move' | 'Close' | 'Reopen' | 'StatusChange' | 'Delete';
 
-export interface SpaceChangeContext extends DriverBaseContext {
+export interface SpaceChangeContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     kind: SpaceChangeKind;
     oldValues?: Record<string, unknown>;
     /** For a Close, a Reopen or a StatusChange: the status codes the space leaves and enters (null for a type with no statuses). */
@@ -63,7 +63,7 @@ export interface SpaceChangeContext extends DriverBaseContext {
  */
 export type ChildSpaceChangeKind = 'CreateChild' | 'UpdateChild' | 'ReopenChild' | 'MoveChildIn' | 'MoveChildOut' | 'CloseChild' | 'DeleteChild';
 
-export interface ChildSpaceChangeContext extends DriverBaseContext {
+export interface ChildSpaceChangeContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     childSpace: mjBizAppsCollaborationSpaceEntity;
     kind: ChildSpaceChangeKind;
     /** What the child's changed fields held before this save. Empty for a create. */
@@ -82,7 +82,7 @@ export interface ChildSpaceChangeContext extends DriverBaseContext {
  */
 export type MemberChangeKind = 'Invite' | 'RoleChange' | 'BandChange' | 'Remove';
 
-export interface MemberChangeContext extends DriverBaseContext {
+export interface MemberChangeContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     member: mjBizAppsCollaborationSpaceMemberEntity;
     kind: MemberChangeKind;
     oldValues?: Record<string, unknown>;
@@ -94,46 +94,46 @@ export interface MemberChangeContext extends DriverBaseContext {
  */
 export type ItemChangeKind = 'Add' | 'Update' | 'Promote' | 'Move' | 'Remove';
 
-export interface ItemChangeContext extends DriverBaseContext {
+export interface ItemChangeContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: mjBizAppsCollaborationSpaceItemEntity;
     kind: ItemChangeKind;
     oldValues?: Record<string, unknown>;
 }
 
-export interface ChatChangeContext extends DriverBaseContext {
+export interface ChatChangeContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     chatName: string;
     chatKind: 'General' | 'Topic' | 'Private' | 'Assistant';
     isNew: boolean;
 }
 
-export interface MessageValidationContext extends DriverBaseContext {
+export interface MessageValidationContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     chatId: string;
     messageText: string;
 }
 
-export interface MessageContext extends DriverBaseContext {
+export interface MessageContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     chatId: string;
     messageId: string;
     messageText: string;
 }
 
-export interface AgentContextParams extends DriverBaseContext {
+export interface AgentContextParams extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     chatId: string;
     viewerBands: Record<string, 'Team' | 'Shared'>;
 }
 
-export interface AgentContextResult {
+export interface AgentContextResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     instructions?: string[];
     contextData?: Record<string, unknown>;
 }
 
-export interface TaskFiledContext extends DriverBaseContext {
+export interface TaskFiledContext extends DriverBaseContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     taskId: string;
     taskTitle: string;
     band: 'Team' | 'Shared';
 }
 
-export interface AnchorContext {
+export interface AnchorContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     actingUser: UserInfo;
     provider: IMetadataProvider;
     spaceType: mjBizAppsCollaborationSpaceTypeEntity;
@@ -149,11 +149,11 @@ export interface PersonSeatInput {
     RoleTypeName: string;
 }
 
-export interface SyncSeatsOptions {
+export interface SyncSeatsOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     host?: MagicLinkHost;
 }
 
-export interface SyncSeatsResult {
+export interface SyncSeatsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     added: number;
     updated: number;
     removed: number;

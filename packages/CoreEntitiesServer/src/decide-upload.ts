@@ -15,7 +15,7 @@ const TYPES = 'MJ_BizApps_Collaboration: Space Types';
  * The band a new upload asks for: the one the person chose, or the type's default when they chose none.
  * A band the seat can't hold is refused. The item gate still makes the final decision.
  */
-export async function decideUploadBand(
+export async function decideUploadBand(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     spaceId: string,

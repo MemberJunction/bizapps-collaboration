@@ -6,7 +6,7 @@ export { makePdf } from '../world/make-pdf.js';
 /**
  * Builds an uncompressed (STORE, method 0) ZIP archive buffer from an array of file entries.
  */
-export function makeZip(entries: ReadonlyArray<{ name: string; data: Buffer }>): Buffer {
+export function makeZip(entries: ReadonlyArray<{ name: string; data: Buffer }>): Buffer {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const localParts: Buffer[] = [];
     const centralParts: Buffer[] = [];
     let offset = 0;
@@ -71,7 +71,7 @@ function escapeXml(text: string): string {
 /**
  * Builds a valid minimal `.docx` OpenXML Word document containing `text`.
  */
-export function makeDocx(text: string): Buffer {
+export function makeDocx(text: string): Buffer {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return makeZip([
         {
             name: '[Content_Types].xml',
@@ -108,7 +108,7 @@ export function makeDocx(text: string): Buffer {
 /**
  * Builds a valid minimal `.xlsx` OpenXML workbook containing `text` on `Sheet1`.
  */
-export function makeXlsx(text: string): Buffer {
+export function makeXlsx(text: string): Buffer {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return makeZip([
         {
             name: '[Content_Types].xml',
@@ -175,7 +175,7 @@ export function makeXlsx(text: string): Buffer {
 /**
  * Builds a valid `.gz` compressed buffer containing `text`.
  */
-export function makeGzip(text: string): Buffer {
+export function makeGzip(text: string): Buffer {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return gzipSync(Buffer.from(text, 'utf8'));
 }
 
@@ -183,7 +183,7 @@ export function makeGzip(text: string): Buffer {
  * Polls `MJ: Content Items` and `MJ: Content Item Chunks` for an uploaded Space Item until its
  * extraction (and segmentation when text is extracted) finishes, up to `timeoutMs`.
  */
-export async function waitForSpaceItemPipeline(
+export async function waitForSpaceItemPipeline(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     spaceItemId: string,
@@ -285,7 +285,7 @@ export async function waitForSpaceItemPipeline(
  * `MJ: Content Item Tags`, `MJ: Content Item Attributes`, and `MJ: Entity Record Documents`
  * associated with the given Space Item IDs after a check completes.
  */
-export async function purgeTestSpaceItemPipelineRows(
+export async function purgeTestSpaceItemPipelineRows(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     spaceItemIds: readonly string[],

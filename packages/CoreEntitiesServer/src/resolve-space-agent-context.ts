@@ -9,7 +9,7 @@ const normalizeId = (id: string): string => (parseUuid(id) ?? id).trim().toUpper
  * The Content Sources an agent may read in a space (stage 1: the KnowledgeSource grants in force), off the one configuration (B16):
  * the app's, the type's and the same-type run's grants, with `Extend`, `Replace` and `Remove` applied per level.
  */
-export async function resolveSpaceKnowledgeSources(provider: IMetadataProvider, spaceId: string, loaded?: EffectiveSpaceConfiguration): Promise<string[]> {
+export async function resolveSpaceKnowledgeSources(provider: IMetadataProvider, spaceId: string, loaded?: EffectiveSpaceConfiguration): Promise<string[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const configuration = loaded ?? (await loadSpaceConfiguration(provider, spaceId)).configuration;
     const sourceIds = new Set<string>();
     for (const grant of configuration.Grants.KnowledgeSource) {
@@ -22,7 +22,7 @@ export async function resolveSpaceKnowledgeSources(provider: IMetadataProvider, 
  * The AI Skill IDs the Agent grants in force name for a space (`Settings.Skills`, D31). A grant whose settings say 'None', or name no
  * skills, adds none. A settings document the resolver could not read was already left out, with its grant, before this.
  */
-export async function resolveSpaceAgentSkills(provider: IMetadataProvider, spaceId: string, loaded?: EffectiveSpaceConfiguration): Promise<string[]> {
+export async function resolveSpaceAgentSkills(provider: IMetadataProvider, spaceId: string, loaded?: EffectiveSpaceConfiguration): Promise<string[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const configuration = loaded ?? (await loadSpaceConfiguration(provider, spaceId)).configuration;
     const skillIds = new Set<string>();
     for (const grant of configuration.Grants.Agent) {

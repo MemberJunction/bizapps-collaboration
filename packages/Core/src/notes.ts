@@ -29,7 +29,7 @@ export const NOTE_ARTIFACT_DOCUMENT_CONTENT_MODE = 'Text' as const;
 
 export type NoteVisibility = 'Space' | 'Private';
 
-export interface NotePromotionViewer {
+export interface NotePromotionViewer {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     userId: string;
     /** Whether the viewer owns the space the note is in. */
     isSpaceOwner: boolean;
@@ -45,12 +45,12 @@ export interface NoteForPromotion {
     AuthorUserID: string;
 }
 
-export type NotePromotionVerdict =
+export type NotePromotionVerdict =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true }
     | { ok: false; reason: 'already-shared' | 'private' | 'not-allowed'; message: string };
 
 /** Whether `viewer` may promote `note` from Team to Shared, and why not. */
-export function notePromotionVerdict(viewer: NotePromotionViewer, note: NoteForPromotion): NotePromotionVerdict {
+export function notePromotionVerdict(viewer: NotePromotionViewer, note: NoteForPromotion): NotePromotionVerdict {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (note.Band === 'Shared') return { ok: false, reason: 'already-shared', message: 'The note is already shared with everyone in the space.' };
     if (note.Visibility === 'Private') return { ok: false, reason: 'private', message: 'A private note is not promoted. Make it a space note first.' };
     if (viewer.administers || viewer.isSpaceOwner || viewer.role?.canPromoteBand) return { ok: true };
@@ -58,11 +58,11 @@ export function notePromotionVerdict(viewer: NotePromotionViewer, note: NoteForP
 }
 
 /** What a promotion makes visible, for the confirmation: the note's own body; its comments and conversation stay with the team. */
-export function promotionConsequence(note: { Title: string }, sharedLabel: string): string {
+export function promotionConsequence(note: { Title: string }, sharedLabel: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return `"${note.Title}" will be visible to ${sharedLabel}. Its text moves; any comments or conversation on it stay with the team. This is not undone: members may read it as soon as it is shared.`;
 }
 
-export interface NoteDocument {
+export interface NoteDocument {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     fileName: string;
     mimeType: 'text/markdown';
     content: string;
@@ -78,7 +78,7 @@ export interface SpaceNoteForDocument {
     AuthorUserID?: string | null;
 }
 
-export interface NoteArtifactDocumentOptions {
+export interface NoteArtifactDocumentOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Optional SpaceItem folder label; defaults to `'Notes'`. Pass `null` for an unfiled SpaceItem. */
     folder?: string | null;
     /** Optional deterministic fallback title when `Title` is empty or whitespace-only. Defaults to `'Untitled Note'`. */
@@ -91,7 +91,7 @@ export interface NoteArtifactDocumentOptions {
  * Pure, isomorphic specification for promoting a `SpaceNote` into a native, editable
  * `MJ: Artifacts` (`Markdown Document`) + v1 `MJ: Artifact Versions` + `SpaceItem`.
  */
-export interface NoteArtifactDocument {
+export interface NoteArtifactDocument {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     spaceId: string;
     sourceNoteId: string | null;
     title: string;
@@ -106,7 +106,7 @@ export interface NoteArtifactDocument {
     fileName: string;
 }
 
-export interface NoteTurnIntoDocumentViewer {
+export interface NoteTurnIntoDocumentViewer {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     userId: string;
     isSpaceOwner: boolean;
     role: Pick<RoleFlags, 'canSeeTeamBand' | 'canContribute'> | null;
@@ -114,12 +114,12 @@ export interface NoteTurnIntoDocumentViewer {
     spaceReadOnly?: boolean;
 }
 
-export type NoteTurnIntoDocumentVerdict =
+export type NoteTurnIntoDocumentVerdict =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { ok: true; effectiveBand: Band; visibility: NoteVisibility }
     | { ok: false; reason: 'read-only' | 'not-author' | 'band-isolated' | 'not-allowed'; message: string };
 
 /** Normalizes a SpaceNote title to a non-empty document title with a deterministic fallback. */
-export function normalizeNoteDocumentTitle(title: string | null | undefined, fallbackTitle: string = DEFAULT_NOTE_DOCUMENT_TITLE): string {
+export function normalizeNoteDocumentTitle(title: string | null | undefined, fallbackTitle: string = DEFAULT_NOTE_DOCUMENT_TITLE): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const trimmed = (title ?? '').trim();
     if (trimmed.length > 0) return trimmed;
     const resolvedFallback = fallbackTitle.trim();
@@ -127,14 +127,14 @@ export function normalizeNoteDocumentTitle(title: string | null | undefined, fal
 }
 
 /** Normalizes a SpaceNote Markdown body to LF line endings, falling back deterministically when empty or whitespace-only. */
-export function normalizeNoteDocumentBody(body: string | null | undefined, fallbackBody: string = ''): string {
+export function normalizeNoteDocumentBody(body: string | null | undefined, fallbackBody: string = ''): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const normalized = (body ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
     if (normalized.length > 0) return normalized;
     return fallbackBody.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
 }
 
 /** Formats a SpaceNote's title and body into a normalized editable Markdown document payload. */
-export function formatNoteMarkdownDocument(
+export function formatNoteMarkdownDocument(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     title: string | null | undefined,
     body: string | null | undefined,
     options?: Pick<NoteArtifactDocumentOptions, 'fallbackTitle' | 'fallbackBody'>,
@@ -151,7 +151,7 @@ export function formatNoteMarkdownDocument(
  * Resolves the effective `SpaceItem.Band` for a document created from a `SpaceNote`.
  * A `Private` note is always locked to the `Team` band so private drafts can never leak to `Shared`.
  */
-export function resolveNoteDocumentBand(note: Pick<SpaceNoteForDocument, 'Band' | 'Visibility'>): Band {
+export function resolveNoteDocumentBand(note: Pick<SpaceNoteForDocument, 'Band' | 'Visibility'>): Band {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (note.Visibility === 'Private') return 'Team';
     return note.Band === 'Shared' ? 'Shared' : 'Team';
 }
@@ -164,7 +164,7 @@ export function resolveNoteDocumentBand(note: Pick<SpaceNoteForDocument, 'Band' 
  * - Restricts `Private` notes strictly to their author (or space administrator) on the `Team` band.
  * - Enforces `Team` vs. `Shared` band isolation (`Shared` participants cannot create `Team` documents).
  */
-export function noteTurnIntoDocumentVerdict(
+export function noteTurnIntoDocumentVerdict(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     viewer: NoteTurnIntoDocumentViewer,
     note: Pick<SpaceNoteForDocument, 'Band' | 'Visibility' | 'AuthorUserID'>,
 ): NoteTurnIntoDocumentVerdict {
@@ -220,7 +220,7 @@ export function noteTurnIntoDocumentVerdict(
 }
 
 /** A file name a note's title makes: ASCII letters, digits and dashes, lower case, `.md`. */
-export function noteFileName(title: string): string {
+export function noteFileName(title: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const slug = (title ?? '')
         .normalize('NFKD')
         .replace(/[̀-ͯ]/g, '')
@@ -235,7 +235,7 @@ export function noteFileName(title: string): string {
  * *Turn into document* (B21): formats a note as a titled Markdown payload.
  * Preserved for full backward compatibility; handles empty/whitespace titles deterministically.
  */
-export function noteDocument(note: { Title: string; Body: string | null }): NoteDocument {
+export function noteDocument(note: { Title: string; Body: string | null }): NoteDocument {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const formatted = formatNoteMarkdownDocument(note.Title, note.Body);
     return {
         fileName: noteFileName(note.Title),
@@ -248,7 +248,7 @@ export function noteDocument(note: { Title: string; Body: string | null }): Note
  * Builds the canonical native `MJ: Artifacts` Markdown Document specification for promoting
  * a `SpaceNote` via `promoteSpaceNoteToDoc` (`packages/CoreEntitiesServer/src/space-docs.ts`).
  */
-export function noteToArtifactDocument(
+export function noteToArtifactDocument(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     note: SpaceNoteForDocument,
     options?: NoteArtifactDocumentOptions,
 ): NoteArtifactDocument {

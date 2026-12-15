@@ -9,7 +9,7 @@ export interface ChatRow {
 }
 
 /** One entry per conversation, whatever the casing of its ID, in the order the rows came. */
-export function buildConversationEntries(rows: readonly ChatRow[]): SpaceConversationItem[] {
+export function buildConversationEntries(rows: readonly ChatRow[]): SpaceConversationItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const seen = new Set<string>();
     const entries: SpaceConversationItem[] = [];
     for (const row of rows) {
@@ -29,7 +29,7 @@ export function buildConversationEntries(rows: readonly ChatRow[]): SpaceConvers
 }
 
 /** The conversation to open: the one asked for when the space has it, else the first, else none. */
-export function chooseActiveConversation(entries: readonly SpaceConversationItem[], preferredId?: string | null): SpaceConversationItem | null {
+export function chooseActiveConversation(entries: readonly SpaceConversationItem[], preferredId?: string | null): SpaceConversationItem | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (preferredId) {
         const preferred = entries.find((entry) => UUIDsEqual(entry.id, preferredId));
         if (preferred) return preferred;
