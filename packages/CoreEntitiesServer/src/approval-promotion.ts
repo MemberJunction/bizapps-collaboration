@@ -651,9 +651,16 @@ export async function decideAndPromoteSpaceDraft(params: {
             };
         }
 
-        task.Status = 'Cancelled';
-        task.CompletionNotes = params.decisionNotes?.trim() || 'Draft promotion rejected; draft remains on Team band.';
-        await task.Save();
+        const taskActor = reach?.role.canContribute ? params.approverUser : system;
+        const taskForCancel = taskActor === system
+            ? task
+            : await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASKS_ENTITY, taskActor);
+        if (taskForCancel !== task && !(await taskForCancel.Load(cleanTaskId))) {
+            return { ok: false, code: 'NOT_FOUND', message: `Approval task ${cleanTaskId} could not be loaded for cancellation.` };
+        }
+        taskForCancel.Status = 'Cancelled';
+        taskForCancel.CompletionNotes = params.decisionNotes?.trim() || 'Draft promotion rejected; draft remains on Team band.';
+        await taskForCancel.Save();
 
         const activity = await params.provider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(TASK_ACTIVITIES_ENTITY, system);
         activity.NewRecord();
@@ -674,7 +681,7 @@ export async function decideAndPromoteSpaceDraft(params: {
                 spaceId: cleanSpaceId,
                 title: task.Name,
                 band: draftItem.Band,
-                taskStatus: task.Status,
+                taskStatus: taskForCancel.Status,
                 taskLinkIds: links.map((l) => l.ID),
                 approvedByUserId: params.approverUser.ID,
                 promotedByPrincipalUserId: null,
@@ -764,15 +771,28 @@ export async function decideAndPromoteSpaceDraft(params: {
         }
     };
 
-    // Execute atomic task completion + Shared band promotion + activity using TransactionGroup when supported
+    // Execute atomic task completion + Shared band promotion + activity using TransactionGroup when supported.
+    // Complete the Task under `params.approverUser` when seated with contribute rights (falling back to the
+    // delivery principal) so CollaborationTaskEntityServer sees a seated contributor on `spaceId` and
+    // Tasks: Writable Tasks RLS matches the approver's TaskAssignment RecordAccessGrant.
+    const taskActor = reach?.role.canContribute ? params.approverUser : principalOutcome.principalUser;
+    const taskToComplete = await params.provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
+        TASKS_ENTITY,
+        taskActor,
+    );
+    if (!(await taskToComplete.Load(cleanTaskId))) {
+        await rollbackDecision();
+        return { ok: false, code: 'NOT_FOUND', message: `Approval task ${cleanTaskId} could not be loaded under approver.` };
+    }
+
     const tg: TransactionGroupBase | null =
         typeof params.provider.CreateTransactionGroup === 'function'
             ? await params.provider.CreateTransactionGroup()
             : null;
 
-    task.Status = 'Completed';
-    task.CompletedAt = new Date();
-    task.CompletionNotes = `Approved by ${params.approverUser.ID}; promoted under delivery principal ${principalOutcome.principalUserId}.`;
+    taskToComplete.Status = 'Completed';
+    taskToComplete.CompletedAt = new Date();
+    taskToComplete.CompletionNotes = `Approved by ${params.approverUser.ID}; promoted under delivery principal ${principalOutcome.principalUserId}.`;
 
     const promotedItem = await params.provider.GetEntityObject<SpaceItemEntityServer>(
         ITEMS_ENTITY,
@@ -787,19 +807,19 @@ export async function decideAndPromoteSpaceDraft(params: {
 
     const activity = await params.provider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(TASK_ACTIVITIES_ENTITY, system);
     activity.NewRecord();
-    activity.TaskID = task.ID;
+    activity.TaskID = taskToComplete.ID;
     activity.ActivityType = 'DecisionRecorded';
     activity.NewValue = 'Approved';
     activity.Description = `Draft ${draftSpaceItemId} approved by ${params.approverUser.ID} and promoted to Shared under delivery principal ${principalOutcome.principalUserId}.`;
 
     const promotedAt = new Date();
     if (tg) {
-        task.TransactionGroup = tg;
+        taskToComplete.TransactionGroup = tg;
         promotedItem.TransactionGroup = tg;
         activity.TransactionGroup = tg;
-        if (!(await task.Save())) {
+        if (!(await taskToComplete.Save())) {
             await rollbackDecision();
-            return { ok: false, code: 'FAILED', message: task.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
+            return { ok: false, code: 'FAILED', message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
             await rollbackDecision();
@@ -814,18 +834,18 @@ export async function decideAndPromoteSpaceDraft(params: {
             await rollbackDecision();
             return { ok: false, code: 'FAILED', message: 'Atomic promotion transaction failed to commit.' };
         }
-        task.TransactionGroup = null;
+        taskToComplete.TransactionGroup = null;
         promotedItem.TransactionGroup = null;
         activity.TransactionGroup = null;
     } else {
-        if (!(await task.Save())) {
+        if (!(await taskToComplete.Save())) {
             await rollbackDecision();
-            return { ok: false, code: 'FAILED', message: task.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
+            return { ok: false, code: 'FAILED', message: taskToComplete.LatestResult?.CompleteMessage ?? 'Failed to complete approval Task.' };
         }
         if (!(await promotedItem.Save())) {
-            task.Status = 'Open';
-            task.CompletedAt = null;
-            await task.Save();
+            taskToComplete.Status = 'Open';
+            taskToComplete.CompletedAt = null;
+            await taskToComplete.Save();
             await rollbackDecision();
             return {
                 ok: false,
@@ -835,6 +855,7 @@ export async function decideAndPromoteSpaceDraft(params: {
         }
         await activity.Save();
     }
+    task.Status = taskToComplete.Status;
 
     // Write structured audit log recording both approver and per-root delivery principal
     const writer = params.provider as IMetadataProvider & AuditWriterProvider;
