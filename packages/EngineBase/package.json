@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/collaboration-engine-base",
   "type": "module",
-  "version": "6.3.0-edge.1",
+  "version": "7.0.0",
   "description": "Browser-safe collaboration engine base for BizApps Collaboration — metadata caches (space types, role types, task types, application settings, authorizations, space agents/skills/knowledge), settings resolution, and typed lookups shared by widgets, host, and server.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -18,18 +18,18 @@
   "author": "MemberJunction.com",
   "license": "BUSL-1.1",
   "dependencies": {
-    "@mj-biz-apps/collaboration-core": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-entities": "6.3.0-edge.1"
+    "@mj-biz-apps/collaboration-core": "7.0.0",
+    "@mj-biz-apps/collaboration-entities": "7.0.0"
   },
   "peerDependencies": {
-    "@memberjunction/core": "^6.3.0-edge.1",
-    "@memberjunction/core-entities": "^6.3.0-edge.1",
-    "@memberjunction/global": "^6.3.0-edge.1"
+    "@memberjunction/core": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/core-entities": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0"
   },
   "devDependencies": {
-    "@memberjunction/core": "6.3.0-edge.1",
-    "@memberjunction/core-entities": "6.3.0-edge.1",
-    "@memberjunction/global": "6.3.0-edge.1",
+    "@memberjunction/core": "6.3.0-edge.4",
+    "@memberjunction/core-entities": "6.3.0-edge.4",
+    "@memberjunction/global": "6.3.0-edge.4",
     "typescript": "5.9.3",
     "vitest": "^4.0.18"
   },

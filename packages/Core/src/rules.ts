@@ -52,7 +52,7 @@ export interface SpaceNode {
      * The organization the space belongs to (`Space.OrganizationID`, a `MJ_BizApps_Common: Organizations` row), or null for a space
      * that names none. A space's tree is one organization: a seat never reaches across a change of organization, the way it never
      * reaches past a sealed space. The server enforces this; the database's Membership closure does not read the organization
-     * (V202612081140's header). Absent reads as null.
+     * (V202612160415's header). Absent reads as null.
      */
     organizationId?: string | null;
 }

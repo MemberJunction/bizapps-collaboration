@@ -1184,21 +1184,23 @@ describe('S9 Full World-Data-Model End-to-End Integration (Slice 1 + Slice 2)', 
         expect(cleanResult.Success).toBe(true);
 
         let capturedRunnerParams: ExecuteAgentParams | null = null;
-        AgentRunner.prototype.RunAgent = async (params: ExecuteAgentParams): Promise<ExecuteAgentResult> => {
-            capturedRunnerParams = params;
-            if (params.onAgentRunCreated) {
-                await params.onAgentRunCreated('99990000-0000-4000-8000-000000000001');
-            }
-            const runStub: Partial<MJAIAgentRunEntityExtended> = {
-                ID: '99990000-0000-4000-8000-000000000001',
-                Message: 'Completed world turn cleanly.',
-                Status: 'Completed',
-            };
-            return {
-                success: true,
-                agentRun: runStub as MJAIAgentRunEntityExtended,
-                payload: { message: 'Completed world turn cleanly.' },
-            };
+        const stubAgentRunner = {
+            RunAgent: async <C = unknown, R = unknown>(params: ExecuteAgentParams<C>): Promise<ExecuteAgentResult<R>> => {
+                capturedRunnerParams = params as ExecuteAgentParams;
+                if (params.onAgentRunCreated) {
+                    await params.onAgentRunCreated('99990000-0000-4000-8000-000000000001');
+                }
+                const runStub: Partial<MJAIAgentRunEntityExtended> = {
+                    ID: '99990000-0000-4000-8000-000000000001',
+                    Message: 'Completed world turn cleanly.',
+                    Status: 'Completed',
+                };
+                return {
+                    success: true,
+                    agentRun: runStub as MJAIAgentRunEntityExtended,
+                    payload: { message: 'Completed world turn cleanly.' } as R,
+                };
+            },
         };
 
         const turnRes = await executeSpaceChatTurn(harness.provider, teamUser, {
@@ -1206,6 +1208,7 @@ describe('S9 Full World-Data-Model End-to-End Integration (Slice 1 + Slice 2)', 
             conversationId: CONV_GENERAL_ID,
             userMessageId: USER_MSG_ID,
             enableBoundActionGrants: true,
+            agentRunner: stubAgentRunner,
         });
         expect(turnRes).toMatchObject({ ok: true });
         const runnerParams = capturedRunnerParams as ExecuteAgentParams | null;

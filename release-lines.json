@@ -1,24 +1,21 @@
 {
   "$comment": "The line status record. Each release line, the MJ version it was cut for, and whether it is open or LTS. CI reads the copy on next; have one of its CODEOWNERS review changes. See guides/RELEASE_LINES.md.",
   "next": {
-    "edgeOnlyMigrations": [
-      "V202611211945__v0.2.x__Space_Agent_Source_Receipts.sql",
-      "V202611220100__v0.2.x__SpaceType_TargetApplication.sql",
-      "V202611230415__v0.2.x__Structural_Chat_Scope.sql",
-      "V202611231200__v0.2.x__Source_Receipt_Originating_Scope.sql",
-      "V202611231630__v0.2.x__Space_Notices_And_Watermarks.sql",
-      "V202611252359__v0.2.x__Space_ImageURL.sql",
-      "V202612051200__v0.2.x__Relax_SpaceItem_Unique_To_Include_SpaceID.sql",
-      "V202612080930__v6.3.x__RecordAccess_Collaboration_Closures_Projections_And_Retire_TVFs.sql",
-      "V202612081140__v6.3.x__Space_OrganizationID.sql"
-    ]
+    "edgeOnlyMigrations": []
   },
   "lines": {
     "6.2": {
       "branch": "lts/6.2",
-      "status": "open",
+      "status": "lts",
       "mjVersion": "6.2.1",
       "appMajor": 1,
+      "releasesThrough": "branch"
+    },
+    "6.3": {
+      "branch": "next",
+      "status": "open",
+      "mjVersion": "6.3.0-edge.4",
+      "appMajor": 7,
       "releasesThrough": "main"
     }
   }
