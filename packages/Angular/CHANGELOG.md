@@ -1,5 +1,22 @@
 # @mj-biz-apps/collaboration-ng
 
+## 7.2.0
+
+### Patch Changes
+
+- 7bbb3be: Call the space type UI driver's `AfterSpaceOpened` hook once each time a space opens. `AfterSpaceOpened` may now return a promise, and its event carries the `SpaceUIContext`. When the promise resolves, the space's header chips, header actions and tabs are rebuilt (OnPush-safe). A hook that throws or rejects is logged and leaves the default header, and a hook that resolves after the person has left the space is ignored.
+- 9f47d2d: The space page no longer asks for the chat's host rules of a space the viewer holds no seat in (a Developer reads every space without one). The server refuses that request by design, and the page logged the refusal as an error on every such load; it now keeps the no-seat reader's defaults (read-only chat, no composer). A pending or failed seat lookup still asks.
+- 0f0f677: A `?view=space&space=<id>` link opens the space it names even when that space is not in the first 100 the section loads: the space, and the parents it lacks that the person can see, are read by id (as the person, so their row filter decides) and added to the list. Before, the link silently opened another space. The list itself now loads in a fixed order (name, then id, the order Home uses), so the same page loads every time.
+- 09f10cf: A slow deep-link read no longer selects its space after the person has moved on: if they pick another space, or follow a newer link, while the linked space (past the loaded page) is still being read, that link opens nothing.
+- Updated dependencies [7bbb3be]
+- Updated dependencies [b68308d]
+- Updated dependencies [de3f37e]
+- Updated dependencies [f4b54d9]
+  - @mj-biz-apps/collaboration-ng-widgets@7.2.0
+  - @mj-biz-apps/collaboration-core@7.2.0
+  - @mj-biz-apps/collaboration-engine-base@7.2.0
+  - @mj-biz-apps/collaboration-entities@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes
