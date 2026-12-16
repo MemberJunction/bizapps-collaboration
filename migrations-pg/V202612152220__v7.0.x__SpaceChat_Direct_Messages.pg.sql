@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612152220__v7.0.x__SpaceChat_Direct_Messages.sql source-sha256=5738e0fd3072704acdb1ece867ee64bff04295ce3c8e5b07a1e79be64f5df847 mode=needs-hand-rebaked
+-- @mj-pg-provenance: split-bake v1 source=V202612152220__v7.0.x__SpaceChat_Direct_Messages.sql source-sha256=9c412a1837f0df2f28924e2aa75164c233a79ee40ababd284dcd1827428803d6 mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration — V202612152220__v7.0.x__SpaceChat_Direct_Messages.sql
 -- Split-and-regenerate with INLINE NATIVE CodeGen baking: hand-written DDL transpiled
@@ -550,264 +550,154 @@ $fn$;
 
 REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."trgSpaceMember_ProjectPrincipalGroupMember_func"() FROM PUBLIC;
 
--- 6b. Update trgSpace_ParentID_HierarchyClosure_func so hierarchy/inheritance changes reconcile
---     Direct SpaceChat + MJ: Conversations User RecordAccessGrant rows across affected descendants.
-CREATE OR REPLACE FUNCTION "__mj_bizappscollaboration"."trgSpace_ParentID_HierarchyClosure_func"()
+-- 6b. Dedicated Collaboration-owned AFTER UPDATE trigger on Space to reconcile Direct SpaceChat
+--     and linked MJ: Conversations User Tier-0 grants after Space hierarchy/inheritance changes.
+--     Kept separate from MJ-owned declarative trgSpace_ParentID_HierarchyClosure_func so `mj rls reconcile`
+--     and `mj migrate rebake` never overwrite it; trigger name `trgSpace_Z_ReconcileDirectChatsOnHierarchy_upd`
+--     sorts alphabetically after `trgSpace_ParentID_HierarchyClosure_upd` so PostgreSQL fires it after
+--     RecordHierarchyClosure has been updated.
+CREATE OR REPLACE FUNCTION "__mj_bizappscollaboration"."trgSpace_Z_ReconcileDirectChatsOnHierarchy_func"()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, "__mj", __mj_bizappscollaboration, pg_temp
 AS $fn$
 DECLARE
-    v_deleted_ids UUID[] := ARRAY[]::uuid[];
-    v_inserted_ids UUID[] := ARRAY[]::uuid[];
-    v_inserted_parents UUID[] := ARRAY[]::uuid[];
     v_moved_ids UUID[] := ARRAY[]::uuid[];
-    v_moved_parents UUID[] := ARRAY[]::uuid[];
     v_reconcile_spaces UUID[] := ARRAY[]::uuid[];
     v_direct_chat_ids UUID[] := ARRAY[]::uuid[];
 BEGIN
-    IF TG_OP IN ('INSERT', 'UPDATE') THEN
-        IF EXISTS (SELECT 1 FROM new_tbl AS n WHERE n."ID" = n."ParentID") THEN
-            RAISE EXCEPTION 'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): a record cannot be its own ancestor.'
-                USING ERRCODE = 'check_violation';
-        END IF;
-    END IF;
+    SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[])
+    INTO v_moved_ids
+    FROM new_tbl AS n
+    INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+    WHERE (CASE WHEN n."InheritsMembership" = TRUE THEN n."ParentID" ELSE NULL::uuid END)
+          IS DISTINCT FROM
+          (CASE WHEN o."InheritsMembership" = TRUE THEN o."ParentID" ELSE NULL::uuid END);
 
-    IF TG_OP = 'DELETE' THEN
-        SELECT COALESCE(array_agg(o."ID"), ARRAY[]::uuid[])
-        INTO v_deleted_ids
-        FROM old_tbl AS o;
-    ELSIF TG_OP = 'INSERT' THEN
-        PERFORM pg_catalog.pg_advisory_xact_lock(
-            pg_catalog.hashtext('MJ_RHC'),
-            pg_catalog.hashtext(('3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid)::text || ':Membership')
-        );
-        IF EXISTS (
-            WITH RECURSIVE phys_anc AS (
-                SELECT n."ID" AS start_id, n."ParentID" AS anc_id, ARRAY[n."ID"] AS path
-                FROM new_tbl AS n
-                WHERE n."ParentID" IS NOT NULL
-                UNION ALL
-                SELECT p.start_id, t."ParentID", p.path || p.anc_id
-                FROM phys_anc AS p
-                INNER JOIN "__mj_bizappscollaboration"."Space" AS t ON t."ID" = p.anc_id
-                WHERE t."ParentID" IS NOT NULL
-                  AND p.anc_id <> p.start_id
-                  AND NOT (p.anc_id = ANY(p.path))
-            )
-            SELECT 1 FROM phys_anc WHERE anc_id = start_id
-        ) THEN
-            RAISE EXCEPTION 'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): target parent is within subtree.'
-                USING ERRCODE = 'check_violation';
-        END IF;
-
-        SELECT
-            COALESCE(array_agg(n."ID"), ARRAY[]::uuid[]),
-            COALESCE(array_agg(CASE WHEN n."InheritsMembership" THEN n."ParentID" ELSE NULL::uuid END), ARRAY[]::uuid[])
-        INTO v_inserted_ids, v_inserted_parents
-        FROM new_tbl AS n;
-    ELSIF TG_OP = 'UPDATE' THEN
-        IF EXISTS (
-            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON o."ID" = n."ID"
-            WHERE o."ParentID" IS DISTINCT FROM n."ParentID"
-        ) THEN
-            PERFORM pg_catalog.pg_advisory_xact_lock(
-                pg_catalog.hashtext('MJ_RHC'),
-                pg_catalog.hashtext(('3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid)::text || ':Membership')
-            );
-            IF EXISTS (
-                WITH RECURSIVE phys_anc AS (
-                    SELECT n."ID" AS start_id, n."ParentID" AS anc_id, ARRAY[n."ID"] AS path
-                    FROM new_tbl AS n
-                    WHERE n."ParentID" IS NOT NULL
-                      AND EXISTS (SELECT 1 FROM old_tbl AS o WHERE o."ID" = n."ID" AND o."ParentID" IS DISTINCT FROM n."ParentID")
-                    UNION ALL
-                    SELECT p.start_id, t."ParentID", p.path || p.anc_id
-                    FROM phys_anc AS p
-                    INNER JOIN "__mj_bizappscollaboration"."Space" AS t ON t."ID" = p.anc_id
-                    WHERE t."ParentID" IS NOT NULL
-                      AND p.anc_id <> p.start_id
-                      AND NOT (p.anc_id = ANY(p.path))
-                )
-                SELECT 1 FROM phys_anc WHERE anc_id = start_id
-            ) THEN
-                RAISE EXCEPTION 'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): target parent is within subtree.'
-                    USING ERRCODE = 'check_violation';
-            END IF;
-        END IF;
-
-        IF NOT EXISTS (
-            SELECT 1
-            FROM new_tbl AS n
-            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
-            WHERE (CASE WHEN n."InheritsMembership" THEN n."ParentID" ELSE NULL::uuid END)
-                  IS DISTINCT FROM
-                  (CASE WHEN o."InheritsMembership" THEN o."ParentID" ELSE NULL::uuid END)
-        ) THEN
-            RETURN NULL;
-        END IF;
-
-        SELECT COALESCE(array_agg(o."ID"), ARRAY[]::uuid[])
-        INTO v_deleted_ids
-        FROM old_tbl AS o
-        WHERE NOT EXISTS (SELECT 1 FROM new_tbl AS n WHERE n."ID" = o."ID");
-
-        SELECT
-            COALESCE(array_agg(n."ID"), ARRAY[]::uuid[]),
-            COALESCE(array_agg(CASE WHEN n."InheritsMembership" THEN n."ParentID" ELSE NULL::uuid END), ARRAY[]::uuid[])
-        INTO v_inserted_ids, v_inserted_parents
-        FROM new_tbl AS n
-        WHERE NOT EXISTS (SELECT 1 FROM old_tbl AS o WHERE o."ID" = n."ID");
-
-        SELECT
-            COALESCE(array_agg(n."ID"), ARRAY[]::uuid[]),
-            COALESCE(array_agg(CASE WHEN n."InheritsMembership" THEN n."ParentID" ELSE NULL::uuid END), ARRAY[]::uuid[])
-        INTO v_moved_ids, v_moved_parents
-        FROM new_tbl AS n
-        INNER JOIN old_tbl AS o ON o."ID" = n."ID"
-        WHERE (CASE WHEN n."InheritsMembership" THEN n."ParentID" ELSE NULL::uuid END)
-              IS DISTINCT FROM
-              (CASE WHEN o."InheritsMembership" THEN o."ParentID" ELSE NULL::uuid END);
-    END IF;
-
-    IF COALESCE(array_length(v_deleted_ids, 1), 0) = 0
-       AND COALESCE(array_length(v_inserted_ids, 1), 0) = 0
-       AND COALESCE(array_length(v_moved_ids, 1), 0) = 0 THEN
+    IF COALESCE(array_length(v_moved_ids, 1), 0) = 0 THEN
         RETURN NULL;
     END IF;
 
-    PERFORM "__mj"."fn_mj_rls_apply_hierarchy_closure_delta"(
-        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
-        'Membership',
-        32,
-        'MJ_BizApps_Collaboration: Spaces (ParentID)',
-        v_deleted_ids,
-        v_inserted_ids,
-        v_inserted_parents,
-        v_moved_ids,
-        v_moved_parents
-    );
-
-    -- Reconcile Direct SpaceChat + MJ: Conversations User grants for affected spaces and descendants
     SELECT COALESCE(array_agg(DISTINCT s.space_id), ARRAY[]::uuid[])
     INTO v_reconcile_spaces
     FROM (
-        SELECT id AS space_id FROM unnest(v_inserted_ids) AS id
-        UNION
         SELECT id AS space_id FROM unnest(v_moved_ids) AS id
-        UNION
+        UNION ALL
         SELECT rhc."DescendantUUID" AS space_id
-        FROM (
-            SELECT id AS anc_id FROM unnest(v_inserted_ids) AS id
-            UNION
-            SELECT id AS anc_id FROM unnest(v_moved_ids) AS id
-        ) AS base
+        FROM unnest(v_moved_ids) AS anc_id
         INNER JOIN "__mj"."RecordHierarchyClosure" AS rhc
             ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
            AND rhc."InheritanceScope" = 'Membership'
-           AND rhc."AncestorUUID" = base.anc_id
+           AND rhc."AncestorUUID" = anc_id
     ) AS s;
 
-    IF COALESCE(array_length(v_reconcile_spaces, 1), 0) > 0 THEN
-        SELECT COALESCE(array_agg(sc."ID"), ARRAY[]::uuid[])
-        INTO v_direct_chat_ids
-        FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
-        WHERE sc."Kind" = 'Direct'
-          AND sc."SpaceID" = ANY(v_reconcile_spaces);
+    SELECT COALESCE(array_agg(DISTINCT sc."ID"), ARRAY[]::uuid[])
+    INTO v_direct_chat_ids
+    FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+    WHERE sc."Kind" = 'Direct'
+      AND sc."SpaceID" = ANY(v_reconcile_spaces);
 
-        IF COALESCE(array_length(v_direct_chat_ids, 1), 0) > 0 THEN
-            DELETE FROM "__mj"."RecordAccessGrant" AS rag
-            WHERE rag."SourceEntityID" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid
-              AND rag."SourceKind" = 'Projector'
-              AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_direct_chat_ids) AS id);
+    IF COALESCE(array_length(v_direct_chat_ids, 1), 0) > 0 THEN
+        DELETE FROM "__mj"."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid
+          AND rag."SourceKind" = 'Projector'
+          AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_direct_chat_ids) AS id);
 
-            WITH direct_chats AS (
-                SELECT sc."ID", sc."SpaceID", sc."ConversationID", sc."Status", sc."OwnerUserID", sc."ParticipantUserID"
-                FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
-                WHERE sc."ID" = ANY(v_direct_chat_ids)
-            ),
-            space_st AS (
-                SELECT
-                    s."ID" AS space_id,
-                    COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
-                    COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
-                FROM "__mj_bizappscollaboration"."Space" AS s
-                LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
-                LEFT JOIN LATERAL (
-                    SELECT d."Visible", d."ReadOnly"
-                    FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
-                    WHERE d."SpaceTypeID" = s."SpaceTypeID"
-                      AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
-                    ORDER BY d."Sequence" ASC
-                    LIMIT 1
-                ) AS derived ON TRUE
-                WHERE s."ID" IN (SELECT DISTINCT "SpaceID" FROM direct_chats)
-            ),
-            participants AS (
-                SELECT dc."ID" AS chat_id, dc."SpaceID", dc."ConversationID", dc."Status", dc."OwnerUserID" AS user_id
-                FROM direct_chats AS dc WHERE dc."OwnerUserID" IS NOT NULL
-                UNION
-                SELECT dc."ID" AS chat_id, dc."SpaceID", dc."ConversationID", dc."Status", dc."ParticipantUserID" AS user_id
-                FROM direct_chats AS dc WHERE dc."ParticipantUserID" IS NOT NULL
-            ),
-            targets AS (
-                SELECT p.chat_id, p."SpaceID", p."Status", p.user_id,
-                       '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid AS entity_id,
-                       p.chat_id AS record_uuid
-                FROM participants AS p
-                UNION ALL
-                SELECT p.chat_id, p."SpaceID", p."Status", p.user_id,
-                       '13248F34-2837-EF11-86D4-6045BDEE16E6'::uuid AS entity_id,
-                       p."ConversationID" AS record_uuid
-                FROM participants AS p
-                WHERE p."ConversationID" IS NOT NULL
-            )
-            INSERT INTO "__mj"."RecordAccessGrant"
-                ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
-                 "CanRead", "CanUpdate", "CanDelete", "CanShare",
-                 "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
-                 "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        WITH dc AS (
+            SELECT sc."ID", sc."SpaceID", sc."ConversationID", sc."Status", sc."OwnerUserID", sc."ParticipantUserID"
+            FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+            WHERE sc."ID" = ANY(v_direct_chat_ids)
+        ),
+        space_st AS (
             SELECT
-                t.entity_id,
-                t.record_uuid,
-                lower(t.record_uuid::text),
-                'User',
-                t.user_id,
-                TRUE,
-                (NOT st.read_only AND t."Status" = 'Active'),
-                FALSE, FALSE,
-                0, FALSE, TRUE,
-                'Projector',
-                '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
-                lower(t.chat_id::text),
-                NULL::timestamptz
-            FROM targets AS t
-            INNER JOIN space_st AS st ON st.space_id = t."SpaceID"
-            WHERE st.visible = TRUE
-              AND t.user_id <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid
-              AND EXISTS (
-                  SELECT 1
-                  FROM "__mj"."PrincipalGroupMember" AS pgm
-                  LEFT JOIN "__mj"."RecordHierarchyClosure" AS rhc
-                      ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
-                     AND rhc."InheritanceScope" = 'Membership'
-                     AND rhc."AncestorUUID" = pgm."PrincipalID"
-                     AND rhc."DescendantUUID" = t."SpaceID"
-                  WHERE pgm."PrincipalType" = 'Space'
-                    AND pgm."MemberType" = 'User'
-                    AND pgm."MemberID" = t.user_id
-                    AND pgm."IsActive" = TRUE
-                    AND (pgm."PrincipalID" = t."SpaceID" OR rhc."DescendantUUID" IS NOT NULL)
-              );
-        END IF;
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            INNER JOIN (SELECT DISTINCT "SpaceID" FROM dc) AS dcs ON dcs."SpaceID" = s."ID"
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+        ),
+        participants AS (
+            SELECT dc."ID" AS chat_id, dc."SpaceID", dc."ConversationID", dc."Status", dc."OwnerUserID" AS user_id
+            FROM dc WHERE dc."OwnerUserID" IS NOT NULL
+            UNION
+            SELECT dc."ID" AS chat_id, dc."SpaceID", dc."ConversationID", dc."Status", dc."ParticipantUserID" AS user_id
+            FROM dc WHERE dc."ParticipantUserID" IS NOT NULL
+        ),
+        targets AS (
+            SELECT p.chat_id, p."SpaceID", p."Status", p.user_id,
+                   '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid AS entity_id,
+                   p.chat_id AS record_uuid
+            FROM participants AS p
+            UNION ALL
+            SELECT p.chat_id, p."SpaceID", p."Status", p.user_id,
+                   '13248F34-2837-EF11-86D4-6045BDEE16E6'::uuid AS entity_id,
+                   p."ConversationID" AS record_uuid
+            FROM participants AS p
+            WHERE p."ConversationID" IS NOT NULL
+        )
+        INSERT INTO "__mj"."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            t.entity_id,
+            t.record_uuid,
+            lower(t.record_uuid::text),
+            'User',
+            t.user_id,
+            TRUE,
+            (st.read_only = FALSE AND t."Status" = 'Active'),
+            FALSE, FALSE,
+            0,
+            FALSE,
+            TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(t.chat_id::text),
+            NULL::timestamptz
+        FROM targets AS t
+        INNER JOIN space_st AS st ON st.space_id = t."SpaceID"
+        WHERE st.visible = TRUE
+          AND t.user_id <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid
+          AND EXISTS (
+              SELECT 1
+              FROM "__mj"."PrincipalGroupMember" AS pgm
+              LEFT JOIN "__mj"."RecordHierarchyClosure" AS rhc
+                  ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+                 AND rhc."InheritanceScope" = 'Membership'
+                 AND rhc."AncestorUUID" = pgm."PrincipalID"
+                 AND rhc."DescendantUUID" = t."SpaceID"
+              WHERE pgm."PrincipalType" = 'Space'
+                AND pgm."MemberType" = 'User'
+                AND pgm."MemberID" = t.user_id
+                AND pgm."IsActive" = TRUE
+                AND (pgm."PrincipalID" = t."SpaceID" OR rhc."DescendantUUID" IS NOT NULL)
+          );
     END IF;
 
     RETURN NULL;
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."trgSpace_ParentID_HierarchyClosure_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."trgSpace_Z_ReconcileDirectChatsOnHierarchy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgSpace_Z_ReconcileDirectChatsOnHierarchy_upd" ON "__mj_bizappscollaboration"."Space";
+CREATE TRIGGER "trgSpace_Z_ReconcileDirectChatsOnHierarchy_upd"
+AFTER UPDATE ON "__mj_bizappscollaboration"."Space"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION "__mj_bizappscollaboration"."trgSpace_Z_ReconcileDirectChatsOnHierarchy_func"();
 
 -- 6c. Update fn_collab_reproject_spaces so Space status/close/reopen/SpaceType cascades on PostgreSQL
 --     project Kind = 'Direct' SpaceChat and linked MJ: Conversations rows strictly as User Tier-0 grants
@@ -1403,7 +1293,7 @@ BEGIN
        AND pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpaceChat_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
-        ALTER FUNCTION "__mj_bizappscollaboration"."trgSpace_ParentID_HierarchyClosure_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION "__mj_bizappscollaboration"."trgSpace_Z_ReconcileDirectChatsOnHierarchy_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(UUID[]) OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpace_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
     END IF;

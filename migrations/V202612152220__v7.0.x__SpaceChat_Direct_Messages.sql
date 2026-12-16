@@ -533,112 +533,27 @@ BEGIN
 END;
 GO
 
--- 6b. Update trgSpace_ParentID_HierarchyClosure so hierarchy/inheritance changes reconcile
---     Direct SpaceChat + Conversation User RecordAccessGrant rows across affected descendants.
-SET ANSI_NULLS ON;
-GO
+-- 6b. Dedicated Collaboration-owned AFTER UPDATE trigger on Space to reconcile Direct SpaceChat
+--     and linked MJ: Conversations User Tier-0 grants after Space hierarchy/inheritance changes.
+--     Kept separate from MJ-owned declarative trgSpace_ParentID_HierarchyClosure so `mj rls reconcile`
+--     and `mj codegen` never overwrite it; sp_settriggerorder(Last, UPDATE) guarantees it runs after
+--     RecordHierarchyClosure has been updated.
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpace_ParentID_HierarchyClosure]
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgSpace_Z_ReconcileDirectChatsOnHierarchy]
 ON [${flyway:defaultSchema}].[Space]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
-AFTER INSERT, UPDATE, DELETE
+AFTER UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+    IF NOT (UPDATE([ParentID]) OR UPDATE([InheritsMembership]))
         RETURN;
 
-    IF EXISTS (SELECT 1 FROM inserted AS i WHERE i.[ID] = i.[ParentID])
-        THROW 50001, N'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): a record cannot be its own ancestor.', 1;
-
-    DECLARE @IsUpdate BIT = CASE WHEN EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted) THEN 1 ELSE 0 END;
-
-    IF @IsUpdate = 1
-    BEGIN
-        IF NOT (UPDATE([ParentID]) OR UPDATE([InheritsMembership]))
-            RETURN;
-    END;
-
-    DECLARE @LockRes INT;
-    EXEC @LockRes = sp_getapplock
-        @Resource = N'MJ_RHC:3648DC35-1DC4-4ED6-A1A6-5D87271A54DB:Membership',
-        @LockMode = 'Exclusive',
-        @LockOwner = 'Transaction',
-        @LockTimeout = 30000;
-    IF @LockRes < 0
-        THROW 50002, N'Failed to acquire hierarchy closure lock for MJ_BizApps_Collaboration: Spaces (ParentID).', 1;
-
-    IF EXISTS (SELECT 1 FROM inserted) AND (NOT EXISTS (SELECT 1 FROM deleted) OR UPDATE([ParentID]))
-    BEGIN
-        DECLARE @HasPhysicalCycle BIT = 0;
-        ;WITH _phys_anc AS (
-            SELECT
-                i.[ID] AS StartID,
-                i.[ParentID] AS AncID,
-                CONVERT(NVARCHAR(MAX), LOWER(CONVERT(NVARCHAR(36), i.[ID]))) AS VisitedPath
-            FROM inserted AS i
-            WHERE i.[ParentID] IS NOT NULL
-              AND (
-                  NOT EXISTS (SELECT 1 FROM deleted AS d WHERE d.[ID] = i.[ID])
-                  OR EXISTS (
-                      SELECT 1 FROM deleted AS d
-                      WHERE d.[ID] = i.[ID]
-                        AND (d.[ParentID] <> i.[ParentID] OR d.[ParentID] IS NULL)
-                  )
-              )
-            UNION ALL
-            SELECT
-                p.StartID,
-                t.[ParentID] AS AncID,
-                p.VisitedPath + N',' + LOWER(CONVERT(NVARCHAR(36), p.AncID))
-            FROM _phys_anc AS p
-            INNER JOIN [${flyway:defaultSchema}].[Space] AS t ON t.[ID] = p.AncID
-            WHERE t.[ParentID] IS NOT NULL
-              AND p.AncID <> p.StartID
-              AND CHARINDEX(LOWER(CONVERT(NVARCHAR(36), p.AncID)), p.VisitedPath) = 0
-        )
-        SELECT @HasPhysicalCycle = CASE WHEN EXISTS (SELECT 1 FROM _phys_anc WHERE AncID = StartID) THEN 1 ELSE 0 END
-        OPTION (MAXRECURSION 0);
-        IF @HasPhysicalCycle = 1
-            THROW 50001, N'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): target parent is within subtree.', 1;
-    END;
-
-    IF @IsUpdate = 1
-    BEGIN
-        IF NOT EXISTS (
-            SELECT 1
-            FROM inserted AS i
-            INNER JOIN deleted AS d ON i.[ID] = d.[ID]
-            CROSS APPLY (
-                SELECT
-                    CASE WHEN i.[InheritsMembership] = 1 THEN i.[ParentID] ELSE NULL END AS NewEff,
-                    CASE WHEN d.[InheritsMembership] = 1 THEN d.[ParentID] ELSE NULL END AS OldEff
-            ) AS eff
-            WHERE eff.NewEff <> eff.OldEff
-               OR (eff.NewEff IS NULL AND eff.OldEff IS NOT NULL)
-               OR (eff.NewEff IS NOT NULL AND eff.OldEff IS NULL)
-        )
-            RETURN;
-    END;
-
-    DECLARE @DeletedIds TABLE (ID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
-    DECLARE @InsertedIds TABLE (ID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, NewParentID UNIQUEIDENTIFIER NULL);
-    DECLARE @MovedIds TABLE (ID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, NewParentID UNIQUEIDENTIFIER NULL);
-    DECLARE @Reattach TABLE (ChildID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, NewParentID UNIQUEIDENTIFIER NOT NULL);
-
-    INSERT INTO @DeletedIds (ID)
-    SELECT d.[ID] FROM deleted AS d
-    WHERE NOT EXISTS (SELECT 1 FROM inserted AS i WHERE i.[ID] = d.[ID]);
-
-    INSERT INTO @InsertedIds (ID, NewParentID)
-    SELECT i.[ID], CASE WHEN i.[InheritsMembership] = 1 THEN i.[ParentID] ELSE NULL END
-    FROM inserted AS i
-    WHERE NOT EXISTS (SELECT 1 FROM deleted AS d WHERE d.[ID] = i.[ID]);
-
-    INSERT INTO @MovedIds (ID, NewParentID)
-    SELECT i.[ID], eff.NewEff
+    DECLARE @MovedIds TABLE (ID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
+    INSERT INTO @MovedIds (ID)
+    SELECT i.[ID]
     FROM inserted AS i
     INNER JOIN deleted AS d ON i.[ID] = d.[ID]
     CROSS APPLY (
@@ -650,162 +565,21 @@ BEGIN
        OR (eff.NewEff IS NULL AND eff.OldEff IS NOT NULL)
        OR (eff.NewEff IS NOT NULL AND eff.OldEff IS NULL);
 
-    INSERT INTO @Reattach (ChildID, NewParentID)
-    SELECT [ID], [NewParentID] FROM @InsertedIds WHERE [NewParentID] IS NOT NULL
-    UNION ALL
-    SELECT [ID], [NewParentID] FROM @MovedIds WHERE [NewParentID] IS NOT NULL;
+    IF NOT EXISTS (SELECT 1 FROM @MovedIds)
+        RETURN;
 
-    IF EXISTS (SELECT 1 FROM @Reattach WHERE ChildID = NewParentID)
-        THROW 50001, N'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): a record cannot be its own ancestor.', 1;
-
-    IF EXISTS (SELECT 1 FROM @DeletedIds)
-    BEGIN
-        DELETE rhc
-        FROM [${mjSchema}].[RecordHierarchyClosure] AS rhc
-        WHERE rhc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-          AND rhc.[InheritanceScope] = N'Membership'
-          AND (
-              EXISTS (SELECT 1 FROM @DeletedIds AS del WHERE del.ID = rhc.[AncestorUUID])
-              OR EXISTS (SELECT 1 FROM @DeletedIds AS del WHERE del.ID = rhc.[DescendantUUID])
-          );
-    END;
-
-    IF EXISTS (SELECT 1 FROM @MovedIds)
-    BEGIN
-        DELETE rhc
-        FROM [${mjSchema}].[RecordHierarchyClosure] AS rhc
-        WHERE rhc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-          AND rhc.[InheritanceScope] = N'Membership'
-          AND rhc.[Depth] > 0
-          AND EXISTS (
-              SELECT 1
-              FROM @MovedIds AS m
-              INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS up
-                  ON up.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-                 AND up.[InheritanceScope] = N'Membership'
-                 AND up.[DescendantUUID] = m.ID
-                 AND up.[AncestorUUID] = rhc.[AncestorUUID]
-                 AND up.[Depth] > 0
-              INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS dn
-                  ON dn.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-                 AND dn.[InheritanceScope] = N'Membership'
-                 AND dn.[AncestorUUID] = m.ID
-                 AND dn.[DescendantUUID] = rhc.[DescendantUUID]
-          );
-    END;
-
-    IF EXISTS (SELECT 1 FROM @InsertedIds)
-    BEGIN
-        INSERT INTO [${mjSchema}].[RecordHierarchyClosure]
-            ([EntityID], [AncestorUUID], [DescendantUUID], [AncestorKey], [DescendantKey], [Depth], [InheritanceScope])
-        SELECT
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            ins.ID,
-            ins.ID,
-            LOWER(CONVERT(NVARCHAR(36), ins.ID)),
-            LOWER(CONVERT(NVARCHAR(36), ins.ID)),
-            0,
-            N'Membership'
-        FROM @InsertedIds AS ins
-        WHERE NOT EXISTS (
-            SELECT 1 FROM [${mjSchema}].[RecordHierarchyClosure] AS ex
-            WHERE ex.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-              AND ex.[InheritanceScope] = N'Membership'
-              AND ex.[AncestorKey] = LOWER(CONVERT(NVARCHAR(36), ins.ID))
-              AND ex.[DescendantKey] = LOWER(CONVERT(NVARCHAR(36), ins.ID))
-        );
-    END;
-
-    DECLARE @Wave TABLE (ChildID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY, NewParentID UNIQUEIDENTIFIER NOT NULL);
-
-    WHILE EXISTS (SELECT 1 FROM @Reattach)
-    BEGIN
-        DELETE FROM @Wave;
-
-        INSERT INTO @Wave (ChildID, NewParentID)
-        SELECT r.ChildID, r.NewParentID
-        FROM @Reattach AS r
-        WHERE NOT EXISTS (SELECT 1 FROM @Reattach AS r2 WHERE r2.ChildID = r.NewParentID);
-
-        IF NOT EXISTS (SELECT 1 FROM @Wave)
-            THROW 50001, N'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): cyclic parent chain.', 1;
-
-        IF EXISTS (
-            SELECT 1
-            FROM @Wave AS w
-            INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS ex
-                ON ex.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-               AND ex.[InheritanceScope] = N'Membership'
-               AND ex.[AncestorUUID] = w.ChildID
-               AND ex.[DescendantUUID] = w.NewParentID
-        )
-            THROW 50001, N'Hierarchy cycle detected in MJ_BizApps_Collaboration: Spaces (ParentID): target parent is within subtree.', 1;
-
-        IF EXISTS (
-            SELECT 1
-            FROM @Wave AS w
-            INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS anc
-                ON anc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-               AND anc.[InheritanceScope] = N'Membership'
-               AND anc.[DescendantUUID] = w.NewParentID
-            INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS dsc
-                ON dsc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-               AND dsc.[InheritanceScope] = N'Membership'
-               AND dsc.[AncestorUUID] = w.ChildID
-            WHERE anc.[Depth] + 1 + dsc.[Depth] > 32
-        )
-            THROW 50001, N'Hierarchy maximum depth (32) exceeded in MJ_BizApps_Collaboration: Spaces (ParentID).', 1;
-
-        INSERT INTO [${mjSchema}].[RecordHierarchyClosure]
-            ([EntityID], [AncestorUUID], [DescendantUUID], [AncestorKey], [DescendantKey], [Depth], [InheritanceScope])
-        SELECT
-            '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB',
-            anc.[AncestorUUID],
-            dsc.[DescendantUUID],
-            anc.[AncestorKey],
-            dsc.[DescendantKey],
-            MIN(anc.[Depth] + 1 + dsc.[Depth]),
-            N'Membership'
-        FROM @Wave AS w
-        INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS anc
-            ON anc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-           AND anc.[InheritanceScope] = N'Membership'
-           AND anc.[DescendantUUID] = w.NewParentID
-        INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS dsc
-            ON dsc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-           AND dsc.[InheritanceScope] = N'Membership'
-           AND dsc.[AncestorUUID] = w.ChildID
-        WHERE NOT EXISTS (
-            SELECT 1 FROM [${mjSchema}].[RecordHierarchyClosure] AS ex
-            WHERE ex.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
-              AND ex.[InheritanceScope] = N'Membership'
-              AND ex.[AncestorKey] = anc.[AncestorKey]
-              AND ex.[DescendantKey] = dsc.[DescendantKey]
-        )
-        GROUP BY anc.[AncestorUUID], dsc.[DescendantUUID], anc.[AncestorKey], dsc.[DescendantKey];
-
-        DELETE r FROM @Reattach AS r INNER JOIN @Wave AS w ON w.ChildID = r.ChildID;
-    END;
-
-    -- Reconcile Direct SpaceChat + MJ: Conversations User grants for affected spaces and their descendants
     DECLARE @ReconcileSpaces TABLE (SpaceID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
     INSERT INTO @ReconcileSpaces (SpaceID)
     SELECT DISTINCT s.SpaceID
     FROM (
-        SELECT [ID] AS SpaceID FROM @InsertedIds
-        UNION ALL
         SELECT [ID] AS SpaceID FROM @MovedIds
         UNION ALL
         SELECT rhc.[DescendantUUID] AS SpaceID
-        FROM (
-            SELECT [ID] AS AncestorID FROM @InsertedIds
-            UNION ALL
-            SELECT [ID] AS AncestorID FROM @MovedIds
-        ) AS base
+        FROM @MovedIds AS m
         INNER JOIN [${mjSchema}].[RecordHierarchyClosure] AS rhc
             ON rhc.[EntityID] = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
            AND rhc.[InheritanceScope] = N'Membership'
-           AND rhc.[AncestorUUID] = base.AncestorID
+           AND rhc.[AncestorUUID] = m.[ID]
     ) AS s;
 
     DECLARE @HierarchyDirectChats TABLE (
@@ -904,6 +678,12 @@ BEGIN
           );
     END;
 END;
+GO
+
+EXEC sp_settriggerorder
+    @triggername = N'[${flyway:defaultSchema}].[trgSpace_Z_ReconcileDirectChatsOnHierarchy]',
+    @order = N'Last',
+    @stmttype = N'UPDATE';
 GO
 
 
