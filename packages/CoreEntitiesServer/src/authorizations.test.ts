@@ -38,6 +38,7 @@ function createMockAuthorizations(grants: {
     administerAllowedRoles?: string[];
     issueInviteLinksAllowedRoles?: string[];
     everyOrganizationAllowedRoles?: string[];
+    accessEverySpaceAllowedRoles?: string[];
 }) {
     const root = new AuthorizationInfo();
     root.ID = ROOT_AUTH_ID;
@@ -102,7 +103,16 @@ function createMockAuthorizations(grants: {
         value: (user: UserInfo) => user?.UserRoles?.some(r => r.Role && (grants.everyOrganizationAllowedRoles ?? []).includes(r.Role)) ?? false,
     });
 
-    return [root, typesAuth, spacesAuth, lifecycleAuth, administerAuth, issueLinksAuth, everyOrganizationAuth];
+    const accessEverySpaceAuth = new AuthorizationInfo();
+    accessEverySpaceAuth.ID = 'DCC5261D-7200-47DC-B19B-E51D42D20A4D';
+    accessEverySpaceAuth.Name = 'Access Every Space';
+    accessEverySpaceAuth.ParentID = ROOT_AUTH_ID;
+    accessEverySpaceAuth.IsActive = true;
+    Object.defineProperty(accessEverySpaceAuth, 'UserCanExecute', {
+        value: (user: UserInfo) => user?.UserRoles?.some(r => r.Role && (grants.accessEverySpaceAllowedRoles ?? []).includes(r.Role)) ?? false,
+    });
+
+    return [root, typesAuth, spacesAuth, lifecycleAuth, administerAuth, issueLinksAuth, everyOrganizationAuth, accessEverySpaceAuth];
 }
 
 function createMockProvider(options: {
@@ -288,6 +298,23 @@ describe("the 'Administer Spaces' authorization", () => {
         assert.equal(engine.UserMayAdministerEveryOrganization(withRoles('UI'), shipped), false, "a UI user administers spaces, not every organization's");
         assert.equal(engine.UserMayAdministerEveryOrganization(withRoles('Developer'), shipped), true);
         assert.equal(engine.UserMayAdministerEveryOrganization(withRoles('Developer'), createMockProvider({ authorizations: [] })), false);
+    });
+
+    it("does not carry 'Access Every Space': Developer holds it by its own grant, UI does not, and missing refuses", () => {
+        const engine = CollaborationEngine.Instance;
+        const shipped = createMockProvider({
+            authorizations: createMockAuthorizations({
+                typesAllowedRoles: [],
+                spacesAllowedRoles: [],
+                administerAllowedRoles: ['UI', 'Developer', 'Integration'],
+                accessEverySpaceAllowedRoles: ['Developer'],
+            }),
+        });
+        assert.equal(engine.UserMayAdministerSpaces(withRoles('UI'), shipped), true);
+        assert.equal(engine.UserMayAccessEverySpace(withRoles('UI'), shipped), false);
+        assert.equal(engine.UserMayAccessEverySpace(withRoles('Space Participant'), shipped), false);
+        assert.equal(engine.UserMayAccessEverySpace(withRoles('Developer'), shipped), true);
+        assert.equal(engine.UserMayAccessEverySpace(withRoles('Developer'), createMockProvider({ authorizations: [] })), false);
     });
 
     it('evaluates Issue Space Invite Links and staff authorizations by grant rather than role name', () => {

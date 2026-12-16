@@ -54,6 +54,7 @@ import {
     parseDigestTargetMetadata,
     type ParsedNoticeTimestamp,
     parseNoticeTimestamp,
+    sameOrganization,
     sortNoticeEventsByCompositeKeyset,
     SPACE_CHATS_ENTITY_ID,
     type SpaceDigestCadence,
@@ -221,6 +222,7 @@ interface SimpleSpaceRow {
     ID: string;
     Name?: string | null;
     ParentID: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID: string;
     OwnerID: string;
     InheritsMembership: boolean;
@@ -600,7 +602,7 @@ function canCallerRunMultiRecipientDigests(
     actingUser: UserInfo,
     provider: IMetadataProvider,
 ): boolean {
-    if (actingUser.Type?.trim() === 'Owner') {
+    if ((actingUser.Type ?? '').trim().toLowerCase() === 'owner') {
         return true;
     }
     const auths = provider?.Authorizations ?? [];
@@ -608,15 +610,18 @@ function canCallerRunMultiRecipientDigests(
     if (!root) {
         return false;
     }
-    const adminAuth = auths.find(
-        (a) =>
-            (a.Name ?? '').trim().toLowerCase() === 'administer spaces' &&
-            normalizeNoticeUuid(a.ParentID) === normalizeNoticeUuid(root.ID),
-    );
-    if (!adminAuth) {
-        return false;
+    const evaluator = new AuthorizationEvaluator();
+    for (const authName of ['access every space', 'administer spaces of every organization']) {
+        const auth = auths.find(
+            (a) =>
+                (a.Name ?? '').trim().toLowerCase() === authName &&
+                normalizeNoticeUuid(a.ParentID) === normalizeNoticeUuid(root.ID),
+        );
+        if (auth && evaluator.UserCanExecuteWithAncestors(auth, actingUser, auths)) {
+            return true;
+        }
     }
-    return new AuthorizationEvaluator().UserCanExecuteWithAncestors(adminAuth, actingUser, auths);
+    return false;
 }
 
 async function resolveScopedSpacesAndAncestors(
@@ -643,7 +648,7 @@ async function resolveScopedSpacesAndAncestors(
             {
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+                Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
             },
             readUser,
         );
@@ -672,7 +677,7 @@ async function resolveScopedSpacesAndAncestors(
                     {
                         EntityName: SPACES_ENTITY,
                         ExtraFilter: `${buildBatchedInFilter('ParentID', batch, dialect)} AND ${buildBooleanEqualsFilter('InheritsMembership', true, dialect)}`,
-                        Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+                        Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
                     },
                     readUser,
                 );
@@ -682,7 +687,9 @@ async function resolveScopedSpacesAndAncestors(
                 }
                 for (const child of res.rows) {
                     const cid = normalizeNoticeUuid(child.ID);
-                    if (cid) {
+                    const pid = normalizeNoticeUuid(child.ParentID);
+                    const parentSpace = pid ? spaceById.get(pid) : undefined;
+                    if (cid && (!parentSpace || sameOrganization(parentSpace.OrganizationID, child.OrganizationID))) {
                         spaceById.set(cid, child);
                         scopedSeedSet.add(cid);
                         if (!visitedDown.has(cid)) {
@@ -719,7 +726,7 @@ async function resolveScopedSpacesAndAncestors(
                 {
                     EntityName: SPACES_ENTITY,
                     ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                    Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+                    Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
                 },
                 readUser,
             );
@@ -778,9 +785,11 @@ function buildAncestorIdsBySpace(spaceById: ReadonlyMap<string, SimpleSpaceRow>)
         while (cursor?.InheritsMembership && cursor.ParentID) {
             const pid = normalizeNoticeUuid(cursor.ParentID);
             if (!pid || seen.has(pid)) break;
+            const parent = spaceById.get(pid);
+            if (parent && !sameOrganization(cursor.OrganizationID, parent.OrganizationID)) break;
             seen.add(pid);
             ancestors.push(pid);
-            cursor = spaceById.get(pid);
+            cursor = parent;
         }
         ancestorsBySpace.set(spaceId, ancestors);
     }
@@ -1186,7 +1195,7 @@ export async function runRunScopedSpaceDigests(
     if (targetsOtherUsers && !canCallerRunMultiRecipientDigests(actingUser, provider)) {
         throw new RemoteOperationError(
             'FORBIDDEN',
-            'Only Owners or callers with Administer Spaces authorization may run digests for other members.',
+            'Only Owners or callers with Access Every Space or Administer Spaces of Every Organization authorization may run digests for other members.',
         );
     }
 
@@ -1717,7 +1726,9 @@ export async function runRunScopedSpaceDigests(
 
                 if (!cursor.InheritsMembership || !cursor.ParentID) break;
                 const parentId = normalizeNoticeUuid(cursor.ParentID);
-                cursor = parentId ? spaceById.get(parentId) : undefined;
+                const parent = parentId ? spaceById.get(parentId) : undefined;
+                if (!parent || !sameOrganization(cursor.OrganizationID, parent.OrganizationID)) break;
+                cursor = parent;
             }
 
             if (!hasReach) continue;
@@ -2053,7 +2064,10 @@ export async function runPreviewScopedSpaceDigest(
         throw new RemoteOperationError('VALIDATION_ERROR', 'TargetUserID must be a valid UUID.');
     }
     if (targetUserId !== auth.userId && !canCallerRunMultiRecipientDigests(actingUser, provider)) {
-        throw new RemoteOperationError('FORBIDDEN', 'Cannot preview another member digest without Administer Spaces authorization.');
+        throw new RemoteOperationError(
+            'FORBIDDEN',
+            'Cannot preview another member digest without Owner, Access Every Space, or Administer Spaces of Every Organization authorization.',
+        );
     }
 
     const res = await runRunScopedSpaceDigests(

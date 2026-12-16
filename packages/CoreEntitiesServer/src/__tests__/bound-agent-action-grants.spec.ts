@@ -644,4 +644,25 @@ describe('CX-3: bound-agent-action-grants.spec.ts', () => {
         assert.equal(resolved.boundActionParams[BOUND_ACTION_ID]['SpaceID'], ROOT_SPACE_ID);
         assert.equal(resolved.boundActionParams[BOUND_ACTION_ID]['AccountID'], ANCHOR_RECORD_ID);
     });
+
+    it('refuses an unseated caller holding Administer Spaces when invoking a bound action', async () => {
+        const { provider } = createBoundGrantMockProvider();
+        const unseatedUiUser = makeUser('11111111-1111-4111-8111-111111111999', 'UnseatedUI');
+        const prevAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces;
+        CollaborationEngine.Instance.UserMayAdministerSpaces = () => true;
+        try {
+            const res = await CollaborationBoundActionGrantRegistry.Instance.InvokeBoundAction({
+                provider,
+                callerUser: unseatedUiUser,
+                spaceId: ROOT_SPACE_ID,
+                audience: 'Team',
+                actionIdOrName: BOUND_ACTION_ID,
+                callerArgs: { UserNote: 'Unauthorized' },
+            });
+            assert.equal(res.Success, false);
+            assert.equal(res.ResultCode, 'UNAUTHORIZED');
+        } finally {
+            CollaborationEngine.Instance.UserMayAdministerSpaces = prevAdmin;
+        }
+    });
 });

@@ -28,9 +28,11 @@ import {
     getSpaceDoc,
     listSpaceDocs,
     LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    promoteSpaceDocToShared,
     promoteSpaceNoteToDoc,
     SpaceDocMetadataCache,
     turnSpaceNoteIntoDocument,
+    updateSpaceDoc,
 } from '../../dist/index.js';
 import { seedAppSettings } from '../app-settings.test-support.ts';
 
@@ -864,5 +866,88 @@ describe('promoteSpaceNoteToDoc — native MJ: Artifacts Markdown Document promo
             assert.equal(fetched.data.delegateRecordId, second.data.spaceItemId);
         }
         assert.ok(harness.runViewsBatches.includes(2), `Expected batched RunViews of size 2, observed: ${harness.runViewsBatches.join(', ')}`);
+    });
+
+    it('refuses unseated callers holding Administer Spaces across doc listing, reading, editing, promotion, note promotion, and delegate checks', async () => {
+        const harness = createSpaceNoteDocMockProvider();
+        const teamUser = makeUser(TEAM_MEMBER_ID, 'TeamMember');
+        const unseatedAdmin = makeUser(ADMIN_ID, 'UnseatedUIAdmin');
+
+        const created = await createSpaceDoc({
+            provider: harness.provider,
+            callerUser: teamUser,
+            spaceId: SPACE_ID,
+            title: 'Team-Only Playbook',
+            content: 'Confidential internal strategy.',
+            band: 'Team',
+        });
+        assert.equal(created.ok, true);
+        if (!created.ok) return;
+
+        // Unseated caller with UserMayAdministerSpaces === true is refused every doc operation
+        const listed = await listSpaceDocs({ provider: harness.provider, callerUser: unseatedAdmin, spaceId: SPACE_ID });
+        assert.equal(listed.ok, false);
+        if (!listed.ok) assert.equal(listed.code, 'UNAUTHORIZED');
+
+        const fetched = await getSpaceDoc({
+            provider: harness.provider,
+            callerUser: unseatedAdmin,
+            spaceId: SPACE_ID,
+            spaceItemId: created.data.spaceItemId,
+        });
+        assert.equal(fetched.ok, false);
+        if (!fetched.ok) assert.equal(fetched.code, 'UNAUTHORIZED');
+
+        const createDenied = await createSpaceDoc({
+            provider: harness.provider,
+            callerUser: unseatedAdmin,
+            spaceId: SPACE_ID,
+            title: 'Injected Doc',
+            content: 'Should not create.',
+            band: 'Team',
+        });
+        assert.equal(createDenied.ok, false);
+        if (!createDenied.ok) assert.equal(createDenied.code, 'UNAUTHORIZED');
+
+        const updateDenied = await updateSpaceDoc({
+            provider: harness.provider,
+            callerUser: unseatedAdmin,
+            spaceId: SPACE_ID,
+            spaceItemId: created.data.spaceItemId,
+            content: 'Tampered content',
+        });
+        assert.equal(updateDenied.ok, false);
+        if (!updateDenied.ok) assert.equal(updateDenied.code, 'UNAUTHORIZED');
+
+        const promoteDenied = await promoteSpaceDocToShared({
+            provider: harness.provider,
+            callerUser: unseatedAdmin,
+            spaceId: SPACE_ID,
+            spaceItemId: created.data.spaceItemId,
+        });
+        assert.equal(promoteDenied.ok, false);
+        if (!promoteDenied.ok) assert.equal(promoteDenied.code, 'UNAUTHORIZED');
+
+        const notePromoteDenied = await promoteSpaceNoteToDoc({
+            provider: harness.provider,
+            callerUser: unseatedAdmin,
+            noteId: TEAM_NOTE_ID,
+        });
+        assert.equal(notePromoteDenied.ok, false);
+        if (!notePromoteDenied.ok) assert.equal(notePromoteDenied.code, 'UNAUTHORIZED');
+
+        const delegate = new CollaborationSpaceItemArtifactPermissionDelegate();
+        const delegateCtx: ArtifactDelegateContext = {
+            Provider: harness.provider,
+            DelegateEntityID: ENTITY_IDS['MJ_BizApps_Collaboration: Space Items'],
+            DelegateRecordID: created.data.spaceItemId,
+            ArtifactID: created.data.artifactId,
+            ArtifactOwnerUserID: created.data.authorUserId,
+            DelegateEntityName: 'MJ_BizApps_Collaboration: Space Items',
+        };
+        assert.equal(await delegate.CanRead(delegateCtx, unseatedAdmin), 'Deny');
+        assert.equal(await delegate.CanEdit(delegateCtx, unseatedAdmin), 'Deny');
+        assert.equal(await delegate.CanDelete(delegateCtx, unseatedAdmin), 'Deny');
+        assert.equal(await delegate.CanShare(delegateCtx, unseatedAdmin), 'Deny');
     });
 });

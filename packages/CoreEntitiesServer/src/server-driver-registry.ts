@@ -14,7 +14,7 @@ import { loadSpaceConfiguration } from './space-configuration.js';
 import { asMetadata } from './uuid.js';
 
 /** The columns of a space the configuration loader reads off the row in hand. */
-export interface SpaceForConfiguration { ID: string; ParentID?: string | null; SpaceTypeID?: string | null; Configuration?: string | null }
+export interface SpaceForConfiguration { ID: string; ParentID?: string | null; OrganizationID?: string | null; SpaceTypeID?: string | null; Configuration?: string | null }
 
 export class ServerDriverRegistry extends BaseSingleton<ServerDriverRegistry> {
     private drivers = new Map<string, BaseSpaceTypeServerDriver>();
@@ -105,7 +105,13 @@ export class ServerDriverRegistry extends BaseSingleton<ServerDriverRegistry> {
      * standing as the leaf, so a save sees the configuration as it is about to write it. Throws when the chain cannot be resolved.
      */
     public async ConfigurationFor(space: SpaceForConfiguration, provider: IMetadataProvider | IEntityDataProvider): Promise<EffectiveSpaceConfiguration> {
-        const leaf = { ID: space.ID, ParentID: space.ParentID ?? null, SpaceTypeID: space.SpaceTypeID ?? null, Configuration: space.Configuration ?? null };
+        const leaf = {
+            ID: space.ID,
+            ParentID: space.ParentID ?? null,
+            ...(space.OrganizationID !== undefined ? { OrganizationID: space.OrganizationID } : {}),
+            SpaceTypeID: space.SpaceTypeID ?? null,
+            Configuration: space.Configuration ?? null,
+        };
         return (await loadSpaceConfiguration(provider as unknown as IMetadataProvider, space.ID, { leaf })).configuration;
     }
 }

@@ -212,6 +212,33 @@ describe('The staff-only promise and the anchors a retype carries (items 157 and
         assert.equal(await spaceSeatsParticipants(rv(), system, CHILD_SPACE), true, 'Discovery inherits Northwind\'s roster');
         assert.equal(await spaceSeatsParticipants(rv(), system, OTHER_SPACE), false, 'Harbor seats nobody who cannot see Team');
         assert.equal(await spaceSeatsParticipants(rv(), system, CLOSED_SPACE), false, 'an owner seat alone is staff');
+
+        // An inheriting child whose OrganizationID differs from its parent does not inherit the parent's participant seat
+        const orgA = 'AAAAAAAA-AAAA-4AAA-8AAA-000000000001';
+        const orgB = 'AAAAAAAA-AAAA-4AAA-8AAA-000000000002';
+        const childCrossOrg = 'C1000001-0000-4000-8000-000000000099';
+        const base = fakeProvider() as unknown as {
+            RunView: (params: { EntityName: string; ExtraFilter?: string }) => Promise<{ Success: boolean; Results: unknown[] }>;
+        };
+        const crossOrgProvider = {
+            ...base,
+            async RunView(params: { EntityName: string; ExtraFilter?: string }) {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Spaces') {
+                    if (params.ExtraFilter?.includes(childCrossOrg)) {
+                        return { Success: true, Results: [{ ID: childCrossOrg, ParentID: SPACE, InheritsMembership: true, OrganizationID: orgB }] };
+                    }
+                    if (params.ExtraFilter?.includes(SPACE)) {
+                        return { Success: true, Results: [{ ID: SPACE, ParentID: null, InheritsMembership: false, OrganizationID: orgA }] };
+                    }
+                }
+                return base.RunView(params);
+            },
+        };
+        assert.equal(
+            await spaceSeatsParticipants(new RunView(crossOrgProvider as never), system, childCrossOrg),
+            false,
+            'a cross-organization parent participant seat does not cross into the child space',
+        );
     });
 
     it("names the space of the new type that already holds the retyped space's primary anchor", async () => {
@@ -270,6 +297,33 @@ describe('Space Anchors: the records a space is about', () => {
         assert.equal((await validate(row)).Success, true);
         assert.equal((row as unknown as Row)['Role'], 'primary');
     });
+
+    it('requires an owner seat for Administer Spaces callers and allows Access Every Space without a seat', async () => {
+        const engine = CollaborationEngine.Instance;
+        const prevAdmin = engine.UserMayAdministerSpaces;
+        const prevEvery = engine.UserMayAccessEverySpace;
+        rights.configureSpaces = false;
+        try {
+            engine.UserMayAdministerSpaces = () => true;
+            engine.UserMayAccessEverySpace = () => false;
+
+            // Seated owner (ada on SPACE) is allowed
+            assert.equal((await validate(anchor(ada, { IsPrimary: false, Role: 'ref' }))).Success, true);
+            // Unseated caller (bea on SPACE) is refused even with Administer Spaces
+            assert.match(errorOn(await validate(anchor(bea, { IsPrimary: false, Role: 'ref' })), 'SpaceID'), /Configure Spaces/);
+            // Non-owner seated caller (guest on SPACE) is refused even with Administer Spaces
+            assert.match(errorOn(await validate(anchor(guest, { IsPrimary: false, Role: 'ref' })), 'SpaceID'), /Configure Spaces/);
+
+            // Caller with Access Every Space is allowed without a seat
+            engine.UserMayAdministerSpaces = () => false;
+            engine.UserMayAccessEverySpace = () => true;
+            assert.equal((await validate(anchor(bea, { IsPrimary: false, Role: 'ref' }))).Success, true);
+        } finally {
+            engine.UserMayAdministerSpaces = prevAdmin;
+            engine.UserMayAccessEverySpace = prevEvery;
+            rights.configureSpaces = true;
+        }
+    });
 });
 
 describe('Space Grants: what the app, a type or a space offers', () => {
@@ -325,6 +379,33 @@ describe('Space Grants: what the app, a type or a space offers', () => {
         }
         assert.equal((await validate(grant(ada, { SpaceID: null, SpaceTypeID: TYPE }))).Success, true);
     });
+
+    it('requires an owner seat for Administer Spaces callers on space grants and allows Access Every Space without a seat', async () => {
+        const engine = CollaborationEngine.Instance;
+        const prevAdmin = engine.UserMayAdministerSpaces;
+        const prevEvery = engine.UserMayAccessEverySpace;
+        rights.configureSpaces = false;
+        try {
+            engine.UserMayAdministerSpaces = () => true;
+            engine.UserMayAccessEverySpace = () => false;
+
+            // Seated owner (ada on SPACE) is allowed
+            assert.equal((await validate(grant(ada))).Success, true);
+            // Unseated caller (bea on SPACE) is refused even with Administer Spaces
+            assert.match(errorOn(await validate(grant(bea)), 'SpaceID'), /Configure Spaces/);
+            // Non-owner seated caller (guest on SPACE) is refused even with Administer Spaces
+            assert.match(errorOn(await validate(grant(guest)), 'SpaceID'), /Configure Spaces/);
+
+            // Caller with Access Every Space is allowed without a seat
+            engine.UserMayAdministerSpaces = () => false;
+            engine.UserMayAccessEverySpace = () => true;
+            assert.equal((await validate(grant(bea))).Success, true);
+        } finally {
+            engine.UserMayAdministerSpaces = prevAdmin;
+            engine.UserMayAccessEverySpace = prevEvery;
+            rights.configureSpaces = true;
+        }
+    });
 });
 
 describe('Space Notes: light notes in the space', () => {
@@ -365,6 +446,30 @@ describe('Space Notes: light notes in the space', () => {
         assert.match(errorOn(await validate(beaPromotes), 'SpaceID'), /does not reach/);
         const notMine = note(bea, { ID: NOTE_1, AuthorUserID: ADA });
         assert.equal(await SpaceNoteEntityServer.prototype.Delete.call(notMine), false);
+    });
+
+    it('refuses Team-note promotion and non-author note deletion without Access Every Space', async () => {
+        const engine = CollaborationEngine.Instance;
+        const prevAdmin = engine.UserMayAdministerSpaces;
+        const prevEvery = engine.UserMayAccessEverySpace;
+        try {
+            engine.UserMayAdministerSpaces = () => true;
+            engine.UserMayAccessEverySpace = () => false;
+
+            const guestPromotes = note(guest, { ID: NOTE_1, AuthorUserID: ADA, Band: 'Shared' }, { saved: true, old: { Band: 'Team' }, dirty: ['Band'] });
+            assert.match(errorOn(await validate(guestPromotes), 'Band'), /can't promote a Team note/);
+
+            const nonAuthorDelete = note(bea, { ID: NOTE_1, AuthorUserID: ADA });
+            assert.equal(await SpaceNoteEntityServer.prototype.Delete.call(nonAuthorDelete), false);
+
+            engine.UserMayAdministerSpaces = () => false;
+            engine.UserMayAccessEverySpace = () => true;
+            const privilegedPromotes = note(bea, { ID: NOTE_1, AuthorUserID: ADA, Band: 'Shared' }, { saved: true, old: { Band: 'Team' }, dirty: ['Band'] });
+            assert.equal((await validate(privilegedPromotes)).Success, true);
+        } finally {
+            engine.UserMayAdministerSpaces = prevAdmin;
+            engine.UserMayAccessEverySpace = prevEvery;
+        }
     });
 });
 

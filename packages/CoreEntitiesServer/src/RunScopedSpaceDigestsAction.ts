@@ -83,12 +83,13 @@ export class RunScopedSpaceDigestsAction extends BaseAction {
         const userType = (params.ContextUser.Type ?? '').trim().toLowerCase();
         const isSpaceAdmin =
             userType === 'owner' ||
-            CollaborationEngine.Instance.UserMayAdministerSpaces(params.ContextUser, provider);
+            CollaborationEngine.Instance.UserMayAccessEverySpace(params.ContextUser, provider) ||
+            CollaborationEngine.Instance.UserMayAdministerEveryOrganization(params.ContextUser, provider);
         if (!isSpaceAdmin) {
             return {
                 Success: false,
                 ResultCode: 'UNAUTHORIZED',
-                Message: 'Run scoped space digests requires an Owner or Administer Spaces caller.',
+                Message: 'Run scoped space digests requires an Owner, Access Every Space, or Administer Spaces of Every Organization caller.',
             };
         }
 

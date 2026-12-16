@@ -448,15 +448,15 @@ export class CollaborationBoundActionGrantRegistry extends BaseSingleton<Collabo
             return { Success: false, ResultCode: 'FAILED', Message: 'Invocation refused: space is read-only or closed.' };
         }
 
-        const administers = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+        const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
         const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
-        if (!reach && !administers) {
+        if (!reach && !hasEverySpaceAccess) {
             return { Success: false, ResultCode: 'UNAUTHORIZED', Message: 'Invocation refused: caller does not reach this space.' };
         }
-        if (!administers && !reach?.role.canContribute) {
+        if (!hasEverySpaceAccess && !reach?.role.canContribute) {
             return { Success: false, ResultCode: 'UNAUTHORIZED', Message: 'Invocation refused: caller role cannot contribute in this space.' };
         }
-        if (params.audience === 'Team' && !administers && !reach?.role.canSeeTeamBand) {
+        if (params.audience === 'Team' && !hasEverySpaceAccess && !reach?.role.canSeeTeamBand) {
             return { Success: false, ResultCode: 'UNAUTHORIZED', Message: 'Invocation refused: caller lacks Team-band clearance.' };
         }
 

@@ -17,6 +17,7 @@ import {
     type GrantRowInput,
     isGrantKind,
     ResolveSpaceConfiguration,
+    sameOrganization,
     type SpaceLevelInput,
     ValidateCollaborationSettings,
 } from '@mj-biz-apps/collaboration-core';
@@ -33,6 +34,7 @@ const GRANT_FIELDS = ['ID', 'SpaceID', 'SpaceTypeID', 'Kind', 'Mode', 'TargetEnt
 export interface SpaceChainRow {
     ID: string;
     ParentID: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID: string | null;
     Configuration: string | null;
 }
@@ -100,13 +102,16 @@ async function readChain(rv: RunView, system: UserInfo | undefined, startId: str
         const read = await rv.RunView<SpaceChainRow>({
             EntityName: SPACES,
             ExtraFilter: `ID = '${id}'`,
-            Fields: ['ID', 'ParentID', 'SpaceTypeID', 'Configuration'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'Configuration'],
             ResultType: 'simple',
             MaxRows: 1,
         }, system);
         if (!read.Success) refuse(`space ${id} could not be read: ${read.ErrorMessage ?? 'unknown error'}`);
         const row = read.Results?.[0];
         if (!row) refuse(`space ${id} was not found.`);
+        if (chain.length > 0 && !sameOrganization(chain[chain.length - 1].OrganizationID, row.OrganizationID)) {
+            break;
+        }
         chain.push(row);
         currentId = row.ParentID;
     }

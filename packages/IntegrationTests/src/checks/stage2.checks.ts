@@ -119,6 +119,16 @@ const checks: NamedCheck[] = [
             bare.OwnerID = nico.ID;
             Assert(await bare.Save() && !!bare.ID, `Nico creates a staff space with no anchor: ${bare.LatestResult?.CompleteMessage ?? ''}`);
             try {
+                const [ownerRole] = await FindRows<{ ID: string }>(ctx, SPACE_ROLE_TYPE_ENTITY, "Code = 'owner'", ['ID']);
+                const nicoSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, nico);
+                nicoSeat.NewRecord();
+                nicoSeat.SpaceID = bare.ID;
+                nicoSeat.UserID = nico.ID;
+                nicoSeat.SpaceRoleTypeID = ownerRole.ID;
+                nicoSeat.Band = 'Team';
+                nicoSeat.Status = 'Active';
+                Assert(await nicoSeat.Save(), `Nico seats himself as owner on the unanchored staff space: ${nicoSeat.LatestResult?.CompleteMessage ?? ''}`);
+
                 const unanchored = await runSpaceQuery({ provider: provider(ctx), user: nico, spaceId: bare.ID, grantId: grant.ID });
                 Assert(!unanchored.ok && /no anchor with the role "chapter"/.test(unanchored.message), `No anchor, no run (row 24): ${unanchored.ok ? '' : unanchored.message}`);
             } finally {

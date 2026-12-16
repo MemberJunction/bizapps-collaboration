@@ -138,5 +138,15 @@
       "RoleID": "@lookup:MJ: Roles.Name=Integration",
       "Type": "Allow"
     }
+  },
+  {
+    "primaryKey": {
+      "ID": "28B79C3A-4F4D-4C64-A97A-75B0A4A750BC"
+    },
+    "fields": {
+      "AuthorizationID": "@lookup:MJ: Authorizations.Name=Access Every Space",
+      "RoleID": "@lookup:MJ: Roles.Name=Developer",
+      "Type": "Allow"
+    }
   }
 ]

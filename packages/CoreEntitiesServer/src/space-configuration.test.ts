@@ -13,7 +13,7 @@ const ACTION_ID = '55555555-5555-4555-8555-555555555555';
 const GONE_ACTION_ID = '66666666-6666-4666-8666-666666666666';
 const system = { ID: '00000000-0000-0000-0000-000000000000', Name: 'System' } as Partial<UserInfo> as UserInfo;
 
-interface SpaceRow { ID: string; ParentID: string | null; SpaceTypeID: string | null; Configuration: string | null }
+interface SpaceRow { ID: string; ParentID: string | null; OrganizationID?: string | null; SpaceTypeID: string | null; Configuration: string | null }
 interface GrantRow { ID: string; SpaceID: string | null; SpaceTypeID: string | null; Kind: string; Mode: string; TargetEntityID: string; TargetRecordID: string; Band: string; IsDefault: boolean; Sequence: number; Bindings?: string | null; Settings?: string | null }
 
 const TYPES = [
@@ -135,5 +135,22 @@ describe('loadSpaceConfiguration', () => {
         const rows = [{ ...goodChain[0], SpaceTypeID: '99999999-9999-4999-8999-999999999999' }, goodChain[1]];
         const provider = await world(rows);
         await assert.rejects(loadSpaceConfiguration(provider, CHILD_ID, { reader: system }), /Space settings refused: the space type 99999999-9999-4999-8999-999999999999 could not be read/);
+    });
+
+    it('stops ancestor configuration and grant inheritance at an organization boundary', async () => {
+        const orgA = 'AAAAAAAA-AAAA-4AAA-8AAA-000000000001';
+        const orgB = 'AAAAAAAA-AAAA-4AAA-8AAA-000000000002';
+        const crossOrgChain: SpaceRow[] = [
+            { ID: CHILD_ID, ParentID: PARENT_ID, OrganizationID: orgB, SpaceTypeID: TYPE_ID, Configuration: null },
+            { ID: PARENT_ID, ParentID: null, OrganizationID: orgA, SpaceTypeID: TYPE_ID, Configuration: JSON.stringify({ Chats: { WhoCanStart: 'Owners' } }) },
+        ];
+        const grants = [
+            grant({ ID: 'g-parent-only', TargetRecordID: ACTION_ID, SpaceID: PARENT_ID }),
+        ];
+        const provider = await world(crossOrgChain, { grants });
+        const loaded = await loadSpaceConfiguration(provider, CHILD_ID, { reader: system });
+        assert.deepEqual(loaded.chain.map((row) => row.ID), [CHILD_ID]);
+        assert.notEqual(loaded.configuration.Settings.Chats.WhoCanStart, 'Owners');
+        assert.deepEqual(loaded.configuration.Grants.Action, []);
     });
 });

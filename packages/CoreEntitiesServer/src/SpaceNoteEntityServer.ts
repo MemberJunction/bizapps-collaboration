@@ -4,13 +4,14 @@
  * doesn't move to Shared until the plan's § 11 call 15 (Shared to Team only narrows, and is allowed). A read-only status takes
  * the notes' writes away with every other write.
  */
-import { BaseEntity, LogError, ValidationErrorInfo, ValidationErrorType, type UserInfo, type ValidationResult } from '@memberjunction/core';
+import { BaseEntity, LogError, Metadata, ValidationErrorInfo, ValidationErrorType, type UserInfo, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { membershipReaches, NOTE_PROMOTED_AUDIT_LOG_TYPE, notePromotionVerdict, spaceIsReadOnly } from '@mj-biz-apps/collaboration-core';
 import { mjBizAppsCollaborationSpaceNoteEntity } from '@mj-biz-apps/collaboration-entities';
+import { CollaborationEngine } from './CollaborationEngine.js';
 import { callerUuid, loadWriteContext, mayAdminister } from './load-graph.js';
 import { failDelete } from './space-driver-call.js';
-import { parseUuid } from './uuid.js';
+import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Notes';
 
@@ -78,22 +79,31 @@ export class SpaceNoteEntityServer extends mjBizAppsCollaborationSpaceNoteEntity
         if (this.Visibility === 'Private' && this.Band !== 'Team') {
             return fail(result, 'Band', promoting ? 'Note change refused: a private note is not promoted. Make it a space note first.' : 'Note change refused: a private note sits on Team.');
         }
-        const administers = mayAdminister(this, user);
+        const md = asMetadata(this.ProviderToUse) ?? Metadata.Provider;
+        const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(user, md);
         const reach = membershipReaches(context.spaces, context.memberships, caller, spaceId);
-        if (!reach && !(promoting && administers)) return fail(result, 'SpaceID', 'Note change refused: the signer does not reach this space.');
+        if (!reach && !hasEverySpaceAccess) return fail(result, 'SpaceID', 'Note change refused: the signer does not reach this space.');
         const space = context.spaces.find((node) => node.id.toLowerCase() === spaceId.toLowerCase());
         if (space && spaceIsReadOnly(space)) return fail(result, 'SpaceID', 'Note change refused: the space is read-only in its current status.');
         if (promoting) {
+            if (!hasEverySpaceAccess && !reach?.role.canSeeTeamBand) {
+                return fail(result, 'Band', "Note change refused: a seat that can't see Team can't promote a Team note.");
+            }
             const oldVisibility = String(this.Fields.find((f) => f.Name === 'Visibility')?.OldValue ?? this.Visibility);
             const verdict = notePromotionVerdict(
-                { userId: caller, isSpaceOwner: !!space && space.ownerId.toLowerCase() === caller.toLowerCase(), role: reach?.role ?? null, administers },
+                {
+                    userId: caller,
+                    isSpaceOwner: !!space && space.ownerId.toLowerCase() === caller.toLowerCase(),
+                    role: reach?.role ?? null,
+                    administers: hasEverySpaceAccess || (!!reach?.role.canSeeTeamBand && mayAdminister(this, user)),
+                },
                 { Band: 'Team', Visibility: oldVisibility === 'Private' ? 'Private' : 'Space', AuthorUserID: this.AuthorUserID },
             );
             if (!verdict.ok) return fail(result, 'Band', `Note change refused: ${verdict.message}`);
             this.promotionToLog = { spaceId, by: user };
             return result;
         }
-        if (this.Band === 'Team' && !reach!.role.canSeeTeamBand) return fail(result, 'Band', "Note change refused: a seat that can't see Team can't write a Team note.");
+        if (this.Band === 'Team' && !hasEverySpaceAccess && !reach?.role.canSeeTeamBand) return fail(result, 'Band', "Note change refused: a seat that can't see Team can't write a Team note.");
         return result;
     }
 
@@ -118,9 +128,10 @@ export class SpaceNoteEntityServer extends mjBizAppsCollaborationSpaceNoteEntity
 
     public override async Delete(options?: Parameters<BaseEntity['Delete']>[0]): Promise<boolean> {
         const caller = callerUuid(this.ContextCurrentUser);
-        if (!caller) return failDelete(this, 'Note delete refused: there is no signed-in user.');
-        // The author removes their note; so may someone who administers spaces (a host clearing a space, the harness's cleanup)
-        if (parseUuid(this.AuthorUserID) !== caller && !mayAdminister(this, this.ContextCurrentUser)) {
+        if (!caller || !this.ContextCurrentUser) return failDelete(this, 'Note delete refused: there is no signed-in user.');
+        // The author removes their note; so may someone who holds Access Every Space
+        const md = asMetadata(this.ProviderToUse) ?? Metadata.Provider;
+        if (parseUuid(this.AuthorUserID) !== caller && !CollaborationEngine.Instance.UserMayAccessEverySpace(this.ContextCurrentUser, md)) {
             return failDelete(this, 'Note delete refused: only the author deletes a note.');
         }
         return super.Delete(options);

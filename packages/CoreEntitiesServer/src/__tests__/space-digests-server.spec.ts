@@ -405,6 +405,25 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
         assert.equal(nonAdminRes.Success, false);
         assert.equal(nonAdminRes.ResultCode, 'UNAUTHORIZED');
 
+        // Caller holding only Administer Spaces (without Owner, Access Every Space, or Administer Spaces of Every Organization) is refused
+        const origMayAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces;
+        const origEveryOrg = CollaborationEngine.Instance.UserMayAdministerEveryOrganization;
+        CollaborationEngine.Instance.UserMayAdministerSpaces = () => true;
+        CollaborationEngine.Instance.UserMayAdministerEveryOrganization = () => false;
+        try {
+            const uiOnlyRes = await action.Run({
+                Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+                Filters: [],
+                ContextUser: nonAdminMember,
+                Action: actionMeta,
+            });
+            assert.equal(uiOnlyRes.Success, false);
+            assert.equal(uiOnlyRes.ResultCode, 'UNAUTHORIZED');
+        } finally {
+            CollaborationEngine.Instance.UserMayAdministerSpaces = origMayAdmin;
+            CollaborationEngine.Instance.UserMayAdministerEveryOrganization = origEveryOrg;
+        }
+
         // System-typed user without Administer Spaces authorization is also rejected (matches space-digests.ts gate)
         const systemWithoutAuth = { ...makeUser(SYSTEM_USER_ID, 'User'), Type: 'System' } as UserInfo;
         const sysUnauthorizedRes = await action.Run({

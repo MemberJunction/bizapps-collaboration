@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+    AuthorizationInfo,
     BaseRemotableOperation,
     type EntityInfo,
     type EntityUserPermissionInfo,
@@ -752,5 +753,78 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
         expect(personRow.DisplayName).toBe('Old Name (computed)');
         expect(legacyGetSetCalled).toBe(false);
         expect(displayNameWritten).toBe(false);
+    });
+
+    it('refuses an unseated caller holding Administer Spaces when SpaceID is specified', async () => {
+        const ROLE_UI_ID = 'bbbbbbbb-0000-4000-8000-000000000001';
+        const ROOT_AUTH_ID = '1AB4325C-EBD6-44D3-BA0D-2916DCD3320E';
+        const ADMIN_AUTH_ID = 'F22C7B81-D6F8-4439-A4EB-F4C88FC1C9F1';
+
+        const tables: Record<string, MockRow[]> = {
+            [USER_SETTINGS_ENTITY]: [],
+            'MJ_BizApps_Collaboration: Spaces': [
+                {
+                    ID: SPACE_ID,
+                    ParentID: null,
+                    OwnerID: CALLER_ID,
+                    InheritsMembership: false,
+                    ContactPrivacyLevel: 'Restricted',
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Members': [
+                {
+                    ID: MEMBER_ROW_ID,
+                    SpaceID: SPACE_ID,
+                    UserID: CALLER_ID,
+                    SpaceRoleTypeID: ROLE_ID,
+                    Band: 'Team',
+                    Status: 'Active',
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Role Types': [
+                {
+                    ID: ROLE_ID,
+                    CanSeeTeamBand: true,
+                    CanPromoteBand: true,
+                    IsOwnerRole: true,
+                    CanContribute: true,
+                    IsActive: true,
+                },
+            ],
+        };
+
+        const rootAuth = new AuthorizationInfo();
+        rootAuth.ID = ROOT_AUTH_ID;
+        rootAuth.Name = 'Collaboration';
+        rootAuth.ParentID = '';
+        rootAuth.IsActive = true;
+        Object.defineProperty(rootAuth, 'UserCanExecute', { value: () => false });
+
+        const adminAuth = new AuthorizationInfo();
+        adminAuth.ID = ADMIN_AUTH_ID;
+        adminAuth.Name = 'Administer Spaces';
+        adminAuth.ParentID = ROOT_AUTH_ID;
+        adminAuth.IsActive = true;
+        Object.defineProperty(adminAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_UI_ID.toLowerCase()),
+        });
+
+        const provider = createMockProvider(tables);
+        Object.defineProperty(provider, 'Authorizations', { value: [rootAuth, adminAuth], configurable: true });
+
+        const unseatedUiUser = makeUser(OUTSIDER_ID);
+        unseatedUiUser.UserRoles = [{ RoleID: ROLE_UI_ID, Role: 'UI' }] as UserInfo['UserRoles'];
+
+        await expect(
+            runGetContactPrivacy(provider, unseatedUiUser, { SpaceID: SPACE_ID }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        await expect(
+            runUpdateContactPrivacy(provider, unseatedUiUser, {
+                SpaceID: SPACE_ID,
+                Patch: { shareEmail: false },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
     });
 });
