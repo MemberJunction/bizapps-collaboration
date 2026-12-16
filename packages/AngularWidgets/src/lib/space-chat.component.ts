@@ -1,23 +1,22 @@
 import {
   AfterViewChecked,
+  AfterViewInit,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   ElementRef,
   EventEmitter,
-  HostListener,
   Inject,
   Input,
-  OnChanges,
   OnDestroy,
   OnInit,
   Optional,
   Output,
-  SimpleChanges,
   ViewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AIEngineBase } from '@memberjunction/ai-engine-base';
-import { CompositeKey, type UserInfo } from '@memberjunction/core';
+import { CompositeKey, LogError, type UserInfo } from '@memberjunction/core';
 import { UUIDsEqual } from '@memberjunction/global';
 import {
   ConversationsModule,
@@ -31,14 +30,8 @@ import {
   type BeforeArtifactPanelOpenEventArgs,
 } from '@memberjunction/ng-conversations';
 import type { SpaceArtifactOpenRequest } from './artifact-slideover.component';
-import { MentionAutocomplete, type MentionPerson } from '@memberjunction/conversations-runtime';
-import {
-  MJButtonDirective,
-  MJEmptyStateComponent,
-  MJMenuComponent,
-  MJMenuItemComponent,
-  MJMenuTriggerDirective,
-} from '@memberjunction/ng-ui-components';
+import { type MentionPerson } from '@memberjunction/conversations-runtime';
+import { MarkdownModule } from '@memberjunction/ng-markdown';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import type { SpaceBand, SpaceChatAnswerSourceReceipt, SpaceConversationItem, SpaceMemberModel } from './types';
 import {
@@ -47,9 +40,17 @@ import {
   sortAnswerSourceReceipts,
   stripCitationMarkdown,
 } from './answer-source-receipts.component';
-import { CollabAvatarComponent } from './avatar.component';
-import { CollabBandChipComponent } from './band-chip.component';
-import { COLLAB_TOKENS_CSS } from './tokens';
+import {
+  ChatReadonlyText,
+  CollabChatFilesScopePanelComponent,
+  CollabChatReadonlyBarComponent,
+  filterScopedFilesForThread,
+  type CollabChatReadonlyState,
+  type CollabScopedFileItem,
+} from './chat-files-scope-panel.component';
+import { CollabDialogComponent } from './dialog.component';
+import { CollabIconComponent } from './icon.component';
+import { AvatarTintOf, InitialsOf } from './ui-helpers';
 
 export interface WorkstreamLinkedItem {
   kind: 'task' | 'file';
@@ -94,6 +95,7 @@ interface ChatAreaRefLike {
   OnJumpToMessage?: (id: string) => void;
   OnMessageSent?: (detail: ChatTokenValue) => void;
   messageInputComponents?: { toArray?: () => Array<ChatMessageInputLike> };
+  conversationLoadEnded$?: { subscribe?: (fn: () => void) => { unsubscribe: () => void } };
   isProcessing?: boolean;
   StatusText?: string | null;
   StatusElapsed?: string | null;
@@ -152,10 +154,20 @@ function recordLinkKeys(content: ChatTokenContent): Record<string, string | numb
   return keys;
 }
 
-/** One run of a message body: plain text, or a record link labelled `text` ('' when the link carries no name). */
+/** A structured `@agent` or `@user` mention parsed from a saved message body. */
+export interface ChatMessageMention {
+  type: 'agent' | 'user';
+  id: string;
+  name: string;
+  iconClass?: string;
+  imageUrl?: string;
+}
+
+/** One run of a message body: plain text, a mention pill, or a record link labelled `text` ('' when the link carries no name). */
 export interface ChatMessagePart {
   text: string;
   record?: ChatRecordLink;
+  mention?: ChatMessageMention;
 }
 
 export interface ChatThreadMessageLike {
@@ -169,6 +181,7 @@ export interface ChatThreadMessageLike {
   Agent?: string | null;
   Status?: string | null;
   __mj_CreatedAt?: Date | string | null;
+  __mj_UpdatedAt?: Date | string | null;
 }
 
 export interface PendingAgentPromptState {
@@ -210,163 +223,79 @@ export interface SpaceChatCitationModel {
   Band: SpaceBand;
 }
 
+/** Event payload emitted when a participant triggers branching from a specific chat message. */
+export interface SpaceChatBranchRequest {
+  conversationId: string;
+  messageId: string;
+  authorName: string;
+  excerpt: string;
+}
+
+
+/** The one other person in a direct message, as the rail, the chat bar and the audience bar show them. */
+export interface SpaceChatDirectPerson {
+  name: string;
+  initials?: string;
+  /** True for someone outside the staff organization; staff see their organization. */
+  isOutside?: boolean;
+  orgName?: string;
+}
+
+/**
+ * A conversation in the rail. Everything past `SpaceConversationItem` is optional and drawn only when the host supplies it:
+ * the people who posted (for the "With anyone" filter), the last poster (for "Name: message"), the other person of a direct
+ * message, and the conversation a follow-up started from.
+ */
+export interface SpaceChatConversationItem extends SpaceConversationItem {
+  participantNames?: readonly string[];
+  lastAuthorName?: string;
+  directWith?: SpaceChatDirectPerson | null;
+  from?: { id: string; title: string } | null;
+}
+
+/** A follow-up conversation started from one message: a link to it shows under that message. */
+export interface SpaceChatMessageFollowUp {
+  messageId: string;
+  conversationId: string;
+  title: string;
+}
+
+/** A person the Mention menu offers. */
+export interface SpaceChatMentionItem {
+  id: string;
+  name: string;
+  initials: string;
+  role: string;
+  isOutside: boolean;
+}
+
+/**
+ * The retrieval scope and the sources in scope, as two rows of design pills. Kept for callers; the space's chat no longer
+ * draws it (the design asks the scope in the composer, and lists the files in its "Files in scope" panel).
+ */
 @Component({
   selector: 'mjc-chat-scope-bar',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CollabBandChipComponent],
+  imports: [CollabIconComponent],
   template: `
-    <div class="scope-bar" role="group" aria-label="Retrieval scope" data-testid="space-chat-scope-bar">
-      <span class="scope-label"><i class="fa-solid fa-compass" aria-hidden="true"></i> Scope:</span>
-      <button
-        type="button"
-        class="scope-pill"
-        data-testid="scope-pill-this-space"
-        [class.active]="RetrievalScope === 'ThisSpace'"
-        [attr.aria-pressed]="RetrievalScope === 'ThisSpace'"
-        (click)="onScopeChange('ThisSpace')">
-        This Space
-      </button>
-      <button
-        type="button"
-        class="scope-pill"
-        data-testid="scope-pill-subtree"
-        [class.active]="RetrievalScope === 'Subtree'"
-        [attr.aria-pressed]="RetrievalScope === 'Subtree'"
-        (click)="onScopeChange('Subtree')">
-        This Space &amp; Sub-spaces
-      </button>
+    <div class="seg" role="group" aria-label="Retrieval scope" data-testid="space-chat-scope-bar">
+      <button type="button" class="seg-btn" data-testid="scope-pill-this-space" [attr.aria-pressed]="RetrievalScope === 'ThisSpace'" (click)="onScopeChange('ThisSpace')">This space only</button>
+      <button type="button" class="seg-btn" data-testid="scope-pill-subtree" [attr.aria-pressed]="RetrievalScope === 'Subtree'" (click)="onScopeChange('Subtree')">Include sub-spaces</button>
       @if (AllowEverythingScope) {
-        <button
-          type="button"
-          class="scope-pill"
-          data-testid="scope-pill-everything"
-          [class.active]="RetrievalScope === 'Everything'"
-          [attr.aria-pressed]="RetrievalScope === 'Everything'"
-          (click)="onScopeChange('Everything')">
-          All My Spaces
-        </button>
+        <button type="button" class="seg-btn" data-testid="scope-pill-everything" [attr.aria-pressed]="RetrievalScope === 'Everything'" (click)="onScopeChange('Everything')">All my spaces</button>
       }
     </div>
     @if (Citations.length > 0) {
-      <div class="citations-bar" role="region" aria-label="Sources in scope for the assistant's reply" data-testid="sources-in-scope-bar">
-        <span class="citations-label">
-          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-          <span>Sources in scope ({{ Citations.length }}):</span>
-        </span>
+      <div class="row" style="flex-wrap:wrap" role="region" aria-label="Sources in scope for the assistant's reply" data-testid="sources-in-scope-bar">
+        <span class="t-xs muted">Sources in scope ({{ Citations.length }}):</span>
         @for (citation of Citations; track citation.SpaceItemID) {
-          <button
-            type="button"
-            class="citation-chip"
-            data-testid="source-in-scope-chip"
-            (click)="onCitationClick(citation)"
-            [title]="citation.Name">
-            <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
-            <span class="citation-name">{{ citation.Name }}</span>
-            <mjc-band-chip [Band]="citation.Band" />
-          </button>
+          <button type="button" [class]="'chip ' + (citation.Band === 'Team' ? 'team' : 'shared')" data-testid="source-in-scope-chip" [title]="citation.Name" (click)="onCitationClick(citation)"><mjc-icon [Name]="citation.Band === 'Team' ? 'lock' : 'file'" /> {{ citation.Name }}</button>
         }
       </div>
     }
   `,
-  styles: [
-    COLLAB_TOKENS_CSS,
-    `
-      :host {
-        display: block;
-      }
-      .scope-bar {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 6px 16px;
-        background: var(--mj-bg-surface-sunken, #f8fafc);
-        border-bottom: 1px solid var(--mj-border-default, #e2e8f0);
-      }
-      .scope-label {
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--mj-text-secondary, #64748b);
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        margin-right: 2px;
-      }
-      .scope-pill {
-        border: 1px solid var(--mj-border-default, #e2e8f0);
-        background: var(--mj-bg-surface, #ffffff);
-        color: var(--mj-text-secondary, #475569);
-        font-size: 11.5px;
-        font-weight: 600;
-        padding: 3px 10px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-      }
-      .scope-pill:hover {
-        border-color: var(--mj-brand-primary, #0076b6);
-        color: var(--mj-text-primary, #0f172a);
-      }
-      .scope-pill.active {
-        background: color-mix(in srgb, var(--mj-brand-primary, #0076b6) 12%, transparent);
-        border-color: var(--mj-brand-primary, #0076b6);
-        color: var(--mj-brand-primary, #0076b6);
-      }
-      .citations-bar {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        padding: 6px 16px;
-        background: var(--mj-bg-surface-sunken, #f1f5f9);
-        border-bottom: 1px solid var(--mj-border-default, #e2e8f0);
-        font-size: 12px;
-      }
-      .citations-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 600;
-        color: var(--mj-text-secondary, #475569);
-      }
-      .citation-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: var(--mj-bg-surface, #ffffff);
-        border: 1px solid var(--mj-border-default, #e2e8f0);
-        color: var(--mj-text-primary, #0f172a);
-        font-size: 12px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: border-color 0.15s ease;
-      }
-      .citation-chip:hover {
-        border-color: var(--mj-brand-primary, #0076b6);
-      }
-      .citation-name {
-        max-width: 220px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      @media (max-width: 640px) {
-        .scope-bar,
-        .citations-bar {
-          padding: 6px 10px;
-        }
-        .citation-chip {
-          max-width: 100%;
-        }
-        .citation-name {
-          max-width: min(220px, 55vw);
-        }
-      }
-    `,
-  ],
+  styles: [':host { display: contents; }'],
 })
 export class CollabChatScopeBarComponent {
   @Input() public RetrievalScope: 'ThisSpace' | 'Subtree' | 'Everything' = 'Subtree';
@@ -385,9 +314,22 @@ export class CollabChatScopeBarComponent {
   }
 }
 
+/** Below this width of the `.mjc-ui` surface the Mention menu opens as a sheet (the design's phone breakpoint). */
+const NARROW_SURFACE_PX = 720;
+/** The Mention menu's width on a wide screen, as the design draws it. */
+const MENTION_POP_WIDTH_PX = 280;
+/** Space kept between the Mention menu and its button, and between the menu and the window edge. */
+const POP_GAP_PX = 6;
+const POP_VIEWPORT_MARGIN_PX = 8;
+/** The Mention menu lists at most this many people, as the design does. */
+const MENTION_PEOPLE_MAX = 7;
+
 /**
- * The conversation of a space: MemberJunction's chat area, held to the space's audience and rules,
- * with collapsed threads in `messageExtra` and the live Assistant indicator in `agentPresence`.
+ * The conversation view of a space, as the design draws it: the Conversations rail, then the chat with its bar, its
+ * audience bars, its "Files in scope" panel and its composer. MemberJunction's chat area draws the messages and the
+ * composer and runs the conversation; this component holds it to the space's audience and rules, puts receipts,
+ * follow-ups, replies and message actions under each message (`messageExtra`), the audience, reply and scope bars above
+ * the composer (`composerExtra`), and the live Assistant indicator in `agentPresence`.
  */
 @Component({
   selector: 'mjc-space-chat',
@@ -395,1575 +337,347 @@ export class CollabChatScopeBarComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CollabAnswerSourceReceiptsComponent,
-    CollabAvatarComponent,
-    CollabBandChipComponent,
-    CollabChatScopeBarComponent,
+    CollabChatFilesScopePanelComponent,
+    CollabChatReadonlyBarComponent,
+    CollabDialogComponent,
+    CollabIconComponent,
     ConversationsModule,
-    MJButtonDirective,
-    MJEmptyStateComponent,
-    MJMenuComponent,
-    MJMenuItemComponent,
-    MJMenuTriggerDirective,
+    MarkdownModule,
+    NgTemplateOutlet,
     SharedGenericModule,
   ],
   template: `
-    <div class="chat-container">
-      @if (Conversations.length > 0 || (CanStartConversation && !IsReadOnly)) {
-        <nav class="chat-convo-strip" aria-label="Space conversations" data-testid="space-chat-conversation-strip">
-          <div class="convo-strip-list">
-            @for (c of Conversations; track c.id) {
-              <button
-                type="button"
-                class="convo-chip"
-                data-testid="chat-conversation-chip"
-                [class.active]="IsActiveConversation(c.id)"
-                [attr.aria-current]="IsActiveConversation(c.id) ? 'true' : null"
-                [title]="c.name"
-                (click)="onSelectConversation(c.id)">
-                @if (c.kind === 'Private') {
-                  <i class="fa-solid fa-lock convo-ic lock-ic" aria-hidden="true"></i>
-                } @else if (c.kind === 'Agent' || c.kind === 'Assistant') {
-                  <i class="fa-solid fa-robot convo-ic robot-ic" aria-hidden="true"></i>
-                } @else {
-                  <span class="convo-hash" aria-hidden="true">#</span>
-                }
-                <span class="convo-name">{{ c.name }}</span>
-                <span
-                  class="convo-band-dot"
-                  [class.shared]="c.band === 'Shared'"
-                  [class.team]="c.band === 'Team'"
-                  [title]="c.band === 'Shared' ? 'Everyone in this space can see it' : 'Team only'"
-                  aria-hidden="true">
-                </span>
-                @if (c.unreadCount && c.unreadCount > 0) {
-                  <span class="convo-unread">{{ c.unreadCount }}</span>
-                }
+    @if (ShowConversationsRail) {
+      <aside class="ctx-rail chat-rail" aria-label="Conversations" data-testid="space-chat-conversation-strip">
+        <div class="chat-rail-head">
+          <div class="row" style="justify-content:space-between">
+            <span class="fw7 t-sm">Conversations ({{ topicCount }})</span>
+            @if (canStartConversationNow) {<button type="button" class="btn sm" data-testid="chat-new-conversation-btn" (click)="onNewConversation()"><mjc-icon Name="plus" /><span>New</span></button>}
+          </div>
+          <input class="input" id="chat-q" placeholder="Search titles & messages…" aria-label="Search conversations" data-testid="chat-rail-search" [value]="ConversationSearchQuery" (input)="onConversationSearchInput($event)">
+          <select class="select" id="chat-who" aria-label="Filter by participant" data-testid="chat-rail-who" (change)="onWhoFilterChange($event)">
+            <option value="" [selected]="!ConversationWhoFilter">With anyone</option>
+            @for (n of participantFilterNames; track n) {<option [value]="n" [selected]="n === ConversationWhoFilter">{{ n }}</option>}
+          </select>
+        </div>
+        <div class="chat-rail-list">
+          @if (railPinned.length) {
+            <div class="rail-head" data-testid="chat-rail-pinned-heading"><span>Pinned for everyone</span></div>
+            @for (c of railPinned; track c.id) {
+              <button type="button" class="chat-item is-pin" data-testid="chat-conversation-chip" [attr.aria-current]="IsActiveConversation(c.id) ? 'true' : null" title="Pinned for everyone" (click)="onSelectConversation(c.id)">
+                <span class="pin-ic" aria-hidden="true"><mjc-icon Name="pin" /></span>
+                <span class="fw6 ellipsis grow" style="min-width:0">@if (showsLockMark(c)) {<span class="muted" style="margin-right:var(--mj-space-1-5)" [title]="teamOnlyTitle"><mjc-icon Name="lock" /></span><span class="sr">Team only. </span>}{{ conversationTitle(c) }}<span class="sr"> (pinned)</span></span>
+                @if (isUnread(c)) {<span class="unread-dot" title="Unread"></span><span class="sr">Unread</span>}
+                <span class="t-xs muted" style="flex:none">{{ conversationTime(c) }}</span>
               </button>
             }
-          </div>
-          @if (CanStartConversation && !IsReadOnly) {
-            <button
-              type="button"
-              class="convo-new-btn"
-              data-testid="chat-new-conversation-btn"
-              (click)="onNewConversation()"
-              title="Start a new conversation"
-              aria-label="New Conversation">
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-              <span>New Conversation</span>
-            </button>
           }
-        </nav>
-      }
-      @if (IsPending) {
-        <div class="chat-pending" role="status" aria-live="polite">
-          <mj-loading Size="small" [ShowText]="false"></mj-loading>
-        </div>
-      } @else if (ConversationId && CurrentUser) {
-        <mj-conversation-chat-area
-          #chatAreaRef
-          [EnvironmentId]="EnvironmentId"
-          [CurrentUser]="CurrentUser"
-          [ConversationId]="ConversationId"
-          [ApplicationScope]="'Application'"
-          [ApplicationId]="ApplicationId"
-          [LinkedEntityId]="SpaceEntityId"
-          [LinkedRecordId]="SpaceId"
-          [DefaultAgentId]="DefaultAgentId"
-          [ReadOnly]="IsReadOnly"
-          [ReadOnlyMessage]="ReadOnlyNote"
-          [AllowMentions]="AllowMentions"
-          [AllowEntityMentions]="false"
-          [AllowSkillCommands]="false"
-          [AllowAttachments]="AllowAttachments"
-          [AllowRealtime]="false"
-          [CollapseThreadReplies]="true"
-          [ShowAgentCharacter]="isRoutingCheck || isAgentWorking"
-          [AgentReplyMode]="AgentReplyMode"
-          [AllowedAgentIDs]="AllowedAgentIDs"
-          [EnableDecisionRouting]="EnableDecisionRouting"
-          [MentionPeople]="MentionPeople"
-          [AgentHistoryFrom]="AgentHistoryFrom"
-          [AgentTurnHandler]="effectiveAgentTurnHandler"
-          [AutoNameConversation]="AutoNameConversation"
-          [ComposerDraft]="ComposerDraft"
-          [PendingMessage]="PendingMessage"
-          [PendingMessageConversationId]="PendingMessageConversationId"
-          (BeforeAgentTurn)="onBeforeAgentTurn($event)"
-          (AfterAgentTurn)="onAfterAgentTurn($event)"
-          (OpenEntityRecord)="onChatAreaOpenEntityRecord($event)"
-          (BeforeArtifactPanelOpen)="onChatAreaBeforeArtifactPanelOpen($event)"
-          (ComposerDraftConsumed)="onComposerDraftConsumed()"
-          (PendingMessageConsumed)="onPendingMessageConsumed()">
-
-          <ng-template mjChatSlot="agentPresence">
-            @if (isRoutingCheck || isAgentWorking) {
-              <div class="agent-working-progress-banner" data-testid="agent-working-progress-bar" role="status" aria-live="polite">
-                <div class="agent-progress-track">
-                  <div
-                    class="agent-progress-fill"
-                    [class.indeterminate]="activeAgentProgressPercent === null"
-                    [style.width.%]="activeAgentProgressPercent ?? 42">
-                  </div>
-                </div>
-                <div class="agent-progress-body">
-                  <div class="agent-progress-left">
-                    <i class="fa-solid fa-robot agent-progress-icon" aria-hidden="true"></i>
-                    @if (isRoutingCheck && !isAgentWorking) {
-                      <span class="agent-progress-title">Deciding whether {{ activeAgentName || DefaultAgentName || 'the Assistant' }} should answer…</span>
-                    } @else {
-                      <span class="agent-progress-title">
-                        {{ activeAgentName || DefaultAgentName || 'Assistant' }} is answering{{ activeAgentElapsed ? ' · ' + activeAgentElapsed : '' }}
-                      </span>
-                      @if (formatRouteBadge(activeAgentRoute); as routeReason) {
-                        <span class="agent-route-badge" data-testid="agent-route-badge">{{ routeReason }}</span>
-                      }
-                      @if (activeAgentStatusText) {
-                        <span class="agent-progress-step">{{ activeAgentStatusText }}</span>
-                      }
-                    }
-                  </div>
-                </div>
-              </div>
+          @if (showDmFold) {
+            <div class="rail-head" style="margin-top:var(--mj-space-1-5)"><button type="button" class="rail-fold" data-testid="chat-dm-fold" [attr.aria-expanded]="railDmOpen" (click)="onToggleDmFold()"><mjc-icon [Name]="railDmOpen ? 'up' : 'down'" /><span>Direct messages{{ railDms.length ? ' (' + railDms.length + ')' : '' }}</span></button>@if (CanStartDirectMessage && canWrite) {<button type="button" class="icon-btn" style="width:24px;height:24px" aria-label="New direct message" title="New direct message" data-testid="chat-new-dm-btn" (click)="NewDirectMessageRequested.emit()"><mjc-icon Name="plus" /></button>}</div>
+            @for (c of railDmShown; track c.id) {
+              <ng-container [ngTemplateOutlet]="railRow" [ngTemplateOutletContext]="{ $implicit: c }" />
+            } @empty {
+              @if (railDmOpen) {<p class="t-sm muted" style="padding:var(--mj-space-1) var(--mj-space-2-5)">None yet. Message one person privately.</p>}
             }
-          </ng-template>
+          }
+          @if (railRecent.length) {
+            <div class="rail-head" style="margin-top:var(--mj-space-1-5)" data-testid="chat-rail-recent-heading"><span>Recent</span></div>
+            @for (c of railRecent; track c.id) {
+              <ng-container [ngTemplateOutlet]="railRow" [ngTemplateOutletContext]="{ $implicit: c }" />
+            }
+          }
+          @if (!railMatches.length) {<p class="t-sm muted" style="padding:var(--mj-space-2-5)" data-testid="chat-rail-empty">No matching conversations.</p>}
+        </div>
+      </aside>
+    }
 
-          <ng-template mjChatSlot="header">
-            <div class="space-chat-header-wrap">
-              <div class="space-chat-header-slot">
-                <div class="header-left">
-                  <div class="title-row">
-                    <i [class]="AudienceBand === 'Team' ? 'fa-solid fa-lock hash-icon' : (LinkedWorkstreamItem ? 'fa-solid fa-bullseye hash-icon' : 'fa-solid fa-hashtag hash-icon')" aria-hidden="true"></i>
-                    <span class="chat-title">{{ ConversationName || (SpaceName ? SpaceName + ' General' : 'General') }}</span>
-                    <mjc-band-chip [Band]="AudienceBand" />
-                    @if (LinkedWorkstreamItem) {
-                      <button
-                        type="button"
-                        class="linked-workstream-pill"
-                        data-testid="linked-workstream-pill"
-                        (click)="onOpenLinkedItem()"
-                        [title]="'Open linked ' + (LinkedWorkstreamItem.kind === 'task' ? 'task' : 'document') + ': ' + LinkedWorkstreamItem.title">
-                        <i [class]="LinkedWorkstreamItem.kind === 'task' ? 'fa-solid fa-list-check' : 'fa-solid fa-file-lines'" aria-hidden="true"></i>
-                        <span class="linked-kind-label">{{ LinkedWorkstreamItem.kind === 'task' ? 'Task:' : 'Doc:' }}</span>
-                        <span class="linked-title-text">{{ LinkedWorkstreamItem.title }}</span>
-                        @if (LinkedWorkstreamItem.status) {
-                          <span class="linked-status-badge">{{ LinkedWorkstreamItem.status }}</span>
-                        }
-                        <i class="fa-solid fa-arrow-up-right-from-square linked-jump-icon" aria-hidden="true"></i>
-                      </button>
-                    }
-                  </div>
-                  <div class="subtitle-row">
-                    {{ AudienceSubtitle }}
-                  </div>
-                </div>
+    <ng-template #railRow let-c>
+      <button type="button" class="chat-item" data-testid="chat-conversation-chip" [attr.aria-current]="IsActiveConversation(c.id) ? 'true' : null" (click)="onSelectConversation(c.id)">
+        <span style="padding-top:var(--mj-space-1-5);width:8px;flex:none">@if (isUnread(c)) {<span class="unread-dot" style="display:block"></span>}</span>
+        <span class="grow" style="min-width:0">
+          <span class="row" style="justify-content:space-between;gap:var(--mj-space-1-5)">
+            <span class="fw6 ellipsis">@if (!isDirectMessage(c) && showsLockMark(c)) {<span class="muted" style="margin-right:var(--mj-space-1-5)" [title]="teamOnlyTitle"><mjc-icon Name="lock" /></span><span class="sr">Team only. </span>}{{ conversationTitle(c) }}</span>
+            <span class="t-xs muted" style="flex:none">{{ conversationTime(c) }}</span>
+          </span>
+          <span class="t-sm muted ellipsis" style="display:block;margin-top:var(--mj-space-0-5)">{{ conversationPreview(c) }}</span>
+        </span>
+      </button>
+    </ng-template>
 
-                <div class="header-right">
-                  @if (IsReadOnly) {
-                    <span class="read-only-lock-wrap">
-                      <button
-                        type="button"
-                        class="read-only-lock"
-                        [title]="ReadOnlyNote"
-                        [attr.aria-label]="ReadOnlyNote"
-                        [attr.aria-expanded]="ReasonShown"
-                        [attr.aria-controls]="ReasonId"
-                        (focus)="onLockFocus()"
-                        (blur)="onLockBlur()"
-                        (keydown.escape)="onLockEscape()"
-                        (click)="onLockClick($event)">
-                        <i class="fa-solid fa-lock" aria-hidden="true"></i>
-                      </button>
-                      @if (ReasonShown) {
-                        <span class="read-only-reason" [id]="ReasonId">{{ ReadOnlyNote }}</span>
-                      }
-                    </span>
-                  }
-                  @if (conversationParticipantTotal > 0) {
-                    <button
-                      type="button"
-                      class="participant-count-pill"
-                      data-testid="chat-participants-pill"
-                      [mjMenuTriggerFor]="participantsMenu"
-                      title="View people and agents in this conversation">
-                      <i class="fa-solid fa-users" aria-hidden="true"></i>
-                      <span>{{ conversationParticipantTotal }}</span>
-                      <i class="fa-solid fa-chevron-down participant-pill-caret" aria-hidden="true"></i>
-                    </button>
-                    <ng-template #participantsMenu>
-                      <mj-menu AriaLabel="In this conversation" data-testid="chat-participants-popover">
-                        @if (conversationPeopleList.length > 0) {
-                          <div class="chat-participants-section-head" data-testid="chat-participants-people-heading">
-                            <span>People ({{ conversationPeopleList.length }})</span>
-                          </div>
-                          @for (person of conversationPeopleList; track person.id) {
-                            <mj-menu-item
-                              data-testid="chat-participant-mention-btn"
-                              [Disabled]="IsReadOnly"
-                              (Triggered)="mentionParticipant(person.name)">
-                              <div class="chat-participant-row">
-                                <mjc-avatar
-                                  Size="sm"
-                                  [Initials]="person.initials"
-                                  [Name]="person.name"
-                                  [AvatarUrl]="person.imageUrl || ''"
-                                  [IconClass]="person.iconClass"
-                                  [ColorClass]="person.colorClass"
-                                  [PersonId]="person.id"
-                                  [IsAi]="false"
-                                  [IsOutside]="person.isOutside" />
-                                <div class="chat-participant-info">
-                                  <div class="chat-participant-name-line">
-                                    <span class="chat-participant-name">{{ person.name }}</span>
-                                    @if (person.role) {
-                                      <span class="chat-participant-badge">{{ person.role }}</span>
-                                    }
-                                  </div>
-                                  @if (person.subtitle) {
-                                    <span class="chat-participant-sub">{{ person.subtitle }}</span>
-                                  }
-                                </div>
-                              </div>
-                            </mj-menu-item>
-                          }
-                        }
-                        @if (conversationAgentsList.length > 0) {
-                          <div class="chat-participants-section-head is-ai" data-testid="chat-participants-agents-heading">
-                            <span>Agents ({{ conversationAgentsList.length }})</span>
-                          </div>
-                          @for (agent of conversationAgentsList; track agent.id) {
-                            <mj-menu-item
-                              data-testid="chat-participant-mention-btn"
-                              [Disabled]="IsReadOnly"
-                              (Triggered)="mentionParticipant(agent.name)">
-                              <div class="chat-participant-row">
-                                <mjc-avatar
-                                  Size="sm"
-                                  [Initials]="agent.initials"
-                                  [Name]="agent.name"
-                                  [AvatarUrl]="agent.imageUrl || ''"
-                                  [IconClass]="agent.iconClass"
-                                  [ColorClass]="agent.colorClass"
-                                  [PersonId]="agent.id"
-                                  [IsAi]="true"
-                                  [IsOutside]="false" />
-                                <div class="chat-participant-info">
-                                  <div class="chat-participant-name-line">
-                                    <span class="chat-participant-name">{{ agent.name }}</span>
-                                    @if (agent.role) {
-                                      <span class="chat-participant-badge is-ai">{{ agent.role }}</span>
-                                    }
-                                  </div>
-                                  @if (agent.subtitle) {
-                                    <span class="chat-participant-sub">{{ agent.subtitle }}</span>
-                                  }
-                                </div>
-                              </div>
-                            </mj-menu-item>
-                          }
-                        }
-                      </mj-menu>
-                    </ng-template>
-                  }
-                </div>
+    @if (ConversationId && CurrentUser && !IsPending) {
+      <main class="main-pane flush" data-testid="space-chat">
+        <div class="chat-wrap">
+          <div class="chat-col">
+            <div [class]="'phone-chat-filters show-narrow' + (phoneFiltersOpen ? ' open' : '')" data-testid="chat-phone-filters">
+              <input #phoneQuery class="input grow" id="chat-q-m" style="min-width:120px;height:30px;font-size:var(--mj-text-xs)" placeholder="Search chat…" aria-label="Search chat" [value]="ConversationSearchQuery" (input)="onConversationSearchInput($event)">
+              <select class="select" id="chat-who-m" style="height:30px;font-size:var(--mj-text-xs)" aria-label="Filter by person" (change)="onWhoFilterChange($event)">
+                <option value="" [selected]="!ConversationWhoFilter">Anyone</option>
+                @for (n of participantFilterNames; track n) {<option [value]="n" [selected]="n === ConversationWhoFilter">{{ n }}</option>}
+              </select>
+            </div>
+            <div class="chat-bar" data-testid="chat-bar">
+              <div class="row" style="flex-wrap:wrap;gap:var(--mj-space-2)">
+                <select class="select show-narrow" id="chat-pick-m" aria-label="Conversation" data-testid="chat-phone-select" [disabled]="!railMatches.length" (change)="onPhoneConversationSelect($event)">
+                  @for (c of railMatches; track c.id) {<option [value]="c.id" [selected]="IsActiveConversation(c.id)">{{ conversationTitle(c) }}</option>} @empty {<option value="">No matching conversations</option>}
+                </select>
+                <span class="fw7 hide-narrow row" style="font-size:var(--mj-text-base);gap:var(--mj-space-1-5)" data-testid="chat-title">@if (activeDirectWith; as other) {<span [class]="avatarClass(other.name, 'sm', other.isOutside === true)" aria-hidden="true">{{ other.initials || initialsOf(other.name) }}</span>} @else {<mjc-icon [Name]="AudienceBand === 'Team' ? 'lock' : 'hash'" />}<span>{{ chatTitle }}</span></span>
+                @if (activeDirectWith) {
+                  <span class="chip private">Direct message</span>
+                } @else if (IsStaff && hasOutsideMembers) {
+                  @if (AudienceBand === 'Team') {<span class="chip team" data-testid="chat-band-chip"><mjc-icon Name="lock" /> Team only</span>} @else {<span class="chip shared" data-testid="chat-band-chip"><mjc-icon Name="eye" /> Shared</span>}
+                }
+                @if (activeConversation?.from; as from) {<button type="button" class="fork-pill" style="margin:0" data-testid="chat-from-pill" (click)="onSelectConversation(from.id)"><mjc-icon Name="branch" /><span>From <strong>{{ from.title }}</strong></span></button>}
+                @if (LinkedWorkstreamItem) {<button type="button" class="fork-pill" style="margin:0" data-testid="linked-workstream-pill" (click)="onOpenLinkedItem()"><mjc-icon [Name]="LinkedWorkstreamItem.kind === 'task' ? 'tasks' : 'file'" /><span>About: <strong>{{ LinkedWorkstreamItem.title }}</strong></span></button>}
+              </div>
+              <div class="row">
+                @if (canPin) {<button type="button" class="btn ghost sm hide-narrow" data-testid="chat-pin-btn" (click)="onTogglePinConversation()"><mjc-icon Name="pin" /><span>{{ isActivePinned ? 'Unpin' : 'Pin' }}</span></button>}
+                <button type="button" class="icon-btn show-narrow" aria-label="Search this chat" data-testid="chat-find-btn" [attr.aria-expanded]="phoneFiltersOpen" (click)="onToggleChatFind(phoneQuery)"><mjc-icon Name="search" /></button>
+                @if (!activeDirectWith) {<button type="button" [class]="'btn sm' + (filesOpen ? ' primary' : '')" data-testid="chat-files-scope-btn" [attr.aria-label]="'Files in scope (' + scopedFiles.length + ')'" (click)="onToggleFilesInScope()"><mjc-icon Name="file" /><span class="hide-narrow">Files in scope ({{ scopedFiles.length }})</span><span class="show-narrow" aria-hidden="true">{{ scopedFiles.length }}</span></button>}
+                @if (canStartConversationNow) {<button type="button" class="icon-btn show-narrow" aria-label="New conversation" data-testid="chat-phone-new-btn" (click)="onNewConversation()"><mjc-icon Name="plus" /></button>}
               </div>
             </div>
+            <div class="chat-col" (input)="onComposerInput($event)">
+              <mj-conversation-chat-area
+                #chatAreaRef
+                [EnvironmentId]="EnvironmentId"
+                [CurrentUser]="CurrentUser"
+                [ConversationId]="ConversationId"
+                [ApplicationScope]="'Application'"
+                [ApplicationId]="ApplicationId"
+                [LinkedEntityId]="SpaceEntityId"
+                [LinkedRecordId]="SpaceId"
+                [DefaultAgentId]="DefaultAgentId"
+                [ReadOnly]="IsReadOnly"
+                [ReadOnlyMessage]="effectiveReadOnlyNote"
+                [AllowMentions]="AllowMentions"
+                [AllowEntityMentions]="false"
+                [AllowSkillCommands]="false"
+                [AllowAttachments]="AllowAttachments"
+                [AllowRealtime]="false"
+                [AllowPlanMode]="false"
+                [ShowAgentPicker]="false"
+                [ShowAgentModePicker]="false"
+                [CollapseThreadReplies]="true"
+                [ShowAgentCharacter]="isRoutingCheck || isAgentWorking"
+                [AgentReplyMode]="AgentReplyMode"
+                [AllowedAgentIDs]="AllowedAgentIDs"
+                [EnableDecisionRouting]="EnableDecisionRouting"
+                [MentionPeople]="MentionPeople"
+                [AgentHistoryFrom]="AgentHistoryFrom"
+                [AgentTurnHandler]="effectiveAgentTurnHandler"
+                [AutoNameConversation]="AutoNameConversation"
+                [ComposerDraft]="ComposerDraft"
+                [PendingMessage]="PendingMessage"
+                [PendingMessageConversationId]="PendingMessageConversationId"
+                (BeforeAgentTurn)="onBeforeAgentTurn($event)"
+                (AfterAgentTurn)="onAfterAgentTurn($event)"
+                (OpenEntityRecord)="onChatAreaOpenEntityRecord($event)"
+                (BeforeArtifactPanelOpen)="onChatAreaBeforeArtifactPanelOpen($event)"
+                (ComposerDraftConsumed)="onComposerDraftConsumed()"
+                (PendingMessageConsumed)="onPendingMessageConsumed()">
 
-            <mjc-chat-scope-bar
-              [RetrievalScope]="RetrievalScope"
-              [AllowEverythingScope]="AllowEverythingScope"
-              [Citations]="Citations"
-              (RetrievalScopeChanged)="onScopeChange($event)"
-              (CitationClicked)="onCitationClick($event)" />
-          </ng-template>
+                <!-- The chat bar above replaces MJ's header. -->
+                <ng-template mjChatSlot="header"></ng-template>
 
-          <ng-template mjChatSlot="messageExtra" let-message="message">
-            @if (message) {
-              <div class="msg-thread-extra" [attr.data-message-id]="message.ID">
-                @if (getParentMessage(message); as parentMsg) {
-                  <button
-                    type="button"
-                    class="msg-thread-parent-chip"
-                    data-testid="message-thread-parent"
-                    (click)="scrollToMessage(parentMsg.ID)"
-                    [title]="getFormattedMessageBody(parentMsg)">
-                    <i class="fa-solid fa-reply" aria-hidden="true"></i>
-                    <span class="parent-speaker">Replying to {{ getSpeakerName(parentMsg) }}</span>
-                    @if (getMessageExcerpt(parentMsg, 64); as parentExcerpt) {
-                      <span class="parent-excerpt">"{{ parentExcerpt }}"</span>
+                <ng-template mjChatSlot="agentPresence">
+                  @if (isRoutingCheck || isAgentWorking) {
+                    <div class="row t-sm" role="status" aria-live="polite" data-testid="agent-working-progress-bar"><span class="ai-av sm"><mjc-icon Name="spark" /></span>@if (isRoutingCheck && !isAgentWorking) {<span>Deciding whether {{ activeAgentName || DefaultAgentName || 'the Assistant' }} should answer…</span>} @else {<span>{{ activeAgentName || DefaultAgentName || 'Assistant' }} is answering{{ activeAgentElapsed ? ' · ' + activeAgentElapsed : '' }}</span>@if (formatRouteBadge(activeAgentRoute); as routeReason) {<span class="chip private" data-testid="agent-route-badge">{{ routeReason }}</span>}@if (activeAgentStatusText) {<span class="t-xs muted">{{ activeAgentStatusText }}</span>}}</div>
+                  }
+                </ng-template>
+
+                <!-- Root element MUST be an HTMLElement (not @if / Comment node): MJ's MessageListComponent.nodeForKey reads entry.ref.rootNodes[0].getBoundingClientRect() on every update after initial paint. -->
+                <ng-template mjChatSlot="messageRenderer" let-message="message"><div class="mjc-msg-slot">
+                  @if (message) {
+                    @if (messageDayDivider(message); as dayLabel) {
+                      <div class="day-div" data-testid="chat-day-divider">{{ dayLabel }}</div>
                     }
-                  </button>
-                }
-
-                <div class="msg-thread-actions-row">
-                  @if (getRepliesFor(message.ID).length > 0) {
-                    <button
-                      type="button"
-                      class="msg-thread-replies-btn slack-thread-bar"
-                      data-testid="message-thread-replies"
-                      [class.expanded]="isThreadExpanded(message.ID)"
-                      [attr.aria-expanded]="isThreadExpanded(message.ID)"
-                      (click)="toggleThreadExpanded(message.ID)">
-                      <span class="thread-avatar-stack">
-                        @for (part of getThreadParticipants(message.ID); track part.key) {
-                          <mjc-avatar
-                            Size="xs"
-                            [Stacked]="true"
-                            [Initials]="part.initials"
-                            [Name]="part.name"
-                            [AvatarUrl]="part.imageUrl || ''"
-                            [IconClass]="part.iconClass"
-                            [ColorClass]="part.colorClass"
-                            [PersonId]="part.personId"
-                            [IsAi]="part.isAi"
-                            [IsOutside]="part.isOutside" />
-                        }
-                      </span>
-                      <span class="thread-reply-count">
-                        {{ getRepliesFor(message.ID).length }} {{ getRepliesFor(message.ID).length === 1 ? 'reply' : 'replies' }}
-                      </span>
-                      @if (hasInProgressReply(message.ID)) {
-                        <span class="thread-live-pill">
-                          {{ activeAgentName || DefaultAgentName || 'Assistant' }} is answering…
-                        </span>
-                      } @else {
-                        <span class="thread-last-speaker">Last reply from {{ getLastReplySpeaker(message.ID) }}</span>
+                    <article
+                      class="msg-row"
+                      [class.ai-row]="isAiMessage(message)"
+                      [class.mine]="!isAiMessage(message) && isOwnMessage(message)"
+                      [attr.data-message-id]="message.ID"
+                      data-testid="chat-msg-row">
+                      @if (isAiMessage(message)) {
+                        <span class="ai-av md"><mjc-icon Name="spark" /></span>
+                      } @else if (!isOwnMessage(message)) {
+                        <span [class]="avatarClass(getSpeakerName(message), 'md', isOutsideSpeaker(message))" aria-hidden="true">{{ getSpeakerInitials(message) }}</span>
                       }
-                      <span class="thread-view-cue">
-                        <span>{{ isThreadExpanded(message.ID) ? 'Hide thread' : 'View thread' }}</span>
-                        <i [class]="isThreadExpanded(message.ID) ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-right'" aria-hidden="true"></i>
-                      </span>
-                    </button>
-                  }
-
-                  @if (isAiMessage(message) && getReceiptsForMessage(message.ID).length > 0) {
-                    <mjc-answer-source-receipts
-                      [MessageId]="message.ID"
-                      [AudienceBand]="AudienceBand"
-                      [Receipts]="getReceiptsForMessage(message.ID)"
-                      (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
-                  }
-
-                  @if (!IsReadOnly && message.ID && !isThreadExpanded(message.ID)) {
-                    <button
-                      type="button"
-                      class="msg-reply-btn"
-                      data-testid="message-reply-btn"
-                      [class.active]="replyToMessage?.ID === message.ID"
-                      (click)="startReplyTo(message)"
-                      title="Reply">
-                      <i class="fa-solid fa-reply" aria-hidden="true"></i>
-                      <span>Reply</span>
-                    </button>
-                  }
-                </div>
-
-                @if (isThreadExpanded(message.ID) && getRepliesFor(message.ID).length > 0) {
-                  <div class="msg-thread-replies-drawer" data-testid="message-thread-drawer" role="region" aria-label="Thread replies">
-                    @for (reply of getRepliesFor(message.ID); track reply.ID) {
-                      <div class="thread-reply-item" [attr.data-message-id]="reply.ID">
-                        <mjc-avatar
-                          Size="sm"
-                          [Initials]="getSpeakerInitials(reply)"
-                          [Name]="getSpeakerName(reply)"
-                          [AvatarUrl]="getSpeakerAvatarUrl(reply) || ''"
-                          [IconClass]="getSpeakerIconClass(reply)"
-                          [ColorClass]="getSpeakerColorClass(reply)"
-                          [PersonId]="getSpeakerPersonId(reply)"
-                          [IsAi]="isAiMessage(reply)"
-                          [IsOutside]="isOutsideSpeaker(reply)" />
-                        <div class="thread-reply-content">
-                          <div class="thread-reply-meta">
-                            <div class="thread-reply-meta-left">
-                              <span class="thread-reply-author" [class.is-ai]="isAiMessage(reply)">
-                                {{ getSpeakerName(reply) }}
-                              </span>
-                              @if (isAiMessage(reply)) {
-                                <span class="thread-reply-role-pill is-ai" data-testid="thread-reply-assistant-mark">
-                                  Assistant
-                                </span>
-                              }
-                              @if (getThreadReplyTarget(reply, message.ID); as replyTarget) {
-                                <span
-                                  class="thread-nested-target"
-                                  data-testid="thread-reply-target"
-                                  [title]="getFormattedMessageBody(replyTarget)">
-                                  <i class="fa-solid fa-reply" aria-hidden="true"></i>
-                                  <span class="parent-speaker">Replying to {{ getSpeakerName(replyTarget) }}</span>
-                                  @if (getMessageExcerpt(replyTarget, 64); as targetExcerpt) {
-                                    <span class="parent-excerpt">"{{ targetExcerpt }}"</span>
+                      <div class="msg-main">
+                        <div class="row msg-meta" style="gap:var(--mj-space-2)">
+                          @if (!isAiMessage(message) && isOwnMessage(message)) {
+                            <span class="sr">You</span>
+                          } @else {
+                            <span class="fw7">{{ getSpeakerName(message) }}</span>
+                            @if (IsStaff && !isAiMessage(message) && isOutsideSpeaker(message) && ClientOrgName) {
+                              <span class="t-sm fw6" style="color:var(--mjc-shared)">{{ ClientOrgName }}</span>
+                            }
+                          }
+                          @if (isAiMessage(message)) {
+                            <span class="chip private">Assistant</span>
+                          }
+                          <span class="t-xs muted msg-when">{{ formatMessageTime(message) }}@if (isMessageEdited(message)) { · edited}</span>
+                        </div>
+                        @if (editingMessageId === message.ID) {
+                          <div class="col" style="gap:var(--mj-space-2);margin-top:var(--mj-space-1)" data-testid="message-edit-box">
+                            <textarea
+                              class="textarea"
+                              rows="3"
+                              aria-label="Edit message"
+                              data-testid="message-edit-input"
+                              [value]="editingMessageDraft"
+                              (input)="onEditMessageInput($event)"
+                              (keydown)="onEditMessageKeydown($event, message)"
+                            ></textarea>
+                            <div class="row" style="gap:var(--mj-space-1-5)">
+                              <button type="button" class="btn primary sm" data-testid="message-edit-save" [disabled]="!editingMessageDraft.trim()" (click)="saveEditMessage(message)">Save</button>
+                              <button type="button" class="btn ghost sm" data-testid="message-edit-cancel" (click)="cancelEditMessage()">Cancel</button>
+                            </div>
+                          </div>
+                        } @else {
+                          <div class="msg-body">@for (part of getMessageParts(message); track $index) {@if (part.record; as record) {<button type="button" class="link-btn" data-testid="message-record-link" [title]="'Open ' + (part.text || record.entityName)" [attr.aria-label]="'Open ' + (part.text || record.entityName)" (click)="RecordLinkOpenRequested.emit(record)">@if (part.text) {{{ part.text }}} @else {<mjc-icon Name="record" />}</button>} @else if (part.mention; as mention) {<span [class]="'mjc-mention-pill ' + mention.type" [attr.data-mention-type]="mention.type" data-testid="message-mention-pill">@if (mention.imageUrl) {<img [src]="mention.imageUrl" alt="" class="mjc-mention-pill-img" />} @else if (mention.iconClass) {<i [class]="mention.iconClass" aria-hidden="true"></i>} @else {<mjc-icon [Name]="mention.type === 'agent' ? 'spark' : 'at'" />}<span>{{ mention.name }}</span></span>} @else {<mj-markdown [class.mjc-inline-md]="isInlineMarkdownSegment(part.text)" [data]="part.text" [IsStreaming]="isStreamingMessage(message)" [enableCollapsibleHeadings]="false" [OpenLinksInNewTab]="true"></mj-markdown>}}</div>
+                        }
+                        @if (isAiMessage(message) && getReceiptsForMessage(message.ID).length > 0) {
+                          <mjc-answer-source-receipts [MessageId]="message.ID" [AudienceBand]="AudienceBand" [IsStaff]="IsStaff" [StaffOrgName]="StaffOrgName" [Receipts]="getReceiptsForMessage(message.ID)" (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
+                        }
+                        @for (fork of followUpsFor(message.ID); track fork.conversationId) {
+                          <div><button type="button" class="fork-pill" data-testid="chat-fork-pill" (click)="onSelectConversation(fork.conversationId)"><mjc-icon Name="branch" /><span>Follow-up: <strong>{{ fork.title }}</strong></span></button></div>
+                        }
+                        @if (message.ID && (canWrite || getRepliesFor(message.ID).length > 0)) {
+                          <div class="msg-acts" [attr.data-message-id]="message.ID">
+                            @if (canWrite) {
+                              <button type="button" class="msg-act" data-testid="message-reply-btn" (click)="startReplyTo(message)"><mjc-icon Name="reply" /><span>Reply</span></button>
+                              @if (isOwnMessage(message) && !isAiMessage(message) && editingMessageId !== message.ID) {<button type="button" class="msg-act" data-testid="message-edit-btn" (click)="startEditMessage(message)"><mjc-icon Name="edit" /><span>Edit</span></button>}
+                              @if (CanBranch && !activeDirectWith) {<button type="button" class="msg-act" data-testid="message-branch-btn" (click)="onBranchFromMessage(message)"><mjc-icon Name="branch" /><span>Follow up</span></button>}
+                            }
+                            @if (getRepliesFor(message.ID).length; as rn) {<button type="button" class="msg-act" style="color:var(--mj-brand-primary)" data-testid="message-thread-replies" [attr.aria-expanded]="isThreadExpanded(message.ID)" (click)="toggleThreadExpanded(message.ID)">{{ rn }} {{ rn === 1 ? 'reply' : 'replies' }} · {{ isThreadExpanded(message.ID) ? 'Hide' : 'Show' }}</button>}
+                          </div>
+                        }
+                        @if (isThreadExpanded(message.ID) && getRepliesFor(message.ID).length > 0) {
+                          <div class="replies-box" data-testid="message-thread-drawer" role="region" aria-label="Thread replies">
+                            @for (reply of getRepliesFor(message.ID); track reply.ID) {
+                              <div class="row" style="align-items:flex-start;gap:var(--mj-space-2-5)" [attr.data-message-id]="reply.ID">
+                                @if (isAiMessage(reply)) {<span class="ai-av sm"><mjc-icon Name="spark" /></span>} @else {<span [class]="avatarClass(getSpeakerName(reply), 'xs', isOutsideSpeaker(reply))" aria-hidden="true">{{ getSpeakerInitials(reply) }}</span>}
+                                <div class="grow">
+                                  <div class="t-sm row" style="gap:var(--mj-space-1-5);flex-wrap:wrap"><strong>{{ getSpeakerName(reply) }}</strong>@if (isOwnMessage(reply)) {<span class="t-sm muted">(you)</span>}@if (IsStaff && isOutsideSpeaker(reply) && ClientOrgName) {<span class="t-sm fw6" style="color:var(--mjc-shared)">{{ ClientOrgName }}</span>}@if (isAiMessage(reply)) {<span class="chip private" data-testid="thread-reply-assistant-mark">Assistant</span>}<span class="t-xs muted">{{ formatMessageTime(reply) }}</span>@if (getThreadReplyTarget(reply, message.ID); as replyTarget) {<span class="t-xs muted" data-testid="thread-reply-target" [title]="getFormattedMessageBody(replyTarget)">· replying to {{ getSpeakerName(replyTarget) }}</span>}</div>
+                                  <div class="t-sm reply-body" style="margin-top:var(--mj-space-0-5);line-height:1.5">@for (part of getMessageParts(reply); track $index) {@if (part.record; as record) {<button type="button" class="link-btn" data-testid="thread-record-link" [title]="'Open ' + (part.text || record.entityName)" [attr.aria-label]="'Open ' + (part.text || record.entityName)" (click)="RecordLinkOpenRequested.emit(record)">@if (part.text) {{{ part.text }}} @else {<mjc-icon Name="record" />}</button>} @else if (part.mention; as mention) {<span [class]="'mjc-mention-pill ' + mention.type" [attr.data-mention-type]="mention.type" data-testid="thread-mention-pill">@if (mention.imageUrl) {<img [src]="mention.imageUrl" alt="" class="mjc-mention-pill-img" />} @else if (mention.iconClass) {<i [class]="mention.iconClass" aria-hidden="true"></i>} @else {<mjc-icon [Name]="mention.type === 'agent' ? 'spark' : 'at'" />}<span>{{ mention.name }}</span></span>} @else {<mj-markdown [class.mjc-inline-md]="isInlineMarkdownSegment(part.text)" [data]="part.text" [IsStreaming]="isStreamingMessage(reply)" [enableCollapsibleHeadings]="false" [OpenLinksInNewTab]="true"></mj-markdown>}}</div>
+                                  @if (isAiMessage(reply) && getReceiptsForMessage(reply.ID).length > 0) {
+                                    <mjc-answer-source-receipts [MessageId]="reply.ID" [AudienceBand]="AudienceBand" [IsStaff]="IsStaff" [StaffOrgName]="StaffOrgName" [Receipts]="getReceiptsForMessage(reply.ID)" (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
                                   }
-                                </span>
+                                </div>
+                              </div>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </article>
+                  }
+                </div></ng-template>
+
+                <ng-template mjChatSlot="messageExtra" let-message="message">
+                  @if (message) {
+                    @if (isAiMessage(message) && getReceiptsForMessage(message.ID).length > 0) {
+                      <mjc-answer-source-receipts [MessageId]="message.ID" [AudienceBand]="AudienceBand" [IsStaff]="IsStaff" [StaffOrgName]="StaffOrgName" [Receipts]="getReceiptsForMessage(message.ID)" (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
+                    }
+                    @for (fork of followUpsFor(message.ID); track fork.conversationId) {
+                      <div><button type="button" class="fork-pill" data-testid="chat-fork-pill" (click)="onSelectConversation(fork.conversationId)"><mjc-icon Name="branch" /><span>Follow-up: <strong>{{ fork.title }}</strong></span></button></div>
+                    }
+                    @if (message.ID && (canWrite || getRepliesFor(message.ID).length > 0)) {
+                      <div class="msg-acts" [attr.data-message-id]="message.ID">
+                        @if (canWrite) {
+                          <button type="button" class="msg-act" data-testid="message-reply-btn" (click)="startReplyTo(message)"><mjc-icon Name="reply" /><span>Reply</span></button>
+                          @if (CanBranch && !activeDirectWith) {<button type="button" class="msg-act" data-testid="message-branch-btn" (click)="onBranchFromMessage(message)"><mjc-icon Name="branch" /><span>Follow up</span></button>}
+                        }
+                        @if (getRepliesFor(message.ID).length; as rn) {<button type="button" class="msg-act" style="color:var(--mj-brand-primary)" data-testid="message-thread-replies" [attr.aria-expanded]="isThreadExpanded(message.ID)" (click)="toggleThreadExpanded(message.ID)">{{ rn }} {{ rn === 1 ? 'reply' : 'replies' }} · {{ isThreadExpanded(message.ID) ? 'Hide' : 'Show' }}</button>}
+                      </div>
+                    }
+                    @if (isThreadExpanded(message.ID) && getRepliesFor(message.ID).length > 0) {
+                      <div class="replies-box" data-testid="message-thread-drawer" role="region" aria-label="Thread replies">
+                        @for (reply of getRepliesFor(message.ID); track reply.ID) {
+                          <div class="row" style="align-items:flex-start;gap:var(--mj-space-2-5)" [attr.data-message-id]="reply.ID">
+                            @if (isAiMessage(reply)) {<span class="ai-av sm"><mjc-icon Name="spark" /></span>} @else {<span [class]="avatarClass(getSpeakerName(reply), 'xs', isOutsideSpeaker(reply))" aria-hidden="true">{{ getSpeakerInitials(reply) }}</span>}
+                            <div class="grow">
+                              <div class="t-sm row" style="gap:var(--mj-space-1-5);flex-wrap:wrap"><strong>{{ getSpeakerName(reply) }}</strong>@if (isOwnMessage(reply)) {<span class="t-sm muted">(you)</span>}@if (IsStaff && isOutsideSpeaker(reply) && ClientOrgName) {<span class="t-sm fw6" style="color:var(--mjc-shared)">{{ ClientOrgName }}</span>}@if (isAiMessage(reply)) {<span class="chip private" data-testid="thread-reply-assistant-mark">Assistant</span>}<span class="t-xs muted">{{ formatMessageTime(reply) }}</span>@if (getThreadReplyTarget(reply, message.ID); as replyTarget) {<span class="t-xs muted" data-testid="thread-reply-target" [title]="getFormattedMessageBody(replyTarget)">· replying to {{ getSpeakerName(replyTarget) }}</span>}</div>
+                              <div class="t-sm reply-body" style="margin-top:var(--mj-space-0-5);line-height:1.5">@for (part of getMessageParts(reply); track $index) {@if (part.record; as record) {<button type="button" class="link-btn" data-testid="thread-record-link" [title]="'Open ' + (part.text || record.entityName)" [attr.aria-label]="'Open ' + (part.text || record.entityName)" (click)="RecordLinkOpenRequested.emit(record)">@if (part.text) {{{ part.text }}} @else {<mjc-icon Name="record" />}</button>} @else if (part.mention; as mention) {<span [class]="'mjc-mention-pill ' + mention.type" [attr.data-mention-type]="mention.type" data-testid="thread-mention-pill">@if (mention.imageUrl) {<img [src]="mention.imageUrl" alt="" class="mjc-mention-pill-img" />} @else if (mention.iconClass) {<i [class]="mention.iconClass" aria-hidden="true"></i>} @else {<mjc-icon [Name]="mention.type === 'agent' ? 'spark' : 'at'" />}<span>{{ mention.name }}</span></span>} @else {<mj-markdown [class.mjc-inline-md]="isInlineMarkdownSegment(part.text)" [data]="part.text" [IsStreaming]="isStreamingMessage(reply)" [enableCollapsibleHeadings]="false" [OpenLinksInNewTab]="true"></mj-markdown>}}</div>
+                              @if (isAiMessage(reply) && getReceiptsForMessage(reply.ID).length > 0) {
+                                <mjc-answer-source-receipts [MessageId]="reply.ID" [AudienceBand]="AudienceBand" [IsStaff]="IsStaff" [StaffOrgName]="StaffOrgName" [Receipts]="getReceiptsForMessage(reply.ID)" (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
                               }
                             </div>
                           </div>
-                          <div class="thread-reply-body">@for (part of getMessageParts(reply); track $index) {@if (part.record; as record) {<button type="button" class="thread-record-link" data-testid="thread-record-link" [title]="'Open ' + (part.text || record.entityName)" [attr.aria-label]="'Open ' + (part.text || record.entityName)" (click)="RecordLinkOpenRequested.emit(record)"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i>{{ part.text }}</button>} @else {{{ part.text }}}}</div>
-                          @if (isAiMessage(reply) && getReceiptsForMessage(reply.ID).length > 0) {
-                            <mjc-answer-source-receipts
-                              [MessageId]="reply.ID"
-                              [AudienceBand]="AudienceBand"
-                              [Receipts]="getReceiptsForMessage(reply.ID)"
-                              (ReceiptOpenRequested)="onSourceReceiptOpen($event)" />
-                          }
-                        </div>
+                        }
                       </div>
                     }
-                    @if (!IsReadOnly) {
-                      <div class="thread-reply-box" data-testid="thread-reply-box">
-                        <input
-                          type="text"
-                          class="thread-reply-input"
-                          data-testid="thread-reply-input"
-                          placeholder="Reply in thread…"
-                          aria-label="Reply in thread"
-                          [value]="getThreadDraft(message.ID)"
-                          (input)="onThreadDraftInput(message.ID, $any($event.target).value)"
-                          (keydown.enter)="$event.preventDefault(); submitThreadReply(message)" />
-                        <button
-                          mjButton
-                          Variant="primary"
-                          Size="sm"
-                          type="button"
-                          data-testid="thread-reply-send"
-                          [disabled]="!getThreadDraft(message.ID).trim()"
-                          (click)="submitThreadReply(message)">
-                          Reply
-                        </button>
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-            }
-          </ng-template>
+                  }
+                </ng-template>
 
-          <ng-template mjChatSlot="composerExtra">
-            @if (replyToMessage) {
-              <div class="composer-reply-banner" data-testid="composer-reply-banner" role="region" aria-label="Replying in thread">
-                <div class="reply-banner-left">
-                  <i class="fa-solid fa-reply reply-banner-icon" aria-hidden="true"></i>
-                  <div class="reply-banner-info">
-                    <div class="reply-banner-top">
-                      <span class="reply-banner-label">Replying to <strong>{{ getSpeakerName(replyToMessage) }}</strong></span>
-                      @if (isAiMessage(replyToMessage)) {
-                        <span class="route-preview-pill agent" data-testid="reply-route-pill">
-                          <i class="fa-solid fa-robot" aria-hidden="true"></i>
-                          <span>{{ getSpeakerName(replyToMessage) }} will reply in the thread</span>
-                        </span>
-                      } @else {
-                        <span class="route-preview-pill human" data-testid="reply-route-pill">
-                          <span>Replying in the thread</span>
-                        </span>
-                      }
-                    </div>
-                    <div class="reply-banner-excerpt">"{{ getMessageExcerpt(replyToMessage, 90) }}"</div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="reply-banner-close"
-                  data-testid="composer-reply-cancel"
-                  (click)="clearReplyTo()"
-                  title="Cancel reply"
-                  aria-label="Cancel reply">
-                  <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
-              </div>
-            }
+                <ng-template mjChatSlot="composerExtra">
+                  @if (activeDirectWith; as other) {
+                    <div [class]="'aud-bar' + (IsStaff && other.isOutside ? ' shared' : '')" data-testid="chat-aud-bar"><mjc-icon [Name]="IsStaff && other.isOutside ? 'eye' : 'lock'" /><span class="grow"><strong>Only you and {{ other.name }} can read this.</strong>@if (IsStaff && other.isOutside) { {{ firstNameOf(other.name) }} is {{ other.orgName ? 'at ' + other.orgName + ', ' : '' }}outside {{ staffOrgLabel }}.} The Assistant is not in direct messages.</span></div>
+                  } @else if (AudienceBand === 'Team') {
+                    <div class="aud-bar team" data-testid="chat-aud-bar"><mjc-icon Name="lock" /><span class="grow"><strong>{{ StaffOrgName ? StaffOrgName + ' staff only' : 'Staff only' }} ({{ staffSeatCount }}).</strong> {{ hasOutsideMembers ? (ClientOrgName || 'The client') + ' never sees this. Assistant can use Team and Shared files.' : 'This space has no client seats.' }}</span>@if (AllowMentions) {<button #mentionBtn type="button" class="btn ghost sm" style="min-height:22px;flex:none" aria-haspopup="menu" data-testid="chat-mention-btn" (click)="onOpenMentionPopover(mentionBtn, mentionPop)"><mjc-icon Name="at" /><span>Mention</span></button>}</div>
+                  } @else if (IsStaff) {
+                    <div class="aud-bar shared" data-testid="chat-aud-bar"><mjc-icon Name="eye" /><span class="grow"><strong>{{ seatCount }} people can read this:</strong> {{ staffSeatCount }} {{ StaffOrgName || 'staff' }}, {{ outsideSeatCount }} {{ ClientOrgName || 'outside' }}. Assistant answers from Shared files only.</span>@if (AllowMentions) {<button #mentionBtn type="button" class="btn ghost sm" style="min-height:22px;flex:none" aria-haspopup="menu" data-testid="chat-mention-btn" (click)="onOpenMentionPopover(mentionBtn, mentionPop)"><mjc-icon Name="at" /><span>Mention</span></button>}</div>
+                  } @else {
+                    <div class="aud-bar" data-testid="chat-aud-bar"><mjc-icon Name="users" /><span class="grow"><strong>Everyone in this space can read this ({{ seatCount }} people).</strong> Assistant answers from files shared with you.</span>@if (AllowMentions) {<button #mentionBtn type="button" class="btn ghost sm" style="min-height:22px;flex:none" aria-haspopup="menu" data-testid="chat-mention-btn" (click)="onOpenMentionPopover(mentionBtn, mentionPop)"><mjc-icon Name="at" /><span>Mention</span></button>}</div>
+                  }
+                  @if (replyToMessage) {
+                    <div class="aud-bar" style="background:var(--mj-bg-surface)" data-testid="composer-reply-banner"><mjc-icon Name="reply" /><span class="grow">Replying to <strong>{{ getSpeakerName(replyToMessage) }}</strong></span><button type="button" class="btn ghost sm" style="min-height:22px" data-testid="composer-reply-cancel" (click)="clearReplyTo()">Cancel</button></div>
+                  }
+                  @if (showAiScopeBar) {
+                    <div class="aud-bar private" id="chat-ai-scope" data-testid="chat-ai-scope"><mjc-icon Name="spark" /><span class="grow">Assistant will look in <strong>{{ SpaceName || 'this space' }}{{ isSubtreeScope ? ' & ' + SubSpaceCount + ' sub-spaces' : ' only' }}</strong>.{{ isSubtreeScope && ExcludedSubSpaceNames.length ? ' (' + ExcludedSubSpaceNames.join(', ') + ' excluded.)' : '' }}</span><button type="button" class="btn ghost sm" style="min-height:22px" data-testid="chat-scope-toggle" (click)="onToggleAiScope()">{{ isSubtreeScope ? 'This space only' : 'Include sub-spaces' }}</button></div>
+                  }
+                  @if (pendingAgentPrompt) {
+                    <div class="aud-bar private" role="region" data-testid="ask-agent-should-go-bar" [attr.aria-label]="'Ask if ' + (DefaultAgentName || 'the Assistant') + ' should answer'"><mjc-icon Name="spark" /><span class="grow"><strong>Ask {{ pendingAgentPrompt.suggestedAgentName }} to answer?</strong> {{ pendingAgentPrompt.reasonLabel }}</span><button type="button" class="btn ghost sm" style="min-height:22px" data-testid="ask-agent-go-confirm" (click)="confirmAgentShouldGo()">Ask {{ pendingAgentPrompt.suggestedAgentName }}</button><button type="button" class="btn ghost sm" style="min-height:22px" data-testid="ask-agent-go-dismiss" (click)="dismissAgentPrompt()">Dismiss</button></div>
+                  }
+                </ng-template>
 
-            @if (pendingAgentPrompt) {
-              <div class="ask-agent-prompt-bar" data-testid="ask-agent-should-go-bar" role="region" [attr.aria-label]="'Ask if ' + (DefaultAgentName || 'the Assistant') + ' should answer'">
-                <div class="ask-agent-left">
-                  <div class="ask-agent-icon">
-                    <i class="fa-solid fa-robot" aria-hidden="true"></i>
-                  </div>
-                  <div class="ask-agent-text">
-                    <span class="ask-agent-title">Ask {{ pendingAgentPrompt.suggestedAgentName }} to answer?</span>
-                    <span class="ask-agent-reason">{{ pendingAgentPrompt.reasonLabel }}</span>
-                  </div>
-                </div>
-                <div class="ask-agent-actions">
-                  <button
-                    type="button"
-                    class="ask-agent-confirm-btn"
-                    data-testid="ask-agent-go-confirm"
-                    (click)="confirmAgentShouldGo()">
-                    <span>Ask {{ pendingAgentPrompt.suggestedAgentName }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="ask-agent-dismiss-btn"
-                    data-testid="ask-agent-go-dismiss"
-                    (click)="dismissAgentPrompt()">
-                    <span>Dismiss</span>
-                  </button>
-                </div>
-              </div>
-            }
-          </ng-template>
-
-        </mj-conversation-chat-area>
-      } @else {
-        <div class="no-conversation-state">
-          @if (IsReadOnly) {
-            <span class="read-only-lock-wrap read-only-lock-corner">
-              <button
-                type="button"
-                class="read-only-lock"
-                [title]="ReadOnlyNote"
-                [attr.aria-label]="ReadOnlyNote"
-                [attr.aria-expanded]="ReasonShown"
-                [attr.aria-controls]="ReasonId"
-                (focus)="onLockFocus()"
-                (blur)="onLockBlur()"
-                (keydown.escape)="onLockEscape()"
-                (click)="onLockClick($event)">
-                <i class="fa-solid fa-lock" aria-hidden="true"></i>
-              </button>
-              @if (ReasonShown) {
-                <span class="read-only-reason" [id]="ReasonId">{{ ReadOnlyNote }}</span>
-              }
-            </span>
+              </mj-conversation-chat-area>
+            </div>
+          </div>
+          @if (filesOpen && !activeDirectWith) {
+            <mjc-chat-files-scope-panel [Files]="ScopedFiles" [ThreadBand]="AudienceBand" [IsStaff]="IsStaff" [CanSeeTeamSide]="IsStaff" [IsClientPreview]="ReadOnlyState === 'preview'" (FileSelected)="ScopedFileSelected.emit($event)" (CollapsedChanged)="onScopePanelCollapsed($event)" />
           }
-          <mj-empty-state
-            Icon="fa-solid fa-comments"
-            [Title]="HasConversations ? 'Select a Conversation' : 'No conversations yet'"
-            [Message]="emptyMessage"
-            [ActionText]="CanStartConversation && !IsReadOnly ? 'New Conversation' : ''"
-            ActionIcon="fa-solid fa-plus"
-            (Action)="onNewConversation()" />
         </div>
-      }
+      </main>
+    } @else {
+      <main class="main-pane" data-testid="space-chat">
+        <div class="container">
+          @if (IsPending) {
+            <div class="card pad" role="status" aria-live="polite"><mj-loading Size="small" [ShowText]="false"></mj-loading></div>
+          } @else {
+            <div class="card pad" data-testid="chat-empty"><p class="fw6">{{ HasConversations ? 'Choose a conversation to read it.' : 'No conversations yet.' }}</p></div>
+            @if (IsReadOnly) {
+              <mjc-chat-readonly-bar [State]="ReadOnlyState ?? 'closed'" [CustomMessage]="ReadOnlyState ? '' : ReadOnlyNote" [ViewerName]="ViewerName" [SelfName]="SelfName" [PosterNames]="PosterNames" [SpaceStatus]="SpaceStatus" />
+            }
+          }
+        </div>
+      </main>
+    }
+
+    <div #mentionPop id="pop" popover="auto" data-testid="chat-mention-pop" (toggle)="onMentionPopToggle($event)">
+      <ng-container [ngTemplateOutlet]="mentionList" />
     </div>
+    @if (mentionSheetOpen) {
+      <mjc-dlg Mode="modal" Title="Mention someone" (Closed)="mentionSheetOpen = false">
+        <div class="pop-sheet"><ng-container [ngTemplateOutlet]="mentionList" /></div>
+      </mjc-dlg>
+    }
+    <ng-template #mentionList>
+      <div class="pop-pad">
+        @if (hasAssistant) {
+          <button type="button" class="pop-item" data-testid="chat-mention-pick" (click)="onPickMention(DefaultAgentName || 'Assistant', mentionPop, { type: 'agent', id: DefaultAgentId || AllowedAgentIDs[0] || '' })"><span class="ai-av sm"><mjc-icon Name="spark" /></span><div><div class="fw6">Space Assistant</div><div class="t-xs muted">Answers here using {{ AudienceBand === 'Team' ? 'Team + Shared' : 'Shared' }} files</div></div></button><hr class="pop-sep">
+        }
+        @for (p of mentionPeopleList; track p.id) {
+          <button type="button" class="pop-item" data-testid="chat-mention-pick" (click)="onPickMention(p.name, mentionPop, { type: 'user', id: p.id })"><span [class]="avatarClass(p.name, 'sm', p.isOutside)" aria-hidden="true">{{ p.initials }}</span><div><div class="fw6">{{ p.name }}</div><div class="t-xs muted">{{ p.role }}</div></div></button>
+        }
+      </div>
+    </ng-template>
   `,
-  styles: [
-    COLLAB_TOKENS_CSS,
-    `
-      :host {
-        display: block;
-        height: 100%;
-        min-height: 0;
-        background: var(--mj-bg-surface);
-      }
-
-      .chat-container {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-        min-height: 0;
-        position: relative;
-      }
-
-      .chat-convo-strip {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 8px 16px;
-        background: var(--mj-bg-surface-sunken);
-        border-bottom: 1px solid var(--mj-border-default);
-        flex-shrink: 0;
-      }
-
-      .convo-strip-list {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        min-width: 0;
-        flex: 1;
-      }
-      .convo-strip-list::-webkit-scrollbar {
-        display: none;
-      }
-
-      .convo-chip {
-        flex: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 10px;
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-secondary);
-        font-size: 12.5px;
-        font-weight: 500;
-        font-family: inherit;
-        cursor: pointer;
-        max-width: 220px;
-        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-      }
-      .convo-chip:hover {
-        background: var(--mj-bg-surface-hover);
-        color: var(--mj-text-primary);
-      }
-      .convo-chip.active {
-        background: color-mix(in srgb, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
-        border-color: var(--mj-brand-primary);
-        color: var(--mj-brand-primary);
-        font-weight: 600;
-      }
-      .convo-ic {
-        font-size: 11px;
-        flex-shrink: 0;
-      }
-      .convo-ic.lock-ic {
-        color: var(--mjc-team);
-      }
-      .convo-ic.robot-ic {
-        color: var(--mj-brand-tertiary);
-      }
-      .convo-hash {
-        font-size: 13px;
-        font-weight: 700;
-        color: var(--mj-text-muted);
-        flex-shrink: 0;
-      }
-      .convo-chip.active .convo-hash {
-        color: var(--mj-brand-primary);
-      }
-      .convo-name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .convo-band-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: var(--mj-radius-full);
-        flex-shrink: 0;
-      }
-      .convo-band-dot.shared {
-        background: var(--mjc-shared);
-      }
-      .convo-band-dot.team {
-        background: var(--mjc-team);
-      }
-      .convo-unread {
-        font-size: 10.5px;
-        font-weight: 700;
-        padding: 0 5px;
-        border-radius: var(--mj-radius-full);
-        background: var(--mj-brand-primary);
-        color: var(--mj-brand-on-primary);
-        flex-shrink: 0;
-      }
-
-      .convo-new-btn {
-        flex-shrink: 0;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 11px;
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-primary);
-        font-size: 12px;
-        font-weight: 600;
-        font-family: inherit;
-        cursor: pointer;
-        white-space: nowrap;
-        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-      }
-      .convo-new-btn:hover {
-        background: var(--mj-bg-surface-hover);
-        border-color: var(--mj-brand-primary);
-        color: var(--mj-brand-primary);
-      }
-
-      .space-chat-header-wrap {
-        display: flex;
-        flex-direction: column;
-        background: var(--mj-bg-surface);
-        border-bottom: 1px solid var(--mj-border-default);
-      }
-
-      .space-chat-header-slot {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 16px;
-        background: var(--mj-bg-surface);
-        gap: 12px;
-      }
-
-      .header-left {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-
-      .title-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-        flex-wrap: wrap;
-      }
-
-      .hash-icon {
-        font-size: 14px;
-        color: var(--mj-brand-primary);
-      }
-
-      .chat-title {
-        font-size: 15px;
-        font-weight: 700;
-        color: var(--mj-text-primary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      /* Linked Actionable Item pill on Workstreams */
-      .linked-workstream-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 10px;
-        border-radius: 999px;
-        border: 1px solid color-mix(in srgb, var(--mj-brand-tertiary) 35%, var(--mj-border-default));
-        background: color-mix(in srgb, var(--mj-brand-tertiary) 8%, var(--mj-bg-surface));
-        color: var(--mj-text-primary);
-        font-size: 11.5px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all var(--mj-transition-fast);
-        max-width: 280px;
-      }
-      .linked-workstream-pill:hover {
-        background: color-mix(in srgb, var(--mj-brand-tertiary) 14%, var(--mj-bg-surface));
-        border-color: var(--mj-brand-tertiary);
-      }
-      .linked-workstream-pill i:first-child {
-        color: var(--mj-brand-tertiary);
-        font-size: 11px;
-      }
-      .linked-kind-label {
-        color: var(--mj-text-secondary);
-        font-weight: 600;
-      }
-      .linked-title-text {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .linked-status-badge {
-        padding: 1px 6px;
-        border-radius: 999px;
-        background: var(--mj-bg-surface);
-        border: 1px solid var(--mj-border-default);
-        font-size: 10px;
-        font-weight: 700;
-        color: var(--mj-text-secondary);
-      }
-      .linked-jump-icon {
-        font-size: 10px;
-        color: var(--mj-text-muted);
-      }
-
-      .subtitle-row {
-        font-size: 12px;
-        color: var(--mj-text-secondary);
-      }
-
-      .header-right {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-shrink: 0;
-      }
-
-      .participant-count-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: var(--mj-bg-surface-sunken);
-        border: 1px solid var(--mj-border-default);
-        color: var(--mj-text-secondary);
-        padding: 4px 10px;
-        border-radius: 999px;
-        font-size: 11.5px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all var(--mj-transition-fast);
-      }
-      .participant-count-pill:hover,
-      .participant-count-pill[aria-expanded='true'] {
-        border-color: var(--mj-brand-primary);
-        color: var(--mj-brand-primary);
-        background: color-mix(in srgb, var(--mj-brand-primary) 7%, var(--mj-bg-surface));
-      }
-      .participant-pill-caret {
-        font-size: 9px;
-        opacity: 0.7;
-        transition: transform var(--mj-transition-fast);
-      }
-      .participant-count-pill[aria-expanded='true'] .participant-pill-caret {
-        transform: rotate(180deg);
-      }
-
-      .chat-participants-section-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--mj-space-1-5) var(--mj-space-3) var(--mj-space-1);
-        font-size: var(--mj-text-xs);
-        font-weight: var(--mj-font-semibold);
-        color: var(--mj-text-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        user-select: none;
-      }
-      .chat-participants-section-head.is-ai {
-        border-top: 1px solid var(--mj-border-subtle);
-        margin-top: var(--mj-space-1);
-        padding-top: var(--mj-space-2);
-        color: var(--mj-brand-tertiary);
-      }
-
-      .chat-participant-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-width: 220px;
-      }
-
-      .chat-participant-info {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        flex: 1;
-      }
-
-      .chat-participant-name-line {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .chat-participant-name {
-        font-size: 12.5px;
-        font-weight: 650;
-        color: var(--mj-text-primary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .chat-participant-badge {
-        font-size: 10px;
-        font-weight: 600;
-        padding: 1px 6px;
-        border-radius: 999px;
-        background: var(--mj-bg-surface-sunken);
-        color: var(--mj-text-secondary);
-      }
-      .chat-participant-badge.is-ai {
-        background: color-mix(in srgb, var(--mj-brand-tertiary) 12%, transparent);
-        color: var(--mj-brand-tertiary);
-      }
-
-      .chat-participant-sub {
-        font-size: 11px;
-        color: var(--mj-text-muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      /* Live Assistant presence bar in mjChatSlot="agentPresence" */
-      .agent-working-progress-banner {
-        display: flex;
-        flex-direction: column;
-        background: color-mix(in srgb, var(--mj-brand-primary) 5%, var(--mj-bg-surface));
-        border-bottom: 1px solid color-mix(in srgb, var(--mj-brand-primary) 18%, var(--mj-border-default));
-      }
-
-      .agent-progress-track {
-        width: 100%;
-        height: 3px;
-        background: color-mix(in srgb, var(--mj-brand-primary) 14%, transparent);
-        overflow: hidden;
-        position: relative;
-      }
-
-      .agent-progress-fill {
-        height: 100%;
-        background: var(--mj-brand-primary);
-        transition: width var(--mj-transition-fast);
-      }
-
-      .agent-progress-fill.indeterminate {
-        width: 38%;
-        animation: mjcAgentProgressSlide 1.4s ease-in-out infinite;
-      }
-
-      @keyframes mjcAgentProgressSlide {
-        0% { transform: translateX(-100%); }
-        50% { transform: translateX(120%); }
-        100% { transform: translateX(260%); }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .agent-progress-fill,
-        .linked-workstream-pill,
-        .participant-count-pill,
-        .participant-pill-caret,
-        .msg-thread-replies-btn.slack-thread-bar,
-        .msg-reply-btn {
-          transition: none;
-        }
-        .agent-progress-fill.indeterminate {
-          animation: none;
-          width: 100%;
-        }
-      }
-
-      .agent-progress-body {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--mj-space-2);
-        padding: var(--mj-space-2) var(--mj-space-4);
-        font-size: var(--mj-text-xs);
-      }
-
-      .agent-progress-left {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        min-width: 0;
-        flex-wrap: wrap;
-      }
-
-      .agent-progress-icon {
-        color: var(--mj-brand-primary);
-        font-size: var(--mj-text-xs);
-      }
-
-      .agent-progress-title {
-        font-weight: 700;
-        color: var(--mj-text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .agent-route-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 1px var(--mj-space-2);
-        border-radius: 999px;
-        font-size: var(--mj-text-xs);
-        font-weight: 600;
-        background: color-mix(in srgb, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
-        color: var(--mj-brand-primary);
-        border: 1px solid color-mix(in srgb, var(--mj-brand-primary) 25%, transparent);
-      }
-
-      .agent-progress-step {
-        color: var(--mj-text-secondary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      /* Collapsed thread bar & expandable thread replies in mjChatSlot="messageExtra" */
-      .msg-thread-extra {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-2);
-        margin-top: var(--mj-space-2);
-      }
-
-      .msg-thread-parent-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        align-self: flex-start;
-        padding: var(--mj-space-1) var(--mj-space-2);
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid var(--mj-border-default);
-        border-left: 3px solid var(--mj-brand-primary);
-        background: var(--mj-bg-surface-sunken);
-        color: var(--mj-text-secondary);
-        font-size: var(--mj-text-xs);
-        cursor: pointer;
-        max-width: 100%;
-        text-align: left;
-      }
-      .msg-thread-parent-chip:hover {
-        background: var(--mj-bg-surface-hover);
-        color: var(--mj-text-primary);
-      }
-      .msg-thread-parent-chip i {
-        font-size: 10px;
-        color: var(--mj-brand-primary);
-      }
-      .parent-speaker {
-        font-weight: 700;
-        color: var(--mj-text-primary);
-        white-space: nowrap;
-      }
-      .parent-excerpt {
-        color: var(--mj-text-secondary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .msg-thread-actions-row {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        flex-wrap: wrap;
-      }
-
-      /* Collapsed Thread Bar */
-      .msg-thread-replies-btn.slack-thread-bar {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        padding: var(--mj-space-1) var(--mj-space-3) var(--mj-space-1) var(--mj-space-2);
-        border-radius: var(--mj-radius-md);
-        border: 1px solid transparent;
-        background: color-mix(in srgb, var(--mj-brand-primary) 5%, var(--mj-bg-surface));
-        color: var(--mj-text-secondary);
-        font-size: var(--mj-text-xs);
-        cursor: pointer;
-        transition: all var(--mj-transition-fast);
-        max-width: 100%;
-      }
-      .msg-thread-replies-btn.slack-thread-bar:hover,
-      .msg-thread-replies-btn.slack-thread-bar.expanded {
-        border-color: color-mix(in srgb, var(--mj-brand-primary) 35%, var(--mj-border-default));
-        background: color-mix(in srgb, var(--mj-brand-primary) 9%, var(--mj-bg-surface));
-      }
-
-      .thread-avatar-stack {
-        display: inline-flex;
-        align-items: center;
-      }
-
-      .thread-avatar-stack mjc-avatar + mjc-avatar {
-        margin-left: -4px;
-      }
-
-      .thread-reply-count {
-        font-weight: 700;
-        color: var(--mj-brand-primary);
-        white-space: nowrap;
-      }
-
-      .thread-last-speaker {
-        font-size: var(--mj-text-xs);
-        color: var(--mj-text-muted);
-        white-space: nowrap;
-      }
-
-      .thread-live-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        font-size: var(--mj-text-xs);
-        font-weight: 600;
-        color: var(--mj-brand-tertiary);
-      }
-
-      .thread-view-cue {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        font-size: var(--mj-text-xs);
-        font-weight: 600;
-        color: var(--mj-brand-primary);
-        margin-left: 2px;
-      }
-      .thread-view-cue i {
-        font-size: 9.5px;
-      }
-
-      .msg-reply-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        padding: 3px var(--mj-space-2);
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-secondary);
-        font-size: var(--mj-text-xs);
-        font-weight: 600;
-        cursor: pointer;
-        transition: all var(--mj-transition-fast);
-      }
-      .msg-reply-btn:hover,
-      .msg-reply-btn.active {
-        border-color: var(--mj-brand-primary);
-        color: var(--mj-brand-primary);
-        background: color-mix(in srgb, var(--mj-brand-primary) 8%, var(--mj-bg-surface));
-      }
-
-      .msg-thread-replies-drawer {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-2);
-        padding: var(--mj-space-3);
-        margin-top: var(--mj-space-1);
-        background: var(--mj-bg-surface-sunken);
-        border: 1px solid var(--mj-border-default);
-        border-left: 3px solid var(--mj-brand-primary);
-        border-radius: 0 var(--mj-radius-md) var(--mj-radius-md) 0;
-      }
-
-      .thread-reply-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--mj-space-3);
-        padding: var(--mj-space-2) var(--mj-space-3);
-        border-radius: var(--mj-radius-md);
-        background: var(--mj-bg-surface);
-        border: 1px solid var(--mj-border-subtle);
-      }
-
-      .thread-reply-content {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-1);
-        min-width: 0;
-        flex: 1;
-      }
-
-      .thread-reply-meta {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--mj-space-2);
-        font-size: var(--mj-text-xs);
-      }
-
-      .thread-reply-meta-left {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        flex-wrap: wrap;
-      }
-
-      .thread-reply-author {
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-      .thread-reply-author.is-ai {
-        color: var(--mj-brand-tertiary);
-      }
-
-      .thread-reply-role-pill {
-        font-size: 10px;
-        font-weight: 600;
-        padding: 1px var(--mj-space-2);
-        border-radius: 999px;
-        background: var(--mj-bg-surface-sunken);
-        color: var(--mj-text-secondary);
-      }
-      .thread-reply-role-pill.is-ai {
-        background: color-mix(in srgb, var(--mj-brand-tertiary) 12%, transparent);
-        color: var(--mj-brand-tertiary);
-      }
-
-      .thread-nested-target {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        font-size: 10.5px;
-        color: var(--mj-text-muted);
-      }
-      .thread-nested-target i {
-        font-size: 9px;
-      }
-
-      .thread-reply-body {
-        font-size: var(--mj-text-sm);
-        line-height: 1.45;
-        color: var(--mj-text-primary);
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-
-      .thread-record-link {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        padding: 0;
-        border: 0;
-        background: none;
-        font: inherit;
-        color: var(--mj-brand-primary);
-        cursor: pointer;
-      }
-
-      .thread-record-link:hover {
-        text-decoration: underline;
-      }
-
-      .thread-reply-box {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        padding-top: var(--mj-space-1);
-      }
-
-      .thread-reply-input {
-        flex: 1;
-        min-width: 0;
-        padding: var(--mj-space-2) var(--mj-space-3);
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-primary);
-        font-size: var(--mj-text-xs);
-      }
-      .thread-reply-input:focus {
-        outline: 2px solid var(--mj-brand-primary);
-        outline-offset: 1px;
-        border-color: var(--mj-brand-primary);
-      }
-
-      /* Composer Thread Reply Banner */
-      .composer-reply-banner {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--mj-space-3);
-        padding: var(--mj-space-2) var(--mj-space-4);
-        margin: 0 var(--mj-space-3) var(--mj-space-2);
-        border-radius: var(--mj-radius-md);
-        border: 1px solid color-mix(in srgb, var(--mj-brand-primary) 28%, var(--mj-border-default));
-        background: color-mix(in srgb, var(--mj-brand-primary) 5%, var(--mj-bg-surface));
-      }
-
-      .reply-banner-left {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--mj-space-3);
-        min-width: 0;
-      }
-
-      .reply-banner-icon {
-        margin-top: 3px;
-        color: var(--mj-brand-primary);
-        font-size: var(--mj-text-xs);
-      }
-
-      .reply-banner-info {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-
-      .reply-banner-top {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        flex-wrap: wrap;
-      }
-
-      .reply-banner-label {
-        font-size: var(--mj-text-xs);
-        color: var(--mj-text-primary);
-      }
-
-      .route-preview-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        padding: 2px var(--mj-space-2);
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-      }
-      .route-preview-pill.agent {
-        background: color-mix(in srgb, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
-        color: var(--mj-brand-primary);
-      }
-      .route-preview-pill.human {
-        background: var(--mj-bg-surface-sunken);
-        color: var(--mj-text-secondary);
-      }
-
-      .reply-banner-excerpt {
-        font-size: var(--mj-text-xs);
-        color: var(--mj-text-secondary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .reply-banner-close {
-        width: 24px;
-        height: 24px;
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid transparent;
-        background: transparent;
-        color: var(--mj-text-secondary);
-        cursor: pointer;
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-      }
-      .reply-banner-close:hover {
-        background: var(--mj-bg-surface-sunken);
-        color: var(--mj-text-primary);
-      }
-
-      /* Ask if the Assistant should answer prompt bar */
-      .ask-agent-prompt-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--mj-space-3);
-        padding: var(--mj-space-2) var(--mj-space-4);
-        margin: 0 var(--mj-space-3) var(--mj-space-2);
-        border-radius: var(--mj-radius-md);
-        border: 1px solid color-mix(in srgb, var(--mj-brand-tertiary) 35%, var(--mj-border-default));
-        background: color-mix(in srgb, var(--mj-brand-tertiary) 6%, var(--mj-bg-surface));
-        flex-wrap: wrap;
-      }
-
-      .ask-agent-left {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-3);
-        min-width: 0;
-      }
-
-      .ask-agent-icon {
-        width: 26px;
-        height: 26px;
-        border-radius: var(--mj-radius-sm);
-        display: grid;
-        place-items: center;
-        background: color-mix(in srgb, var(--mj-brand-tertiary) 14%, transparent);
-        color: var(--mj-brand-tertiary);
-        font-size: var(--mj-text-xs);
-        flex-shrink: 0;
-      }
-
-      .ask-agent-text {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        flex-wrap: wrap;
-        font-size: var(--mj-text-xs);
-      }
-
-      .ask-agent-title {
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-
-      .ask-agent-reason {
-        color: var(--mj-text-secondary);
-      }
-
-      .ask-agent-actions {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        flex-shrink: 0;
-      }
-
-      .ask-agent-confirm-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-        padding: var(--mj-space-1) var(--mj-space-3);
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid var(--mj-brand-primary);
-        background: var(--mj-brand-primary);
-        color: var(--mj-text-inverse);
-        font-size: var(--mj-text-xs);
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .ask-agent-confirm-btn:hover {
-        background: var(--mj-brand-primary-hover);
-      }
-
-      .ask-agent-dismiss-btn {
-        display: inline-flex;
-        align-items: center;
-        padding: var(--mj-space-1) var(--mj-space-3);
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-secondary);
-        font-size: var(--mj-text-xs);
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .ask-agent-dismiss-btn:hover {
-        color: var(--mj-text-primary);
-        border-color: var(--mj-border-strong);
-      }
-
-      .no-conversation-state {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 40px 24px;
-        text-align: center;
-      }
-
-      .btn-new-convo-header {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-      }
-
-      .scope-bar {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 6px 16px;
-        background: var(--mj-bg-surface-sunken, #f8fafc);
-        border-bottom: 1px solid var(--mj-border-default, #e2e8f0);
-      }
-
-      .scope-label {
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--mj-text-secondary, #64748b);
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        margin-right: 2px;
-      }
-
-      .scope-pill {
-        border: 1px solid var(--mj-border-default, #e2e8f0);
-        background: var(--mj-bg-surface, #ffffff);
-        color: var(--mj-text-secondary, #475569);
-        font-size: 11.5px;
-        font-weight: 600;
-        padding: 3px 10px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-      }
-      .scope-pill:hover {
-        border-color: var(--mj-brand-primary, #0076b6);
-        color: var(--mj-text-primary, #0f172a);
-      }
-      .scope-pill.active {
-        background: color-mix(in srgb, var(--mj-brand-primary, #0076b6) 12%, transparent);
-        border-color: var(--mj-brand-primary, #0076b6);
-        color: var(--mj-brand-primary, #0076b6);
-      }
-
-
-      /* A conversation that can't be posted in says why from a lock, not a banner that takes a row: on hover, and, since a
-         keyboard has no hover and a touch screen no pointer, on focus and on tap, from a button that shows the reason beside it */
-      .read-only-lock-wrap {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-      }
-      .read-only-lock {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 26px;
-        height: 26px;
-        padding: 0;
-        border-radius: 999px;
-        font-size: 13px;
-        color: var(--mj-status-warning);
-        background: var(--mj-bg-surface-sunken);
-        border: 1px solid var(--mj-border-default);
-        cursor: pointer;
-      }
-      .read-only-lock:focus-visible {
-        outline: 2px solid var(--mj-brand-primary);
-        outline-offset: 2px;
-      }
-      .read-only-reason {
-        position: absolute;
-        top: calc(100% + 6px);
-        right: 0;
-        z-index: 2;
-        min-width: 220px;
-        max-width: 320px;
-        padding: var(--mj-space-2) var(--mj-space-3);
-        border-radius: var(--mj-radius-md);
-        font-size: var(--mj-text-xs);
-        line-height: 1.4;
-        color: var(--mj-text-primary);
-        background: var(--mj-bg-surface);
-        border: 1px solid var(--mj-border-default);
-        box-shadow: var(--mj-shadow-md);
-      }
-      .read-only-lock-corner {
-        position: absolute;
-        top: 10px;
-        right: 16px;
-      }
-      .chat-pending {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex: 1;
-        min-height: 120px;
-      }
-      @media (max-width: 640px) {
-        .chat-convo-strip {
-          padding: 6px 10px;
-          gap: 8px;
-        }
-        .space-chat-header-slot {
-          flex-wrap: wrap;
-          padding: 8px 12px;
-          gap: 8px;
-        }
-        .linked-workstream-pill {
-          max-width: 100%;
-        }
-        .composer-reply-banner,
-        .ask-agent-prompt-bar {
-          margin: 0 8px 8px;
-          padding: 8px 10px;
-        }
-        .ask-agent-actions {
-          width: 100%;
-          justify-content: flex-end;
-        }
-        .thread-reply-box {
-          flex-wrap: wrap;
-        }
-        .msg-thread-replies-btn.slack-thread-bar {
-          flex-wrap: wrap;
-        }
-        .chat-participant-row {
-          min-width: 0;
-        }
-        .read-only-reason {
-          min-width: 0;
-          max-width: calc(100vw - 32px);
-        }
-      }
-    `,
-  ],
+  styles: [':host { display: contents; }'],
 })
-export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChecked, OnDestroy {
+export class CollabSpaceChatComponent implements OnInit, AfterViewInit, AfterViewChecked, OnDestroy {
   constructor(
     @Optional() @Inject(ConversationStreamingService) private readonly streaming?: ConversationStreamingService,
-    /** This chat's own element: a click in another chat's lock on the same page is outside it. */
+    /** This chat's own element, for finding a message to scroll to and the surface's width. */
     @Optional() @Inject(ElementRef) private readonly host?: ElementRef<HTMLElement>,
     @Optional() @Inject(ChangeDetectorRef) private readonly cdr?: ChangeDetectorRef,
   ) {}
@@ -1972,7 +686,9 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
   private boundChatArea: ChatAreaRefLike | null = null;
   private boundInputInstance: ChatMessageInputLike | null = null;
-  private cleanups: Array<() => void> = [];
+  private destroyed = false;
+  private chatAreaCleanups: Array<() => void> = [];
+  private inputCleanups: Array<() => void> = [];
   private noAgentPromptTimer: ReturnType<typeof setTimeout> | undefined;
   private threadDrafts = new Map<string, string>();
   private cachedRawTurnHandler: AgentTurnHandler | null = null;
@@ -1982,15 +698,26 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.streaming?.initialize();
   }
 
-  public ngOnChanges(changes: SimpleChanges): void {
-    if (changes['ConversationId'] && !changes['ConversationId'].firstChange) {
-      this.replyToMessage = null;
-      this.pendingAgentPrompt = null;
-      this.onAgentTurnCompleted();
-      this.expandedThreadIds.clear();
-      this.threadDrafts.clear();
-      this.syncParentMessageIdToComposer(null);
+  public ngAfterViewInit(): void {
+    this.bindChatAreaListeners();
+  }
+
+  /** Another conversation opened: the reply target, the Assistant prompt, the open threads and the drafts belong to the old one. */
+  private resetConversationState(): void {
+    if (this.noAgentPromptTimer !== undefined) {
+      clearTimeout(this.noAgentPromptTimer);
+      this.noAgentPromptTimer = undefined;
     }
+    this.replyToMessage = null;
+    this.pendingAgentPrompt = null;
+    this.editingMessageId = null;
+    this.editingMessageDraft = '';
+    this.onAgentTurnCompleted();
+    this.expandedThreadIds.clear();
+    this.collapsedThreadIds.clear();
+    this.threadDrafts.clear();
+    this.composerMentionsAssistant = false;
+    this.syncParentMessageIdToComposer(null);
   }
 
   public ngAfterViewChecked(): void {
@@ -1999,15 +726,16 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   }
 
   public ngOnDestroy(): void {
+    this.destroyed = true;
     this.clearSubscriptions();
     if (this.noAgentPromptTimer !== undefined) {
       clearTimeout(this.noAgentPromptTimer);
     }
   }
 
-  /** The conversation can be read and not posted in: MJ's chat area takes `ReadOnly` and shows `ReadOnlyNote` where the composer was, and the header's lock says why. */
+  /** The conversation can be read and not posted in: MJ's chat area takes `ReadOnly` and shows the read-only note where the composer was. */
   @Input() public IsReadOnly = false;
-  /** The caller's seat is not known yet: neither a composer nor a note nor a lock, only a quiet wait, so nobody is told they can't post before the page knows. */
+  /** The caller's seat is not known yet: neither a composer nor a note, only a quiet wait, so nobody is told they can't post before the page knows. */
   @Input() public IsPending = false;
   @Input() public ReadOnlyNote = 'This space is closed. Conversations are read-only.';
 
@@ -2026,8 +754,10 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
   /** Active message being replied to in a thread (`ParentID`). */
   public replyToMessage: ChatThreadMessageLike | null = null;
-  /** Expanded inline thread drawers keyed by parent message ID. */
+  /** Threads the person opened. A thread of two replies or fewer is open until closed, as the design shows it. */
   public expandedThreadIds = new Set<string>();
+  /** Threads the person closed. */
+  public collapsedThreadIds = new Set<string>();
   /** True while routing decision is checking whether the Assistant should answer. */
   public isRoutingCheck = false;
   /** True while an AI agent turn is actively running. */
@@ -2072,47 +802,19 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return this.CanStartConversation ? 'Start a new conversation to begin collaborating.' : 'There are no conversations in this space.';
   }
 
-  private static nextReasonId = 0;
-  /** This instance's id for the reason, which the lock's `aria-controls` names: several chats can be on one page. */
-  public readonly ReasonId = `mjc-read-only-reason-${++CollabSpaceChatComponent.nextReasonId}`;
-
-  public ReasonShown = false;
-  private reasonOpenedByFocus = false;
-
-  public onLockFocus(): void {
-    this.ReasonShown = true;
-    this.reasonOpenedByFocus = true;
-  }
-
-  public onLockBlur(): void {
-    this.ReasonShown = false;
-    this.reasonOpenedByFocus = false;
-  }
-
-  public onLockClick(event: Pick<MouseEvent, 'detail'>): void {
-    const pointerAfterFocus = this.reasonOpenedByFocus && event.detail > 0;
-    this.reasonOpenedByFocus = false;
-    this.ReasonShown = pointerAfterFocus ? true : !this.ReasonShown;
-  }
-
-  public onLockEscape(): void {
-    this.ReasonShown = false;
-    this.reasonOpenedByFocus = false;
-  }
-
-  @HostListener('document:click', ['$event'])
-  public onDocumentClick(event: Pick<MouseEvent, 'target'>): void {
-    const target = event.target;
-    if (this.ReasonShown) {
-      const lockWrap = target instanceof Element ? target.closest('.read-only-lock-wrap') : null;
-      if (!lockWrap || !this.host?.nativeElement.contains(lockWrap)) {
-        this.ReasonShown = false;
-        this.reasonOpenedByFocus = false;
-      }
+  @Input()
+  public set ConversationId(value: string | null) {
+    if (this.conversationIdSet && value !== this._conversationId) {
+      this.resetConversationState();
     }
+    this._conversationId = value;
+    this.conversationIdSet = true;
   }
-
-  @Input() public ConversationId: string | null = null;
+  public get ConversationId(): string | null {
+    return this._conversationId;
+  }
+  private _conversationId: string | null = null;
+  private conversationIdSet = false;
   @Input() public ConversationName: string = '';
   @Input() public EnvironmentId = '';
   @Input() public CurrentUser: UserInfo | null = null;
@@ -2125,22 +827,57 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Input() public ParticipantCount = 0;
   @Input() public OutsideParticipantCount = 0;
 
-  public get AudienceSubtitle(): string {
-    if (this.AudienceBand === 'Team') return 'Only the team can see this conversation.';
-    return this.OutsideParticipantCount > 0
-      ? 'Team members and outside participants can see this conversation.'
-      : 'Everyone who can see this space can see this conversation.';
-  }
-
   @Input() public AllowMentions = true;
   @Input() public AllowAttachments = false;
   @Input() public AgentReplyMode: AgentReplyMode = 'MentionOnly';
   @Input() public AllowedAgentIDs: readonly string[] = [];
   @Input() public EnableDecisionRouting = false;
   @Input() public CanStartConversation = false;
+  @Input() public CanBranch = true;
   @Input() public HasConversations = false;
-  @Input() public Conversations: readonly SpaceConversationItem[] = [];
+  /** The space's conversations for the rail; `SpaceConversationItem` rows work as they are, and the extra fields add detail. */
+  @Input() public Conversations: readonly SpaceChatConversationItem[] = [];
   @Input() public ActiveConversationId = '';
+  /** Draws the Conversations rail beside the chat. */
+  @Input() public ShowConversationsRail = true;
+  /** The viewer may pin a conversation for everyone (staff only, as the design shows it). */
+  @Input() public CanPinConversation = false;
+  /** The open conversation is pinned; the rail row's `isPinned` counts too. */
+  @Input() public IsConversationPinned = false;
+  /** Opens the "Files in scope" panel; the chat bar's button opens and closes it after that. */
+  @Input()
+  public set FilesInScopeOpen(value: boolean) {
+    this.filesOpen = value;
+  }
+  public get FilesInScopeOpen(): boolean {
+    return this.filesOpen;
+  }
+  /** The files the Assistant can cite in this space; a Shared conversation lists the Shared ones only. */
+  @Input() public ScopedFiles: readonly CollabScopedFileItem[] = [];
+  /** The viewer is staff: Team and Shared chips, staff counts, organization tags, Team locks and Pin show only to staff. */
+  @Input() public IsStaff = false;
+  /** The staff organization's name ("<name> staff only", "<name> team only"). */
+  @Input() public StaffOrgName = '';
+  /** The client organization's name, shown to staff beside outside people and in the audience bar. */
+  @Input() public ClientOrgName = '';
+  /** Why posting is off, for the design's read-only wording. When null, `ReadOnlyNote` is shown as it is. */
+  @Input() public ReadOnlyState: CollabChatReadonlyState | null = null;
+  /** The person a client preview shows the space as. */
+  @Input() public ViewerName = '';
+  /** The person previewing, who can post again after leaving the preview. */
+  @Input() public SelfName = '';
+  /** People who can post for someone with view access. */
+  @Input() public PosterNames: readonly string[] = [];
+  /** The space's status in words, for "Posting is off because this space is <status>". */
+  @Input() public SpaceStatus = '';
+  /** The viewer may start a direct message: the rail's "Direct messages" section offers a new one. */
+  @Input() public CanStartDirectMessage = false;
+  /** How many sub-spaces the Assistant can also look in; with none, the composer's scope bar never shows. */
+  @Input() public SubSpaceCount = 0;
+  /** Sub-spaces the Assistant leaves out even when it looks in sub-spaces. */
+  @Input() public ExcludedSubSpaceNames: readonly string[] = [];
+  /** Follow-up conversations started from messages here; each shows as a link under its message. */
+  @Input() public MessageFollowUps: readonly SpaceChatMessageFollowUp[] = [];
   @Input() public MentionPeople: readonly MentionPerson[] | null = null;
   @Input() public AgentHistoryFrom: Date | null = null;
   @Input() public AgentTurnHandler: AgentTurnHandler | null = null;
@@ -2155,6 +892,15 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
   @Output() public NewConversationRequested = new EventEmitter<void>();
   @Output() public ConversationSelectRequested = new EventEmitter<string>();
+  @Output() public PinConversationRequested = new EventEmitter<{
+    conversationId: string;
+    pinned: boolean;
+  }>();
+  @Output() public FilesInScopeToggled = new EventEmitter<void>();
+  /** The rail's "New direct message" button. */
+  @Output() public NewDirectMessageRequested = new EventEmitter<void>();
+  /** A file in the "Files in scope" panel was chosen. */
+  @Output() public ScopedFileSelected = new EventEmitter<CollabScopedFileItem>();
   @Output() public ComposerDraftConsumed = new EventEmitter<void>();
   @Output() public PendingMessageConsumed = new EventEmitter<void>();
   @Output() public RetrievalScopeChanged = new EventEmitter<'ThisSpace' | 'Subtree' | 'Everything'>();
@@ -2162,6 +908,445 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   @Output() public SourceReceiptOpenRequested = new EventEmitter<SpaceChatAnswerSourceReceipt>();
   @Output() public ArtifactOpenRequested = new EventEmitter<SpaceArtifactOpenRequest>();
   @Output() public AfterAgentTurnCompleted = new EventEmitter<void>();
+  @Output() public BranchFromMessage = new EventEmitter<SpaceChatBranchRequest>();
+  @Output() public MessageEditRequested = new EventEmitter<{ messageId: string; text: string }>();
+
+  public editingMessageId: string | null = null;
+  public editingMessageDraft = '';
+  private readonly editedMessageIds = new Set<string>();
+
+  public isMessageEdited(message: ChatThreadMessageLike): boolean {
+    if (!message?.ID) return false;
+    if (this.editedMessageIds.has(message.ID)) return true;
+    const created = message.__mj_CreatedAt ? new Date(message.__mj_CreatedAt).getTime() : 0;
+    const updated = message.__mj_UpdatedAt ? new Date(message.__mj_UpdatedAt).getTime() : 0;
+    return created > 0 && updated > created + 2000;
+  }
+
+  public startEditMessage(message: ChatThreadMessageLike): void {
+    if (!this.canWrite || !this.isOwnMessage(message) || this.isAiMessage(message) || !message.ID) return;
+    this.editingMessageId = message.ID;
+    this.editingMessageDraft = String(message.Message ?? '');
+    this.cdr?.markForCheck();
+  }
+
+  public onEditMessageInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement | null;
+    this.editingMessageDraft = target?.value ?? '';
+  }
+
+  public onEditMessageKeydown(event: KeyboardEvent, message: ChatThreadMessageLike): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.cancelEditMessage();
+    } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      this.saveEditMessage(message);
+    }
+  }
+
+  public cancelEditMessage(): void {
+    this.editingMessageId = null;
+    this.editingMessageDraft = '';
+    this.cdr?.markForCheck();
+  }
+
+  public saveEditMessage(message: ChatThreadMessageLike): void {
+    const text = this.editingMessageDraft.trim();
+    if (!text || !message?.ID) return;
+    if (text === String(message.Message ?? '').trim()) {
+      this.cancelEditMessage();
+      return;
+    }
+    message.Message = text;
+    this.editedMessageIds.add(message.ID);
+    this.editingMessageId = null;
+    this.editingMessageDraft = '';
+    this.MessageEditRequested.emit({ messageId: message.ID, text });
+    this.cdr?.markForCheck();
+  }
+
+  public ConversationSearchQuery = '';
+  public ConversationWhoFilter = '';
+  public dmFoldOpen = false;
+  public chatFindOpen = false;
+  public filesOpen = false;
+  public mentionSheetOpen = false;
+  /** The composer's text names the Assistant, so the scope bar asks where it should look. */
+  public composerMentionsAssistant = false;
+
+  // ── Rail ─────────────────────────────────────────────────────────────────
+
+  public isDirectMessage(c: SpaceChatConversationItem): boolean {
+    return c.directWith != null;
+  }
+
+  public isUnread(c: SpaceChatConversationItem): boolean {
+    return (c.unreadCount ?? 0) > 0;
+  }
+
+  public conversationTitle(c: SpaceChatConversationItem): string {
+    return c.directWith?.name || c.name;
+  }
+
+  /** The time part of the last message's label ("Mon 9:40 AM · Today" shows "Mon 9:40 AM"). */
+  public conversationTime(c: SpaceChatConversationItem): string {
+    return (c.lastMessageTime ?? '').split(' · ')[0];
+  }
+
+  /** "Ada: the last message", "No messages yet" for a known-empty thread, or nothing when the last message was not loaded. */
+  public conversationPreview(c: SpaceChatConversationItem): string {
+    if (c.lastMessageSnippet == null) return '';
+    const text = c.lastMessageSnippet.trim();
+    if (!text) return 'No messages yet';
+    const author = this.firstNameOf(c.lastAuthorName ?? '');
+    return author ? `${author}: ${text}` : text;
+  }
+
+  /** Staff see a lock on a Team conversation when the space has people outside the staff organization. */
+  public showsLockMark(c: SpaceChatConversationItem): boolean {
+    return this.IsStaff && c.band === 'Team' && this.hasOutsideMembers;
+  }
+
+  public get teamOnlyTitle(): string {
+    return this.StaffOrgName.trim() ? `${this.StaffOrgName.trim()} team only` : 'Team only';
+  }
+
+  /** The conversations that match the search (title or last message) and the person filter. */
+  public get railMatches(): SpaceChatConversationItem[] {
+    const q = this.ConversationSearchQuery.trim().toLowerCase();
+    const who = this.ConversationWhoFilter;
+    return this.Conversations.filter((c) =>
+      (!q || this.conversationTitle(c).toLowerCase().includes(q) || (c.lastMessageSnippet ?? '').toLowerCase().includes(q)) &&
+      (!who || (c.participantNames ?? []).includes(who)));
+  }
+
+  public get railPinned(): SpaceChatConversationItem[] {
+    return this.railMatches.filter((c) => c.isPinned && !this.isDirectMessage(c));
+  }
+
+  public get railDms(): SpaceChatConversationItem[] {
+    return this.railMatches.filter((c) => this.isDirectMessage(c));
+  }
+
+  /** The Direct messages section is open when the person opened it, or while a search or person filter is on. */
+  public get railDmOpen(): boolean {
+    return this.dmFoldOpen || !!this.ConversationSearchQuery.trim() || !!this.ConversationWhoFilter;
+  }
+
+  /** Folded, the section still shows unread direct messages and the open one. */
+  public get railDmShown(): SpaceChatConversationItem[] {
+    const dms = this.railDms;
+    return this.railDmOpen ? dms : dms.filter((c) => this.isUnread(c) || this.IsActiveConversation(c.id));
+  }
+
+  public get showDmFold(): boolean {
+    const filtered = !!this.ConversationSearchQuery.trim() || !!this.ConversationWhoFilter;
+    return this.railDms.length > 0 || (this.CanStartDirectMessage && this.canWrite && !filtered);
+  }
+
+  /** The rest, unread first, in the host's order otherwise. */
+  public get railRecent(): SpaceChatConversationItem[] {
+    const rest = this.railMatches.filter((c) => !c.isPinned && !this.isDirectMessage(c));
+    return [...rest].sort((a, b) => Number(this.isUnread(b)) - Number(this.isUnread(a)));
+  }
+
+  public get topicCount(): number {
+    return this.Conversations.filter((c) => !this.isDirectMessage(c)).length;
+  }
+
+  /** Everyone who posted in any conversation, for the person filters. */
+  public get participantFilterNames(): string[] {
+    const names = new Set<string>();
+    for (const c of this.Conversations) {
+      for (const n of c.participantNames ?? []) {
+        if (n.trim()) names.add(n.trim());
+      }
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }
+
+  public get phoneFiltersOpen(): boolean {
+    return this.chatFindOpen || !!this.ConversationSearchQuery || !!this.ConversationWhoFilter;
+  }
+
+  public onConversationSearchInput(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    this.ConversationSearchQuery = input?.value ?? '';
+    this.cdr?.markForCheck();
+  }
+
+  public onWhoFilterChange(event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    this.ConversationWhoFilter = select?.value ?? '';
+    this.cdr?.markForCheck();
+  }
+
+  public onToggleDmFold(): void {
+    this.dmFoldOpen = !this.railDmOpen;
+    this.cdr?.markForCheck();
+  }
+
+  /** The phone's search button: closing it clears the search and the person filter; opening it focuses the search. */
+  public onToggleChatFind(searchInput?: HTMLInputElement): void {
+    if (this.phoneFiltersOpen) {
+      this.chatFindOpen = false;
+      this.ConversationSearchQuery = '';
+      this.ConversationWhoFilter = '';
+    } else {
+      this.chatFindOpen = true;
+      Promise.resolve().then(() => searchInput?.focus());
+    }
+    this.cdr?.markForCheck();
+  }
+
+  // ── Chat bar and audience ────────────────────────────────────────────────
+
+  /** Posting is on: not read-only, and the seat is known. */
+  public get canWrite(): boolean {
+    return !this.IsReadOnly && !this.IsPending;
+  }
+
+  public get canStartConversationNow(): boolean {
+    return this.CanStartConversation && this.canWrite;
+  }
+
+  public get activeConversation(): SpaceChatConversationItem | null {
+    return this.Conversations.find((c) => this.IsActiveConversation(c.id)) ?? null;
+  }
+
+  /** The other person when the open conversation is a direct message. */
+  public get activeDirectWith(): SpaceChatDirectPerson | null {
+    return this.activeConversation?.directWith ?? null;
+  }
+
+  public get chatTitle(): string {
+    const active = this.activeConversation;
+    if (active?.directWith) return active.directWith.name;
+    return this.ConversationName || active?.name || (this.SpaceName ? `${this.SpaceName} General` : 'General');
+  }
+
+  public get isActivePinned(): boolean {
+    return this.IsConversationPinned || this.activeConversation?.isPinned === true;
+  }
+
+  public get canPin(): boolean {
+    return this.IsStaff && this.CanPinConversation && this.canWrite && !this.activeDirectWith;
+  }
+
+  private get activeMembers(): SpaceMemberModel[] {
+    return this.SpaceMembers.filter((m) => !m.status || m.status === 'Active');
+  }
+
+  public get staffSeatCount(): number {
+    return this.activeMembers.filter((m) => m.band === 'Team').length;
+  }
+
+  public get outsideSeatCount(): number {
+    const outside = this.activeMembers.filter((m) => m.band === 'Shared').length;
+    return outside || this.OutsideParticipantCount;
+  }
+
+  public get seatCount(): number {
+    return this.staffSeatCount + this.outsideSeatCount || this.ParticipantCount;
+  }
+
+  /** The space has people outside the staff organization, so Team and Shared differ. */
+  public get hasOutsideMembers(): boolean {
+    return this.outsideSeatCount > 0;
+  }
+
+  public get staffOrgLabel(): string {
+    return this.StaffOrgName.trim() || 'your organization';
+  }
+
+  /** What MJ's chat area says where the composer was: the design's words when the reason is known. */
+  public get effectiveReadOnlyNote(): string {
+    if (!this.ReadOnlyState) return this.ReadOnlyNote;
+    return ChatReadonlyText(this.ReadOnlyState, {
+      ViewerName: this.ViewerName,
+      SelfName: this.SelfName,
+      PosterNames: this.PosterNames,
+      SpaceStatus: this.SpaceStatus,
+    });
+  }
+
+  /** The files the Assistant can cite in the open conversation: Team and Shared in a Team room for staff, Shared otherwise. */
+  public get scopedFiles(): CollabScopedFileItem[] {
+    return filterScopedFilesForThread(this.ScopedFiles, this.AudienceBand, this.IsStaff && this.ReadOnlyState !== 'preview');
+  }
+
+  public onScopePanelCollapsed(collapsed: boolean): void {
+    if (collapsed && this.filesOpen) {
+      this.filesOpen = false;
+      this.FilesInScopeToggled.emit();
+      this.cdr?.markForCheck();
+    }
+  }
+
+  // ── Composer: Assistant scope and Mention ────────────────────────────────
+
+  public get hasAssistant(): boolean {
+    return !!(this.DefaultAgentId?.trim() || this.DefaultAgentName.trim());
+  }
+
+  public get isSubtreeScope(): boolean {
+    return this.RetrievalScope !== 'ThisSpace';
+  }
+
+  public get showAiScopeBar(): boolean {
+    return this.composerMentionsAssistant && this.SubSpaceCount > 0 && this.hasAssistant && !this.activeDirectWith;
+  }
+
+  /** Text typed in MJ's composer: when it names the Assistant, the scope bar asks where it should look. */
+  public onComposerInput(event: Event): void {
+    const target = event.target;
+    let text = '';
+    if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) text = target.value;
+    else if (target instanceof HTMLElement && target.isContentEditable) text = target.textContent ?? '';
+    else return;
+    const names = ['assistant', this.DefaultAgentName.trim().toLowerCase()].filter(Boolean);
+    const lower = text.toLowerCase();
+    const mentions = names.some((n) => lower.includes(`@${n}`));
+    if (mentions !== this.composerMentionsAssistant) {
+      this.composerMentionsAssistant = mentions;
+      this.cdr?.markForCheck();
+    }
+  }
+
+  public onToggleAiScope(): void {
+    this.onScopeChange(this.isSubtreeScope ? 'ThisSpace' : 'Subtree');
+    this.cdr?.markForCheck();
+  }
+
+  /** People the Mention menu offers: a Team room's staff, or everyone; never the viewer; at most seven. */
+  public get mentionPeopleList(): SpaceChatMentionItem[] {
+    return this.conversationPeopleList
+      .filter((p) => p.role !== 'You' && !(this.AudienceBand === 'Team' && p.isOutside))
+      .slice(0, MENTION_PEOPLE_MAX)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        initials: p.initials,
+        role: this.getMemberForUser(p.id, p.name)?.roleName ?? '',
+        isOutside: p.isOutside,
+      }));
+  }
+
+  /** Opens the Mention menu above its button, or as a sheet on a phone-width surface. */
+  public onOpenMentionPopover(anchor: HTMLElement, pop: HTMLElement): void {
+    const surface = anchor.closest('.mjc-ui');
+    if (surface && surface.clientWidth < NARROW_SURFACE_PX) {
+      this.mentionSheetOpen = true;
+      this.cdr?.markForCheck();
+      return;
+    }
+    if (typeof pop.showPopover !== 'function') return;
+    pop.style.width = `${Math.min(MENTION_POP_WIDTH_PX, window.innerWidth - 2 * POP_VIEWPORT_MARGIN_PX)}px`;
+    pop.showPopover();
+    const box = anchor.getBoundingClientRect();
+    const top = Math.max(POP_VIEWPORT_MARGIN_PX, box.top - pop.offsetHeight - POP_GAP_PX);
+    const left = Math.max(POP_VIEWPORT_MARGIN_PX, Math.min(box.left, window.innerWidth - pop.offsetWidth - POP_VIEWPORT_MARGIN_PX));
+    pop.style.top = `${top}px`;
+    pop.style.left = `${left}px`;
+  }
+
+  private mentionPopOpen = false;
+
+  public onMentionPopToggle(event: Event): void {
+    this.mentionPopOpen = 'newState' in event && event.newState === 'open';
+  }
+
+  public onPickMention(name: string, pop: HTMLElement, target?: { type: 'agent' | 'user'; id?: string | null }): void {
+    this.mentionParticipant(name, target);
+    if (this.mentionPopOpen && typeof pop.hidePopover === 'function') pop.hidePopover();
+    this.mentionSheetOpen = false;
+    this.cdr?.markForCheck();
+  }
+
+  // ── Message helpers ──────────────────────────────────────────────────────
+
+  public followUpsFor(messageId: string | null | undefined): SpaceChatMessageFollowUp[] {
+    if (!messageId) return [];
+    return this.MessageFollowUps.filter((f) => UUIDsEqual(f.messageId, messageId));
+  }
+
+  public isOwnMessage(message: ChatThreadMessageLike): boolean {
+    return !this.isAiMessage(message) && !!message.UserID && !!this.CurrentUser?.ID && UUIDsEqual(message.UserID, this.CurrentUser.ID);
+  }
+
+  /** "9:40 AM" today, "Mon 9:40 AM" otherwise. */
+  public formatMessageTime(message: ChatThreadMessageLike): string {
+    const raw = message.__mj_CreatedAt;
+    if (!raw) return '';
+    const date = raw instanceof Date ? raw : new Date(raw);
+    if (Number.isNaN(date.getTime())) return '';
+    const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  }
+
+  /** Returns a day divider label ('Today', 'Yesterday', or short date) when this top-level message starts a new day. */
+  public messageDayDivider(message: ChatThreadMessageLike): string | null {
+    const raw = message?.__mj_CreatedAt;
+    if (!raw) return null;
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (Number.isNaN(d.getTime())) return null;
+    const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const list = this.chatArea?.DisplayMessages ?? [];
+    const idx = list.findIndex((m: ChatThreadMessageLike) => m.ID === message.ID);
+    if (idx > 0) {
+      const prevRaw = list[idx - 1]?.__mj_CreatedAt;
+      if (prevRaw) {
+        const pd = prevRaw instanceof Date ? prevRaw : new Date(prevRaw);
+        if (!Number.isNaN(pd.getTime()) && `${pd.getFullYear()}-${pd.getMonth()}-${pd.getDate()}` === dayKey) {
+          return null;
+        }
+      }
+    }
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    if (dayKey === todayKey) return 'Today';
+    const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yKey = `${y.getFullYear()}-${y.getMonth()}-${y.getDate()}`;
+    if (dayKey === yKey) return 'Yesterday';
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  public firstNameOf(name: string): string {
+    return name.trim().split(/\s+/)[0] ?? '';
+  }
+
+  public initialsOf(name: string): string {
+    return InitialsOf(name);
+  }
+
+  /** The design's avatar classes: a tint from the name, a size, and the outside ring for staff. */
+  public avatarClass(name: string, size: 'xs' | 'sm' | 'md', isOutside: boolean): string {
+    return `av ${AvatarTintOf(name)} ${size}${isOutside && this.IsStaff ? ' ext' : ''}`;
+  }
+
+  public onPhoneConversationSelect(event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    const id = (select?.value ?? '').trim();
+    if (id) {
+      this.onSelectConversation(id);
+    }
+  }
+
+  public onTogglePinConversation(): void {
+    const id = (this.ActiveConversationId || this.ConversationId || '').trim();
+    if (!id) return;
+    this.PinConversationRequested.emit({
+      conversationId: id,
+      pinned: !this.isActivePinned,
+    });
+  }
+
+  public onToggleFilesInScope(): void {
+    this.filesOpen = !this.filesOpen;
+    this.FilesInScopeToggled.emit();
+    this.cdr?.markForCheck();
+  }
 
   public IsActiveConversation(conversationId: string): boolean {
     const activeId = this.ActiveConversationId || this.ConversationId || '';
@@ -2254,7 +1439,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     const out: CachedAiAgentMetadata[] = [];
     const seen = new Set<string>();
     try {
-      const agents = AIEngineBase.Instance.Agents ?? [];
+      const agents = AIEngineBase.Instance?.ReadableAgents ?? [];
       for (const agent of agents) {
         if (!agent) continue;
         const id = typeof agent.ID === 'string' ? agent.ID.trim() : '';
@@ -2353,6 +1538,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
 
       const member = opts.member ?? this.getMemberForUser(rawId, rawName);
       const displayName = rawName || member?.name || 'Team Member';
+      const emailSubtitle = member?.hideContactEmail ? '' : (opts.email ?? member?.email ?? '').trim();
       list.push({
         id: rawId || member?.userId || member?.id || `person-${nameKey}`,
         name: displayName,
@@ -2361,7 +1547,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
         iconClass: member?.iconClass ?? '',
         colorClass: member?.colorClass ?? '',
         role: opts.role ?? '',
-        subtitle: (opts.email ?? member?.email ?? '').trim(),
+        subtitle: emailSubtitle,
         isAi: false,
         isOutside: member?.band === 'Shared',
       });
@@ -2390,7 +1576,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
       addPerson({
         id: member.userId || member.id,
         name: member.name,
-        email: member.email,
+        email: member.hideContactEmail ? '' : member.email,
         member,
       });
     }
@@ -2465,11 +1651,95 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return this.conversationParticipantsList.length;
   }
 
-  public mentionParticipant(name: string): void {
-    if (this.IsReadOnly || !name) return;
-    const prefix = `@${name.trim()} `;
+  public mentionParticipant(name: string, target?: { type: 'agent' | 'user'; id?: string | null }): void {
+    if (!this.canWrite || !name) return;
+    const trimmed = name.trim();
+    const prefix = `@${trimmed} `;
+
+    // Prefer MJ's native MessageInputBoxComponent.InsertMention so agents and multi-word
+    // names serialize as structured `@{"type":"agent","id":...,"name":...}` chips that
+    // MentionParser + MessageInputComponent route directly to AgentTurnHandler.
+    // Note: MentionSuggestion REQUIRES `displayName` (omitting it renders `@undefined`),
+    // and we must NOT set ComposerDraft when InsertMention succeeds or Angular will
+    // overwrite the structured chip with plain text on the next change-detection pass.
+    type MentionSuggestionLike = {
+      id: string;
+      type: 'agent' | 'user';
+      name: string;
+      displayName: string;
+      icon?: string;
+      imageUrl?: string;
+    };
+    const activeInput = this.getActiveMessageInput() as {
+      InputBox?: {
+        InsertMention?: (suggestion: MentionSuggestionLike, focus?: boolean) => boolean;
+        mentionEditor?: {
+          InsertMention?: (suggestion: MentionSuggestionLike, focus?: boolean) => boolean;
+        };
+      };
+    } | null;
+    const targetId = (target?.id ?? '').trim();
+    const insertFn =
+      typeof activeInput?.InputBox?.InsertMention === 'function'
+        ? activeInput.InputBox.InsertMention.bind(activeInput.InputBox)
+        : typeof activeInput?.InputBox?.mentionEditor?.InsertMention === 'function'
+          ? activeInput.InputBox.mentionEditor.InsertMention.bind(activeInput.InputBox.mentionEditor)
+          : null;
+    if (target && targetId && insertFn) {
+      const meta = target.type === 'agent' ? this.resolveAgentMetadata(targetId, trimmed) : null;
+      const suggestion: MentionSuggestionLike = {
+        id: targetId,
+        type: target.type,
+        name: trimmed,
+        displayName: trimmed,
+        ...(meta?.IconClass ? { icon: meta.IconClass } : {}),
+        ...(meta?.LogoURL ? { imageUrl: meta.LogoURL } : {}),
+      };
+      const inserted = insertFn(suggestion, true);
+      if (inserted) {
+        if (target.type === 'agent') {
+          this.composerMentionsAssistant = true;
+        }
+        this.cdr?.markForCheck();
+        return;
+      }
+    }
+
+    // Fallback when running without MJ's MessageInputBoxComponent (e.g. unit-test stubs):
     const existing = (this.ComposerDraft ?? '').trim();
     this.ComposerDraft = existing ? `${existing} ${prefix}` : prefix;
+    // Quote multi-word names in live DOM text so MentionParser's legacy regex still matches them.
+    const domPrefix = trimmed.includes(' ') ? `@"${trimmed}" ` : prefix;
+    const hostEl = this.host?.nativeElement;
+    if (hostEl) {
+      const ce = hostEl.querySelector<HTMLElement>('.mention-editor[contenteditable="true"]');
+      if (ce) {
+        const current = (ce.textContent ?? '').trimEnd();
+        ce.textContent = current ? `${current} ${domPrefix}` : domPrefix;
+        ce.focus();
+        if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.createRange === 'function') {
+          const range = document.createRange();
+          range.selectNodeContents(ce);
+          range.collapse(false);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        }
+        ce.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        const ta = hostEl.querySelector<HTMLTextAreaElement>('textarea.message-input-box-textarea');
+        if (ta) {
+          const current = ta.value.trimEnd();
+          ta.value = current ? `${current} ${domPrefix}` : domPrefix;
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+    }
+    if (target?.type === 'agent') {
+      this.composerMentionsAssistant = true;
+    }
     this.cdr?.markForCheck();
   }
 
@@ -2613,14 +1883,19 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     return target ? this.getSpeakerName(target) : null;
   }
 
+  /** A thread the person opened or closed stays so; otherwise one of two replies or fewer is open. */
   public isThreadExpanded(messageId: string): boolean {
-    return this.expandedThreadIds.has(messageId);
+    if (this.expandedThreadIds.has(messageId)) return true;
+    if (this.collapsedThreadIds.has(messageId)) return false;
+    return this.getRepliesFor(messageId).length <= 2;
   }
 
   public toggleThreadExpanded(messageId: string): void {
-    if (this.expandedThreadIds.has(messageId)) {
+    if (this.isThreadExpanded(messageId)) {
       this.expandedThreadIds.delete(messageId);
+      this.collapsedThreadIds.add(messageId);
     } else {
+      this.collapsedThreadIds.delete(messageId);
       this.expandedThreadIds.add(messageId);
     }
     this.cdr?.markForCheck();
@@ -2748,25 +2023,78 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
    * Agents write the record's name and then a nameless link, which MJ's chat shows as an open icon, so a nameless link here is
    * icon-only too. An empty reply still being written reads "Answering…".
    */
+  public isStreamingMessage(message: ChatThreadMessageLike | null | undefined): boolean {
+    return (message?.Status ?? '').trim().toLowerCase() === 'in-progress';
+  }
+
+  /**
+   * True when a markdown segment is a single inline line (no line breaks or block-level prefixes),
+   * so it flows on the same baseline beside an inline `@mention` pill or record link.
+   */
+  public isInlineMarkdownSegment(text: string): boolean {
+    if (!text || text.includes('\n')) return false;
+    const trimmed = text.trimStart();
+    if (!trimmed) return true;
+    const ch = trimmed[0];
+    if (ch === '#' || ch === '>' || ch === '`') return false;
+    if ((ch === '-' || ch === '*' || ch === '+') && trimmed[1] === ' ') return false;
+    if (ch >= '0' && ch <= '9') {
+      let i = 1;
+      while (i < trimmed.length && trimmed[i] >= '0' && trimmed[i] <= '9') i++;
+      if ((trimmed[i] === '.' || trimmed[i] === ')') && trimmed[i + 1] === ' ') return false;
+    }
+    return true;
+  }
+
   public getMessageParts(message: ChatThreadMessageLike | null | undefined): ChatMessagePart[] {
     const body = (message?.Message ?? '').trim();
-    if (!body && (message?.Status ?? '').trim().toLowerCase() === 'in-progress') return [{ text: 'Answering…' }];
+    if (!body && this.isStreamingMessage(message)) return [{ text: 'Answering…' }];
     const parts: ChatMessagePart[] = [];
+    const pushPart = (part: ChatMessagePart): void => {
+      // Merge adjacent plain-text parts into one contiguous markdown segment while keeping
+      // record links and @mention pills as distinct inline runs.
+      const isPlain = !part.record && !part.mention;
+      if (isPlain && parts.length > 0 && !parts[parts.length - 1].record && !parts[parts.length - 1].mention) {
+        parts[parts.length - 1].text += part.text;
+        return;
+      }
+      parts.push(part);
+    };
     let last = 0;
     for (const token of parseMessageTokens(body)) {
-      if (token.start > last) parts.push({ text: body.slice(last, token.start) });
-      parts.push(this.tokenPart(token.content));
+      if (token.start > last) pushPart({ text: body.slice(last, token.start) });
+      pushPart(this.tokenPart(token.content));
       last = token.end;
     }
-    if (last < body.length) parts.push({ text: body.slice(last) });
+    if (last < body.length) pushPart({ text: body.slice(last) });
     return parts;
   }
 
   private tokenPart(content: ChatTokenContent | null): ChatMessagePart {
     const name = typeof content?.['name'] === 'string' ? content['name'].trim() : '';
     const entityName = content?.['entityName'];
-    if (content && (content['_mode'] || 'mention') === 'mention' && content['type'] === 'record' && typeof entityName === 'string' && entityName) {
+    const mode = content?.['_mode'] || 'mention';
+    if (content && mode === 'mention' && content['type'] === 'record' && typeof entityName === 'string' && entityName) {
       return { text: name, record: { entityName, keys: recordLinkKeys(content) } };
+    }
+    if (content && mode === 'mention' && (content['type'] === 'agent' || content['type'] === 'user')) {
+      const id = typeof content['id'] === 'string' ? content['id'].trim() : '';
+      const label = name || 'mention';
+      const meta = content['type'] === 'agent' ? this.resolveAgentMetadata(id, label) : null;
+      const imageUrl = meta?.LogoURL?.trim() || undefined;
+      const iconClass =
+        content['type'] === 'agent'
+          ? (meta?.IconClass?.trim() || 'fa-solid fa-robot')
+          : 'fa-solid fa-user';
+      return {
+        text: `@${label}`,
+        mention: {
+          type: content['type'],
+          id,
+          name: label,
+          ...(imageUrl ? { imageUrl } : { iconClass }),
+        },
+      };
     }
     return { text: name ? `@${name}` : '@mention' };
   }
@@ -2780,12 +2108,26 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   public startReplyTo(message: ChatThreadMessageLike): void {
     if (this.IsReadOnly) return;
     if (this.getRepliesFor(message.ID).length > 0) {
+      this.collapsedThreadIds.delete(message.ID);
       this.expandedThreadIds.add(message.ID);
     }
     this.replyToMessage = message;
     this.pendingAgentPrompt = null;
     this.syncParentMessageIdToComposer(message.ID);
     this.cdr?.markForCheck();
+  }
+
+  public onBranchFromMessage(message: ChatThreadMessageLike): void {
+    if (this.IsReadOnly || !this.CanBranch || !message?.ID) {
+      return;
+    }
+    const conversationId = (this.ActiveConversationId || this.ConversationId || '').trim();
+    this.BranchFromMessage.emit({
+      conversationId,
+      messageId: message.ID,
+      authorName: this.getSpeakerName(message),
+      excerpt: this.getMessageExcerpt(message, 160),
+    });
   }
 
   public clearReplyTo(): void {
@@ -2863,7 +2205,11 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     }
 
     const text = message.Message ?? '';
-    const hasExplicitAgentMention = text.includes('"type":"agent"') || /@\b(sage|agent|assistant)\b/i.test(text);
+    const escapedAgentName = resolvedAgentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const explicitMentionRe = escapedAgentName
+      ? new RegExp(`@\\b(${escapedAgentName}|agent|assistant)\\b`, 'i')
+      : /@\b(agent|assistant)\b/i;
+    const hasExplicitAgentMention = text.includes('"type":"agent"') || explicitMentionRe.test(text);
     const msgIdNorm = (message.ID ?? '').trim().toLowerCase();
     const alreadyAnsweredByAi =
       (hadReplyParent != null && this.isAiMessage(hadReplyParent)) ||
@@ -2884,8 +2230,12 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     if (this.noAgentPromptTimer !== undefined) {
       clearTimeout(this.noAgentPromptTimer);
     }
+    const scheduledConvId = this.ConversationId;
     this.noAgentPromptTimer = setTimeout(() => {
       this.noAgentPromptTimer = undefined;
+      if (this.destroyed || !UUIDsEqual(this.ConversationId, scheduledConvId)) {
+        return;
+      }
       if (!this.isAgentWorking && !this.isRoutingCheck) {
         this.pendingAgentPrompt = {
           messageId: message.ID,
@@ -2942,14 +2292,15 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     this.pendingAgentPrompt = null;
 
     const handler = this.effectiveAgentTurnHandler;
+    const convId = this.ConversationId;
     const targetAgentId = (prompt.suggestedAgentId || this.DefaultAgentId || '').trim();
-    if (!handler || !this.ConversationId || !targetAgentId) {
+    if (!handler || !convId || !targetAgentId) {
       this.cdr?.markForCheck();
       return;
     }
 
     const result = await handler({
-      ConversationId: this.ConversationId,
+      ConversationId: convId,
       BranchID: null,
       UserMessageId: prompt.messageId,
       MessageText: prompt.messageText,
@@ -2964,6 +2315,9 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
       PlanMode: false,
       TargetArtifactVersionId: null,
     });
+    if (this.destroyed || !UUIDsEqual(this.ConversationId, convId)) {
+      return;
+    }
 
     if (result?.Success && result.ReplyDetailIds?.length) {
       const activeInput = this.getActiveMessageInput();
@@ -2973,6 +2327,9 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
         if (!detailId) continue;
         try {
           const detail = await activeInput?.dataCache?.getConversationDetail?.(detailId, this.CurrentUser);
+          if (this.destroyed || !UUIDsEqual(this.ConversationId, convId)) {
+            return;
+          }
           if (detail) {
             if (typeof activeInput?.MessageSent?.emit === 'function') {
               activeInput.MessageSent.emit(detail);
@@ -2980,8 +2337,9 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
               area.OnMessageSent(detail);
             }
           }
-        } catch {
-          // Live PubSub completion still delivers the reply if cache read fails
+        } catch (error: unknown) {
+          // Live PubSub completion still delivers the reply if the cache read fails
+          LogError(`Space chat: could not read the Assistant's reply ${detailId}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
     }
@@ -3008,13 +2366,32 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
   }
 
   private bindChatAreaListeners(): void {
-    if (this.chatArea && this.chatArea !== this.boundChatArea) {
-      this.clearSubscriptions();
-      this.boundChatArea = this.chatArea;
+    if (this.chatArea !== this.boundChatArea) {
+      this.clearChatAreaSubscriptions();
+      this.clearInputSubscriptions();
+      this.boundChatArea = this.chatArea ?? null;
+      if (this.chatArea) {
+        const loadEnded = this.chatArea.conversationLoadEnded$;
+        if (typeof loadEnded?.subscribe === 'function') {
+          const sub = loadEnded.subscribe(() => {
+            Promise.resolve().then(() => {
+              if (!this.destroyed) {
+                this.bindChatAreaListeners();
+                this.cdr?.markForCheck();
+              }
+            });
+          });
+          this.chatAreaCleanups.push(() => sub.unsubscribe());
+        }
+      }
     }
 
     const activeInput = this.getActiveMessageInput();
-    if (activeInput && activeInput !== this.boundInputInstance) {
+    if (activeInput !== this.boundInputInstance) {
+      this.clearInputSubscriptions();
+      this.boundInputInstance = activeInput;
+    }
+    if (activeInput && this.inputCleanups.length === 0) {
       this.boundInputInstance = activeInput;
       if (this.replyToMessage) {
         activeInput['ParentMessageId'] = this.replyToMessage.ID;
@@ -3024,7 +2401,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
         const sub = messageSent.subscribe((msg) => {
           this.onUserMessageSent(msg, this.replyToMessage);
         });
-        this.cleanups.push(() => sub.unsubscribe());
+        this.inputCleanups.push(() => sub.unsubscribe());
       }
       const intentStart = activeInput['IntentCheckStarted'] as { subscribe?: (fn: () => void) => { unsubscribe: () => void } } | undefined;
       if (typeof intentStart?.subscribe === 'function') {
@@ -3032,7 +2409,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
           this.isRoutingCheck = true;
           this.cdr?.markForCheck();
         });
-        this.cleanups.push(() => sub.unsubscribe());
+        this.inputCleanups.push(() => sub.unsubscribe());
       }
       const intentEnd = activeInput['IntentCheckCompleted'] as { subscribe?: (fn: () => void) => { unsubscribe: () => void } } | undefined;
       if (typeof intentEnd?.subscribe === 'function') {
@@ -3040,7 +2417,7 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
           this.isRoutingCheck = false;
           this.cdr?.markForCheck();
         });
-        this.cleanups.push(() => sub.unsubscribe());
+        this.inputCleanups.push(() => sub.unsubscribe());
       }
     }
   }
@@ -3080,12 +2457,24 @@ export class CollabSpaceChatComponent implements OnInit, OnChanges, AfterViewChe
     }
   }
 
-  private clearSubscriptions(): void {
-    for (const fn of this.cleanups) {
+  private clearChatAreaSubscriptions(): void {
+    for (const fn of this.chatAreaCleanups) {
       fn();
     }
-    this.cleanups = [];
+    this.chatAreaCleanups = [];
     this.boundChatArea = null;
+  }
+
+  private clearInputSubscriptions(): void {
+    for (const fn of this.inputCleanups) {
+      fn();
+    }
+    this.inputCleanups = [];
     this.boundInputInstance = null;
+  }
+
+  private clearSubscriptions(): void {
+    this.clearChatAreaSubscriptions();
+    this.clearInputSubscriptions();
   }
 }

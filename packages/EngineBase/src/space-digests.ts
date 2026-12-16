@@ -19,12 +19,13 @@ import {
     WellKnownUserSource,
 } from '@memberjunction/core';
 import { UserInfoEngine } from '@memberjunction/core-entities';
-import { MJGlobal, RegisterClass } from '@memberjunction/global';
+import { EscapeSQLString, MJGlobal, RegisterClass } from '@memberjunction/global';
 import {
     advanceCompositeKeysetCursor,
     assembleScopedDigestForRecipient,
     COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
     COLLABORATION_NOTIFICATION_PREFERENCES_SETTING_KEY,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     type CollaborationNotificationChannel,
     type CollaborationUserNotificationPreferences,
     type CommsV2NotificationPayload,
@@ -280,6 +281,7 @@ interface SimpleSpaceChatRow {
     Kind: string;
     Status: string;
     OwnerUserID?: string | null;
+    ParticipantUserID?: string | null;
 }
 
 interface SimpleSpaceNoteRow {
@@ -367,9 +369,6 @@ async function resolvePrivilegedContextUser(provider: IMetadataProvider, fallbac
     }
 }
 
-function escapeSqlLiteral(value: string): string {
-    return value.replace(/'/g, "''");
-}
 
 function isUserInfoEngineLoadedForUser(
     bridge: UserInfoEnginePreferenceBridge,
@@ -438,7 +437,7 @@ export function buildCompositeKeysetCursorFilter(
 ): string {
     const tsCol = quoteAuditIdentifier('EventTimestamp', dialect);
     const idCol = quoteAuditIdentifier('ID', dialect);
-    const tsIso = escapeSqlLiteral(parseNoticeTimestamp(cursor.EventTimestamp).iso);
+    const tsIso = EscapeSQLString(parseNoticeTimestamp(cursor.EventTimestamp).iso);
     const idClean = normalizeNoticeUuid(cursor.EventID) ?? ZERO_NOTICE_UUID;
     return `(${tsCol} > '${tsIso}' OR (${tsCol} = '${tsIso}' AND ${idCol} > '${idClean}'))`;
 }
@@ -452,7 +451,7 @@ export function buildCompositeKeysetUpperBoundFilter(
     dialect: SqlDialect,
 ): string {
     const tsCol = quoteAuditIdentifier('EventTimestamp', dialect);
-    const tsIso = escapeSqlLiteral(parseNoticeTimestamp(windowEndIso).iso);
+    const tsIso = EscapeSQLString(parseNoticeTimestamp(windowEndIso).iso);
     return `${tsCol} <= '${tsIso}'`;
 }
 
@@ -857,7 +856,7 @@ async function batchVerifyTargetReferences(
         const sid = normalizeNoticeUuid(row.SpaceID);
         if (!id || !sid) return;
         const kind: DigestTargetChatSnapshot['Kind'] =
-            row.Kind === 'Assistant' || row.Kind === 'Private' || row.Kind === 'Topic' ? row.Kind : 'General';
+            row.Kind === 'Assistant' || row.Kind === 'Direct' || row.Kind === 'Private' || row.Kind === 'Topic' ? row.Kind : 'General';
         const status: DigestTargetChatSnapshot['Status'] = row.Status === 'Archived' ? 'Archived' : 'Active';
         const snap: DigestTargetChatSnapshot = {
             ID: id,
@@ -866,6 +865,7 @@ async function batchVerifyTargetReferences(
             Kind: kind,
             Status: status,
             OwnerUserID: normalizeNoticeUuid(row.OwnerUserID),
+            ParticipantUserID: normalizeNoticeUuid(row.ParticipantUserID),
         };
         spaceChatsById.set(id, snap);
         if (snap.ConversationID) {
@@ -879,7 +879,7 @@ async function batchVerifyTargetReferences(
             {
                 EntityName: SPACE_CHATS_ENTITY,
                 ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID'],
+                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
             },
             readUser,
         );
@@ -896,7 +896,7 @@ async function batchVerifyTargetReferences(
             {
                 EntityName: SPACE_CHATS_ENTITY,
                 ExtraFilter: buildBatchedInFilter('ConversationID', batch, dialect),
-                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID'],
+                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
             },
             readUser,
         );
@@ -964,7 +964,7 @@ async function loadCheckpointRow(
     const res = await rv.RunView<SimpleSpaceDigestCheckpointRow>(
         {
             EntityName: SPACE_DIGEST_CHECKPOINT_ENTITY,
-            ExtraFilter: `${userCol} = '${userId}' AND ${spacePredicate} AND ${cadenceCol} = '${escapeSqlLiteral(cadence)}'`,
+            ExtraFilter: `${userCol} = '${userId}' AND ${spacePredicate} AND ${cadenceCol} = '${EscapeSQLString(cadence)}'`,
             Fields: [
                 'ID',
                 'UserID',
@@ -1535,10 +1535,14 @@ export async function runRunScopedSpaceDigests(
         throw new RemoteOperationError('EXECUTION_ERROR', `Failed to load notification types: ${typesRes.error}`);
     }
 
-    let digestTypeDefault: MJNotificationTypeDefaultSnapshot | null = null;
+    let dailyDigestTypeDefault: MJNotificationTypeDefaultSnapshot | null = null;
+    let weeklyDigestTypeDefault: MJNotificationTypeDefaultSnapshot | null = null;
+    const dailyDigestTypeKey = COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME.toLowerCase();
+    const weeklyDigestTypeKey = COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME.toLowerCase();
     for (const t of typesRes.rows) {
-        if ((t.Name ?? '').trim().toLowerCase() === COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME.toLowerCase()) {
-            digestTypeDefault = {
+        const normalizedName = (t.Name ?? '').trim().toLowerCase();
+        if (normalizedName === weeklyDigestTypeKey) {
+            weeklyDigestTypeDefault = {
                 ID: normalizeNoticeUuid(t.ID) ?? t.ID,
                 Name: t.Name,
                 DefaultInApp: Boolean(t.DefaultInApp),
@@ -1546,18 +1550,46 @@ export async function runRunScopedSpaceDigests(
                 DefaultSMS: Boolean(t.DefaultSMS),
                 AllowUserPreference: t.AllowUserPreference !== false,
             };
-            break;
+        } else if (normalizedName === dailyDigestTypeKey) {
+            dailyDigestTypeDefault = {
+                ID: normalizeNoticeUuid(t.ID) ?? t.ID,
+                Name: t.Name,
+                DefaultInApp: Boolean(t.DefaultInApp),
+                DefaultEmail: Boolean(t.DefaultEmail),
+                DefaultSMS: Boolean(t.DefaultSMS),
+                AllowUserPreference: t.AllowUserPreference !== false,
+            };
         }
     }
 
+    // Use `Collaboration: Weekly Digest` when Cadence === 'Weekly' and that notification type exists;
+    // gracefully fall back to `Collaboration: Digest` when only the base digest type row is seeded.
+    const digestTypeDefault =
+        cadence === 'Weekly' && weeklyDigestTypeDefault
+            ? weeklyDigestTypeDefault
+            : dailyDigestTypeDefault;
+
     const mjPrefByUser = new Map<string, MJUserNotificationPreferenceSnapshot>();
     if (digestTypeDefault) {
+        const prefTypeIds: string[] = [digestTypeDefault.ID];
+        if (
+            dailyDigestTypeDefault &&
+            normalizeNoticeUuid(dailyDigestTypeDefault.ID) !== normalizeNoticeUuid(digestTypeDefault.ID)
+        ) {
+            prefTypeIds.push(dailyDigestTypeDefault.ID);
+        }
+        const prefTypeFilter =
+            prefTypeIds.length === 1
+                ? buildUuidEqualsFilter('NotificationTypeID', prefTypeIds[0], dialect)
+                : buildBatchedInFilter('NotificationTypeID', prefTypeIds, dialect);
+        const primaryTypeId = normalizeNoticeUuid(digestTypeDefault.ID) ?? digestTypeDefault.ID;
+
         for (const batch of chunkDistinctIds(candidateRecipientIds)) {
             const prefRes = await readEverySimpleRow<SimpleUserNotificationPreferenceRow>(
                 rv,
                 {
                     EntityName: USER_NOTIFICATION_PREFERENCES_ENTITY,
-                    ExtraFilter: `${buildBatchedInFilter('UserID', batch, dialect)} AND ${buildUuidEqualsFilter('NotificationTypeID', digestTypeDefault.ID, dialect)}`,
+                    ExtraFilter: `${buildBatchedInFilter('UserID', batch, dialect)} AND ${prefTypeFilter}`,
                     Fields: ['ID', 'UserID', 'NotificationTypeID', 'Enabled', 'InAppEnabled', 'EmailEnabled', 'SMSEnabled'],
                 },
                 privilegedUser,
@@ -1568,16 +1600,21 @@ export async function runRunScopedSpaceDigests(
             }
             for (const p of prefRes.rows) {
                 const uid = normalizeNoticeUuid(p.UserID);
-                if (uid) {
-                    mjPrefByUser.set(uid, {
-                        UserID: uid,
-                        NotificationTypeID: normalizeNoticeUuid(p.NotificationTypeID) ?? p.NotificationTypeID,
-                        Enabled: p.Enabled ?? null,
-                        InAppEnabled: p.InAppEnabled ?? null,
-                        EmailEnabled: p.EmailEnabled ?? null,
-                        SMSEnabled: p.SMSEnabled ?? null,
-                    });
+                if (!uid) continue;
+                const rowTypeId = normalizeNoticeUuid(p.NotificationTypeID) ?? p.NotificationTypeID;
+                const existing = mjPrefByUser.get(uid);
+                // Prefer an explicit preference row for the selected digest notification type over fallback.
+                if (existing && normalizeNoticeUuid(existing.NotificationTypeID) === primaryTypeId && rowTypeId !== primaryTypeId) {
+                    continue;
                 }
+                mjPrefByUser.set(uid, {
+                    UserID: uid,
+                    NotificationTypeID: rowTypeId,
+                    Enabled: p.Enabled ?? null,
+                    InAppEnabled: p.InAppEnabled ?? null,
+                    EmailEnabled: p.EmailEnabled ?? null,
+                    SMSEnabled: p.SMSEnabled ?? null,
+                });
             }
         }
     }

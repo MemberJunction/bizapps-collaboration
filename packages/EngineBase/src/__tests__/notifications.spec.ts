@@ -703,4 +703,30 @@ describe('NT-1 Comms v2 EngineBase routing & UserInfoEngine preference enforceme
             ),
         ).toBe(true);
     });
+
+    it('restores DisallowMagicLinkScope = true on preference operations and rejects MagicLinkScope callers (B-P0-1)', async () => {
+        LoadCollaborationNotificationOperations();
+        const getOp = MJGlobal.Instance.ClassFactory.CreateInstance<GetUserNotificationPreferencesOperation>(
+            BaseRemotableOperation,
+            GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+        );
+        const updateOp = MJGlobal.Instance.ClassFactory.CreateInstance<UpdateUserNotificationPreferencesOperation>(
+            BaseRemotableOperation,
+            UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+        );
+        expect(getOp?.DisallowMagicLinkScope).toBe(true);
+        expect(updateOp?.DisallowMagicLinkScope).toBe(true);
+
+        const store = createNotificationStore();
+        const provider = createProvider(store);
+        const scopedUser = makeUser(TEAM_USER_ID);
+        scopedUser.MagicLinkScope = { ResourceType: 'Conversation', ResourceID: '33333333-3333-4333-8333-333333333333' };
+
+        await expect(runGetUserNotificationPreferences(provider, scopedUser)).rejects.toThrow(
+            /Magic-link scoped sessions/,
+        );
+        await expect(
+            runUpdateUserNotificationPreferences(provider, scopedUser, { Patch: { Channels: { Email: false } } }),
+        ).rejects.toThrow(/Magic-link scoped sessions/);
+    });
 });

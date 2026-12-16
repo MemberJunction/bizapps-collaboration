@@ -27,6 +27,16 @@ export interface SpaceTurnResult {
     SourceReceiptsJSON?: string;
 }
 
+export interface SpaceTurnInput extends ExecuteSpaceChatTurnGraphQLInput {
+    ClientSafe?: boolean;
+    PlanMode?: boolean;
+}
+
+export interface SpaceTurnInputOptions {
+    clientSafe?: boolean;
+    planMode?: boolean;
+}
+
 /**
  * The space's turn, as the page asks the server for it. Always in the background: the call answers once the reply row is
  * written In-Progress, and the run's live status and text reach this session as they happen, the way MemberJunction's chat
@@ -36,7 +46,8 @@ export function spaceTurnInput(
     spaceId: string,
     request: SpaceTurnRequest,
     retrievalScope?: 'ThisSpace' | 'Subtree' | 'Everything',
-): ExecuteSpaceChatTurnGraphQLInput {
+    options?: SpaceTurnInputOptions,
+): SpaceTurnInput {
     return {
         SpaceID: spaceId,
         ConversationID: request.ConversationId,
@@ -44,6 +55,8 @@ export function spaceTurnInput(
         AgentID: request.AgentId,
         ...(request.Route ? { Route: request.Route } : {}),
         ...(retrievalScope ? { RetrievalScope: retrievalScope } : {}),
+        ...(typeof options?.clientSafe === 'boolean' ? { ClientSafe: options.clientSafe } : {}),
+        ...(typeof options?.planMode === 'boolean' ? { PlanMode: options.planMode } : {}),
         Background: true,
     };
 }

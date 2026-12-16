@@ -253,6 +253,9 @@ export function enforceBoundActionParameters(input: {
     const merged: Record<string, BoundParamValue> = {};
 
     for (const [key, val] of Object.entries(caller)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+            continue;
+        }
         if (hiddenSet.has(normalizeName(key))) {
             spoofedParamNames.push(key);
             continue;
@@ -286,7 +289,7 @@ export function enforceBoundActionParameters(input: {
                 spoofedParamNames,
             };
         }
-        if (boundVal !== undefined) {
+        if (boundVal !== undefined && targetName !== '__proto__' && targetName !== 'constructor' && targetName !== 'prototype') {
             merged[targetName] = boundVal;
             if (!boundParamNames.includes(targetName)) {
                 boundParamNames.push(targetName);

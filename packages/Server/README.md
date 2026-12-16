@@ -10,11 +10,11 @@ The server bootstrap: the function MJAPI calls at startup, and the GraphQL resol
 
 **`src/index.ts`**
 - Imports the entity and action packages, then the server gates, so the gates' subclasses replace the generated classes.
-- `LoadBizAppsCollaborationServer()` calls the gates' `Load…` functions and `LoadSpaceSubtypeResolver`, so they aren't tree-shaken. It doesn't call `LoadSpaceTypeEntityServer` yet; importing the package registers that gate anyway.
+- `LoadBizAppsCollaborationServer()` calls `LoadSpaceSubtypeResolver`, the entity server `Load…` functions (`LoadSpaceEntityServer`, `LoadSpaceItemEntityServer`, `LoadSpaceMemberEntityServer`, `LoadSpaceNoteEntityServer`, `LoadSpaceNoticeEventEntityServer`, `LoadSpaceNoticeWatermarkEntityServer`, `LoadSpaceDigestCheckpointEntityServer`, and the task/receipt/use/notice gates), the server operation/provider loaders (`LoadCollaborationDigestOperations`, `LoadCollaborationNotificationOperations`, `LoadCollaborationSpaceNoticeOperations`, `LoadCollaborationSecurityAuditOperations`, `LoadCollaborationSpaceItemArtifactPermissionDelegate`, `LoadCollaborationRecordAccessProjector`, `LoadCollaborationAIRunLockdown`, `LoadCollaborationChatWritePermissionProvider`, `LoadCollaborationPromptComponentResolver`, `LoadSpaceMeetingsAgendaProvider`), `InstallCollaborationCommsV2Bridge()`, `LoadRunScopedSpaceDigestsAction()` (retaining the `Collaboration: Run Scoped Space Digests` MJ Action for scheduled digest jobs), `LoadSpaceAudienceActions()`, and the PostgreSQL receipt context hooks so none of them are tree-shaken. It doesn't call `LoadSpaceTypeEntityServer` yet; importing the package registers that gate anyway.
 - `RESOLVER_PATHS` lists the resolver files for the host's schema builder. Importing a resolver isn't enough for MJAPI to serve it.
-- Also exports `mintSpaceLink`.
+- Also exports `inviteSpaceMember`, `mintSpaceLink`, `resolveInvitedSeatsForUser`, and the security audit/probe symbols (`CollaborationPersonaSecurityProbe`, `CollaborationPersonaSecurityVerifier`, `PersonaSecurityProbeOperation`, `LoadCollaborationSecurityAuditOperations`, `runPersonaSecurityProbe`, and their operation/probe keys).
 
-**The generated resolvers** (`src/generated/`, from CodeGen): read and write resolvers for the eleven entities. Never edit them by hand.
+**The generated resolvers** (`src/generated/`, from CodeGen): read and write resolvers for the seventeen entities. Never edit them by hand.
 
 **Eight mutations and four queries,** each a thin resolver over an operation in `collaboration-core-entities-server` or `mint-space-link.ts`:
 
@@ -41,4 +41,4 @@ The server bootstrap: the function MJAPI calls at startup, and the GraphQL resol
 pnpm --filter @mj-biz-apps/collaboration-server run build
 ```
 
-The build is `tsc`, into `dist/`. Its `test` script runs `upload-limit.test.ts` (the upload cap) and `turn-observer.test.ts` (what a turn hands MemberJunction's publisher), and so does the root `pnpm test`. The operations it calls are tested in `collaboration-core-entities-server`, and the client harness in `test-harnesses/` calls them over GraphQL.
+The build is `tsc`, into `dist/`. Its `test` script runs `tsc` and `node --experimental-strip-types --test` over `upload-limit.test.ts`, `turn-observer.test.ts`, `source-receipt-resolver.test.ts`, `schema-entity-parity.test.ts`, `mint-space-link.resolver.test.ts`, `bootstrap-security-audits.test.ts` (including `LoadRunScopedSpaceDigestsAction` ClassFactory retention), and `promote-space-note-to-doc.resolver.test.ts`, and so does the root `pnpm test`. The operations it calls are tested in `collaboration-core-entities-server`, and the client harness in `test-harnesses/` calls them over GraphQL.

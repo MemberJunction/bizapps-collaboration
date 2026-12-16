@@ -3,15 +3,27 @@ import { describe, it } from 'node:test';
 import { BaseRemotableOperation } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import {
+    APPLY_SHARE_CHECK_OPERATION_KEY,
+    ApplyShareCheckAndPromoteOperation,
     BaseHealthProbe,
     BaseLiveCrudVerifier,
     BOOT_ENTITY_GRANT_INVENTORY_OPERATION_KEY,
     BootEntityGrantInventoryOperation,
     CollaborationPersonaSecurityProbe,
     CollaborationPersonaSecurityVerifier,
+    CREATE_SPACE_DOC_OPERATION_KEY,
+    CreateSpaceDocOperation,
+    DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY,
+    DiscardSpaceDocDraftOperation,
+    GET_CALENDAR_CONNECTION_OPERATION_KEY,
+    GET_CONTACT_PRIVACY_OPERATION_KEY,
+    GET_SPACE_PRIORITIES_OPERATION_KEY,
     GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    GetCalendarConnectionOperation,
     GetCollaborationCommsV2DirectMessageDispatcher,
     GetCollaborationCommsV2Transport,
+    GetContactPrivacyOperation,
+    GetSpacePrioritiesAndKpisOperation,
     GetUserNotificationPreferencesOperation,
     MJCommsV2NotificationTransport,
     PERSONA_SECURITY_PROBE_KEY,
@@ -20,17 +32,37 @@ import {
     PersonaSecurityProbeOperation,
     PREVIEW_SCOPED_SPACE_DIGEST_OPERATION_KEY,
     PreviewScopedSpaceDigestOperation,
+    PROVISION_MEETING_JOIN_LINK_OPERATION_KEY,
+    ProvisionMeetingJoinLinkOperation,
+    ROLLBACK_SPACE_DOC_VERSION_OPERATION_KEY,
+    RollbackSpaceDocVersionOperation,
     ROUTE_COLLABORATION_NOTIFICATIONS_OPERATION_KEY,
     RouteCollaborationNotificationsOperation,
+    RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
     RUN_SCOPED_SPACE_DIGESTS_OPERATION_KEY,
+    RunScopedSpaceDigestsAction,
     RunScopedSpaceDigestsOperation,
+    SAVE_SPACE_PRIORITY_OPERATION_KEY,
+    SaveSpacePriorityOrKpiOperation,
+    SCAN_SHARE_CHECK_OPERATION_KEY,
+    ScanSpaceItemForShareCheckOperation,
+    SET_ACTIVE_AI_VERSION_OPERATION_KEY,
+    SetActiveArtifactVersionForAIOperation,
     SPACE_PARTICIPANT_ROLE_AUDIT_OPERATION_KEY,
     SpaceParticipantRoleAuditOperation,
     STAFF_ROLE_AUDIT_OPERATION_KEY,
     StaffRoleAuditOperation,
+    UNSHARE_SPACE_ITEM_OPERATION_KEY,
+    UnshareSpaceItemOperation,
+    UPDATE_CALENDAR_CONNECTION_OPERATION_KEY,
+    UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
     UPDATE_SPACE_DIGEST_CHECKPOINT_OPERATION_KEY,
+    UPDATE_SPACE_DOC_OPERATION_KEY,
     UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
+    UpdateCalendarConnectionOperation,
+    UpdateContactPrivacyOperation,
     UpdateSpaceDigestCheckpointOperation,
+    UpdateSpaceDocOperation,
     UpdateUserNotificationPreferencesOperation,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 
@@ -120,5 +152,39 @@ describe('Server bootstrap security audit registration', () => {
         assert.ok(opUpdateCheckpoint instanceof UpdateSpaceDigestCheckpointOperation);
         assert.ok(GetCollaborationCommsV2Transport() instanceof MJCommsV2NotificationTransport);
         assert.ok(typeof GetCollaborationCommsV2DirectMessageDispatcher() === 'function');
+
+        const baseActionClass = Object.getPrototypeOf(RunScopedSpaceDigestsAction) as typeof RunScopedSpaceDigestsAction;
+        const digestAction = MJGlobal.Instance.ClassFactory.CreateInstance<RunScopedSpaceDigestsAction>(
+            baseActionClass,
+            RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
+        );
+        assert.ok(digestAction instanceof RunScopedSpaceDigestsAction);
+
+        // B-P2-1: Verify all 14 new Contact Privacy, Calendar Sync, Share Check, Doc Update & Priorities/OKRs operations stay registered
+        const newOps = [
+            [GET_CONTACT_PRIVACY_OPERATION_KEY, GetContactPrivacyOperation],
+            [UPDATE_CONTACT_PRIVACY_OPERATION_KEY, UpdateContactPrivacyOperation],
+            [GET_CALENDAR_CONNECTION_OPERATION_KEY, GetCalendarConnectionOperation],
+            [UPDATE_CALENDAR_CONNECTION_OPERATION_KEY, UpdateCalendarConnectionOperation],
+            [PROVISION_MEETING_JOIN_LINK_OPERATION_KEY, ProvisionMeetingJoinLinkOperation],
+            [SCAN_SHARE_CHECK_OPERATION_KEY, ScanSpaceItemForShareCheckOperation],
+            [APPLY_SHARE_CHECK_OPERATION_KEY, ApplyShareCheckAndPromoteOperation],
+            [UNSHARE_SPACE_ITEM_OPERATION_KEY, UnshareSpaceItemOperation],
+            [SET_ACTIVE_AI_VERSION_OPERATION_KEY, SetActiveArtifactVersionForAIOperation],
+            [ROLLBACK_SPACE_DOC_VERSION_OPERATION_KEY, RollbackSpaceDocVersionOperation],
+            [CREATE_SPACE_DOC_OPERATION_KEY, CreateSpaceDocOperation],
+            [UPDATE_SPACE_DOC_OPERATION_KEY, UpdateSpaceDocOperation],
+            [DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY, DiscardSpaceDocDraftOperation],
+            [GET_SPACE_PRIORITIES_OPERATION_KEY, GetSpacePrioritiesAndKpisOperation],
+            [SAVE_SPACE_PRIORITY_OPERATION_KEY, SaveSpacePriorityOrKpiOperation],
+        ] as const;
+
+        for (const [key, ExpectedClass] of newOps) {
+            const instance = MJGlobal.Instance.ClassFactory.CreateInstance(BaseRemotableOperation, key);
+            assert.ok(
+                instance instanceof ExpectedClass,
+                `Expected ${key} to resolve as ${ExpectedClass.name}`,
+            );
+        }
     });
 });

@@ -14,6 +14,8 @@ import {
 } from '@angular/core';
 import {
     normalizeArtifactOpenRequest,
+    type CollabMeetingDrawerItem,
+    type CollabMeetingFilter,
     type NewSpaceMeetingDraft,
     type SpaceArtifactOpenRequest,
     type SpaceMeetingCardItem,
@@ -49,11 +51,21 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
     @Output() OpenMeetingRequested = new EventEmitter<SpaceMeetingCardItem>();
     @Output() OpenArtifactRequested = new EventEmitter<SpaceArtifactOpenRequest>();
     @Output() OpenTaskRequested = new EventEmitter<string>();
+    @Output() MeetingsChanged = new EventEmitter<CollabMeetingDrawerItem[]>();
+    @Output() MeetingDrawerRequested = new EventEmitter<CollabMeetingDrawerItem>();
+    @Output() AskInGeneralRequested = new EventEmitter<void>();
+    @Output() OpenIntegrationsRequested = new EventEmitter<void>();
+    @Output() FilterChanged = new EventEmitter<CollabMeetingFilter>();
+    @Output() SearchQueryChanged = new EventEmitter<string>();
 
     private componentRef: ComponentRef<unknown> | null = null;
     private currentType: Type<unknown> | null = null;
     private declaredInputs = new Set<string>();
     private outputSubs: Array<{ unsubscribe(): void }> = [];
+
+    public get Instance(): unknown {
+        return this.componentRef?.instance ?? null;
+    }
 
     constructor(@Inject(ViewContainerRef) private readonly vcr: ViewContainerRef) {}
 
@@ -144,6 +156,56 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
                     if (typeof taskId === 'string' && taskId.trim()) {
                         this.OpenTaskRequested.emit(taskId.trim());
                     }
+                }),
+            );
+        }
+
+        const meetingsChangedEmitter = findEmitter('MeetingsChanged');
+        if (meetingsChangedEmitter) {
+            this.outputSubs.push(
+                meetingsChangedEmitter.subscribe((items: unknown) => {
+                    if (Array.isArray(items)) {
+                        this.MeetingsChanged.emit(items as CollabMeetingDrawerItem[]);
+                    }
+                }),
+            );
+        }
+
+        const meetingDrawerEmitter = findEmitter('MeetingDrawerRequested');
+        if (meetingDrawerEmitter) {
+            this.outputSubs.push(
+                meetingDrawerEmitter.subscribe((item: unknown) => {
+                    if (
+                        item &&
+                        typeof item === 'object' &&
+                        typeof (item as Partial<CollabMeetingDrawerItem>).Id === 'string'
+                    ) {
+                        this.MeetingDrawerRequested.emit(item as CollabMeetingDrawerItem);
+                    }
+                }),
+            );
+        }
+
+        const askEmitter = findEmitter('AskInGeneralRequested');
+        if (askEmitter) this.outputSubs.push(askEmitter.subscribe(() => this.AskInGeneralRequested.emit()));
+
+        const integrationsEmitter = findEmitter('OpenIntegrationsRequested');
+        if (integrationsEmitter) this.outputSubs.push(integrationsEmitter.subscribe(() => this.OpenIntegrationsRequested.emit()));
+
+        const filterEmitter = findEmitter('FilterChanged');
+        if (filterEmitter) {
+            this.outputSubs.push(
+                filterEmitter.subscribe((filter: unknown) => {
+                    if (typeof filter === 'string') this.FilterChanged.emit(filter as CollabMeetingFilter);
+                }),
+            );
+        }
+
+        const searchEmitter = findEmitter('SearchQueryChanged');
+        if (searchEmitter) {
+            this.outputSubs.push(
+                searchEmitter.subscribe((query: unknown) => {
+                    if (typeof query === 'string') this.SearchQueryChanged.emit(query);
                 }),
             );
         }

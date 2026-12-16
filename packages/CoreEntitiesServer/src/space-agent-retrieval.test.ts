@@ -323,6 +323,104 @@ describe('resolveSpaceAgentRetrieval', () => {
         assert.equal(resQuote.candidateItems.length, 0);
     });
 
+    it('enforces AssistantIndexingPolicy (Included, Self Only, Excluded, legacy aliases, default null) across root and subtree retrieval', async () => {
+        const ada = { ID: ADA_ID, Name: 'Ada' } as UserInfo;
+
+        // 1) Child with AssistantIndexingPolicy: 'Self Only' is excluded from Parent retrieval, but included when queried directly
+        mockSpacesOverride = spacesData.map((row) =>
+            row.ID === CHILD_SPACE_ID ? { ...row, AssistantIndexingPolicy: 'Self Only' } : row,
+        );
+        try {
+            const fromRoot = await resolveSpaceAgentRetrieval(provider, ada, ROOT_SPACE_ID);
+            const rootNames = fromRoot.quotedItems.map((q) => q.Name);
+            assert.ok(rootNames.includes('root-notes.txt'), 'Root space still retrieved');
+            assert.ok(!rootNames.includes('site-photo.png'), 'Child with policy=Self Only must be excluded when asked from Root');
+            assert.ok(!rootNames.includes('discovery-brief.pdf'), 'Child Team item must be excluded when asked from Root');
+
+            const directChild = await resolveSpaceAgentRetrieval(provider, ada, CHILD_SPACE_ID);
+            const childNames = directChild.quotedItems.map((q) => q.Name);
+            assert.ok(childNames.includes('site-photo.png'), 'Child with policy=Self Only IS retrieved when queried directly');
+            assert.ok(childNames.includes('discovery-brief.pdf'), 'Child Team item IS retrieved when Ada queries Child directly');
+        } finally {
+            mockSpacesOverride = null;
+        }
+
+        // 2) Space with AssistantIndexingPolicy: 'Excluded' is completely excluded even when queried directly
+        mockSpacesOverride = spacesData.map((row) =>
+            row.ID === CHILD_SPACE_ID ? { ...row, AssistantIndexingPolicy: 'Excluded' } : row,
+        );
+        try {
+            const directOff = await resolveSpaceAgentRetrieval(provider, ada, CHILD_SPACE_ID);
+            assert.equal(directOff.quotedItems.length, 0, 'Space with policy=Excluded must return zero quoted items');
+            assert.equal(directOff.searchedSpaceIds.length, 0, 'Space with policy=Excluded must not be searched');
+        } finally {
+            mockSpacesOverride = null;
+        }
+
+        // 3) Legacy 'self' / 'off' aliases normalize to 'Self Only' / 'Excluded'
+        mockSpacesOverride = spacesData.map((row) =>
+            row.ID === CHILD_SPACE_ID ? { ...row, AssistantIndexingPolicy: 'off' } : row,
+        );
+        try {
+            const legacyOff = await resolveSpaceAgentRetrieval(provider, ada, CHILD_SPACE_ID);
+            assert.equal(legacyOff.quotedItems.length, 0, 'Legacy off policy still excludes space');
+        } finally {
+            mockSpacesOverride = null;
+        }
+
+        // 4) Null / empty AssistantIndexingPolicy defaults to 'Included'
+        mockSpacesOverride = spacesData.map((row) =>
+            row.ID === CHILD_SPACE_ID ? { ...row, AssistantIndexingPolicy: null } : row,
+        );
+        try {
+            const fromRootDefault = await resolveSpaceAgentRetrieval(provider, ada, ROOT_SPACE_ID);
+            assert.ok(
+                fromRootDefault.quotedItems.some((q) => q.Name === 'site-photo.png'),
+                'Null AssistantIndexingPolicy defaults to Included (included from parent)',
+            );
+        } finally {
+            mockSpacesOverride = null;
+        }
+    });
+
+    it('enforces clientSafe=true by stripping Team-band items even for staff callers and passes chatAudience=Shared to vectorAdapter.search in Private chats', async () => {
+        const ada = { ID: ADA_ID, Name: 'Ada' } as UserInfo;
+        const staffUnsafe = await resolveSpaceAgentRetrieval(provider, ada, CHILD_SPACE_ID, {
+            conversationKind: 'Assistant',
+            clientSafe: false,
+        });
+        assert.equal(staffUnsafe.callerCanSeeTeam, true);
+        assert.ok(staffUnsafe.quotedItems.some((q) => q.Name === 'discovery-brief.pdf'), 'Normal staff turn includes Team item');
+
+        const staffClientSafe = await resolveSpaceAgentRetrieval(provider, ada, CHILD_SPACE_ID, {
+            conversationKind: 'Assistant',
+            clientSafe: true,
+        });
+        assert.equal(staffClientSafe.callerCanSeeTeam, false, 'clientSafe forces callerCanSeeTeam=false');
+        assert.ok(staffClientSafe.quotedItems.some((q) => q.Name === 'site-photo.png'), 'clientSafe still quotes Shared item');
+        assert.ok(!staffClientSafe.quotedItems.some((q) => q.Name === 'discovery-brief.pdf'), 'clientSafe must never quote Team items');
+
+        // Private room chat with clientSafe=true MUST pass chatAudience='Shared' (never 'Team') to vectorAdapter.search
+        const capturedQueries: Array<{
+            chatAudience?: 'Team' | 'Shared';
+            allowedBandsBySpaceId?: Readonly<Record<string, 'Team' | 'Shared'>>;
+        }> = [];
+        await resolveSpaceAgentRetrieval(provider, ada, CHILD_SPACE_ID, {
+            conversationKind: 'Private',
+            clientSafe: true,
+            rankingQuery: 'site photo',
+            vectorSearch: {
+                async search(q) {
+                    capturedQueries.push({ chatAudience: q.chatAudience, allowedBandsBySpaceId: q.allowedBandsBySpaceId });
+                    return [];
+                },
+            },
+        });
+        assert.equal(capturedQueries.length, 1);
+        assert.equal(capturedQueries[0]?.chatAudience, 'Shared');
+        assert.equal(capturedQueries[0]?.allowedBandsBySpaceId?.[CHILD_SPACE_ID.toLowerCase()], 'Shared');
+    });
+
     it('B0.2: filterRoomReplyItems includes only Shared items for the room space', () => {
         const items: SpaceAgentCandidateItem[] = [
             { ID: '1', SpaceID: CHILD_SPACE_ID, EntityID: FILES_ENTITY_ID, RecordID: 'r1', Name: 'site-photo.png', Description: null, Band: 'Shared', StoredContentType: 'image/png' },
@@ -702,7 +800,7 @@ describe('resolveSpaceAgentRetrieval', () => {
             async GetEntityObject(entityName: string) {
                 if (entityName === 'MJ: Artifacts' || entityName === 'MJ: Artifact Versions') {
                     const values: RetrievalMockRow = {};
-                    return asTypedStub<BaseEntity>({
+                    const baseObj = {
                         NewRecord() { return undefined; },
                         Set(k: string, v: RetrievalMockCell) { values[k] = v; },
                         Get(k: string) { return values[k]; },
@@ -722,7 +820,22 @@ describe('resolveSpaceAgentRetrieval', () => {
                         async InnerLoad() { return true; },
                         async Delete() { return true; },
                         LatestResult: { CompleteMessage: '' },
-                    });
+                    };
+                    return asTypedStub<BaseEntity>(
+                        new Proxy(baseObj, {
+                            get(target, prop, receiver) {
+                                if (typeof prop === 'string' && !(prop in target)) return values[prop];
+                                return Reflect.get(target, prop, receiver);
+                            },
+                            set(target, prop, value, receiver) {
+                                if (typeof prop === 'string' && !(prop in target)) {
+                                    values[prop] = value as RetrievalMockCell;
+                                    return true;
+                                }
+                                return Reflect.set(target, prop, value, receiver);
+                            },
+                        }),
+                    );
                 }
                 if (entityName === 'MJ_BizApps_Collaboration: Space Items') {
                     const itemObj = {

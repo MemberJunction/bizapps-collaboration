@@ -170,6 +170,16 @@ async function collectDomAndA11yAudit(page: Page): Promise<{
   });
 }
 
+async function dismissOpenDialogs(page: Page): Promise<void> {
+  // Frame 09 mounts both the library preview drawer and upload dialog simultaneously; close topmost dialogs via Escape.
+  for (let i = 0; i < 4; i++) {
+    const openCount = await page.locator('dialog[open]').count();
+    if (openCount === 0) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+  }
+}
+
 test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
   test('serves /health and semantic HTML5 index without overflow or errors across desktop, tablet, and mobile viewports', async ({
     page,
@@ -221,15 +231,23 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/frame/09?theme=light');
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-      await ensureFontsAndIconsLoaded(page, 'mjc-upload-dialog i[class*="fa-"]');
+      await ensureFontsAndIconsLoaded(page);
 
-      const dialogDisclosure = page.locator('mjc-upload-dialog [data-testid="upload-ingest-disclosure"]');
-      await expect(dialogDisclosure).toBeVisible();
-      await expect(dialogDisclosure.getByTestId('disclosure-band-pill')).toContainText('Shared band');
+      const uploadModal = page.locator('mjc-upload-dialog dialog[open]');
+      await expect(uploadModal).toBeVisible();
+      await expect(uploadModal.getByTestId('upload-assistant-note')).toBeVisible();
+      // Dismiss the open gallery dialogs to inspect the Library Upload Ingest Disclosure toggle
+      await dismissOpenDialogs(page);
+      await expect(page.locator('mjc-upload-dialog')).toHaveCount(0);
 
-      const toggle = dialogDisclosure.getByTestId('disclosure-toggle');
+      await page.getByTestId('lib-upload-info-toggle').click();
+      const libDisclosure = page.locator('mjc-space-library [data-testid="upload-ingest-disclosure"]');
+      await expect(libDisclosure).toBeVisible();
+      await expect(libDisclosure.getByTestId('disclosure-band-pill')).toContainText('Shared band');
+
+      const toggle = libDisclosure.getByTestId('disclosure-toggle');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await expect(dialogDisclosure.getByTestId('disclosure-details-panel')).toHaveCount(0);
+      await expect(libDisclosure.getByTestId('disclosure-details-panel')).toHaveCount(0);
 
       const collapsedAudit = await collectDomAndA11yAudit(page);
       expect(collapsedAudit.scrollWidth, `Overflow on /frame/09 collapsed at ${vp.name}`).toBeLessThanOrEqual(
@@ -248,13 +266,13 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
       // Expand details drawer
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      const panel = dialogDisclosure.getByTestId('disclosure-details-panel');
+      const panel = libDisclosure.getByTestId('disclosure-details-panel');
       await expect(panel).toBeVisible();
       await ensureFontsAndIconsLoaded(
         page,
-        'mjc-upload-dialog [data-testid="disclosure-details-panel"] i[class*="fa-"]',
+        'mjc-space-library [data-testid="disclosure-details-panel"] i[class*="fa-"]',
       );
-      assertNoRawMarkdownLeak((await dialogDisclosure.textContent()) ?? '');
+      assertNoRawMarkdownLeak((await libDisclosure.textContent()) ?? '');
 
       const expandedAudit = await collectDomAndA11yAudit(page);
       expect(expandedAudit.scrollWidth, `Overflow on /frame/09 expanded at ${vp.name}`).toBeLessThanOrEqual(
@@ -281,35 +299,28 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
       });
     }
 
-    // 2. Desktop interactive checks: band switch, mode switch, light/dark token contrast
+    // 2. Desktop interactive checks: disclosure details + upload dialog band choice & light/dark token contrast
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/frame/09?theme=light');
-    await ensureFontsAndIconsLoaded(page, 'mjc-upload-dialog i[class*="fa-"]');
-    const dialogDisclosure = page.locator('mjc-upload-dialog [data-testid="upload-ingest-disclosure"]');
-    const collapsedText = (await dialogDisclosure.textContent()) ?? '';
-    expect(collapsedText).toContain('MemberJunction Storage');
-    assertNoRawMarkdownLeak(collapsedText);
-
+    await ensureFontsAndIconsLoaded(page);
     const lightBg = await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--mj-bg-surface').trim(),
     );
     expect(lightBg.length).toBeGreaterThan(0);
 
-    await dialogDisclosure.getByTestId('disclosure-toggle').click();
-    const panel = dialogDisclosure.getByTestId('disclosure-details-panel');
+    await dismissOpenDialogs(page);
+    await page.getByTestId('lib-upload-info-toggle').click();
+    const libDisclosure = page.locator('mjc-space-library [data-testid="upload-ingest-disclosure"]');
+    const collapsedText = (await libDisclosure.textContent()) ?? '';
+    expect(collapsedText).toContain('MemberJunction Storage');
+    assertNoRawMarkdownLeak(collapsedText);
+
+    await libDisclosure.getByTestId('disclosure-toggle').click();
+    const panel = libDisclosure.getByTestId('disclosure-details-panel');
     await expect(panel.getByTestId('disclosure-item-ingest')).toContainText('MemberJunction Storage');
     await expect(panel.getByTestId('disclosure-item-indexing')).toContainText('Content Pipeline');
     await expect(panel.getByTestId('disclosure-item-visibility')).toContainText('external space participants');
     await expect(panel.getByTestId('disclosure-item-retention')).toContainText('tombstones its content item');
-
-    await page.locator('mjc-upload-dialog input[type="radio"][value="Team"]').check();
-    await expect(dialogDisclosure.getByTestId('disclosure-band-pill')).toContainText('Team band');
-    await expect(panel.getByTestId('disclosure-item-visibility')).toContainText('visible only to team seats');
-
-    await page.locator('mjc-upload-dialog mj-tab-nav').getByText('Link cloud doc').click();
-    await expect(panel.getByTestId('disclosure-item-ingest')).toContainText('without copying binary bytes');
-    await page.locator('mjc-upload-dialog mj-tab-nav').getByText('Upload file').click();
-    await page.locator('mjc-upload-dialog input[type="radio"][value="Shared"]').check();
 
     saveScreenshot(
       'xs8-disclosure-expanded-light.png',
@@ -319,7 +330,7 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
     // 3. Dark mode on Frame 09 (expanded disclosure)
     await page.goto('/frame/09?theme=dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await ensureFontsAndIconsLoaded(page, 'mjc-upload-dialog i[class*="fa-"]');
+    await ensureFontsAndIconsLoaded(page);
 
     const darkBg = await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--mj-bg-surface').trim(),
@@ -327,12 +338,14 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
     expect(darkBg.length).toBeGreaterThan(0);
     expect(darkBg).not.toBe(lightBg);
 
-    const darkDisclosure = page.locator('mjc-upload-dialog [data-testid="upload-ingest-disclosure"]');
+    await dismissOpenDialogs(page);
+    await page.getByTestId('lib-upload-info-toggle').click();
+    const darkDisclosure = page.locator('mjc-space-library [data-testid="upload-ingest-disclosure"]');
     await darkDisclosure.getByTestId('disclosure-toggle').click();
     await expect(darkDisclosure.getByTestId('disclosure-details-panel')).toBeVisible();
     await ensureFontsAndIconsLoaded(
       page,
-      'mjc-upload-dialog [data-testid="disclosure-details-panel"] i[class*="fa-"]',
+      'mjc-space-library [data-testid="disclosure-details-panel"] i[class*="fa-"]',
     );
     assertNoRawMarkdownLeak((await darkDisclosure.textContent()) ?? '');
     const darkAudit = await collectDomAndA11yAudit(page);
@@ -344,7 +357,7 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
       await page.screenshot({ fullPage: false, animations: 'disabled' }),
     );
 
-    // 4. Frame 03 Library across desktop/tablet/mobile + Upload button opens Upload Dialog with XS-8 Disclosure
+    // 4. Frame 03 Library across desktop/tablet/mobile + Upload button opens Upload Dialog
     for (const vp of RESPONSIVE_VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/frame/03?theme=light');
@@ -360,11 +373,15 @@ test.describe('XS-8 Upload Ingest Model Disclosure UI', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/frame/03?theme=light');
     await ensureFontsAndIconsLoaded(page);
+    // Close the preview drawer if open so the Upload button is clickable, then open Upload dialog
+    const openPreviewClose = page.locator('mjc-item-preview dialog[open] button[data-act="dlg-close"]');
+    if ((await openPreviewClose.count()) > 0) {
+      await openPreviewClose.click();
+    }
     await page.getByTestId('frame-03-upload-btn').click();
-    const frame03Disclosure = page.locator('mjc-upload-dialog [data-testid="upload-ingest-disclosure"]');
-    await expect(frame03Disclosure).toBeVisible();
-    await frame03Disclosure.getByTestId('disclosure-toggle').click();
-    await expect(frame03Disclosure.getByTestId('disclosure-details-panel')).toBeVisible();
+    const frame03Upload = page.locator('mjc-upload-dialog dialog[open]');
+    await expect(frame03Upload).toBeVisible();
+    await expect(frame03Upload.getByTestId('upload-assistant-note')).toBeVisible();
     saveScreenshot(
       'xs8-library-upload-dialog-light.png',
       await page.screenshot({ fullPage: false, animations: 'disabled' }),

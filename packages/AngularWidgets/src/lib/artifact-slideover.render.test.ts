@@ -47,10 +47,12 @@ function declareComponent(target: Type<object>, metadata: Component): void {
 }
 
 class ArtifactViewerPanelStub {
+  public Provider: object | undefined;
   public artifactId = '';
   public CurrentUser: UserInfo | null = null;
   public EnvironmentId = '';
   public VersionNumber?: number;
+  public ViewMode?: string;
   public ShowHeader = true;
   public ShowTabs = true;
   public ShowCloseButton = true;
@@ -74,12 +76,14 @@ class ArtifactViewerPanelStub {
 }
 declareComponent(ArtifactViewerPanelStub, {
   selector: 'mj-artifact-viewer-panel',
-  template: `<div data-testid="stub-artifact-viewer" [attr.data-artifact-id]="artifactId" [attr.data-version]="VersionNumber ?? ''" [attr.data-maximized]="IsMaximized"></div>`,
+  template: `<div data-testid="stub-artifact-viewer" [attr.data-artifact-id]="artifactId" [attr.data-version]="VersionNumber ?? ''" [attr.data-view-mode]="ViewMode ?? ''" [attr.data-can-edit]="CanEdit" [attr.data-can-share]="canShare" [attr.data-maximized]="IsMaximized"></div>`,
   inputs: [
+    'Provider',
     'artifactId',
     'CurrentUser',
     'EnvironmentId',
     'VersionNumber',
+    'ViewMode',
     'ShowHeader',
     'ShowTabs',
     'ShowCloseButton',
@@ -228,6 +232,50 @@ describe('CollabArtifactSlideoverComponent', () => {
     stub.OpenEntityRecord.emit({ entityName: 'MJ: Tasks', compositeKey: CompositeKey.FromID('task-9') });
     expect(openedRecords).toHaveLength(1);
     expect(openedRecords[0]?.entityName).toBe('MJ: Tasks');
+  });
+
+  it('renders Collaboration band strip, forwards ViewMode/CanEdit, and emits Share/Unshare/Discard actions', () => {
+    const fixture = renderSlideover({
+      IsOpen: true,
+      ArtifactId: 'art-doc-1',
+      VersionNumber: 1,
+      ViewMode: 'edit',
+      CanEdit: true,
+      CanShare: false,
+      SpaceBand: 'Team',
+      TeamOrgName: 'ICF Staff',
+      ClientOrgName: 'Loire Collective',
+      CanShareToSpace: true,
+      IsNewDraft: true,
+      CurrentUser: testUser,
+    });
+
+    const host = fixture.nativeElement as HTMLElement;
+    const viewer = host.querySelector('[data-testid="stub-artifact-viewer"]');
+    expect(viewer?.getAttribute('data-view-mode')).toBe('edit');
+    expect(viewer?.getAttribute('data-can-edit')).toBe('true');
+    expect(viewer?.getAttribute('data-can-share')).toBe('false');
+
+    expect(host.querySelector('[data-testid="slideover-band-pill"]')?.textContent).toContain('ICF Staff team only');
+
+    let sharedCount = 0;
+    let discardCount = 0;
+    fixture.componentInstance.ShareToSpaceRequested.subscribe(() => (sharedCount += 1));
+    fixture.componentInstance.DiscardDraftRequested.subscribe(() => (discardCount += 1));
+
+    (host.querySelector('[data-testid="slideover-share-to-space-btn"]') as HTMLButtonElement).click();
+    (host.querySelector('[data-testid="slideover-discard-draft-btn"]') as HTMLButtonElement).click();
+    expect(sharedCount).toBe(1);
+    expect(discardCount).toBe(1);
+
+    // Client preview hides Share/Unshare/Discard controls and shows read-only badge
+    fixture.componentRef.setInput('SpaceBand', 'Shared');
+    fixture.componentRef.setInput('IsClientPreview', true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="slideover-client-preview-pill"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="slideover-share-to-space-btn"]')).toBeNull();
+    expect(host.querySelector('[data-testid="slideover-unshare-to-team-btn"]')).toBeNull();
+    expect(host.querySelector('[data-testid="slideover-discard-draft-btn"]')).toBeNull();
   });
 
   it('cancels built-in chat artifact panel and forwards MJ: Artifacts clicks to ArtifactOpenRequested in CollabSpaceChatComponent', () => {

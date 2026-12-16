@@ -98,7 +98,7 @@ function parseSecondaryScopesJson(raw: string | null | undefined): {
         const band: Band | null = bandRaw === 'Team' || bandRaw === 'Shared' ? bandRaw : null;
         const cleanScopes: Record<string, ScopedPromptSecondaryValue> = {};
         for (const [k, v] of Object.entries(parsed)) {
-            if (k === 'Band') continue;
+            if (k === 'Band' || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
             if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
                 cleanScopes[k] = v;
             }

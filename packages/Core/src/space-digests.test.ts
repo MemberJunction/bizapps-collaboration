@@ -5,15 +5,19 @@ import {
     assembleScopedDigestForRecipient,
     computeNextDigestCheckpoint,
     isDigestScheduleWindowDue,
+    sanitizeDigestDeepLinkUrl,
     sortNoticeEventsByCompositeKeyset,
     SPACE_CHATS_ENTITY_ID,
     SPACE_ITEMS_ENTITY_ID,
     SPACE_NOTES_ENTITY_ID,
     stripRawMarkdownSyntaxForDigest,
+    verifyDigestItemReachForRecipient,
     type DigestCandidateNotice,
     type DigestRecipientScopeAccess,
 } from './space-digests.ts';
 import {
+    COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+    COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME,
     createDefaultCollaborationNotificationPreferences,
     mergeCollaborationNotificationPreferences,
     parseCollaborationNotificationPreferences,
@@ -316,5 +320,161 @@ describe('NT-2 pure scoped digest rules & fail-closed verification', () => {
             stripRawMarkdownSyntaxForDigest('## Heading\n**Bold** and _italic_ with [link](https://x.test) and ```ts\nconst x = 1;\n```'),
             'Heading Bold and italic with link and const x = 1;',
         );
+    });
+
+    it('defaults Weekly cadence to Collaboration: Weekly Digest while honoring explicit MJNotificationTypeDefaultSnapshot', () => {
+        const weeklyDefault = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient({
+                Preferences: {
+                    ...createDefaultCollaborationNotificationPreferences(),
+                    Digest: { Enabled: true, Cadence: 'Weekly' },
+                },
+            }),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000090' })],
+            Cadence: 'Weekly',
+        });
+        assert.equal(weeklyDefault.ShouldDeliver, true);
+        assert.equal(weeklyDefault.Payload?.NotificationTypeName, COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME);
+        assert.equal(weeklyDefault.Payload?.TemplateData.NotificationTypeName, COLLABORATION_WEEKLY_DIGEST_NOTIFICATION_TYPE_NAME);
+
+        const weeklyFallback = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient({
+                Preferences: {
+                    ...createDefaultCollaborationNotificationPreferences(),
+                    Digest: { Enabled: true, Cadence: 'Weekly' },
+                },
+            }),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000091' })],
+            Cadence: 'Weekly',
+            DigestNotificationTypeDefault: {
+                ID: '4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B05',
+                Name: COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
+                DefaultInApp: true,
+                DefaultEmail: true,
+                DefaultSMS: false,
+                AllowUserPreference: true,
+            },
+        });
+        assert.equal(weeklyFallback.ShouldDeliver, true);
+        assert.equal(weeklyFallback.Payload?.NotificationTypeName, COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME);
+    });
+
+    it('populates TemplateData.DeepLinkUrl from SpaceBaseUrl, AppBaseUrl, or MetadataJSON fallback and handles absence cleanly', () => {
+        const fromSpaceBase = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000092' })],
+            Cadence: 'Daily',
+            TargetSpaceID: SPACE_A,
+            SpaceBaseUrl: 'https://portal.example.com/spaces/',
+        });
+        assert.equal(fromSpaceBase.ShouldDeliver, true);
+        assert.equal(fromSpaceBase.Payload?.TemplateData.DeepLinkUrl, `https://portal.example.com/spaces/${SPACE_A}`);
+        assert.equal(fromSpaceBase.Payload?.ResourceConfiguration?.DeepLinkUrl, `https://portal.example.com/spaces/${SPACE_A}`);
+
+        const fromAppBase = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient({
+                Preferences: {
+                    ...createDefaultCollaborationNotificationPreferences(),
+                    Digest: { Enabled: true, Cadence: 'Weekly' },
+                },
+            }),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000093' })],
+            Cadence: 'Weekly',
+            TargetSpaceID: SPACE_A,
+            AppBaseUrl: 'https://app.example.com/',
+        });
+        assert.equal(fromAppBase.ShouldDeliver, true);
+        assert.equal(fromAppBase.Payload?.TemplateData.DeepLinkUrl, `https://app.example.com/spaces/${SPACE_A}`);
+
+        const fromMetadata = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [
+                makeEvent({
+                    ID: 'aaaaaaaa-0000-4000-8000-000000000094',
+                    MetadataJSON: JSON.stringify({ DeepLinkUrl: 'https://custom.example.com/thread/42' }),
+                }),
+            ],
+            Cadence: 'Daily',
+        });
+        assert.equal(fromMetadata.ShouldDeliver, true);
+        assert.equal(fromMetadata.Payload?.TemplateData.DeepLinkUrl, 'https://custom.example.com/thread/42');
+
+        const withoutBase = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000095' })],
+            Cadence: 'Daily',
+        });
+        assert.equal(withoutBase.ShouldDeliver, true);
+        assert.equal(withoutBase.Payload?.TemplateData.DeepLinkUrl, null);
+
+        // Unsafe URL schemes (javascript:, data:, protocol-relative //) are rejected fail-closed
+        const unsafeExplicit = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000096', MetadataJSON: JSON.stringify({ DeepLinkUrl: 'javascript:alert(1)' }) })],
+            Cadence: 'Daily',
+            DeepLinkUrl: 'javascript:alert(1)',
+        });
+        assert.equal(unsafeExplicit.ShouldDeliver, true);
+        assert.equal(unsafeExplicit.Payload?.TemplateData.DeepLinkUrl, null);
+
+        const unsafeProtoRel = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000097' })],
+            Cadence: 'Daily',
+            DeepLinkUrl: '//evil.example.com/phish',
+        });
+        assert.equal(unsafeProtoRel.ShouldDeliver, true);
+        assert.equal(unsafeProtoRel.Payload?.TemplateData.DeepLinkUrl, null);
+
+        const unsafeBackslashRel = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [
+                makeEvent({
+                    ID: 'aaaaaaaa-0000-4000-8000-000000000099',
+                    MetadataJSON: JSON.stringify({ DeepLinkUrl: '/\\evil.com/phish' }),
+                }),
+            ],
+            Cadence: 'Daily',
+            DeepLinkUrl: '/\\evil.com/phish',
+        });
+        assert.equal(unsafeBackslashRel.ShouldDeliver, true);
+        assert.equal(unsafeBackslashRel.Payload?.TemplateData.DeepLinkUrl, null);
+        assert.equal(unsafeBackslashRel.Items[0]?.DeepLinkUrl, null);
+        assert.equal(sanitizeDigestDeepLinkUrl('/\\evil.com'), null);
+        assert.equal(sanitizeDigestDeepLinkUrl('https://portal.example.com/spaces/1'), 'https://portal.example.com/spaces/1');
+
+        // verifyDigestItemReachForRecipient sanitizes per-item DeepLinkUrl directly
+        const itemVerifiedUnsafe = verifyDigestItemReachForRecipient({
+            Event: makeEvent({
+                ID: 'aaaaaaaa-0000-4000-8000-000000000100',
+                MetadataJSON: JSON.stringify({ DeepLinkUrl: 'javascript:alert(1)' }),
+            }),
+            Recipient: makeRecipient(),
+        });
+        assert.equal(itemVerifiedUnsafe.ok, true);
+        if (itemVerifiedUnsafe.ok) {
+            assert.equal(itemVerifiedUnsafe.item.DeepLinkUrl, null);
+        }
+
+        const itemVerifiedSafe = verifyDigestItemReachForRecipient({
+            Event: makeEvent({
+                ID: 'aaaaaaaa-0000-4000-8000-000000000101',
+                MetadataJSON: JSON.stringify({ DeepLinkUrl: '/spaces/alpha' }),
+            }),
+            Recipient: makeRecipient(),
+        });
+        assert.equal(itemVerifiedSafe.ok, true);
+        if (itemVerifiedSafe.ok) {
+            assert.equal(itemVerifiedSafe.item.DeepLinkUrl, '/spaces/alpha');
+        }
+
+        const safeRelative = assembleScopedDigestForRecipient({
+            Recipient: makeRecipient(),
+            Events: [makeEvent({ ID: 'aaaaaaaa-0000-4000-8000-000000000098' })],
+            Cadence: 'Daily',
+            DeepLinkUrl: `/spaces/${SPACE_A}`,
+        });
+        assert.equal(safeRelative.ShouldDeliver, true);
+        assert.equal(safeRelative.Payload?.TemplateData.DeepLinkUrl, `/spaces/${SPACE_A}`);
     });
 });
