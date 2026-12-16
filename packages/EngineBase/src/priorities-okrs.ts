@@ -1173,7 +1173,7 @@ export async function runSaveSpacePriorityOrKpi(
         hadLegacyTeamItems,
     } = extractBandsFromConfiguration(spaceRow.Configuration);
 
-    const needsTeamSettingAccess = canWriteTeam || hadLegacyTeamItems;
+    const needsTeamSettingAccess = canSeeTeamBand || hadLegacyTeamItems;
     const teamSystemUser = needsTeamSettingAccess ? await requireSystemUserForTeamPriorities(provider) : null;
     const teamSetting =
         needsTeamSettingAccess && teamSystemUser

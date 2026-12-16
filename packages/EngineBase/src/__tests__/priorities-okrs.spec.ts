@@ -1163,7 +1163,7 @@ describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
     });
 
     it('rejects any taskSignOffs mutation via replace-all while allowing unchanged echo-back or omitted taskSignOffs, and blocks Shared sign-offs on Team-filed tasks', async () => {
-        const { provider } = createHarness();
+        const { provider, tables } = createHarness();
         const actingStaff = makeUser(STAFF_ID);
         actingStaff.FirstLast = 'Staff Lead';
         const teamContributor = makeUser(TEAM_CONTRIBUTOR_ID);
@@ -1310,5 +1310,43 @@ describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
         });
         expect(omittedRes.Success).toBe(true);
         expect(omittedRes.Payload.taskSignOffs).toEqual(baseline.taskSignOffs);
+
+        // 8. Caller with canSeeTeamBand=true and canWriteTeam=false (non-contributing Team observer
+        //    with CanPromoteBand=true) echoing unchanged Team taskSignOffs while editing Shared -> succeeds
+        //    and does NOT write Team MJ: User Settings
+        const TEAM_PROMOTE_ONLY_ROLE_ID = '99999999-9999-4999-8999-999999999998';
+        const TEAM_PROMOTE_ONLY_USER_ID = '99999999-9999-4999-8999-999999999997';
+        tables['MJ_BizApps_Collaboration: Space Role Types'].push({
+            ID: TEAM_PROMOTE_ONLY_ROLE_ID,
+            IsOwnerRole: false,
+            CanPromoteBand: true,
+            CanContribute: false,
+            CanSeeTeamBand: true,
+            IsActive: true,
+        });
+        tables['MJ_BizApps_Collaboration: Space Members'].push({
+            ID: '99999999-9999-4999-8999-999999999996',
+            SpaceID: SPACE_ID,
+            UserID: TEAM_PROMOTE_ONLY_USER_ID,
+            SpaceRoleTypeID: TEAM_PROMOTE_ONLY_ROLE_ID,
+            Band: 'Team',
+            Status: 'Active',
+        });
+        const teamSettingBefore = JSON.stringify(tables[USER_SETTINGS_ENTITY]);
+        const teamObserverPromoter = makeUser(TEAM_PROMOTE_ONLY_USER_ID);
+        const echoedByTeamReadonly = await runSaveSpacePriorityOrKpi(provider, teamObserverPromoter, {
+            SpaceID: SPACE_ID,
+            Action: 'replace-all',
+            Payload: {
+                ...baseline,
+                metrics: baseline.metrics.filter((m) => m.band === 'Shared'),
+                priorities: baseline.priorities.filter((p) => p.band === 'Shared'),
+                subTeams: undefined,
+                taskSignOffs: baseline.taskSignOffs,
+            },
+        });
+        expect(echoedByTeamReadonly.Success).toBe(true);
+        expect(echoedByTeamReadonly.Payload.taskSignOffs).toEqual(baseline.taskSignOffs);
+        expect(JSON.stringify(tables[USER_SETTINGS_ENTITY])).toBe(teamSettingBefore);
     });
 });
