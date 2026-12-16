@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql
+-- Migration: V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql
 -- Adds Space/SpaceType/SpaceMember schema support for:
 --   1. Priorities, Objectives / OKRs / Key Results, and KPI targets
 --   2. Outlook / Teams / Google calendar sync bindings

@@ -105,7 +105,7 @@ const checks: NamedCheck[] = [
                 /^-- @mj-pg-provenance: split-bake v1 source=([^\s]+?) source-sha256=([0-9a-f]{64}) mode=(baked|needs-hand-rebaked)$/;
             const newProvenanceFiles = new Set([
                 'V202611252359__v0.2.x__Space_ImageURL.sql',
-                'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
+                'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
             ]);
 
             for (const sqlFile of sqlFiles) {
@@ -145,7 +145,7 @@ const checks: NamedCheck[] = [
 
             // Verify Space.ImageURL and Phase 1 fields across Space, SpaceType, and SpaceMember
             const phase1Pg = readFileSync(
-                resolve(pgDir, 'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql'),
+                resolve(pgDir, 'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql'),
                 'utf8',
             );
             for (const marker of [

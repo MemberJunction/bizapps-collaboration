@@ -347,7 +347,7 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
             /^-- @mj-pg-provenance: split-bake v1 source=([^\s]+?) source-sha256=([0-9a-f]{64}) mode=(baked|needs-hand-rebaked)$/;
         const newProvenanceFiles = new Set([
             'V202611252359__v0.2.x__Space_ImageURL.sql',
-            'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
+            'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
         ]);
 
         for (const sqlFile of sqlFiles) {
@@ -418,8 +418,8 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
         expect(imageUrlPg).toContain('p_imageurl_clear');
 
         // Verify Phase 1 dual-dialect parity (Priorities/OKRs/KPIs, Outlook/Teams calendar sync, Assistant indexing in/self/off, contact privacy)
-        const phase1SqlName = 'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql';
-        const phase1PgName = 'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql';
+        const phase1SqlName = 'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql';
+        const phase1PgName = 'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql';
         const phase1Sql = readFileSync(resolve(sqlDir, phase1SqlName), 'utf8');
         const phase1Pg = readFileSync(resolve(pgDir, phase1PgName), 'utf8');
 
@@ -816,7 +816,7 @@ describe('Slice 1.1 Phase 1 contracted dual-dialect schema migrations', () => {
         expect(combinedSql).toMatch(/Privacy|Private|Visibility/i);
         for (const pgFile of [
             'V202611252359__v0.2.x__Space_ImageURL.pg.sql',
-            'V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql',
+            'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql',
         ]) {
             const pgPath = resolve(root, 'migrations-pg', pgFile);
             const pgFirstLine = readFileSync(pgPath, 'utf8').split(/\r?\n/, 1)[0];

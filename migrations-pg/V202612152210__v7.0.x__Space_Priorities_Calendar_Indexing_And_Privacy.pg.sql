@@ -1,6 +1,6 @@
--- @mj-pg-provenance: split-bake v1 source=V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql source-sha256=080a7e24174015024d8c74958fbbb0cb6916911f120e3b4b368539396cf96d9b mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql source-sha256=8d6e339eb34fd079cd5c8fb271925f0ac63a11b14612675fde57600b1a468f2b mode=baked
 -- ============================================================================
--- MemberJunction PostgreSQL Migration — V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql
+-- MemberJunction PostgreSQL Migration — V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql
 -- Split-and-regenerate with INLINE NATIVE CodeGen baking: hand-written DDL transpiled
 -- (AST dialect), metadata DML inline, and CodeGen objects (views/sprocs/triggers/grants)
 -- baked natively from `mj codegen`. Applies standalone via `mj migrate` — no deploy codegen.
@@ -41,7 +41,7 @@ ALTER TABLE "__mj_bizappscollaboration"."Space"
   ADD CONSTRAINT "CK_Space_ContactPrivacyLevel" CHECK ("ContactPrivacyLevel" = 'Standard'
   OR "ContactPrivacyLevel" = 'Team Only'
   OR "ContactPrivacyLevel" = 'Private')
- /* ============================================================================= */ /* Migration: V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql */ /* Adds Space/SpaceType/SpaceMember schema support for: */ /*   1. Priorities, Objectives / OKRs / Key Results, and KPI targets */ /*   2. Outlook / Teams / Google calendar sync bindings */ /*   3. Assistant indexing policy ('Included' / 'Self Only' / 'Excluded') defaults and overrides */ /*   4. Contact privacy levels and participant email visibility controls */ /* ============================================================================= */ /* 1. Space additions */;
+ /* ============================================================================= */ /* Migration: V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql */ /* Adds Space/SpaceType/SpaceMember schema support for: */ /*   1. Priorities, Objectives / OKRs / Key Results, and KPI targets */ /*   2. Outlook / Teams / Google calendar sync bindings */ /*   3. Assistant indexing policy ('Included' / 'Self Only' / 'Excluded') defaults and overrides */ /*   4. Contact privacy levels and participant email visibility controls */ /* ============================================================================= */ /* 1. Space additions */;
 
 COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."PriorityLevel" IS 'Execution priority tier for the space (Low, Normal, High, or Critical).';
 

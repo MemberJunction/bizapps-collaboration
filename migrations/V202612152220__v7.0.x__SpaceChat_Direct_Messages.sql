@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: V202612141525__v6.3.x__SpaceChat_Direct_Messages.sql
+-- Migration: V202612152220__v7.0.x__SpaceChat_Direct_Messages.sql
 -- Adds ParticipantUserID to SpaceChat, widens CK_SpaceChat_Kind to include
 -- 'Direct' for 1-to-1 direct messages between two space participants, updates
 -- CK_SpaceChat_AssistantOwner, and projects two User Tier-0 RecordAccessGrant
