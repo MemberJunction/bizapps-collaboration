@@ -7,7 +7,7 @@
  * each space between inherits membership.
  */
 import { RunView, type UserInfo } from '@memberjunction/core';
-import { type CollaborationSettings, typeSeatsAudience } from '@mj-biz-apps/collaboration-core';
+import { type CollaborationSettings, sameOrganization, typeSeatsAudience } from '@mj-biz-apps/collaboration-core';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { parseUuid } from './uuid.js';
 
@@ -17,7 +17,7 @@ const ROLES = 'MJ_BizApps_Collaboration: Space Role Types';
 
 export type SeatsAudience = 'StaffOnly' | 'StaffAndParticipants';
 
-interface SpaceLink { ID: string; ParentID: string | null; InheritsMembership: boolean }
+interface SpaceLink { ID: string; ParentID: string | null; InheritsMembership: boolean; OrganizationID?: string | null }
 
 /** Who a type seats, from a raw SpaceType Configuration JSON string. Absent, unreadable or unknown fails closed to StaffAndParticipants. */
 export function spaceTypeConfigurationAudience(configuration: string | null | undefined): SeatsAudience {
@@ -50,11 +50,17 @@ export async function spaceSeatsParticipants(rv: RunView, system: UserInfo, spac
     const chain: string[] = [];
     const seen = new Set<string>();
     let current: string | null = start;
+    let chainOrganizationId: string | null | undefined;
     while (current && !seen.has(current)) {
         seen.add(current);
-        const rows: SpaceLink[] = await read<SpaceLink>(rv, system, SPACES, `ID = '${current}'`, ['ID', 'ParentID', 'InheritsMembership']);
+        const rows: SpaceLink[] = await read<SpaceLink>(rv, system, SPACES, `ID = '${current}'`, ['ID', 'ParentID', 'InheritsMembership', 'OrganizationID']);
         const row: SpaceLink | undefined = rows[0];
         if (!row) break;
+        if (chain.length === 0) {
+            chainOrganizationId = row.OrganizationID ?? null;
+        } else if (!sameOrganization(chainOrganizationId, row.OrganizationID)) {
+            break;
+        }
         chain.push(current);
         current = row.InheritsMembership && row.ParentID ? parseUuid(row.ParentID) : null;
     }

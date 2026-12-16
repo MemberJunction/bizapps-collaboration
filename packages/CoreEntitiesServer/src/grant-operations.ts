@@ -54,14 +54,13 @@ async function prepare(request: GrantRunRequest, kind: GrantKind): Promise<Prepa
     const caller = parseUuid(request.user?.ID);
     if (!space || !grantId || !caller) return refuse('the space id or the grant id is not valid.');
 
-    const engine = CollaborationEngine.Instance;
-    const administers = engine.UserMayAdministerSpaces(request.user, request.provider);
-    let canSeeTeam = administers;
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(request.user, request.provider);
+    let canSeeTeam = hasEverySpaceAccess;
     try {
         const reach = await loadReach(request.provider, request.user, space);
         const seat = membershipReaches(reach.spaces, reach.memberships, caller, space);
-        if (!seat && !administers) return refuse('you do not reach this space.');
-        canSeeTeam = administers || !!seat?.role.canSeeTeamBand;
+        if (!seat && !hasEverySpaceAccess) return refuse('you do not reach this space.');
+        canSeeTeam = hasEverySpaceAccess || !!seat?.role.canSeeTeamBand;
     } catch (error) {
         return refuse(error instanceof Error ? error.message : 'your reach could not be checked.');
     }

@@ -35,6 +35,7 @@ import {
     NOTE_ARTIFACT_DOCUMENT_CONTENT_MODE,
     normalizeNoticeUuid,
     type RoleFlags,
+    sameOrganization,
     scanTextForShareCheckFindings,
     type ShareCheckFinding,
     type ShareCheckRecipientSummary,
@@ -257,6 +258,7 @@ export interface DiscardSpaceDocDraftResult {
 interface SimpleSpaceRow {
     ID: string;
     ParentID: string | null;
+    OrganizationID?: string | null;
     OwnerID: string;
     InheritsMembership: boolean;
     StatusID?: string | null;
@@ -516,6 +518,7 @@ function buildSpaceNodesFromChain(
         return {
             id: s.ID,
             parentId: normalizeNoticeUuid(s.ParentID),
+            organizationId: normalizeNoticeUuid(s.OrganizationID),
             inheritsMembership: Boolean(s.InheritsMembership),
             ownerId: s.OwnerID,
             agentRetrieval: 'Included',
@@ -582,7 +585,11 @@ function computeIsReadOnlyOnWalkedChain(
         if (!current.inheritsMembership || !current.parentId) {
             break;
         }
-        current = byId.Get(current.parentId);
+        const parent = byId.Get(current.parentId);
+        if (!parent || !sameOrganization(current.organizationId, parent.organizationId)) {
+            break;
+        }
+        current = parent;
     }
     return false;
 }
@@ -596,7 +603,7 @@ export async function resolveCollaborationSpaceAccess(
     options?: ResolveSpaceAccessOptions,
 ): Promise<ResolvedSpaceAccess> {
     const rv = RunView.FromMetadataProvider(provider);
-    const isAdmin = CollaborationEngineBase.Instance.UserMayAdministerSpaces(actingUser, provider);
+    const hasEverySpaceAccess = CollaborationEngineBase.Instance.UserMayAccessEverySpace(actingUser, provider);
     const throwIfNotFound = options?.throwIfNotFound !== false;
 
     const spacesInChain: SimpleSpaceRow[] = [];
@@ -609,7 +616,7 @@ export async function resolveCollaborationSpaceAccess(
             {
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: buildUuidEqualsFilter('ID', currentId, dialect),
-                Fields: ['ID', 'ParentID', 'OwnerID', 'InheritsMembership', 'StatusID', 'ClosedAt'],
+                Fields: ['ID', 'ParentID', 'OrganizationID', 'OwnerID', 'InheritsMembership', 'StatusID', 'ClosedAt'],
                 ResultType: 'simple',
                 MaxRows: 1,
             },
@@ -623,6 +630,9 @@ export async function resolveCollaborationSpaceAccess(
         }
         const row = res.Results?.[0];
         if (!row) {
+            break;
+        }
+        if (spacesInChain.length > 0 && !sameOrganization(spacesInChain[spacesInChain.length - 1].OrganizationID, row.OrganizationID)) {
             break;
         }
         spacesInChain.push(row);
@@ -643,7 +653,7 @@ export async function resolveCollaborationSpaceAccess(
             canPromoteBand: false,
             canContribute: false,
             isOwner: false,
-            isAdmin,
+            isAdmin: hasEverySpaceAccess,
             isReadOnlyStatus: false,
             chainSpaceIds: [],
             spaceNodes: [],
@@ -775,10 +785,10 @@ export async function resolveCollaborationSpaceAccess(
     const reached = membershipReaches(spaceNodes, snapshots, actingUser.ID, targetSpaceId, new Date(), false);
     const isReadOnlyStatus = computeIsReadOnlyOnWalkedChain(spaceNodes, targetSpaceId, reached?.spaceId ?? null);
     const isOwner = Boolean(reached?.role.isOwnerRole);
-    const hasReach = Boolean(reached) || isAdmin;
-    const canSeeTeamBand = isAdmin || Boolean(reached?.role.canSeeTeamBand) || isOwner;
-    const canPromoteBand = isAdmin || Boolean(reached?.role.canPromoteBand) || isOwner;
-    const canContribute = isAdmin || Boolean(reached?.role.canContribute);
+    const hasReach = Boolean(reached) || hasEverySpaceAccess;
+    const canSeeTeamBand = hasEverySpaceAccess || Boolean(reached?.role.canSeeTeamBand) || isOwner;
+    const canPromoteBand = hasEverySpaceAccess || Boolean(reached?.role.canPromoteBand) || isOwner;
+    const canContribute = hasEverySpaceAccess || Boolean(reached?.role.canContribute) || isOwner;
 
     return {
         spaceExists: true,
@@ -787,7 +797,7 @@ export async function resolveCollaborationSpaceAccess(
         canPromoteBand,
         canContribute,
         isOwner,
-        isAdmin,
+        isAdmin: hasEverySpaceAccess,
         isReadOnlyStatus,
         chainSpaceIds,
         spaceNodes,
@@ -1061,6 +1071,7 @@ async function computeRecipientSummary(
     const chainOwnerSpaces: SimpleSpaceRow[] = perms.spaceNodes.map((node) => ({
         ID: node.id,
         ParentID: node.parentId,
+        OrganizationID: node.organizationId ?? null,
         OwnerID: node.ownerId,
         InheritsMembership: node.inheritsMembership,
     }));
@@ -2424,7 +2435,7 @@ export async function runDiscardSpaceDocDraft(
     );
 
     const isCreator = Boolean(artifactRow.UserID && UUIDsEqual(artifactRow.UserID, auth.userId));
-    if (!isCreator && !perms.canPromoteBand && !perms.isAdmin) {
+    if (!isCreator && !perms.canPromoteBand && !perms.isOwner && !perms.isAdmin) {
         throw new RemoteOperationError('FORBIDDEN', 'Only the draft creator or a space manager can discard this draft.');
     }
 

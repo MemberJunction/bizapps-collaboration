@@ -21,6 +21,7 @@ import {
     parseNoticeTimestamp,
     resolveEffectiveWatermarkCursor,
     resolveSpaceNoticeFeedForMember,
+    sameOrganization,
     shouldAdvanceWatermark,
     type SpaceNoticeBand,
     type SpaceNoticeCursor,
@@ -174,6 +175,7 @@ export interface AdvanceSpaceNoticeWatermarkResult {
 interface SimpleSpaceRow {
     ID: string;
     ParentID: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID: string;
     OwnerID: string;
     InheritsMembership: boolean;
@@ -375,7 +377,7 @@ export async function resolveMemberSpaceReach(
         {
             EntityName: SPACES_ENTITY,
             ExtraFilter: buildUuidEqualsFilter('OwnerID', actingUserId, dialect),
-            Fields: ['ID', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
         },
         readUser,
     );
@@ -443,7 +445,7 @@ export async function resolveMemberSpaceReach(
             {
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                Fields: ['ID', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+                Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
             },
             readUser,
         );
@@ -489,7 +491,7 @@ export async function resolveMemberSpaceReach(
                         {
                             EntityName: SPACES_ENTITY,
                             ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                            Fields: ['ID', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+                            Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
                         },
                         readUser,
                     );
@@ -521,7 +523,7 @@ export async function resolveMemberSpaceReach(
                     {
                         EntityName: SPACES_ENTITY,
                         ExtraFilter: `${buildBatchedInFilter('ParentID', batch, dialect)} AND ${buildBooleanEqualsFilter('InheritsMembership', true, dialect)}`,
-                        Fields: ['ID', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
+                        Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID', '__mj_CreatedAt'],
                     },
                     readUser,
                 );
@@ -531,7 +533,9 @@ export async function resolveMemberSpaceReach(
                 }
                 for (const child of res.rows) {
                     const cid = normalizeNoticeUuid(child.ID);
-                    if (cid) {
+                    const pid = normalizeNoticeUuid(child.ParentID);
+                    const parentSpace = pid ? spaceById.get(pid) : undefined;
+                    if (cid && (!parentSpace || sameOrganization(parentSpace.OrganizationID, child.OrganizationID))) {
                         spaceById.set(cid, child);
                         if (!visitedParentIds.has(cid)) {
                             parentFrontier.push(cid);
@@ -627,7 +631,11 @@ export async function resolveMemberSpaceReach(
                 break;
             }
             const parentId = normalizeNoticeUuid(cursor.ParentID);
-            cursor = parentId ? spaceById.get(parentId) : undefined;
+            const parent = parentId ? spaceById.get(parentId) : undefined;
+            if (!parent || !sameOrganization(cursor.OrganizationID, parent.OrganizationID)) {
+                break;
+            }
+            cursor = parent;
         }
 
         if (!hasMembershipReach) {

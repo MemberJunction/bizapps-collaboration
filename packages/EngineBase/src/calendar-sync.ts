@@ -367,7 +367,7 @@ export async function runGetCalendarConnection(
         const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
             throwIfNotFound: true,
         });
-        if (!access.hasReach && !access.isAdmin) {
+        if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
     }
@@ -556,7 +556,7 @@ export async function runUpdateCalendarConnection(
         const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
             throwIfNotFound: true,
         });
-        if (!access.hasReach && !access.isAdmin) {
+        if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
         if (wantsSpaceUpdate) {
@@ -734,7 +734,7 @@ export async function runProvisionMeetingJoinLink(
         const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
             throwIfNotFound: true,
         });
-        if (!access.hasReach && !access.isAdmin) {
+        if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
         if (access.isReadOnlyStatus || !(access.canContribute || access.isOwner || access.isAdmin)) {
@@ -759,7 +759,7 @@ export async function runProvisionMeetingJoinLink(
     const canReadCredentials = canReadStaffEntity(provider, CREDENTIALS_ENTITY, actingUser);
     const isOwnerOrAdmin =
         actingUser.Type?.trim() === 'Owner' ||
-        CollaborationEngineBase.Instance.UserMayAdministerSpaces(actingUser, provider);
+        CollaborationEngineBase.Instance.UserMayAccessEverySpace(actingUser, provider);
 
     if (!canReadCredentials && !isOwnerOrAdmin) {
         return {

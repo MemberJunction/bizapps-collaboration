@@ -40,6 +40,7 @@ import {
     normalizeNoticeUuid,
     NT1_NOTIFICATION_TYPE_NAMES,
     parseCollaborationNotificationPreferences,
+    sameOrganization,
     serializeCollaborationNotificationPreferences,
 } from '@mj-biz-apps/collaboration-core';
 import {
@@ -217,6 +218,7 @@ interface SimpleSpaceRow {
     ID: string;
     Name?: string | null;
     ParentID: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID: string;
     OwnerID: string;
     InheritsMembership: boolean;
@@ -601,7 +603,7 @@ async function loadSpaceChainForNotifications(
             {
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: buildUuidEqualsFilter('ID', currentId, dialect),
-                Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID'],
+                Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'OwnerID', 'InheritsMembership', 'StatusID'],
                 ResultType: 'simple',
                 MaxRows: 1,
             },
@@ -615,6 +617,9 @@ async function loadSpaceChainForNotifications(
         }
         const space = res.Results?.[0];
         if (!space) {
+            break;
+        }
+        if (spacesInChain.length > 0 && !sameOrganization(spacesInChain[spacesInChain.length - 1].OrganizationID, space.OrganizationID)) {
             break;
         }
         spacesInChain.push(space);

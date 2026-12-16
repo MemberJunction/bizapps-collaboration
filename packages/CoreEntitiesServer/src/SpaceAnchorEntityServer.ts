@@ -1,15 +1,17 @@
 /**
  * SpaceAnchorEntityServer (B14, D26): the records a space is about. Each refusal is in `ValidateAsync`, as the plan's § 5 asks:
  * the space exists; the entity exists and the record's key parses for it; `SpaceTypeID` is the space's type; at most one primary
- * per space, and one space of a type per primary record; writes need Configure Spaces on the space (or Administer Spaces), or
- * come from the type's driver through `EnsureSpaceForRecord` or `SyncSeats`, which vouch for the row in process.
+ * per space, and one space of a type per primary record; writes need Configure Spaces (or Administer Spaces) and an owner seat on the
+ * space, Access Every Space, or come from the type's driver through `EnsureSpaceForRecord` or `SyncSeats`, which vouch for the row in process.
  */
 import { BaseEntity, type UserInfo, type EntityInfo, Metadata, RunView, ValidationErrorInfo, ValidationErrorType, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
+import { membershipReaches } from '@mj-biz-apps/collaboration-core';
 import { mjBizAppsCollaborationSpaceAnchorEntity } from '@mj-biz-apps/collaboration-entities';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { requireSystemUser } from './load-graph.js';
 import { failDelete } from './space-driver-call.js';
+import { loadReach } from './space-reach.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Anchors';
@@ -74,8 +76,20 @@ export class SpaceAnchorEntityServer extends mjBizAppsCollaborationSpaceAnchorEn
         const user = this.ContextCurrentUser;
         if (!user) return false;
         const md = asMetadata(this.ProviderToUse) ?? Metadata.Provider;
-        if (CollaborationEngine.Instance.UserMayAdministerSpaces(user, md)) return true;
-        return CollaborationEngine.Instance.UserCanConfigureSpaces(user, spaceId, md);
+        if (CollaborationEngine.Instance.UserMayAccessEverySpace(user, md)) return true;
+        if (await CollaborationEngine.Instance.UserCanConfigureSpaces(user, spaceId, md)) return true;
+        if (CollaborationEngine.Instance.UserMayAdministerSpaces(user, md)) {
+            const caller = parseUuid(user.ID);
+            if (!caller) return false;
+            try {
+                const reach = await loadReach(md, user, spaceId);
+                const seat = membershipReaches(reach.spaces, reach.memberships, caller, spaceId);
+                return !!seat?.role.isOwnerRole;
+            } catch {
+                return false;
+            }
+        }
+        return false;
     }
 
     /** The space's type and a primary anchor's role, read ahead of MJ's required-field check, which runs before ValidateAsync. */
@@ -155,7 +169,16 @@ export class SpaceAnchorEntityServer extends mjBizAppsCollaborationSpaceAnchorEn
         if (!givenType && spaceTypeId) this.SpaceTypeID = spaceTypeId;
 
         if (!(await this.mayWrite(spaceId))) {
-            return fail(result, 'SpaceID', "Anchor change refused: anchors are written with the 'Configure Spaces' authorization and an owner seat on the space, with 'Administer Spaces', or by the type's driver.");
+            return fail(result, 'SpaceID', "Anchor change refused: anchors are written with the 'Configure Spaces' authorization and an owner seat on the space, with 'Access Every Space', or by the type's driver.");
+        }
+        if (this.IsSaved) {
+            const oldSpaceField = this.Fields.find((f) => f.Name === 'SpaceID');
+            if (oldSpaceField?.Dirty) {
+                const oldSpaceId = oldSpaceField.OldValue ? parseUuid(String(oldSpaceField.OldValue)) : null;
+                if (oldSpaceId && oldSpaceId.toLowerCase() !== spaceId.toLowerCase() && !(await this.mayWrite(oldSpaceId))) {
+                    return fail(result, 'SpaceID', "Anchor change refused: anchors are written with the 'Configure Spaces' authorization and an owner seat on the space, with 'Access Every Space', or by the type's driver.");
+                }
+            }
         }
 
         if (this.IsPrimary) {

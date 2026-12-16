@@ -170,8 +170,7 @@ async function verifyAudienceReadersReach(
     for (const reader of readers) {
         const rid = parseUuid(reader?.ID);
         if (!rid) return { ok: false, message: 'Audience validation failed: invalid reader UserID.' };
-        const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(reader, provider);
-        if (isAdmin) continue;
+        if (CollaborationEngine.Instance.UserMayAccessEverySpace(reader, provider)) continue;
         const ctx = await loadWriteContext(probe, reader, spaceId, null);
         const reach = membershipReaches(ctx.spaces, ctx.memberships, rid, spaceId);
         if (!reach) {
@@ -453,9 +452,9 @@ export class PublishSpaceSharedUpdateAction extends BaseAction {
         if (!spaceNode || spaceIsReadOnly(spaceNode)) {
             return { Success: false, ResultCode: 'READ_ONLY', Message: 'Space is not found or is read-only.' };
         }
-        const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(user, provider);
+        const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(user, provider);
         const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, spaceId);
-        if (!isAdmin && !reach?.role.canPromoteBand && spaceNode.ownerId.toLowerCase() !== callerId.toLowerCase()) {
+        if (!hasEverySpaceAccess && (!reach || (!reach.role.canPromoteBand && spaceNode.ownerId.toLowerCase() !== callerId.toLowerCase()))) {
             return {
                 Success: false,
                 ResultCode: 'UNAUTHORIZED',

@@ -4,8 +4,8 @@
  * and each expression parses; an agent's settings stay inside its definition; and, until MJ#4789, § 4's four rules hold at every
  * level: a view with a binding, or a dashboard, is refused; a view with none, a query or a component only goes to a type that seats
  * staff only (`Seats.Audience`, absent fails closed); an action with a bound parameter is stored (the turn leaves it out).
- * Rights: the app's and a type's rows need 'Configure Space Types'; a space's need 'Configure Spaces' and an owner seat on it, or
- * 'Administer Spaces' (the world loader and the harness write grants without a seat).
+ * Rights: the app's and a type's rows need 'Configure Space Types'; a space's need 'Configure Spaces' (or 'Administer Spaces') and an
+ * owner seat on it, or 'Access Every Space'.
  */
 import { BaseEntity, type IMetadataProvider, LogError, Metadata, RunView, ValidationErrorInfo, ValidationErrorType, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
@@ -16,6 +16,7 @@ import {
     GRANT_KIND_ENTITY,
     type GrantInputValue,
     isGrantKind,
+    membershipReaches,
     typeSeatsAudience,
     validateAgentGrantSettings,
     validateKnowledgeSourceGrantSettings,
@@ -25,6 +26,7 @@ import { mjBizAppsCollaborationSpaceGrantEntity } from '@mj-biz-apps/collaborati
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { requireSystemUser } from './load-graph.js';
 import { failDelete } from './space-driver-call.js';
+import { loadReach } from './space-reach.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Grants';
@@ -61,11 +63,21 @@ export class SpaceGrantEntityServer extends mjBizAppsCollaborationSpaceGrantEnti
         if (!user) return 'Grant change refused: there is no signed-in user.';
         const md = asMetadata(this.ProviderToUse) ?? Metadata.Provider;
         if (spaceId) {
-            if (CollaborationEngine.Instance.UserMayAdministerSpaces(user, md)) return null;
-            if (!(await CollaborationEngine.Instance.UserCanConfigureSpaces(user, spaceId, md))) {
-                return "Grant change refused: a space's grants are written with the 'Configure Spaces' authorization and an owner seat on the space.";
+            if (CollaborationEngine.Instance.UserMayAccessEverySpace(user, md)) return null;
+            if (await CollaborationEngine.Instance.UserCanConfigureSpaces(user, spaceId, md)) return null;
+            if (CollaborationEngine.Instance.UserMayAdministerSpaces(user, md)) {
+                const caller = parseUuid(user.ID);
+                if (caller) {
+                    try {
+                        const reach = await loadReach(md, user, spaceId);
+                        const seat = membershipReaches(reach.spaces, reach.memberships, caller, spaceId);
+                        if (seat?.role.isOwnerRole) return null;
+                    } catch {
+                        // Fail closed below
+                    }
+                }
             }
-            return null;
+            return "Grant change refused: a space's grants are written with the 'Configure Spaces' authorization and an owner seat on the space.";
         }
         if (!CollaborationEngine.Instance.UserCanConfigureSpaceTypes(user, md)) {
             return "Grant change refused: the app's and a type's grants are written with the 'Configure Space Types' authorization.";
@@ -117,6 +129,16 @@ export class SpaceGrantEntityServer extends mjBizAppsCollaborationSpaceGrantEnti
 
         const refused = await this.rightRefusal(spaceId);
         if (refused) return fail(result, spaceId ? 'SpaceID' : 'SpaceTypeID', refused);
+        if (this.IsSaved) {
+            const oldSpaceField = this.Fields.find((f) => f.Name === 'SpaceID');
+            if (oldSpaceField?.Dirty) {
+                const oldSpaceId = oldSpaceField.OldValue ? parseUuid(String(oldSpaceField.OldValue)) : null;
+                if (oldSpaceId !== spaceId) {
+                    const oldRefused = await this.rightRefusal(oldSpaceId);
+                    if (oldRefused) return fail(result, oldSpaceId ? 'SpaceID' : 'SpaceTypeID', oldRefused);
+                }
+            }
+        }
 
         // The target's entity is its kind's (item 149): refused when it names another
         const kindEntity = md.EntityByName(GRANT_KIND_ENTITY[kind]);

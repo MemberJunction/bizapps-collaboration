@@ -32,6 +32,7 @@ import {
     membershipReaches,
     normalizeReceiptUuid,
     resolveEffectiveKnowledgeSourceBandsBySpace,
+    sameOrganization,
     spaceAllowsAgentRetrieval,
     type MemberSnapshot,
     type RoleFlags,
@@ -137,7 +138,8 @@ function isSpaceReachableInChatSubtree(
             return false;
         }
         seen.add(cur.id.toLowerCase());
-        cur = cur.parentId ? index.get(cur.parentId.toLowerCase()) : undefined;
+        const parent: SpaceNode | undefined = cur.parentId ? index.get(cur.parentId.toLowerCase()) : undefined;
+        cur = parent && sameOrganization(cur.organizationId, parent.organizationId) ? parent : undefined;
     }
 
     // Check if candidateSpaceId is chatSpaceId or in its non-excluded subtree
@@ -152,7 +154,8 @@ function isSpaceReachableInChatSubtree(
             break;
         }
         between.add(cur.id.toLowerCase());
-        cur = cur.parentId ? index.get(cur.parentId.toLowerCase()) : undefined;
+        const parent: SpaceNode | undefined = cur.parentId ? index.get(cur.parentId.toLowerCase()) : undefined;
+        cur = parent && sameOrganization(cur.organizationId, parent.organizationId) ? parent : undefined;
     }
 
     return allowEverythingScope;
@@ -181,7 +184,8 @@ function resolveSpaceChainIdsAndType(
             spaceTypeIds.push(typeId);
         }
         const parentId = cur.ParentID ? parseUuid(cur.ParentID) : null;
-        cur = parentId ? index.get(parentId.toLowerCase()) : undefined;
+        const parent = parentId ? index.get(parentId.toLowerCase()) : undefined;
+        cur = parent && sameOrganization(cur.OrganizationID, parent.OrganizationID) ? parent : undefined;
     }
     return { chainIds, spaceTypeIds };
 }

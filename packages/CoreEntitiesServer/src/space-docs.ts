@@ -292,12 +292,12 @@ export class CollaborationSpaceItemArtifactPermissionDelegate extends BaseArtifa
         const writeCtx = await loadWriteContext(probe, user, item.SpaceID, null);
         const spaceNode = writeCtx.spaces.find((s) => s.id.toLowerCase() === item.SpaceID.toLowerCase()) ?? null;
         const reach = membershipReaches(writeCtx.spaces, writeCtx.memberships, callerId, item.SpaceID);
-        const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(user, context.Provider);
+        const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(user, context.Provider);
         const isOwner = Boolean(spaceNode && spaceNode.ownerId.toLowerCase() === callerId.toLowerCase());
         return {
             item,
             reach,
-            isAdmin,
+            hasEverySpaceAccess,
             isOwner,
             spaceReadOnly: spaceNode ? spaceIsReadOnly(spaceNode) : false,
         };
@@ -311,7 +311,7 @@ export class CollaborationSpaceItemArtifactPermissionDelegate extends BaseArtifa
                 callerReach: resolved.reach,
                 docBand: resolved.item.Band,
                 operation: 'read',
-                isAdmin: resolved.isAdmin,
+                isAdmin: resolved.hasEverySpaceAccess,
                 isSpaceOwner: resolved.isOwner,
                 spaceReadOnly: resolved.spaceReadOnly,
             });
@@ -330,7 +330,7 @@ export class CollaborationSpaceItemArtifactPermissionDelegate extends BaseArtifa
                 callerReach: resolved.reach,
                 docBand: resolved.item.Band,
                 operation: 'update',
-                isAdmin: resolved.isAdmin,
+                isAdmin: resolved.hasEverySpaceAccess,
                 isSpaceOwner: resolved.isOwner,
                 spaceReadOnly: resolved.spaceReadOnly,
             });
@@ -349,7 +349,7 @@ export class CollaborationSpaceItemArtifactPermissionDelegate extends BaseArtifa
                 callerReach: resolved.reach,
                 docBand: resolved.item.Band,
                 operation: 'delete',
-                isAdmin: resolved.isAdmin,
+                isAdmin: resolved.hasEverySpaceAccess,
                 isSpaceOwner: resolved.isOwner,
                 spaceReadOnly: resolved.spaceReadOnly,
             });
@@ -364,13 +364,13 @@ export class CollaborationSpaceItemArtifactPermissionDelegate extends BaseArtifa
             const resolved = await this.resolveSpaceItemReach(context, user);
             if (!resolved) return 'Deny';
             if (resolved.item.Band === 'Shared') {
-                return resolved.isAdmin || Boolean(resolved.reach?.role.canInvite) ? 'Allow' : 'Deny';
+                return resolved.hasEverySpaceAccess || Boolean(resolved.reach?.role.canInvite) || (Boolean(resolved.reach) && resolved.isOwner) ? 'Allow' : 'Deny';
             }
             const verdict = evaluateSpaceDocAccess({
                 callerReach: resolved.reach,
                 docBand: 'Team',
                 operation: 'promote',
-                isAdmin: resolved.isAdmin,
+                isAdmin: resolved.hasEverySpaceAccess,
                 isSpaceOwner: resolved.isOwner,
                 spaceReadOnly: resolved.spaceReadOnly,
             });
@@ -426,13 +426,13 @@ export async function createSpaceDoc(params: {
     if (!spaceNode) {
         return { ok: false, code: 'NOT_FOUND', message: `Space ${cleanSpaceId} was not found.` };
     }
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
     const verdict = evaluateSpaceDocAccess({
         callerReach: reach,
         docBand: params.band,
         operation: 'create',
-        isAdmin,
+        isAdmin: hasEverySpaceAccess,
         isSpaceOwner: spaceNode.ownerId.toLowerCase() === callerId.toLowerCase(),
         spaceReadOnly: spaceIsReadOnly(spaceNode),
     });
@@ -629,13 +629,13 @@ export async function listSpaceDocs(params: {
         };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
-    if (!reach && !isAdmin) {
+    if (!reach && !hasEverySpaceAccess) {
         return { ok: false, code: 'UNAUTHORIZED', message: 'Caller does not hold an active seat reaching this space.' };
     }
 
-    const canSeeTeam = isAdmin || Boolean(reach?.role.canSeeTeamBand);
+    const canSeeTeam = hasEverySpaceAccess || Boolean(reach?.role.canSeeTeamBand);
     if (params.requestedBand === 'Team' && !canSeeTeam) {
         return {
             ok: false,
@@ -672,7 +672,7 @@ export async function listSpaceDocs(params: {
     const itemRows = filterVisibleSpaceDocs(
         (itemsRes.Results ?? []).map((r) => ({ ...r, band: r.Band })),
         canSeeTeam,
-        isAdmin,
+        hasEverySpaceAccess,
     );
     if (itemRows.length === 0) {
         return { ok: true, data: [] };
@@ -811,7 +811,8 @@ export async function getSpaceDoc(params: {
         return { ok: false, code: 'UNAUTHORIZED', message: err instanceof Error ? err.message : 'Space could not be read.' };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const spaceNode = writeContext.spaces.find((s) => s.id.toLowerCase() === cleanSpaceId.toLowerCase());
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
     const rv = RunView.FromMetadataProvider(params.provider);
 
@@ -837,7 +838,8 @@ export async function getSpaceDoc(params: {
         callerReach: reach,
         docBand: item.Band,
         operation: 'read',
-        isAdmin,
+        isAdmin: hasEverySpaceAccess,
+        isSpaceOwner: Boolean(spaceNode && spaceNode.ownerId.toLowerCase() === callerId.toLowerCase()),
         spaceReadOnly: false,
     });
     if (!verdict.allowed) {
@@ -936,13 +938,13 @@ export async function updateSpaceDoc(params: {
         return { ok: false, code: 'NOT_FOUND', message: 'Space document item was not found in this space.' };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
     const verdict = evaluateSpaceDocAccess({
         callerReach: reach,
         docBand: item.Band,
         operation: 'update',
-        isAdmin,
+        isAdmin: hasEverySpaceAccess,
         isSpaceOwner: spaceNode.ownerId.toLowerCase() === callerId.toLowerCase(),
         spaceReadOnly: spaceIsReadOnly(spaceNode),
     });
@@ -1081,13 +1083,13 @@ export async function promoteSpaceDocToShared(params: {
         return { ok: false, code: 'NOT_FOUND', message: 'Space document item was not found in this space.' };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
     const verdict = evaluateSpaceDocAccess({
         callerReach: reach,
         docBand: item.Band,
         operation: 'promote',
-        isAdmin,
+        isAdmin: hasEverySpaceAccess,
         isSpaceOwner: spaceNode.ownerId.toLowerCase() === callerId.toLowerCase(),
         spaceReadOnly: spaceIsReadOnly(spaceNode),
     });
@@ -1251,7 +1253,7 @@ export async function promoteSpaceNoteToDoc(
         return { ok: false, code: 'NOT_FOUND', message: `Space ${resolvedSpaceId} was not found.` };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, resolvedSpaceId);
     const isSpaceOwner = spaceNode.ownerId.toLowerCase() === callerId.toLowerCase();
     const verdict = noteTurnIntoDocumentVerdict(
@@ -1259,7 +1261,7 @@ export async function promoteSpaceNoteToDoc(
             userId: callerId,
             isSpaceOwner,
             role: reach?.role ?? null,
-            administers: isAdmin,
+            administers: hasEverySpaceAccess,
             spaceReadOnly: spaceIsReadOnly(spaceNode),
         },
         {

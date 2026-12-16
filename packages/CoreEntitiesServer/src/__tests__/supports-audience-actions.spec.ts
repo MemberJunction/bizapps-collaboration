@@ -501,4 +501,50 @@ describe('CA-1 & CA-4: supports-audience-actions.spec.ts', () => {
         assert.equal(explicitFalseRes.Success, false);
         assert.equal(explicitFalseRes.ResultCode, 'SERVER_BOUND_SCOPE_SPOOFING');
     });
+
+    it('refuses an unseated caller holding Administer Spaces in audience reader checks and Shared update publishing', async () => {
+        const { provider } = createSupportsAudienceHarness();
+        const unseatedUiUser = makeUser('11111111-1111-4111-8111-111111111999', 'UnseatedUI');
+        const approver = makeUser(APPROVER_ID, 'Approver');
+        const action = new PublishSpaceSharedUpdateAction();
+
+        const prevAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces;
+        CollaborationEngine.Instance.UserMayAdministerSpaces = () => true;
+        try {
+            // 1. Unseated caller cannot publish a Shared update directly
+            const directRes = await action.Run({
+                Action: { ID: 'A1', Name: PUBLISH_SPACE_SHARED_UPDATE_ACTION } as RunActionParams['Action'],
+                ContextUser: unseatedUiUser,
+                Provider: provider,
+                Filters: [],
+                ServerBoundScope: { SpaceID: ROOT_SPACE_ID },
+                Params: [
+                    { Name: 'SpaceID', Type: 'Input', Value: ROOT_SPACE_ID, Bound: true },
+                    { Name: 'Message', Type: 'Input', Value: 'Unauthorized publish' },
+                    { Name: 'ConversationID', Type: 'Input', Value: CONVERSATION_ID },
+                ],
+            } as SpaceRunActionParams);
+            assert.equal(directRes.Success, false);
+            assert.equal(directRes.ResultCode, 'UNAUTHORIZED');
+
+            // 2. Unseated caller in Audience.Readers must satisfy verifyAudienceReadersReach
+            const readerCheckRes = await action.Run({
+                Action: { ID: 'A1', Name: PUBLISH_SPACE_SHARED_UPDATE_ACTION } as RunActionParams['Action'],
+                ContextUser: approver,
+                Provider: provider,
+                Filters: [],
+                ServerBoundScope: { SpaceID: ROOT_SPACE_ID },
+                Audience: { Mode: 'Intersection', Readers: [approver, unseatedUiUser] },
+                Params: [
+                    { Name: 'SpaceID', Type: 'Input', Value: ROOT_SPACE_ID, Bound: true },
+                    { Name: 'Message', Type: 'Input', Value: 'Audience check' },
+                    { Name: 'ConversationID', Type: 'Input', Value: CONVERSATION_ID },
+                ],
+            } as SpaceRunActionParams);
+            assert.equal(readerCheckRes.Success, false);
+            assert.match(readerCheckRes.Message ?? '', /does not reach space/i);
+        } finally {
+            CollaborationEngine.Instance.UserMayAdministerSpaces = prevAdmin;
+        }
+    });
 });

@@ -9,7 +9,7 @@ import {
     type UserInfo,
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
-import { type CollaborationSettings, typeSeatsAudience } from '@mj-biz-apps/collaboration-core';
+import { type CollaborationSettings, sameOrganization, typeSeatsAudience } from '@mj-biz-apps/collaboration-core';
 import {
     type AuditSeverity,
     authorizeSecurityAuditCaller,
@@ -102,6 +102,7 @@ interface SimpleSpaceRow {
     ID: string;
     Name?: string | null;
     ParentID: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID: string;
     InheritsMembership: boolean;
     OwnerID: string;
@@ -320,7 +321,7 @@ export async function runSpaceParticipantRoleAudit(
             rv,
             {
                 EntityName: 'MJ_BizApps_Collaboration: Spaces',
-                Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'StatusID', 'ClosedAt'],
+                Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'StatusID', 'ClosedAt'],
             },
             user,
         );
@@ -351,7 +352,7 @@ export async function runSpaceParticipantRoleAudit(
                 {
                     EntityName: 'MJ_BizApps_Collaboration: Spaces',
                     ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                    Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'StatusID', 'ClosedAt'],
+                    Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'StatusID', 'ClosedAt'],
                     ResultType: 'simple',
                     // row-cap-ok: bounded by deduplicated SpaceID batch (<= 500)
                     MaxRows: batch.length,
@@ -383,7 +384,7 @@ export async function runSpaceParticipantRoleAudit(
                 {
                     EntityName: 'MJ_BizApps_Collaboration: Spaces',
                     ExtraFilter: buildBatchedInFilter('ParentID', batch, dialect),
-                    Fields: ['ID', 'Name', 'ParentID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'StatusID', 'ClosedAt'],
+                    Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'InheritsMembership', 'OwnerID', 'StatusID', 'ClosedAt'],
                 },
                 user,
             );
@@ -733,7 +734,7 @@ export async function runSpaceParticipantRoleAudit(
                         continue;
                     }
                     visited.add(childId);
-                    if (child.InheritsMembership) {
+                    if (child.InheritsMembership && sameOrganization(space.OrganizationID, child.OrganizationID)) {
                         const childType = typeMap.get(normalizeAuditUuid(child.SpaceTypeID) ?? '');
                         if (parseSpaceTypeAudience(childType?.Configuration) === 'StaffOnly') {
                             findings.push({

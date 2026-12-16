@@ -36,6 +36,7 @@ interface TestRecord {
     OwnerID?: string;
     InheritsMembership?: boolean;
     StatusID?: string | null;
+    OrganizationID?: string | null;
     UserID?: string;
     SpaceRoleTypeID?: string;
     Band?: string;
@@ -810,5 +811,37 @@ describe('CS-4 Fan-Out-on-Read Space Notices Engine', () => {
         expect(filters.every((f) => !f.includes('InheritsMembership = 1'))).toBe(true);
         expect(filters.every((f) => !/\[[A-Za-z0-9_]+\]/.test(f))).toBe(true);
         expect(filters.every((f) => !/(^|[^"])\b(?:UserID|OwnerID|SpaceID|Status|ParentID|InheritsMembership|ID)\b/.test(f))).toBe(true);
+    });
+
+    it('stops parent/child notice inheritance across OrganizationID boundaries', async () => {
+        const ORG_MERIDIAN = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const ORG_NORTHSTAR = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const crossOrgNoticeId = '99999999-0000-4000-8000-000000000099';
+        const store = createInitialStore();
+        const rootSpace = store.spaces.find((s) => s.ID === SPACE_ROOT_ID)!;
+        const childSpace = store.spaces.find((s) => s.ID === SPACE_CHILD_INHERIT_ID)!;
+        rootSpace.OrganizationID = ORG_MERIDIAN;
+        childSpace.OrganizationID = ORG_NORTHSTAR;
+        store.noticeEvents.push({
+            ID: crossOrgNoticeId,
+            SpaceID: SPACE_CHILD_INHERIT_ID,
+            ActorUserID: OWNER_ID,
+            EventKind: 'System',
+            Band: 'Team',
+            Title: 'Northstar Child Notice',
+            Body: 'Should not inherit to Meridian parent member',
+            EventTimestamp: '2026-11-21T12:00:00.000Z',
+        });
+
+        const provider = createMockProvider(store);
+        const parentMember = makeUser(TEAM_MEMBER_ID);
+
+        // Open-ended downward walk must not pull cross-org child notices
+        const allFeed = await runGetSpaceNotices(provider, parentMember, {});
+        expect(allFeed.Notices.some((n) => n.ID === crossOrgNoticeId)).toBe(false);
+
+        // Explicit child SpaceID upward walk must not reach parent seat across organizations
+        const scopedFeed = await runGetSpaceNotices(provider, parentMember, { SpaceID: SPACE_CHILD_INHERIT_ID });
+        expect(scopedFeed.Notices).toEqual([]);
     });
 });

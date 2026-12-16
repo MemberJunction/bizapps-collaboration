@@ -82,5 +82,17 @@
       "UseAuditLog": true,
       "Description": "Open a top-level space for any organization. Without it, a top-level space names only an organization the user's BizApps Common person belongs to (an Active Member, Employee, Board Member or Volunteer relationship that has started and has not ended). 'Administer Spaces' does not carry it."
     }
+  },
+  {
+    "primaryKey": {
+      "ID": "DCC5261D-7200-47DC-B19B-E51D42D20A4D"
+    },
+    "fields": {
+      "Name": "Access Every Space",
+      "ParentID": "@lookup:MJ: Authorizations.Name=Collaboration",
+      "IsActive": true,
+      "UseAuditLog": true,
+      "Description": "Access any space across the host without holding a seat on it. Evaluated independently from 'Administer Spaces'."
+    }
   }
 ]

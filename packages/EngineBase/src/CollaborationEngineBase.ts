@@ -757,6 +757,19 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
     }
 
     /**
+     * Whether a user holds the 'Access Every Space' authorization, allowing space access without holding a seat on the
+     * space. Evaluated declaratively via MJ Authorization metadata; fails closed when missing.
+     */
+    public UserMayAccessEverySpace(user: UserInfo, provider?: IMetadataProvider): boolean {
+        const md = provider ?? this.ProviderToUse;
+        const auth = this.FindCollaborationAuthorization('Access Every Space', md);
+        if (!auth) {
+            return false;
+        }
+        return new AuthorizationEvaluator().UserCanExecuteWithAncestors(auth, user, md?.Authorizations ?? []);
+    }
+
+    /**
      * Whether a user holds the 'Issue Space Invite Links' authorization (or an ancestor such as 'Collaboration'),
      * evaluated declaratively via MemberJunction Authorization metadata rather than hardcoded role names.
      */
@@ -1180,7 +1193,7 @@ export class CollaborationEngineBase extends BaseEngine<CollaborationEngineBase>
             spacesIdx = verificationBatch.length;
             verificationBatch.push({
                 EntityName: 'MJ_BizApps_Collaboration: Spaces',
-                Fields: ['ID', 'ParentID', 'SpaceTypeID', 'Configuration'],
+                Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'Configuration'],
                 ResultType: 'simple',
                 // row-cap-ok: bounded by space hierarchy for grant inheritance resolution
                 MaxRows: 2000,

@@ -48,6 +48,7 @@ interface MockRow {
     Type?: string | null;
     IsActive?: boolean;
     ParentID?: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID?: string;
     OwnerID?: string;
     InheritsMembership?: boolean;
@@ -728,5 +729,34 @@ describe('NT-1 Comms v2 EngineBase routing & UserInfoEngine preference enforceme
         await expect(
             runUpdateUserNotificationPreferences(provider, scopedUser, { Patch: { Channels: { Email: false } } }),
         ).rejects.toThrow(/Magic-link scoped sessions/);
+    });
+
+    it('stops upward notification recipient inheritance across OrganizationID boundaries', async () => {
+        const ORG_MERIDIAN = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const ORG_NORTHSTAR = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const store = createNotificationStore();
+        const rootSpace = store.spaces.find((s) => s.ID === SPACE_ROOT_ID)!;
+        const childSpace = store.spaces.find((s) => s.ID === SPACE_CHILD_ID)!;
+        rootSpace.OrganizationID = ORG_MERIDIAN;
+        childSpace.OrganizationID = ORG_NORTHSTAR;
+
+        const provider = createProvider(store);
+        const actor = makeUser(ACTOR_ID);
+
+        const result = await runRouteCollaborationNotifications(provider, actor, {
+            Event: {
+                EventType: 'Mention',
+                SpaceID: SPACE_CHILD_ID,
+                Band: 'Team',
+                Title: 'Northstar Child Update',
+                Body: 'Isolated from Meridian parent members',
+            },
+            IncludeSpaceMembers: true,
+            Now: '2026-11-22T12:00:00.000Z',
+        });
+        expect(result.Success).toBe(true);
+        // TEAM_USER_ID sits on SPACE_ROOT_ID (Meridian), not SPACE_CHILD_ID (Northstar) -> must not be dispatched
+        const teamDelivery = result.Deliveries.find((d) => d.RecipientUserID.toLowerCase() === TEAM_USER_ID.toLowerCase());
+        expect(teamDelivery?.Dispatched ?? false).toBe(false);
     });
 });

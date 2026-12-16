@@ -7,6 +7,7 @@
 
 import { type CollaborationSettings, DEFAULT_COLLABORATION_SETTINGS } from './configuration.ts';
 import { type GrantRowInput, ResolveSpaceConfiguration, type SpaceLevelInput } from './effective-configuration.ts';
+import { sameOrganization } from './rules.ts';
 
 export type SourceReceiptKind = 'SpaceItem' | 'KnowledgeSource';
 export type SourceReceiptBand = 'Shared' | 'Team';
@@ -415,6 +416,7 @@ export interface LiveKnowledgeSourceGrantInput {
 export interface LiveSpaceChainNodeInput {
     ID: string;
     ParentID?: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID?: string | null;
     Configuration?: string | CollaborationSettings | null;
 }
@@ -525,7 +527,7 @@ export function resolveEffectiveKnowledgeSourceBandsBySpace(params: {
             if (!parentId || visited.has(parentId)) break;
             visited.add(parentId);
             const parent = spaceById.get(parentId);
-            if (!parent) break;
+            if (!parent || !sameOrganization(cursor.OrganizationID, parent.OrganizationID)) break;
             chainNodes.push(parent);
             cursor = parent;
         }

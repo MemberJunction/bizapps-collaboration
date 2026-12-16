@@ -1669,7 +1669,7 @@ export async function querySpaceAgentSourceReceipts(
                 {
                     EntityName: SPACES_ENTITY,
                     ExtraFilter: '',
-                    Fields: ['ID', 'ParentID', 'SpaceTypeID', 'Configuration'],
+                    Fields: ['ID', 'ParentID', 'OrganizationID', 'SpaceTypeID', 'Configuration'],
                 },
                 grantReader,
             );

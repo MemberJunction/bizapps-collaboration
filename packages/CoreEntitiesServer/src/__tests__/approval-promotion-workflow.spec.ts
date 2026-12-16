@@ -493,4 +493,51 @@ describe('CA-2 & CA-3: approval-promotion-workflow.spec.ts', () => {
         const draftRow = harness.items.find((i) => i.ID === created.data.draftSpaceItemId);
         assert.equal(draftRow?.Band, 'Team');
     });
+
+    it('refuses unseated callers holding Administer Spaces from proposing, listing, or approving Team drafts', async () => {
+        const harness = createApprovalMockProvider();
+        const author = makeUser(TEAM_AUTHOR_ID, 'TeamAuthor');
+        const unseatedUiUser = makeUser('11111111-1111-4111-8111-111111111999', 'UnseatedUI');
+
+        const created = await createSpaceDraftApprovalTask({
+            provider: harness.provider,
+            callerUser: author,
+            spaceId: SPACE_ID,
+            title: 'Internal Draft',
+            content: 'Team-only draft body.',
+        });
+        assert.equal(created.ok, true);
+        if (!created.ok) return;
+
+        const prevAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces;
+        CollaborationEngine.Instance.UserMayAdministerSpaces = () => true;
+        try {
+            const proposed = await createSpaceDraftApprovalTask({
+                provider: harness.provider,
+                callerUser: unseatedUiUser,
+                spaceId: SPACE_ID,
+                title: 'Unauthorized Draft',
+                content: 'Should not create.',
+            });
+            assert.equal(proposed.ok, false);
+
+            const listed = await listSpaceApprovalTasks({
+                provider: harness.provider,
+                callerUser: unseatedUiUser,
+                spaceId: SPACE_ID,
+            });
+            assert.equal(listed.ok, false);
+
+            const approved = await decideAndPromoteSpaceDraft({
+                provider: harness.provider,
+                approverUser: unseatedUiUser,
+                spaceId: SPACE_ID,
+                taskId: created.data.taskId,
+                decision: 'Approved',
+            });
+            assert.equal(approved.ok, false);
+        } finally {
+            CollaborationEngine.Instance.UserMayAdministerSpaces = prevAdmin;
+        }
+    });
 });

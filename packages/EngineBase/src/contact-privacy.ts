@@ -294,7 +294,7 @@ export async function runGetContactPrivacy(
         const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
             throwIfNotFound: true,
         });
-        if (!access.hasReach && !access.isAdmin) {
+        if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
     }
@@ -506,7 +506,7 @@ export async function runUpdateContactPrivacy(
         const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
             throwIfNotFound: true,
         });
-        if (!access.hasReach && !access.isAdmin) {
+        if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
     }

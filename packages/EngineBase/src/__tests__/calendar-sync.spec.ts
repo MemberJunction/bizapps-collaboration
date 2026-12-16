@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+    AuthorizationInfo,
     BaseRemotableOperation,
     type EntityInfo,
     type EntityUserPermissionInfo,
@@ -815,5 +816,101 @@ describe('Calendar Sync & Teams Auto-Link BaseRemotableOperation RPCs', () => {
         });
         expect(safeUrlResult.joinUrl).toBe('https://teams.microsoft.com/l/meetup-join/valid-room');
         expect(safeUrlResult.provider).toBe('Teams');
+    });
+
+    it('refuses an unseated caller holding Administer Spaces across calendar connection and join-link operations', async () => {
+        const ROLE_UI_ID = 'bbbbbbbb-0000-4000-8000-000000000001';
+        const ROOT_AUTH_ID = '1AB4325C-EBD6-44D3-BA0D-2916DCD3320E';
+        const ADMIN_AUTH_ID = 'F22C7B81-D6F8-4439-A4EB-F4C88FC1C9F1';
+
+        const tables: Record<string, MockRow[]> = {
+            [USER_SETTINGS_ENTITY]: [],
+            [COMPANY_INTEGRATIONS_ENTITY]: [],
+            [CREDENTIALS_ENTITY]: [],
+            'MJ_BizApps_Collaboration: Spaces': [
+                {
+                    ID: SPACE_ID,
+                    ParentID: null,
+                    OwnerID: OWNER_ID,
+                    InheritsMembership: false,
+                    CalendarSyncProvider: 'Outlook',
+                    CalendarSyncBindingID: 'cal-secret-binding',
+                },
+            ],
+            'MJ_BizApps_Collaboration: Space Members': [],
+            'MJ_BizApps_Collaboration: Space Role Types': [],
+        };
+
+        const rootAuth = new AuthorizationInfo();
+        rootAuth.ID = ROOT_AUTH_ID;
+        rootAuth.Name = 'Collaboration';
+        rootAuth.ParentID = '';
+        rootAuth.IsActive = true;
+        Object.defineProperty(rootAuth, 'UserCanExecute', { value: () => false });
+
+        const adminAuth = new AuthorizationInfo();
+        adminAuth.ID = ADMIN_AUTH_ID;
+        adminAuth.Name = 'Administer Spaces';
+        adminAuth.ParentID = ROOT_AUTH_ID;
+        adminAuth.IsActive = true;
+        Object.defineProperty(adminAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_UI_ID.toLowerCase()),
+        });
+
+        const provider = createMockProvider(tables);
+        Object.defineProperty(provider, 'Authorizations', { value: [rootAuth, adminAuth], configurable: true });
+
+        const unseatedUiUser = makeUser(OUTSIDER_ID);
+        unseatedUiUser.UserRoles = [{ RoleID: ROLE_UI_ID, Role: 'UI' }] as UserInfo['UserRoles'];
+
+        await expect(
+            runGetCalendarConnection(provider, unseatedUiUser, { SpaceID: SPACE_ID }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        await expect(
+            runUpdateCalendarConnection(provider, unseatedUiUser, {
+                SpaceID: SPACE_ID,
+                Patch: { outlookConnected: true },
+                SpaceCalendarSyncProvider: 'Google',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        await expect(
+            runProvisionMeetingJoinLink(provider, unseatedUiUser, {
+                SpaceID: SPACE_ID,
+                MeetingTitle: 'Unseated Sync',
+                StartsAtIso: '2026-12-14T15:00:00.000Z',
+                EndsAtIso: '2026-12-14T15:30:00.000Z',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // Read-only spaces refuse join-link provisioning even for callers holding Access Every Space
+        const ROLE_DEV_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+        const ACCESS_EVERY_AUTH_ID = 'DCC5261D-7200-47DC-B19B-E51D42D20A4D';
+        const accessEveryAuth = new AuthorizationInfo();
+        accessEveryAuth.ID = ACCESS_EVERY_AUTH_ID;
+        accessEveryAuth.Name = 'Access Every Space';
+        accessEveryAuth.ParentID = ROOT_AUTH_ID;
+        accessEveryAuth.IsActive = true;
+        Object.defineProperty(accessEveryAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_DEV_ID.toLowerCase()),
+        });
+        Object.defineProperty(provider, 'Authorizations', {
+            value: [rootAuth, adminAuth, accessEveryAuth],
+            configurable: true,
+        });
+        tables['MJ_BizApps_Collaboration: Spaces'][0]['ClosedAt'] = '2026-01-01T00:00:00.000Z';
+        const devUser = makeUser('11111111-1111-4111-8111-111111111199');
+        devUser.UserRoles = [{ RoleID: ROLE_DEV_ID, Role: 'Developer' }] as UserInfo['UserRoles'];
+        await expect(
+            runProvisionMeetingJoinLink(provider, devUser, {
+                SpaceID: SPACE_ID,
+                MeetingTitle: 'Closed Space Sync',
+                StartsAtIso: '2026-12-14T15:00:00.000Z',
+                EndsAtIso: '2026-12-14T15:30:00.000Z',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
     });
 });

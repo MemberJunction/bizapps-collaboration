@@ -1016,11 +1016,11 @@ export async function runGetSpacePrioritiesAndKpis(
     const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
         throwIfNotFound: true,
     });
-    if (!access.hasReach && !access.isAdmin) {
+    if (!access.hasReach) {
         throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
     }
 
-    const canSeeTeamBand = access.isAdmin || access.isOwner || access.canSeeTeamBand;
+    const canSeeTeamBand = access.isOwner || access.canSeeTeamBand;
     const rv = RunView.FromMetadataProvider(provider);
     const spaceRes = await rv.RunView<SimpleSpaceConfigRow>(
         {
@@ -1118,7 +1118,7 @@ export async function runSaveSpacePriorityOrKpi(
     const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
         throwIfNotFound: true,
     });
-    if (!access.hasReach && !access.isAdmin) {
+    if (!access.hasReach) {
         throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
     }
     if (access.isReadOnlyStatus && !access.isOwner && !access.isAdmin) {
@@ -1134,7 +1134,7 @@ export async function runSaveSpacePriorityOrKpi(
         if (!canWriteShared) {
             throw new RemoteOperationError(
                 'FORBIDDEN',
-                'PriorityLevel updates require Space Owner, Admin, or CanPromoteBand permission.',
+                'PriorityLevel updates require Space Owner or CanPromoteBand permission.',
             );
         }
         if (!isValidPriorityLevel(input.PriorityLevel)) {

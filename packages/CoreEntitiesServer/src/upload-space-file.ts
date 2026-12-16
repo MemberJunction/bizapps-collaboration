@@ -4,8 +4,9 @@ import { EscapeSQLString, UUIDsEqual } from '@memberjunction/global';
 import { ContentPipelineStartup, ContentUploadIngestor } from '@memberjunction/content-pipeline';
 import { authorizeItemWrite, membershipReaches, SPACE_UPLOAD_MAX_BYTES, storedContentType, type Band } from '@mj-biz-apps/collaboration-core';
 import { mjBizAppsCollaborationSpaceItemEntity } from '@mj-biz-apps/collaboration-entities';
+import { CollaborationEngine } from './CollaborationEngine.js';
 import { recordItemUse } from './library-events.js';
-import { loadWriteContext, mayAdminister } from './load-graph.js';
+import { loadWriteContext } from './load-graph.js';
 import {
     releaseStoredFile,
     SPACE_FILES_CONTENT_SOURCE_ID,
@@ -340,7 +341,7 @@ async function uploadNewVersionForExistingItem(
     }
 
     const itemBand: Band = item.Band === 'Team' ? 'Team' : 'Shared';
-    if (!mayAdminister(item, request.user)) {
+    if (!CollaborationEngine.Instance.UserMayAccessEverySpace(request.user, request.provider)) {
         let context;
         try {
             context = await loadWriteContext(item, request.user, item.SpaceID, null, null, request.provider);

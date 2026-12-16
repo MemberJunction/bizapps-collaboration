@@ -25,13 +25,13 @@ export async function getSpaceConfigurationForUser(provider: IMetadataProvider, 
     if (!space || !caller) return { ok: false, message: 'Configuration refused: the space id is not valid.', canSeeTeam: false, full: false };
 
     const engine = CollaborationEngine.Instance;
-    const administers = engine.UserMayAdministerSpaces(user, provider);
+    const hasEverySpaceAccess = engine.UserMayAccessEverySpace(user, provider);
     const reach = await loadReach(provider, user, space);
     const seat = membershipReaches(reach.spaces, reach.memberships, caller, space);
-    if (!seat && !administers) return { ok: false, message: 'Configuration refused: you do not reach this space.', canSeeTeam: false, full: false };
+    if (!seat && !hasEverySpaceAccess) return { ok: false, message: 'Configuration refused: you do not reach this space.', canSeeTeam: false, full: false };
 
-    const full = administers || (await engine.UserCanConfigureSpaces(user, space, provider));
-    const canSeeTeam = administers || !!seat?.role.canSeeTeamBand;
+    const full = hasEverySpaceAccess || (!!seat?.role.isOwnerRole && engine.UserMayAdministerSpaces(user, provider)) || (await engine.UserCanConfigureSpaces(user, space, provider));
+    const canSeeTeam = hasEverySpaceAccess || !!seat?.role.canSeeTeamBand;
     try {
         const { configuration } = await loadSpaceConfiguration(provider, space);
         return { ok: true, configuration: CutConfigurationForViewer(configuration, { canSeeTeam, full }), canSeeTeam, full };
