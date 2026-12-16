@@ -4,7 +4,7 @@
   "name": "mj-bizapps-collaboration",
   "displayName": "BizApps Collaboration",
   "description": "Spaces: the permission boundary and the agent retrieval boundary for collaborative team and outside work.",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "license": "BUSL-1.1",
   "publisher": {
     "name": "MemberJunction",

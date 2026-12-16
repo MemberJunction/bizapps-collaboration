@@ -1,5 +1,17 @@
 # @mj-biz-apps/collaboration-engine-base
 
+## 7.1.0
+
+### Minor Changes
+
+- 24d31ec: Add the Dec 11 consolidated Collaboration UX and backend update: dual-dialect SQL Server and PostgreSQL migrations for `Space`, `SpaceType`, and `SpaceMember` (Priorities/OKRs, Outlook/Teams calendar sync bindings, Assistant indexing policy, and contact privacy), 14 `BaseRemotableOperation` RPCs with Team/Shared band isolation and artifact delegation/edit enforcement, 10 new Dec 11 AngularWidgets and shell integration (Notifications Bell, User Profile, MJ Docs Markdown editor, Space Switcher, Quick Jump, Priorities & OKRs, Space Assistant, per-message Chat Branching, Chat Files Scope, Meeting Rail/Drawer), branded email templates, disabled-by-default digest scheduled jobs, and `Collaboration: Run Scoped Space Digests` action metadata.
+
+### Patch Changes
+
+- Updated dependencies [24d31ec]
+  - @mj-biz-apps/collaboration-core@7.1.0
+  - @mj-biz-apps/collaboration-entities@7.1.0
+
 ## 7.0.0
 
 ### Major Changes

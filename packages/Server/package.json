@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/collaboration-server",
   "type": "module",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "BizApps Collaboration server bootstrap.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,10 +17,10 @@
   },
   "license": "BUSL-1.1",
   "dependencies": {
-    "@mj-biz-apps/collaboration-actions": "7.0.0",
-    "@mj-biz-apps/collaboration-core": "7.0.0",
-    "@mj-biz-apps/collaboration-core-entities-server": "7.0.0",
-    "@mj-biz-apps/collaboration-entities": "7.0.0",
+    "@mj-biz-apps/collaboration-actions": "7.1.0",
+    "@mj-biz-apps/collaboration-core": "7.1.0",
+    "@mj-biz-apps/collaboration-core-entities-server": "7.1.0",
+    "@mj-biz-apps/collaboration-entities": "7.1.0",
     "class-validator": "^0.14.3"
   },
   "peerDependencies": {
