@@ -1243,11 +1243,11 @@ const checks: NamedCheck[] = [
                 Assert(genTurn.Success === true, `General wire turn succeeded: ${genTurn.ErrorMessage ?? ''}`);
                 if (genTurn.ReplyDetailIDs) createdDetailIds.push(...genTurn.ReplyDetailIDs);
 
-                const genReplies = await FindRows<{ Message: string }>(
+                const genReplies = await FindRows<{ ID: string; Message: string }>(
                     beaCtx,
                     CONVERSATION_DETAIL_ENTITY,
                     `ID = '${genTurn.ReplyDetailIDs?.[0]}'`,
-                    ['Message'],
+                    ['ID', 'Message'],
                     beaCtx.User,
                     { BypassCache: true },
                 );
@@ -1279,11 +1279,11 @@ const checks: NamedCheck[] = [
                 Assert(privTurn.Success === true, `Private wire turn succeeded: ${privTurn.ErrorMessage ?? ''}`);
                 if (privTurn.ReplyDetailIDs) createdDetailIds.push(...privTurn.ReplyDetailIDs);
 
-                const privReplies = await FindRows<{ Message: string }>(
+                const privReplies = await FindRows<{ ID: string; Message: string }>(
                     adaCtx,
                     CONVERSATION_DETAIL_ENTITY,
                     `ID = '${privTurn.ReplyDetailIDs?.[0]}'`,
-                    ['Message'],
+                    ['ID', 'Message'],
                     adaCtx.User,
                     { BypassCache: true },
                 );
