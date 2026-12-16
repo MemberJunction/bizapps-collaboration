@@ -24,7 +24,7 @@ let nextTitleId = 0;
     template: `
         <dialog #dlg [class]="presentation" [class.wide]="Wide && presentation === 'modal'" [attr.closedby]="Locked ? 'none' : 'any'" [attr.aria-labelledby]="titleId" (cancel)="onNativeCancel($event)" (close)="onNativeClose()" (pointerdown)="onPointerDown($event)" (pointerup)="onPointerUp($event)">
             <div class="dlg-head">
-                <h1 [id]="titleId"><ng-content select="[dlgMark]" /><span class="ellipsis">{{ Title }}</span></h1>
+                <h2 [id]="titleId"><ng-content select="[dlgMark]" /><span class="ellipsis">{{ Title }}</span></h2>
                 <button type="button" class="icon-btn" aria-label="Close" [disabled]="Locked" (click)="Close()"><mjc-icon Name="x" /></button>
             </div>
             <form (submit)="onSubmit($event)">

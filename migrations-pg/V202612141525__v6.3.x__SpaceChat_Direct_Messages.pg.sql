@@ -71,7 +71,7 @@ COMMENT ON COLUMN "__mj_bizappscollaboration"."SpaceChat"."DirectPairUserHighID"
 
 CREATE UNIQUE INDEX "UQ_SpaceChat_Direct_ActivePair"
     ON "__mj_bizappscollaboration"."SpaceChat" ("SpaceID", "DirectPairUserLowID", "DirectPairUserHighID")
-    WHERE "Kind" = 'Direct' AND "Status" = 'Active' AND "DirectPairUserLowID" IS NOT NULL AND "DirectPairUserHighID" IS NOT NULL;
+    WHERE "Kind" = 'Direct' AND "Status" = 'Active' AND "OwnerUserID" IS NOT NULL AND "ParticipantUserID" IS NOT NULL;
 
 -- 5. Update RecordAccessGrant projection trigger for SpaceChat (+ linked MJ: Conversations)
 --    so Direct chats project User Tier-0 grants solely to active space members among

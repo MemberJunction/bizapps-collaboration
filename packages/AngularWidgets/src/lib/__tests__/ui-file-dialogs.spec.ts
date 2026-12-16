@@ -79,9 +79,9 @@ describe('CollabItemPreviewComponent (file drawer)', () => {
   it('renders the design drawer: badge title, facts, Team only chip and the firm names list', () => {
     const f = mount(CollabItemPreviewComponent, staffInputs);
     expect(q(f, 'dialog')!.className).toBe('drawer');
-    expect(text(f, '.dlg-head h1 .ftype')).toBe('DOC');
-    expect(text(f, '.dlg-head h1 .ellipsis')).toBe('Interview synthesis v3.docx');
-    expect(q(f, '.dlg-head h1 .ftype.ft-doc.sm')).toBeTruthy();
+    expect(text(f, '.dlg-head h2 .ftype')).toBe('DOC');
+    expect(text(f, '.dlg-head h2 .ellipsis')).toBe('Interview synthesis v3.docx');
+    expect(q(f, '.dlg-head h2 .ftype.ft-doc.sm')).toBeTruthy();
     const facts = Array.from(el(f).querySelectorAll('dl.facts > dt')).map((d) => d.textContent?.trim());
     expect(facts).toEqual(['Who can see', 'Folder', 'Added', 'You']);
     expect(text(f, '.who-dd .chip.team')).toBe('Team only');
@@ -196,7 +196,7 @@ describe('CollabShareCheckDialogComponent (dlgShare)', () => {
   it('renders the flagged phrases as Says now / Becomes boxes, all ticked, and the consequences', () => {
     const f = mount(CollabShareCheckDialogComponent, { ...inputs, Findings: findings, ReviewSub: '2 items flagged before sharing' });
     expect(q(f, 'dialog')!.className).toBe('modal');
-    expect(text(f, '.dlg-head h1')).toBe('Share with Northwind');
+    expect(text(f, '.dlg-head h2')).toBe('Share with Northwind');
     expect(text(f, '.dlg-body > p')).toBe('Interview synthesis v3.docx moves from Team only to Shared.');
     expect(text(f, '.warn-card .fw7')).toBe('Assistant found 2 phrases to fix first');
     const boxes = Array.from(el(f).querySelectorAll('.fix-box'));
@@ -273,7 +273,7 @@ describe('CollabUploadDialogComponent (dlgUpload + dlgConfirmExternal)', () => {
 
   it('renders the design form for a staff seat in a space with a client', () => {
     const f = mount(CollabUploadDialogComponent, staff);
-    expect(text(f, '.dlg-head h1')).toBe('Add file to Discovery');
+    expect(text(f, '.dlg-head h2')).toBe('Add file to Discovery');
     expect(Array.from(el(f).querySelectorAll('.form-field > label')).map((l) => l.textContent?.trim())).toEqual(['File', 'File name', 'Folder']);
     expect(Array.from(el(f).querySelectorAll<HTMLOptionElement>('#up-f option')).map((o) => o.value)).toEqual(['Deliverables', 'General', 'Interviews']);
     expect(Array.from(el(f).querySelectorAll('[data-testid="upload-band-choice"] label')).map((l) => l.textContent?.trim())).toEqual([
@@ -307,8 +307,8 @@ describe('CollabUploadDialogComponent (dlgUpload + dlgConfirmExternal)', () => {
     shared.dispatchEvent(new Event('change'));
     submit(f);
     expect(payloads).toEqual([]);
-    expect(text(f, '.dlg-head h1')).toBe('Share outside Meridian?');
-    expect(q(f, '.dlg-head h1 mjc-icon')).toBeTruthy();
+    expect(text(f, '.dlg-head h2')).toBe('Share outside Meridian?');
+    expect(q(f, '.dlg-head h2 mjc-icon')).toBeTruthy();
     expect(text(f, 'ul.secondary li')).toBe('4 Northwind people can open it as soon as it uploads: Casey Morgan, Blake Tan, Rae Kim, and 1 more.');
     q(f, '[data-testid="file-confirm-external-team"]')!.click();
     f.detectChanges();
@@ -357,7 +357,7 @@ describe('CollabUploadDialogComponent (dlgUpload + dlgConfirmExternal)', () => {
 describe('file decision dialogs', () => {
   it('delete: names what is lost, counting the client when the file is Shared', () => {
     const f = mount(CollabFileDeleteDialogComponent, { ItemName: 'Readout v4.pdf', SpaceName: 'Discovery', VersionCount: 4, Band: 'Shared', TeamCount: 5, ClientCount: 3, ClientOrgName: 'Northwind', TeamOrgName: 'Meridian' });
-    expect(text(f, '.dlg-head h1')).toBe('Delete this file?');
+    expect(text(f, '.dlg-head h2')).toBe('Delete this file?');
     expect(text(f, '.dlg-body > p')).toBe('Readout v4.pdf and all 4 of its versions will be removed from Discovery.');
     expect(text(f, '[data-testid="file-delete-access"]')).toBe('8 people lose access, including 3 at Northwind.');
     expect(q(f, '.dlg-foot .btn.danger')?.textContent?.trim()).toBe('Delete file');
@@ -375,7 +375,7 @@ describe('file decision dialogs', () => {
 
   it('unshare: titles the client and counts who loses access', () => {
     const f = mount(CollabFileUnshareDialogComponent, { ItemName: 'Readout v4.pdf', ClientOrgName: 'Northwind', ClientCount: 3 });
-    expect(text(f, '.dlg-head h1')).toBe('Stop sharing with Northwind?');
+    expect(text(f, '.dlg-head h2')).toBe('Stop sharing with Northwind?');
     expect(text(f, 'ul.secondary li')).toBe('3 Northwind people lose access right away.');
     let confirmed = false;
     f.componentInstance.Confirmed.subscribe(() => (confirmed = true));
@@ -385,7 +385,7 @@ describe('file decision dialogs', () => {
 
   it('new version: emits the chosen file and the note', () => {
     const f = mount(CollabFileNewVersionDialogComponent, { ItemName: 'Steering update.pptx', NextVersion: 3, Band: 'Team', TeamOrgName: 'Meridian' });
-    expect(text(f, '.dlg-head h1')).toBe('Upload version 3');
+    expect(text(f, '.dlg-head h2')).toBe('Upload version 3');
     expect(text(f, '.dlg-body > p.t-sm')).toBe('Steering update.pptx stays one row in Files. Version 3 becomes the current one, and the earlier 2 versions stay in its history.');
     expect(text(f, '.dlg-body > p.t-xs')).toBe('Keeps the same audience: Meridian team only.');
     let sent: CollabFileNewVersionSubmit | null = null;
@@ -415,8 +415,8 @@ describe('CollabMjDocsEditorComponent (dlgEditDoc)', () => {
   it('opens as the wide modal with the design toolbar, page, Title and note fields', () => {
     const f = mount(CollabMjDocsEditorComponent, { Document: doc, SpaceName: 'Discovery', TeamOrgName: 'Meridian' });
     expect(q(f, 'dialog')!.className).toBe('modal wide');
-    expect(text(f, '.dlg-head h1 .ftype.ft-doc.sm')).toBe('DOC');
-    expect(text(f, '.dlg-head h1 .ellipsis')).toBe('Kickoff brief');
+    expect(text(f, '.dlg-head h2 .ftype.ft-doc.sm')).toBe('DOC');
+    expect(text(f, '.dlg-head h2 .ellipsis')).toBe('Kickoff brief');
     expect(Array.from(el(f).querySelectorAll('.ed-wrap > .ed-tools > button')).map((b) => b.getAttribute('aria-label'))).toEqual(['Bold', 'Italic', 'Heading', 'Bulleted list']);
     expect(q(f, '.ed-wrap > textarea.ed-page')).toBeTruthy();
     expect(Array.from(el(f).querySelectorAll('.form-field > label')).map((l) => l.textContent?.trim())).toEqual(['Title', 'What changed (optional)']);
@@ -454,7 +454,7 @@ describe('CollabMjDocsEditorComponent (dlgEditDoc)', () => {
 
   it('a new document offers Save document and Discard', () => {
     const f = mount(CollabMjDocsEditorComponent, { Document: doc, IsNew: true });
-    expect(text(f, '.dlg-head h1 .ellipsis')).toBe('New document');
+    expect(text(f, '.dlg-head h2 .ellipsis')).toBe('New document');
     expect(text(f, '#ed-state')).toBe('Not saved yet');
     expect(q(f, '#ed-n')).toBeNull();
     expect(text(f, '[data-testid="docs-save-btn"]')).toBe('Save document');

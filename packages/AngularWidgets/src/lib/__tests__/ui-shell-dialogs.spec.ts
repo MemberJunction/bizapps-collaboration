@@ -256,7 +256,7 @@ describe('CollabSpaceSwitcherPopoverComponent', () => {
     expect(host.querySelector('#pop')?.hasAttribute('data-popover-open')).toBe(false);
     const dialog = host.querySelector('dialog');
     expect(dialog?.classList.contains('sheet')).toBe(true);
-    expect(text(dialog?.querySelector('.dlg-head h1'))).toBe('Spaces');
+    expect(text(dialog?.querySelector('.dlg-head h2'))).toBe('Spaces');
     const sheetInput = dialog?.querySelector<HTMLInputElement>('.sp-sheet > input.input#sp-pop-q');
     expect(sheetInput?.getAttribute('aria-label')).toBe('Find a space');
     expect(dialog?.querySelector('.sp-sheet #sp-pop-list [data-testid="switcher-space-' + CHILD_ID + '"]')).not.toBeNull();
@@ -275,7 +275,7 @@ describe('CollabSpaceSwitcherPopoverComponent', () => {
     fixture.componentInstance.Open();
     fixture.detectChanges();
 
-    expect(text(host.querySelector('dialog .dlg-head h1'))).toBe('Spaces');
+    expect(text(host.querySelector('dialog .dlg-head h2'))).toBe('Spaces');
     click(fixture, host.querySelector(`dialog [data-testid="switcher-space-${NEEDS_ID}"]`));
     expect(selected).toEqual([NEEDS_ID]);
     expect(host.querySelector('dialog')).toBeNull();
@@ -313,7 +313,7 @@ describe('CollabQuickJumpDialogComponent', () => {
     const host = makeQuickJump().nativeElement as HTMLElement;
     const dialog = host.querySelector('dialog');
     expect(dialog?.classList.contains('modal')).toBe(true);
-    expect(text(dialog?.querySelector('.dlg-head h1'))).toBe('Quick jump & search');
+    expect(text(dialog?.querySelector('.dlg-head h2'))).toBe('Quick jump & search');
     const input = dialog?.querySelector<HTMLInputElement>('.dlg-body > input.input#gs-input');
     expect(input?.placeholder).toBe('Search spaces, files, and conversations…');
     expect(input?.hasAttribute('autofocus')).toBe(true);
@@ -468,7 +468,7 @@ describe('CollabNewSpaceDialogComponent', () => {
     const fixture = makeNewSpace({ SelectedTypeId: COMMITTEE_ID.toLowerCase() });
     const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog');
     expect(dialog?.classList.contains('modal')).toBe(true);
-    expect(text(dialog?.querySelector('.dlg-head h1'))).toBe('New space');
+    expect(text(dialog?.querySelector('.dlg-head h2'))).toBe('New space');
 
     const body = dialog?.querySelector('.dlg-body');
     const blocks = Array.from(body?.children ?? []).map((el) => el.className);

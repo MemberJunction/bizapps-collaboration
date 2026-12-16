@@ -276,7 +276,7 @@ describe('SpaceMeetingsTabComponent (renderMeetingsMain)', () => {
     fixture.detectChanges();
     const drawer = host.querySelector('mjc-space-meeting-drawer dialog.drawer');
     expect(drawer).not.toBeNull();
-    expect(text(drawer!.querySelector('.dlg-head h1'))).toBe('Phase 2 kickoff');
+    expect(text(drawer!.querySelector('.dlg-head h2'))).toBe('Phase 2 kickoff');
     expect(text(el(host, 'md-agenda-heading'))).toBe('Agenda (1 of 2 covered)');
 
     el<HTMLButtonElement>(host, 'md-discuss-btn')!.click();
@@ -415,7 +415,7 @@ describe('SpaceMeetingsTabComponent schedule dialog (dlgNewMeeting)', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     const dlg = host.querySelector('dialog.modal')!;
-    expect(text(dlg.querySelector('.dlg-head h1'))).toBe('Schedule meeting');
+    expect(text(dlg.querySelector('.dlg-head h2'))).toBe('Schedule meeting');
     expect(Array.from(dlg.querySelectorAll('.form-field label')).map(text)).toEqual([
       'Title',
       'When',

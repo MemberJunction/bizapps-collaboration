@@ -252,7 +252,7 @@ describe('People tab: actions', () => {
     q(f, '[data-testid="member-remove-m-casey"]')!.click();
     f.detectChanges();
     const modal = q(f, 'dialog.modal')!;
-    expect(text(modal.querySelector('h1'))).toBe('Remove Casey Morgan?');
+    expect(text(modal.querySelector('h2'))).toBe('Remove Casey Morgan?');
     expect(text(modal.querySelector('.dlg-body'))).toBe('Casey Morgan loses access to Discovery immediately. Past messages and files stay.');
     expect(removed).toEqual([]);
     q(f, '[data-testid="confirm-remove-btn"]')!.click();
@@ -302,7 +302,7 @@ describe('People tab: actions', () => {
 
     q(f, '[data-testid="people-new-subteam"]')!.click();
     f.detectChanges();
-    expect(text(q(f, 'dialog.modal h1'))).toBe('New sub-team');
+    expect(text(q(f, 'dialog.modal h2'))).toBe('New sub-team');
     expect([...(f.nativeElement as HTMLElement).querySelectorAll('dialog.modal legend')].map(text)).toEqual(['Meridian', 'Northwind']);
     type(q<HTMLInputElement>(f, '#grp-n')!, 'IT Admin');
     q<HTMLInputElement>(f, '[data-testid="group-member-m-ada"]')!.click();
@@ -314,7 +314,7 @@ describe('People tab: actions', () => {
 
     q(f, '[data-testid="subteam-g1"]')!.click();
     f.detectChanges();
-    expect(text(q(f, 'dialog.modal h1'))).toBe('Edit Power Users');
+    expect(text(q(f, 'dialog.modal h2'))).toBe('Edit Power Users');
     expect(q<HTMLInputElement>(f, '[data-testid="group-member-m-casey"]')!.checked).toBe(true);
     q(f, '[data-testid="group-delete"]')!.click();
     expect(deleted).toEqual([GROUP]);
@@ -336,7 +336,7 @@ describe('Email people dialog', () => {
 
   it('starts on the firm team when there are outside people, in Bcc, Meridian only', async () => {
     const f = await email();
-    expect(text(q(f, 'dialog.modal h1'))).toBe('Email people in Discovery');
+    expect(text(q(f, 'dialog.modal h2'))).toBe('Email people in Discovery');
     expect(f.componentInstance.target).toBe('staff');
     expect(q<HTMLAnchorElement>(f, '#em-open')!.getAttribute('href')).toBe(`mailto:?bcc=${encodeURIComponent('ada@meridian.example,nora@meridian.example')}&subject=${encodeURIComponent('Discovery: ')}`);
     expect(text(q(f, '[data-testid="email-audience"]'))).toBe('Meridian only. 2 recipients, nobody outside the firm.');
@@ -374,7 +374,7 @@ describe('People drawer (who is in the space)', () => {
 
   it('lists everyone with access, the Assistant first, and Message for everyone but the viewer', () => {
     const f = who();
-    expect(text(q(f, 'dialog.drawer h1'))).toBe('People in Discovery (4)');
+    expect(text(q(f, 'dialog.drawer h2'))).toBe('People in Discovery (4)');
     expect(text(q(f, '[data-testid="who-scope"]'))).toBe('Everyone with access to Discovery.');
     expect(q(f, '[data-testid="who-list"] > li:first-child .ai-av.sm')).toBeTruthy();
     expect(q(f, '[data-testid="who-message-m-ada"]')).toBeNull();
@@ -383,7 +383,7 @@ describe('People drawer (who is in the space)', () => {
 
   it('narrows to staff on a Team conversation and opens the People tab', () => {
     const f = who({ ConversationTitle: 'Pricing (internal)', ConversationBand: 'Team' });
-    expect(text(q(f, 'dialog.drawer h1'))).toBe('Who is in Pricing (internal) (2)');
+    expect(text(q(f, 'dialog.drawer h2'))).toBe('Who is in Pricing (internal) (2)');
     expect(text(q(f, '[data-testid="who-scope"]'))).toBe('Meridian staff only. Northwind cannot read this conversation.');
     expect(q(f, '[data-testid="who-m-casey"]')).toBeNull();
     let opened = 0;
@@ -414,8 +414,8 @@ describe('Your settings drawer', () => {
 
   it('renders the drawer with its three sections and the saved choices', async () => {
     const f = await settings();
-    expect(text(q(f, 'dialog.drawer h1 .ellipsis'))).toBe('Your settings');
-    expect(text(q(f, 'dialog.drawer h1 .av.sm'))).toBe('AL');
+    expect(text(q(f, 'dialog.drawer h2 .ellipsis'))).toBe('Your settings');
+    expect(text(q(f, 'dialog.drawer h2 .av.sm'))).toBe('AL');
     expect([...(f.nativeElement as HTMLElement).querySelectorAll('.dlg-body h3.sec-title')].map(text)).toEqual(['Notifications', 'Contact details', 'Display']);
     expect(q<HTMLSelectElement>(f, '#me-lvl')!.value).toBe('needs');
     expect(text(q(f, 'details.me-over summary'))).toBe('Set one space differently (1 set)');
@@ -495,7 +495,7 @@ describe('Welcome dialog (first visit of an outside person)', () => {
     const f = await welcome();
     const choices: CollabPeopleWelcomeChoice[] = [];
     f.componentInstance.ChoiceMade.subscribe((c) => choices.push(c));
-    expect(text(q(f, 'dialog.modal h1'))).toBe('Welcome to Discovery, Casey');
+    expect(text(q(f, 'dialog.modal h2'))).toBe('Welcome to Discovery, Casey');
     expect(q<HTMLInputElement>(f, '#wl-se')!.checked).toBe(false);
     expect(q<HTMLInputElement>(f, '#wl-sp')!.checked).toBe(false);
     type(q<HTMLInputElement>(f, '#wl-ph')!, '(614) 555-0100');

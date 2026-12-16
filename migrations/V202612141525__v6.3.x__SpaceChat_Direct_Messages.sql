@@ -88,7 +88,7 @@ GO
 
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_SpaceChat_Direct_ActivePair]
     ON [${flyway:defaultSchema}].[SpaceChat] ([SpaceID], [DirectPairUserLowID], [DirectPairUserHighID])
-    WHERE [Kind] = N'Direct' AND [Status] = N'Active' AND [DirectPairUserLowID] IS NOT NULL AND [DirectPairUserHighID] IS NOT NULL;
+    WHERE [Kind] = N'Direct' AND [Status] = N'Active' AND [OwnerUserID] IS NOT NULL AND [ParticipantUserID] IS NOT NULL;
 GO
 
 -- 5. Update RecordAccessGrant projection trigger so Direct chats:

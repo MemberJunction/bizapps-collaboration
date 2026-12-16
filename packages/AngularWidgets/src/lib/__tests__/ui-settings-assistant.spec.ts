@@ -136,7 +136,7 @@ describe('CollabSpaceSettingsComponent (design renderSettings)', () => {
     fixture.detectChanges();
     expect(saved).toEqual([]);
     const dialog = host.querySelector('dialog')!;
-    expect(text(dialog.querySelector('.dlg-head h1'))).toBe('Seal Discovery?');
+    expect(text(dialog.querySelector('.dlg-head h2'))).toBe('Seal Discovery?');
     expect(text(dialog.querySelector('[data-testid="settings-access-dialog"] li strong'))).toBe('3 Northwind Co. people lose access');
     const seal = dialog.querySelector<HTMLButtonElement>('.dlg-foot button[type="submit"]')!;
     expect([text(seal), seal.classList.contains('primary')]).toEqual(['Seal space', true]);
@@ -158,7 +158,7 @@ describe('CollabSpaceSettingsComponent (design renderSettings)', () => {
     submitSettings(host);
     fixture.detectChanges();
     const dialog = host.querySelector('dialog')!;
-    expect(text(dialog.querySelector('.dlg-head h1'))).toBe('Open Discovery to Northwind?');
+    expect(text(dialog.querySelector('.dlg-head h2'))).toBe('Open Discovery to Northwind?');
     expect(text(dialog.querySelector('[data-testid="settings-access-dialog"] li'))).toBe(
       '6 Northwind Co. people gain access: Casey Morgan, Lena Ortiz, Sam Park, Ira Bell and 2 more.',
     );
@@ -174,7 +174,7 @@ describe('CollabSpaceSettingsComponent (design renderSettings)', () => {
     host.querySelector<HTMLButtonElement>('[data-act="close-space"]')!.click();
     fixture.detectChanges();
     const dialog = host.querySelector('dialog')!;
-    expect(text(dialog.querySelector('.dlg-head h1'))).toBe('Close Discovery?');
+    expect(text(dialog.querySelector('.dlg-head h2'))).toBe('Close Discovery?');
     expect(Array.from(dialog.querySelectorAll('[data-testid="settings-close-dialog"] li')).map(text)).toEqual([
       'Closed: it becomes read-only for everyone.',
       'Nobody can post, upload files, or change tasks.',
@@ -210,7 +210,7 @@ describe('CollabSpaceSettingsComponent (design renderSettings)', () => {
     host.querySelector<HTMLButtonElement>('[data-act="icon-picker"]')!.click();
     fixture.detectChanges();
     const dialog = host.querySelector('dialog')!;
-    expect(text(dialog.querySelector('.dlg-head h1'))).toBe('Space icon & tint');
+    expect(text(dialog.querySelector('.dlg-head h2'))).toBe('Space icon & tint');
     expect(dialog.querySelectorAll('.pick-grid input[name="pic-ic"]').length).toBe(9);
     expect(dialog.querySelectorAll('.pick-grid input[name="pic-tl"]').length).toBe(5);
     expect(dialog.querySelector<HTMLInputElement>('input[name="pic-ic"][value="brief"]')?.checked).toBe(true);

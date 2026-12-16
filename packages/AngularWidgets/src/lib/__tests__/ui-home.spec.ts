@@ -175,7 +175,7 @@ describe('CollabDec11HomeComponent (design markup)', () => {
     fixture.detectChanges();
     const drawer = q(el, '[data-testid="home-drawer-needs"]')!;
     expect(drawer).not.toBeNull();
-    expect(text(q(drawer, '.dlg-head h1'))).toBe('Needs you (11)');
+    expect(text(q(drawer, '.dlg-head h2'))).toBe('Needs you (11)');
     expect(text(q(drawer, '.dlg-body > p'))).toBe('Everything waiting on you across your spaces, most urgent first.');
     const drawerOrder = qa(drawer, '[data-testid^="home-drawer-needs-action-"]').map((b) => b.dataset['testid']!.replace('home-drawer-needs-action-', ''));
     // Same rank: the starred space's task comes first; the draft is last.
@@ -205,7 +205,7 @@ describe('CollabDec11HomeComponent (design markup)', () => {
     expect(opened).toEqual(['w0']);
     q(el, '[data-testid="home-waiting-show-all"]')!.click();
     fixture.detectChanges();
-    expect(text(q(el, '[data-testid="home-drawer-wait"] .dlg-head h1'))).toBe('Waiting on others (9)');
+    expect(text(q(el, '[data-testid="home-drawer-wait"] .dlg-head h2'))).toBe('Waiting on others (9)');
   });
 
   it('shows the all-caught-up card when nothing needs you or waits on others, and an empty Coming up list', () => {
@@ -223,7 +223,7 @@ describe('CollabDec11HomeComponent (design markup)', () => {
     expect(q(staff.el, '[data-testid="home-meeting-m1"] .chip.team')).not.toBeNull();
     q(staff.el, '[data-testid="home-coming-view-all"]')!.click();
     staff.fixture.detectChanges();
-    expect(text(q(staff.el, '[data-testid="home-drawer-coming"] .dlg-head h1'))).toBe('Coming up (5)');
+    expect(text(q(staff.el, '[data-testid="home-drawer-coming"] .dlg-head h2'))).toBe('Coming up (5)');
     const opened: string[] = [];
     staff.cmp.MeetingOpened.subscribe((m) => opened.push(m.id));
     q(staff.el, '[data-testid="home-drawer-meeting-m5"]')!.click();

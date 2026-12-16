@@ -234,7 +234,7 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
 
         const drawer = host.querySelector<HTMLElement>('mjc-space-meeting-drawer dialog.drawer');
         expect(drawer).not.toBeNull();
-        expect(drawer?.querySelector('.dlg-head h1')?.textContent?.trim()).toBe('Shared Steering Committee');
+        expect(drawer?.querySelector('.dlg-head h2')?.textContent?.trim()).toBe('Shared Steering Committee');
         expect(drawer?.querySelector('[data-testid="md-team-chip"]')).toBeNull();
         expect(drawer?.querySelector('[data-testid="md-send-invites-btn"]')).toBeNull();
     });
@@ -280,7 +280,7 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
 
         const drawer = host.querySelector<HTMLElement>('mjc-space-meeting-drawer dialog.drawer');
         expect(drawer).not.toBeNull();
-        expect(drawer?.querySelector('.dlg-head h1')?.textContent?.trim()).toBe('Team Delivery Sync');
+        expect(drawer?.querySelector('.dlg-head h2')?.textContent?.trim()).toBe('Team Delivery Sync');
         expect(drawer?.querySelector('[data-testid="md-team-chip"]')?.textContent?.trim()).toBe('Team only');
 
         // Close drawer

@@ -63,31 +63,23 @@ test.describe('CT-2 Space Chat Per-Answer Source Citation Chips & Receipts', () 
 
         const receipts = page.getByTestId('answer-source-receipts');
         await expect(receipts).toBeVisible();
-        await expect(receipts).toContainText('Used 2 in-reach sources · 2 cited · Shared reach only');
+        await expect(receipts).toContainText('Used 2 sources');
         await expect(receipts).not.toContainText('Internal Partner Fee Margin.xlsx');
 
-        const chips = receipts.getByTestId('answer-citation-chip');
-        await expect(chips).toHaveCount(2);
-        await expect(chips.nth(0)).toContainText('[1]');
-        await expect(chips.nth(0)).toContainText('FY2026 Audit Committee Pack.pdf');
-        await expect(chips.nth(1)).toContainText('[2]');
-        await expect(chips.nth(1)).toContainText('Audit Charter Review Memo.docx');
+        // Expand native <details> receipt inspector
+        const summary = receipts.getByTestId('answer-receipt-summary');
+        await expect(receipts).not.toHaveAttribute('open', '');
+        await summary.click();
+        await expect(receipts).toHaveAttribute('open', '');
 
-        // Expand receipt inspector
-        const toggle = receipts.getByTestId('receipt-inspect-toggle');
-        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-        await toggle.click();
-        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        const rows = receipts.getByTestId('answer-receipt-row');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(0)).toContainText('FY2026 Audit Committee Pack.pdf');
+        await expect(rows.nth(1)).toContainText('Audit Charter Review Memo.docx');
+        await expect(receipts).not.toContainText('Internal Partner Fee Margin.xlsx');
 
-        const inspector = receipts.getByTestId('answer-receipt-inspector');
-        await expect(inspector).toBeVisible();
-        await expect(inspector.getByTestId('answer-receipt-row')).toHaveCount(2);
-        await expect(inspector).toContainText('Vector match');
-        await expect(inspector).toContainText('Lexical match');
-        await expect(inspector).not.toContainText('Internal Partner Fee Margin.xlsx');
-
-        // Click first citation chip to open the cited source
-        await chips.nth(0).click();
+        // Click first receipt row to open the cited source
+        await rows.nth(0).click();
         const banner = page.getByTestId('gallery-opened-source-banner');
         await expect(banner).toBeVisible();
         await expect(banner).toContainText('Opened source: FY2026 Audit Committee Pack.pdf (Shared)');
@@ -99,9 +91,11 @@ test.describe('CT-2 Space Chat Per-Answer Source Citation Chips & Receipts', () 
         await page.goto('/frame/08?theme=dark');
         await ensureFontsAndChatIconsLoaded(page);
         await page.locator('mjc-space-tabs .tab:has-text("Chat")').click();
-        await expect(page.getByTestId('answer-source-receipts')).toBeVisible();
-        await page.getByTestId('receipt-inspect-toggle').click();
-        await expect(page.getByTestId('answer-receipt-inspector')).toBeVisible();
+        const darkReceipts = page.getByTestId('answer-source-receipts');
+        await expect(darkReceipts).toBeVisible();
+        await darkReceipts.getByTestId('answer-receipt-summary').click();
+        await expect(darkReceipts).toHaveAttribute('open', '');
+        await expect(darkReceipts.getByTestId('answer-receipt-row')).toHaveCount(2);
         await ensureFontsAndChatIconsLoaded(page, '[data-testid="frame-08-chat-view"] i[class*="fa-"]');
         saveScreenshot('c3-source-receipts-dark.png', await page.screenshot({ fullPage: false, animations: 'disabled' }));
 

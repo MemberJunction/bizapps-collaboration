@@ -553,7 +553,7 @@ describe('CollabChatBranchDialogComponent', () => {
 
   it('quotes the message and keeps a Team message Team', () => {
     const f = create({ SourceBand: 'Team' });
-    expect(q(f, 'dialog .dlg-head h1')?.textContent).toContain('Start a follow-up conversation');
+    expect(q(f, 'dialog .dlg-head h2')?.textContent).toContain('Start a follow-up conversation');
     expect(q(f, '.quote-box')?.textContent).toContain('Priya Shah in Pricing');
     expect(q(f, '.quote-box')?.textContent).toContain('"Margins look off"');
     expect((q(f, '#fk-t') as HTMLInputElement).value).toBe('Follow-up: Pricing');
@@ -629,7 +629,7 @@ describe('CollabNewConversationDialogComponent', () => {
     f.componentInstance.DirectMessageSubmitted.subscribe(dm);
     (q(f, '[data-testid="nt-audience-dm"]') as HTMLInputElement).click();
     f.detectChanges();
-    expect(q(f, 'dialog .dlg-head h1')?.textContent).toContain('New direct message');
+    expect(q(f, 'dialog .dlg-head h2')?.textContent).toContain('New direct message');
     expect(q(f, '#nt-t-wrap')?.hasAttribute('hidden')).toBe(true);
     expect(q(f, '[data-testid="nt-aud-note"]')?.className).toContain('ext');
     expect(q(f, '[data-testid="nt-aud-note"]')?.textContent).toContain('Casey Morgan is at Northwind, outside Meridian. Only the two of you can read this. This adds to the conversation you already have.');
@@ -641,7 +641,7 @@ describe('CollabNewConversationDialogComponent', () => {
 
   it('becomes "Discuss <item>" and inherits a Team item\'s audience', () => {
     const f = create({ IsStaff: true, HasOutsideMembers: true, About: { kind: 'task', id: 't1', title: 'Rate card', band: 'Team' } });
-    expect(q(f, 'dialog .dlg-head h1')?.textContent).toContain('Discuss Rate card');
+    expect(q(f, 'dialog .dlg-head h2')?.textContent).toContain('Discuss Rate card');
     expect((q(f, '#nt-t') as HTMLInputElement).value).toBe('Rate card');
     expect(q(f, '[data-testid="nt-audience-fixed"]')?.textContent).toContain('Meridian team only (inherits from this Team item).');
     const submitted = vi.fn();

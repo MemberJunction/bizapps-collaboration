@@ -662,7 +662,7 @@ describe('CollabTaskDrawerComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     const dialog = q<HTMLDialogElement>(host, 'dialog');
     expect(dialog.className).toBe('drawer');
-    expect(text(q(dialog, '.dlg-head h1'))).toBe('Discovery readout');
+    expect(text(q(dialog, '.dlg-head h2'))).toBe('Discovery readout');
     expect(q(dialog, '.dlg-body [data-testid="task-drawer-description"]')).toBeTruthy();
     expect([...q(dialog, '.dlg-foot').querySelectorAll('button')].map((b) => text(b))).toEqual(['Discuss in chat', 'Close']);
     fixture.destroy();

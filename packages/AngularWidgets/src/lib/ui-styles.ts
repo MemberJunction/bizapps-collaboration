@@ -644,7 +644,7 @@ export const COLLAB_UI_CSS = `
       flex: none; display: flex; align-items: center; justify-content: space-between;
       gap: var(--mj-space-3); padding: var(--mj-space-4) var(--mj-space-5) var(--mj-space-3-5); border-bottom: 1px solid var(--mj-border-default);
     }
-    .dlg-head h1 { font-size: var(--mj-text-lg); font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--mj-space-2); min-width: 0; }
+    .dlg-head h1, .dlg-head h2 { font-size: var(--mj-text-lg); font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--mj-space-2); min-width: 0; }
     dialog form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .dlg-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--mj-space-4) var(--mj-space-5); display: flex; flex-direction: column; gap: var(--mj-space-3-5); }
     .dlg-body > * { flex-shrink: 0; }
