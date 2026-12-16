@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { WellKnownUserSource, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import type { Band } from '@mj-biz-apps/collaboration-core';
+import { CollaborationEngine } from '../dist/CollaborationEngine.js';
 import { SpaceItemEntityServer } from '../dist/SpaceItemEntityServer.js';
 import { uploadSpaceFile, type SpaceFileStore, type StoredSpaceFile } from '../dist/upload-space-file.js';
 
@@ -530,7 +531,7 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
                 if (filter.includes('Status =') && filter.includes('<>')) {
                     return { Success: true, Results: [{ ID: 'MEM-1' }] };
                 }
-                if (filter.includes('IN (')) {
+                if (filter.includes('SpaceRoleTypeID IN (')) {
                     return { Success: true, Results: [] };
                 }
                 return {
@@ -893,6 +894,7 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
 describe('uploadNewVersionForExistingItem real SpaceItemEntityServer.Save() + cleanup (R1)', () => {
     function realSaveHarness(opts: {
         mode: 'legacy-undelegated' | 'null-artifact-version' | 'failed-delegate-binding';
+        includeSeat?: boolean;
     }) {
         const spaceId = '44444444-4444-4444-8444-444444444401';
         const spaceTypeId = '55555555-5555-4555-8555-555555555501';
@@ -965,7 +967,8 @@ describe('uploadNewVersionForExistingItem real SpaceItemEntityServer.Save() + cl
                 return { Success: true, Results: [{ ID: spaceTypeId, InviteApproval: 'Approve', MemberCap: null }] };
             }
             if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
-                if (filter.includes('in (')) return { Success: true, Results: [] };
+                if (opts.includeSeat === false) return { Success: true, Results: [] };
+                if (filter.includes('spaceroletypeid in (')) return { Success: true, Results: [] };
                 return {
                     Success: true,
                     Results: [{ ID: 'MEM-1', SpaceID: spaceId, UserID: USER.ID, SpaceRoleTypeID: roleId, Band: 'Team', Status: 'Active' }],
@@ -1315,6 +1318,54 @@ describe('uploadNewVersionForExistingItem real SpaceItemEntityServer.Save() + cl
             assert.equal(v1?.['FileName'], 'Previous version');
             assert.equal(v1?.['MimeType'], 'application/octet-stream');
         } finally {
+            h.restore();
+        }
+    });
+
+    it('requires a contributing seat on new-version uploads unless the caller holds Access Every Space', async () => {
+        const h = realSaveHarness({ mode: 'null-artifact-version', includeSeat: false });
+        const engine = CollaborationEngine.Instance;
+        const prevAdmin = engine.UserMayAdministerSpaces;
+        const prevEvery = engine.UserMayAccessEverySpace;
+        try {
+            engine.UserMayAdministerSpaces = () => true;
+            engine.UserMayAccessEverySpace = () => false;
+
+            const refused = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: h.provider,
+                store: h.store,
+                spaceId: h.spaceId,
+                folder: null,
+                fileName: 'v2.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: h.itemId,
+                gate: async () => ({ ok: true, band: 'Shared' }),
+            });
+            assert.equal(refused.ok, false);
+            assert.match(refused.message, /seat cannot modify files/i);
+
+            engine.UserMayAdministerSpaces = () => false;
+            engine.UserMayAccessEverySpace = () => true;
+            const allowed = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: h.provider,
+                store: h.store,
+                spaceId: h.spaceId,
+                folder: null,
+                fileName: 'v2.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: h.itemId,
+                gate: async () => ({ ok: true, band: 'Shared' }),
+            });
+            assert.equal(allowed.ok, true, allowed.ok ? '' : allowed.message);
+        } finally {
+            engine.UserMayAdministerSpaces = prevAdmin;
+            engine.UserMayAccessEverySpace = prevEvery;
             h.restore();
         }
     });

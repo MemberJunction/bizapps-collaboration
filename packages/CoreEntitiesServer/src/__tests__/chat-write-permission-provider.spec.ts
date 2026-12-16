@@ -88,7 +88,10 @@ function extractEq(filter: string, column: string): string | null {
     return match ? match[1].toLowerCase() : null;
 }
 
-function createPermissionTestProvider(options?: { failEntityName?: string }) {
+/** A BizApps Common organization, for the organization boundary. */
+const ORG_A_ID = '66666666-6666-4666-8666-666666666601';
+
+function createPermissionTestProvider(options?: { failEntityName?: string; organizationOf?: Record<string, string> }) {
     const queries: RecordedQuery[] = [];
     let entityLoads = 0;
 
@@ -274,7 +277,11 @@ function createPermissionTestProvider(options?: { failEntityName?: string }) {
             }
             if (params.EntityName === 'MJ_BizApps_Collaboration: Spaces') {
                 const spaceId = extractEq(filter, 'ID');
-                return ok(spaces.filter((s) => s.ID.toLowerCase() === spaceId) as T[]);
+                // `Space.OrganizationID`: null unless the test stamps the space.
+                const stamped = spaces
+                    .filter((s) => s.ID.toLowerCase() === spaceId)
+                    .map((s) => ({ ...s, OrganizationID: options?.organizationOf?.[s.ID] ?? null }));
+                return ok(stamped as T[]);
             }
             if (params.EntityName === 'MJ_BizApps_Collaboration: Space Types') {
                 const typeId = extractEq(filter, 'ID');
@@ -437,6 +444,29 @@ describe('CS-3 CollaborationChatWritePermissionProvider', () => {
             ConversationID: CONV_INHERITING_GENERAL,
         });
         assert.equal(allowInheritedParentMember.Decision, 'Allow');
+    });
+
+    it('does not carry a parent seat across a change of organization, and carries it inside one organization', async () => {
+        // The root belongs to an organization and its inheriting sub-space names none: a boundary, as a sealed space is.
+        const split = createPermissionTestProvider({ organizationOf: { [ROOT_SPACE_ID]: ORG_A_ID } });
+        const acrossBoundary = await providerInstance.EvaluateWritePermission({
+            Provider: split.provider,
+            ContextUser: makeUser(PARENT_ONLY_USER_ID),
+            Operation: 'create',
+            ConversationID: CONV_INHERITING_GENERAL,
+        });
+        assert.equal(acrossBoundary.Decision, 'Deny');
+
+        const whole = createPermissionTestProvider({
+            organizationOf: { [ROOT_SPACE_ID]: ORG_A_ID, [INHERITING_CHILD_SPACE_ID]: ORG_A_ID },
+        });
+        const insideOrganization = await providerInstance.EvaluateWritePermission({
+            Provider: whole.provider,
+            ContextUser: makeUser(PARENT_ONLY_USER_ID),
+            Operation: 'create',
+            ConversationID: CONV_INHERITING_GENERAL,
+        });
+        assert.equal(insideOrganization.Decision, 'Allow');
     });
 
     it('enforces Private (Team band), Assistant (Owner/server reply), Closed status, and update/delete authorship', async () => {

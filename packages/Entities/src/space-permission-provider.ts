@@ -64,7 +64,7 @@ export class CollaborationSpacePermissionProvider extends PermissionProviderBase
             {
                 EntityName: SPACES,
                 ExtraFilter: 'ID IS NOT NULL',
-                Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval'],
+                Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval'],
                 ResultType: 'simple',
                 MaxRows: PAGE,
             },
@@ -76,7 +76,7 @@ export class CollaborationSpacePermissionProvider extends PermissionProviderBase
                 MaxRows: PAGE,
             },
         ], user);
-        const spaceRows = (spaces?.Results ?? []) as Array<{ ID: string; ParentID: string | null; InheritsMembership: boolean; OwnerID: string; AgentRetrieval: SpaceNode['agentRetrieval'] }>;
+        const spaceRows = (spaces?.Results ?? []) as Array<{ ID: string; ParentID: string | null; OrganizationID: string | null; InheritsMembership: boolean; OwnerID: string; AgentRetrieval: SpaceNode['agentRetrieval'] }>;
         const memberRows = (members?.Results ?? []) as Array<{ SpaceID: string; UserID: string; Status: MemberSnapshot['status']; Band: MemberSnapshot['band']; SpaceRoleTypeID: string }>;
         if (!spaces?.Success || spaceRows.length >= PAGE) return [];
         if (!members?.Success || memberRows.length >= PAGE) return [];
@@ -90,6 +90,7 @@ export class CollaborationSpacePermissionProvider extends PermissionProviderBase
                 inheritsMembership: !!row.InheritsMembership,
                 ownerId: row.OwnerID,
                 agentRetrieval: row.AgentRetrieval,
+                organizationId: row.OrganizationID ?? null,
             })),
             memberships: memberRows.map((row) => ({
                 spaceId: row.SpaceID,
@@ -185,10 +186,10 @@ async function rosterGraph(user: UserInfo, spaceId: string, provider?: IMetadata
         const id = asUuid(current);
         if (!id) break;
         seen.add(id.toLowerCase());
-        const rows = await view.RunView<{ ID: string; ParentID: string | null; InheritsMembership: boolean; OwnerID: string; AgentRetrieval: SpaceNode['agentRetrieval'] }>({
+        const rows = await view.RunView<{ ID: string; ParentID: string | null; OrganizationID: string | null; InheritsMembership: boolean; OwnerID: string; AgentRetrieval: SpaceNode['agentRetrieval'] }>({
             EntityName: SPACES,
             ExtraFilter: `ID = '${id}'`,
-            Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval'],
             MaxRows: 1,
             ResultType: 'simple',
         }, user);
@@ -200,6 +201,7 @@ async function rosterGraph(user: UserInfo, spaceId: string, provider?: IMetadata
             inheritsMembership: !!row.InheritsMembership,
             ownerId: row.OwnerID,
             agentRetrieval: row.AgentRetrieval,
+            organizationId: row.OrganizationID ?? null,
         });
         spaceIds.push(row.ID);
         current = row.ParentID;

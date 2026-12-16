@@ -13,6 +13,7 @@ import {
     LoadItemUseEntityServer,
     LoadShareNoticeEntityServer,
     LoadSpaceAgentSourceReceiptEntityServer,
+    LoadCommunitySpaceServerDriver,
     LoadSpaceEntityServer,
     LoadSpaceItemEntityServer,
     LoadSpaceMemberEntityServer,
@@ -110,6 +111,7 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadShareNoticeEntityServer();
     LoadSpaceAgentSourceReceiptEntityServer();
     LoadSpaceEntityServer();
+    LoadCommunitySpaceServerDriver();
     LoadSpaceItemEntityServer();
     LoadSpaceMemberEntityServer();
     LoadSpaceNoteEntityServer();

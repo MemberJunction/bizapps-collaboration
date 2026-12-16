@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { WellKnownUserSource, type EntityInfo, type IMetadataProvider, type RunViewParams, type RunViewResult, type UserInfo } from '@memberjunction/core';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
+import { getSpaceConfigurationForUser } from '../dist/get-space-configuration.js';
 import { GRANT_RUN_AUDIT_LOG_TYPE, getSpaceDashboard, runSpaceQuery, runSpaceView } from '../dist/grant-operations.js';
 import { seedAppSettings } from './app-settings.test-support.ts';
 
@@ -24,10 +25,11 @@ const NICO = { ID: 'DDDDDDDD-0000-4000-8000-000000000003', Email: 'nico@example.
 interface Audit { user: string; type: string; status: string; details: Record<string, unknown> }
 
 /** A world: one space of one type, three grants, Lena seated Shared, Nico seated Team, Marco not seated. */
-function world(options: { auditFails?: boolean } = {}) {
+function world(options: { auditFails?: boolean; busySeats?: boolean } = {}) {
     const audits: Audit[] = [];
     const queryRuns: Array<{ QueryID?: string; Parameters?: Record<string, unknown> }> = [];
     const viewRuns: Array<RunViewParams> = [];
+    const memberFilters: string[] = [];
     const ok = <T>(rows: object[]): RunViewResult<T> => ({ Success: true, Results: rows as unknown as T[], RowCount: rows.length, TotalRowCount: rows.length, ExecutionTime: 0, ErrorMessage: '' });
     const grants = [
         { ID: QUERY_GRANT, SpaceTypeID: TYPE, SpaceID: null, Kind: 'Query', Mode: 'Extend', TargetEntityID: 'E-Q', TargetRecordID: QUERY, Band: 'Shared', IsDefault: false, Sequence: 1, Bindings: JSON.stringify({ ChapterID: { From: 'Anchor:chapter' } }) },
@@ -44,7 +46,12 @@ function world(options: { auditFails?: boolean } = {}) {
                 case 'MJ_BizApps_Collaboration: Spaces': return ok([{ ID: SPACE, ParentID: null, SpaceTypeID: TYPE, Configuration: null, InheritsMembership: true, OwnerID: NICO.ID, AgentRetrieval: 'Included', ClosedAt: null, StatusID: null, Name: 'Chapter 12' }]);
                 case 'MJ_BizApps_Collaboration: Space Grants': return ok(filter.includes('SpaceID IS NULL') ? grants : []);
                 case 'MJ_BizApps_Collaboration: Space Members': {
+                    memberFilters.push(filter);
                     const who = /UserID = '([0-9a-f-]{36})'/i.exec(filter)?.[1]?.toLowerCase();
+                    // A staff member seated on thousands of other spaces: a read that is not narrowed to the chain is a full page
+                    if (options.busySeats && !filter.includes('SpaceID IN')) {
+                        return ok(Array.from({ length: 2000 }, (_, i) => ({ SpaceID: `other-${i}`, UserID: who, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_MEMBER })));
+                    }
                     if (who === LENA.ID.toLowerCase()) return ok([{ SpaceID: SPACE, UserID: LENA.ID, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_MEMBER }]);
                     if (who === NICO.ID.toLowerCase()) return ok([{ SpaceID: SPACE, UserID: NICO.ID, Status: 'Active', Band: 'Team', SpaceRoleTypeID: ROLE_STAFF }]);
                     return ok([]);
@@ -72,7 +79,7 @@ function world(options: { auditFails?: boolean } = {}) {
             return {};
         },
     };
-    return { provider: provider as unknown as IMetadataProvider, audits, queryRuns, viewRuns };
+    return { provider: provider as unknown as IMetadataProvider, audits, queryRuns, viewRuns, memberFilters };
 }
 
 describe('the grant operations (B17, D29)', () => {
@@ -101,6 +108,19 @@ describe('the grant operations (B17, D29)', () => {
         assert.deepEqual(w.audits[0].details.boundNames, ['ChapterID']);
         assert.deepEqual(w.audits[0].details.boundSources, { ChapterID: 'Anchor:chapter' });
         assert.equal(JSON.stringify(w.audits[0].details).includes(CHAPTER_12), false, 'the bound value is not in the log');
+    });
+
+    it('reads only the caller\'s seats on the space\'s chain, so a caller seated on thousands of other spaces still reaches it', async () => {
+        const w = world({ busySeats: true });
+        await CollaborationEngine.Instance.Config(true, undefined, w.provider);
+        const outcome = await runSpaceQuery({ provider: w.provider, user: LENA, spaceId: SPACE, grantId: QUERY_GRANT, clientValues: { Month: 3 } });
+        assert.equal(outcome.ok, true, (outcome as { message?: string }).message);
+        assert.ok(w.memberFilters.length > 0);
+        const lenas = w.memberFilters.filter((f) => f.toLowerCase().includes(LENA.ID.toLowerCase()));
+        assert.ok(lenas.length > 0);
+        for (const filter of lenas) {
+            assert.ok(filter.toLowerCase().includes(`spaceid in ('${SPACE.toLowerCase()}')`), filter);
+        }
     });
 
     it('RunSpaceQuery: refuses a client value for the bound name (A17 as the server enforces it), and for a parameter the query lacks', async () => {
@@ -196,6 +216,65 @@ describe('the grant operations (B17, D29)', () => {
         assert.equal(intersected.ok, true);
         if (intersected.ok) {
             assert.deepEqual(intersected.rows, [{ ID: 'row-shared' }], 'Audience intersection drops row-team-only that Lena cannot read');
+        }
+    });
+
+    it('refuses unseated callers and keeps Shared seats off Team grants even when UserMayAdministerSpaces is true', async () => {
+        const w = world();
+        await CollaborationEngine.Instance.Config(true, undefined, w.provider);
+        const prevAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces;
+        const prevConfig = CollaborationEngine.Instance.UserCanConfigureSpaces;
+        CollaborationEngine.Instance.UserMayAdministerSpaces = () => true;
+        CollaborationEngine.Instance.UserCanConfigureSpaces = async () => false;
+        try {
+            // Unseated caller (MARCO) holding Administer Spaces is refused on queries, views, dashboards, and configuration
+            const qRes = await runSpaceQuery({ provider: w.provider, user: MARCO, spaceId: SPACE, grantId: QUERY_GRANT });
+            assert.equal(qRes.ok, false);
+            if (!qRes.ok) assert.match(qRes.message, /do not reach this space/);
+
+            const vRes = await runSpaceView({ provider: w.provider, user: MARCO, spaceId: SPACE, grantId: VIEW_GRANT });
+            assert.equal(vRes.ok, false);
+            if (!vRes.ok) assert.match(vRes.message, /do not reach this space/);
+
+            const dRes = await getSpaceDashboard({ provider: w.provider, user: MARCO, spaceId: SPACE, grantId: DASH_GRANT });
+            assert.equal(dRes.ok, false);
+            if (!dRes.ok) assert.match(dRes.message, /do not reach this space/);
+
+            const cfgMarco = await getSpaceConfigurationForUser(w.provider, MARCO, SPACE);
+            assert.equal(cfgMarco.ok, false);
+            assert.match(cfgMarco.message ?? '', /do not reach this space/);
+
+            // Seated Shared member (LENA) holding Administer Spaces still cannot see Team grants or full configuration
+            const lenaTeamView = await runSpaceView({ provider: w.provider, user: LENA, spaceId: SPACE, grantId: VIEW_GRANT });
+            assert.equal(lenaTeamView.ok, false);
+
+            const cfgLena = await getSpaceConfigurationForUser(w.provider, LENA, SPACE);
+            assert.equal(cfgLena.ok, true);
+            assert.equal(cfgLena.canSeeTeam, false);
+            assert.equal(cfgLena.full, false);
+
+            // Seated Owner (NICO) holding Administer Spaces receives Team and full configuration
+            const cfgNico = await getSpaceConfigurationForUser(w.provider, NICO, SPACE);
+            assert.equal(cfgNico.ok, true);
+            assert.equal(cfgNico.canSeeTeam, true);
+            assert.equal(cfgNico.full, true);
+
+            // Unseated caller holding Access Every Space is allowed on queries and full configuration
+            const prevEverySpace = CollaborationEngine.Instance.UserMayAccessEverySpace;
+            CollaborationEngine.Instance.UserMayAccessEverySpace = (u) => u.ID === MARCO.ID;
+            try {
+                const devQuery = await runSpaceQuery({ provider: w.provider, user: MARCO, spaceId: SPACE, grantId: QUERY_GRANT });
+                assert.equal(devQuery.ok, true);
+                const devCfg = await getSpaceConfigurationForUser(w.provider, MARCO, SPACE);
+                assert.equal(devCfg.ok, true);
+                assert.equal(devCfg.canSeeTeam, true);
+                assert.equal(devCfg.full, true);
+            } finally {
+                CollaborationEngine.Instance.UserMayAccessEverySpace = prevEverySpace;
+            }
+        } finally {
+            CollaborationEngine.Instance.UserMayAdministerSpaces = prevAdmin;
+            CollaborationEngine.Instance.UserCanConfigureSpaces = prevConfig;
         }
     });
 });

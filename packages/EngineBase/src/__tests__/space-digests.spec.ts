@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+    AuthorizationInfo,
     BaseRemotableOperation,
     type IMetadataProvider,
     type IRunViewProvider,
@@ -1189,5 +1190,111 @@ describe('NT-2 EngineBase Scoped Digests, Composite Keyset Pagination & Fail-Clo
         expect(fallbackRes.Outcomes[0].Payload?.NotificationTypeName).toBe(
             COLLABORATION_DIGEST_NOTIFICATION_TYPE_NAME,
         );
+    });
+
+    it('requires Owner, Access Every Space, or Administer Spaces of Every Organization for cross-member digests and enforces OrganizationID boundaries on inheritance', async () => {
+        const ORG_MERIDIAN = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const ORG_NORTHSTAR = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const ROLE_UI_ID = 'bbbbbbbb-0000-4000-8000-000000000001';
+        const ROLE_DEV_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+        const ROOT_AUTH_ID = '1AB4325C-EBD6-44D3-BA0D-2916DCD3320E';
+        const ADMIN_AUTH_ID = 'F22C7B81-D6F8-4439-A4EB-F4C88FC1C9F1';
+        const EVERY_ORG_AUTH_ID = '3D7479B7-A528-46CB-B4AB-12AFA8217264';
+        const UNSEATED_UI_ID = '11111111-1111-4111-8111-111111111299';
+        const DEV_USER_ID = '11111111-1111-4111-8111-111111111298';
+
+        const harness = createDigestMockHarness({
+            events: [
+                {
+                    ID: 'ffffffff-0000-4000-8000-000000000001',
+                    SpaceID: SPACE_ROOT_ID,
+                    ActorUserID: TEAM_MEMBER_ID,
+                    EventKind: 'System',
+                    Band: 'Team',
+                    Title: 'Confidential Team Notice',
+                    EventTimestamp: '2026-11-23T09:00:00.000Z',
+                },
+                {
+                    ID: 'ffffffff-0000-4000-8000-000000000002',
+                    SpaceID: SPACE_CHILD_ID,
+                    ActorUserID: ADMIN_ID,
+                    EventKind: 'System',
+                    Band: 'Team',
+                    Title: 'Cross-Org Child Notice',
+                    EventTimestamp: '2026-11-23T09:05:00.000Z',
+                },
+            ],
+        });
+        harness.store.spaces[0]['OrganizationID'] = ORG_MERIDIAN;
+        harness.store.spaces[1]['OrganizationID'] = ORG_NORTHSTAR;
+
+        const rootAuth = new AuthorizationInfo();
+        rootAuth.ID = ROOT_AUTH_ID;
+        rootAuth.Name = 'Collaboration';
+        rootAuth.ParentID = '';
+        rootAuth.IsActive = true;
+        Object.defineProperty(rootAuth, 'UserCanExecute', { value: () => false });
+
+        const adminAuth = new AuthorizationInfo();
+        adminAuth.ID = ADMIN_AUTH_ID;
+        adminAuth.Name = 'Administer Spaces';
+        adminAuth.ParentID = ROOT_AUTH_ID;
+        adminAuth.IsActive = true;
+        Object.defineProperty(adminAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_UI_ID.toLowerCase()),
+        });
+
+        const everyOrgAuth = new AuthorizationInfo();
+        everyOrgAuth.ID = EVERY_ORG_AUTH_ID;
+        everyOrgAuth.Name = 'Administer Spaces of Every Organization';
+        everyOrgAuth.ParentID = ROOT_AUTH_ID;
+        everyOrgAuth.IsActive = true;
+        Object.defineProperty(everyOrgAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_DEV_ID.toLowerCase()),
+        });
+
+        Object.defineProperty(harness.provider, 'Authorizations', {
+            value: [rootAuth, adminAuth, everyOrgAuth],
+            configurable: true,
+        });
+
+        const uiUser = makeUser(UNSEATED_UI_ID);
+        uiUser.UserRoles = [{ RoleID: ROLE_UI_ID, Role: 'UI' }] as UserInfo['UserRoles'];
+
+        const devUser = makeUser(DEV_USER_ID);
+        devUser.UserRoles = [{ RoleID: ROLE_DEV_ID, Role: 'Developer' }] as UserInfo['UserRoles'];
+
+        // 1. Caller holding Administer Spaces alone cannot preview another member's digest
+        await expect(
+            runPreviewScopedSpaceDigest(harness.provider, uiUser, { TargetUserID: ADMIN_ID }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 2. Caller holding Administer Spaces alone cannot run multi-recipient digests
+        await expect(
+            runRunScopedSpaceDigests(harness.provider, uiUser, { RecipientUserIDs: [ADMIN_ID], DryRun: true }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 3. Caller holding Administer Spaces of Every Organization can preview another member's digest
+        const devPreview = await runPreviewScopedSpaceDigest(harness.provider, devUser, {
+            TargetUserID: ADMIN_ID,
+            SpaceID: SPACE_ROOT_ID,
+            Now: '2026-11-23T12:00:00.000Z',
+        });
+        expect(devPreview.Success).toBe(true);
+        expect(devPreview.Outcome?.ItemsIncludedCount).toBe(1);
+
+        // 4. Parent member (Meridian) does NOT inherit Team notices from a child whose OrganizationID is Northstar
+        const teamMember = makeUser(TEAM_MEMBER_ID);
+        const ownPreview = await runPreviewScopedSpaceDigest(harness.provider, teamMember, {
+            SpaceID: SPACE_ROOT_ID,
+            IncludeChildSpaces: true,
+            IncludeActor: true,
+            Now: '2026-11-23T12:00:00.000Z',
+        });
+        expect(ownPreview.Success).toBe(true);
+        const titles = (ownPreview.Outcome?.Payload?.BodyText ?? '') + (ownPreview.Outcome?.Payload?.BodyHtml ?? '');
+        expect(titles).not.toContain('Cross-Org Child Notice');
     });
 });

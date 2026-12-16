@@ -208,6 +208,8 @@ export interface EnsureSpaceForRecordGraphQLInput {
     AnchorRole?: string | null;
     InheritsMembership?: boolean | null;
     Details?: string | null;
+    /** The organization a new top-level space belongs to. A sub-space takes its parent's. */
+    OrganizationID?: string | null;
 }
 
 export interface EnsureSpaceForRecordGraphQLPayload {
@@ -294,6 +296,8 @@ export interface CreateSpaceGraphQLInput {
     ImageURL?: string | null;
     /** Optional hero banner or background image URL. */
     BackgroundImageURL?: string | null;
+    /** The organization a top-level space belongs to. A sub-space takes its parent's. */
+    OrganizationID?: string;
     Details?: Record<string, {} | null | undefined>;
 }
 

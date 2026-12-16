@@ -24,6 +24,7 @@ interface SpaceRow {
     ID: string;
     Name: string;
     ParentID: string | null;
+    OrganizationID?: string | null;
     InheritsMembership: boolean;
     OwnerID?: string;
     ClosedAt: string | null;
@@ -114,7 +115,7 @@ export async function syncRoomEditGrantsForSpace(
     const spaceRes = await rv.RunView<SpaceRow>({
         EntityName: SPACES_ENTITY,
         ExtraFilter: `ID = '${spaceId}'`,
-        Fields: ['ID', 'Name', 'ParentID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
+        Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
         MaxRows: 1,
     }, systemUser);
 
@@ -147,6 +148,7 @@ export async function syncRoomEditGrantsForSpace(
             inheritsMembership: !!space.InheritsMembership,
             ownerId: parseUuid(space.OwnerID) ?? space.OwnerID ?? '',
             agentRetrieval: 'Included',
+            organizationId: space.OrganizationID ?? null,
             allowParentAssignees: true,
             closedAt: space.ClosedAt ? String(space.ClosedAt) : null,
         });
@@ -160,7 +162,7 @@ export async function syncRoomEditGrantsForSpace(
             const parentRes = await rv.RunView<SpaceRow>({
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: `ID = '${parentId}'`,
-                Fields: ['ID', 'Name', 'ParentID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
+                Fields: ['ID', 'Name', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
                 MaxRows: 1,
             }, systemUser);
 
@@ -182,6 +184,7 @@ export async function syncRoomEditGrantsForSpace(
                 inheritsMembership: !!parent.InheritsMembership,
                 ownerId: parseUuid(parent.OwnerID) ?? parent.OwnerID ?? '',
                 agentRetrieval: 'Included',
+                organizationId: parent.OrganizationID ?? null,
                 allowParentAssignees: true,
                 closedAt: parent.ClosedAt ? String(parent.ClosedAt) : null,
             });

@@ -1,5 +1,13 @@
 # @mj-biz-apps/collaboration-entities
 
+## 7.2.0
+
+### Patch Changes
+
+- Updated dependencies [b68308d]
+- Updated dependencies [de3f37e]
+  - @mj-biz-apps/collaboration-core@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes

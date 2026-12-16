@@ -208,13 +208,13 @@ export async function createSpaceDraftApprovalTask(
         return { ok: false, code: 'READ_ONLY', message: 'Draft proposal refused: space is read-only or closed.' };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(input.callerUser, input.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(input.callerUser, input.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
-    const visibility = evaluateDraftApprovalTaskVisibility({ callerReach: reach, itemBand: 'Team', isAdmin });
+    const visibility = evaluateDraftApprovalTaskVisibility({ callerReach: reach, itemBand: 'Team', isAdmin: hasEverySpaceAccess });
     if (!visibility.allowed) {
         return { ok: false, code: 'PRIVACY_DENIED', message: visibility.reason };
     }
-    if (!isAdmin && !reach?.role.canContribute) {
+    if (!hasEverySpaceAccess && !reach?.role.canContribute) {
         return { ok: false, code: 'UNAUTHORIZED', message: 'Draft proposal refused: caller cannot contribute in this space.' };
     }
 
@@ -359,9 +359,9 @@ export async function listSpaceApprovalTasks(params: {
         return { ok: false, code: 'UNAUTHORIZED', message: err instanceof Error ? err.message : 'Space could not be read.' };
     }
 
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.callerUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.callerUser, params.provider);
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
-    const visibility = evaluateDraftApprovalTaskVisibility({ callerReach: reach, itemBand: 'Team', isAdmin });
+    const visibility = evaluateDraftApprovalTaskVisibility({ callerReach: reach, itemBand: 'Team', isAdmin: hasEverySpaceAccess });
     if (!visibility.allowed) {
         return { ok: false, code: 'PRIVACY_DENIED', message: visibility.reason };
     }
@@ -552,15 +552,15 @@ export async function decideAndPromoteSpaceDraft(params: {
     if (!spaceNode) {
         return { ok: false, code: 'NOT_FOUND', message: `Space ${cleanSpaceId} was not found.` };
     }
-    const isAdmin = CollaborationEngine.Instance.UserMayAdministerSpaces(params.approverUser, params.provider);
+    const hasEverySpaceAccess = CollaborationEngine.Instance.UserMayAccessEverySpace(params.approverUser, params.provider);
     const isOwner = spaceNode.ownerId.toLowerCase() === callerId.toLowerCase();
     const reach = membershipReaches(writeContext.spaces, writeContext.memberships, callerId, cleanSpaceId);
 
-    const visibility = evaluateDraftApprovalTaskVisibility({ callerReach: reach, itemBand: 'Team', isAdmin });
+    const visibility = evaluateDraftApprovalTaskVisibility({ callerReach: reach, itemBand: 'Team', isAdmin: hasEverySpaceAccess });
     if (!visibility.allowed) {
         return { ok: false, code: 'PRIVACY_DENIED', message: visibility.reason };
     }
-    const hasPromoteAuthority = isAdmin || isOwner || Boolean(reach?.role.canPromoteBand);
+    const hasPromoteAuthority = hasEverySpaceAccess || isOwner || Boolean(reach?.role.canPromoteBand);
     if (!hasPromoteAuthority) {
         return {
             ok: false,
@@ -703,7 +703,7 @@ export async function decideAndPromoteSpaceDraft(params: {
     const gateVerdict = evaluateApprovalPromotionGate({
         callerUserId: params.approverUser.ID,
         callerReach: reach,
-        isAdmin,
+        isAdmin: hasEverySpaceAccess,
         isSpaceOwner: isOwner,
         spaceReadOnly: spaceIsReadOnly(spaceNode),
         itemBand: draftItem.Band,

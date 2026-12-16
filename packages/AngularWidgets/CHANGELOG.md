@@ -1,5 +1,15 @@
 # @mj-biz-apps/collaboration-ng-widgets
 
+## 7.2.0
+
+### Patch Changes
+
+- 7bbb3be: Call the space type UI driver's `AfterSpaceOpened` hook once each time a space opens. `AfterSpaceOpened` may now return a promise, and its event carries the `SpaceUIContext`. When the promise resolves, the space's header chips, header actions and tabs are rebuilt (OnPush-safe). A hook that throws or rejects is logged and leaves the default header, and a hook that resolves after the person has left the space is ignored.
+- Updated dependencies [b68308d]
+- Updated dependencies [de3f37e]
+  - @mj-biz-apps/collaboration-core@7.2.0
+  - @mj-biz-apps/collaboration-entities@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes

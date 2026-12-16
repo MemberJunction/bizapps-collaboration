@@ -222,6 +222,7 @@
       "IsActive": true,
       "IconClass": "fa-solid fa-people-roof",
       "Color": "#9333ea",
+      "ServerDriverClass": "CommunitySpaceServerDriver",
       "Configuration": {
         "Children": {
           "AllowedTypeCodes": [

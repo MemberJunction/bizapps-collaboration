@@ -1,5 +1,27 @@
 # @mj-biz-apps/collaboration-core-entities-server
 
+## 7.2.0
+
+### Minor Changes
+
+- b68308d: Add the `Access Every Space` authorization and align space-scoped seat checks, cross-member digest authorization, and parent/child organization boundaries.
+- de3f37e: Spaces can belong to an organization (`Space.OrganizationID`, a BizApps Common organization). The server keeps a space tree to one organization: a new sub-space takes its parent's organization, a saved space's organization does not change, and a move under another organization's space and an item moved to another organization's space are refused. A seat does not reach a sub-space of another organization in the server's rules. The boundary is enforced by the server, not by the database: Record Access's Membership closure follows `Space.ParentID` and does not read `OrganizationID`, so a migration that stamps a root space's organization in SQL must stamp its descendants in the same migration. A top-level space that names an organization is created only by the system user, a holder of the new `Administer Spaces of Every Organization` authorization, or a member of that organization, and a Team seat in an organization's space is held only by a member. A member is a person with an Active BizApps Common relationship to the organization of type Member, Employee, Board Member or Volunteer; a host changes that by overriding `SpaceOrganizationAccess`. The shipped Community type now names a registered server driver, `CommunitySpaceServerDriver`.
+- f4b54d9: An organization's spaces now check who belongs to the organization (`SpaceOrganizationAccess`: an Active BizApps Common relationship from the user's person, of type Member, Employee, Board Member or Volunteer, that has started and has not ended; a host registers a subclass for its own notion of membership). A top-level space that names an organization is created only by the system user, a holder of the new `Administer Spaces of Every Organization` authorization (Developer and Integration), or a member; `Administer Spaces` alone, which UI holds, no longer lets a user stamp any organization. In an organization's space, a role that sees the Team band is held only by a member, so an outside person is seated on a Shared-band role (Outside admin, Outside member, Guest); seats the system user writes are the host's and are not judged. `EnsureSpaceForRecord` refuses an organization id that is not a UUID.
+
+### Patch Changes
+
+- ac402b7: `EnsureSpaceForRecord` now seats its caller as the new space's Active owner, as `CreateSpace` does, instead of only setting `Space.OwnerID`. Without the seat the caller could not act as owner, so creating a sub-space under the anchored space was refused. The space, the owner seat and the primary anchor are written in one transaction when the provider has transactions, and taken back otherwise.
+- 724f0a5: Two concurrent `EnsureSpaceForRecord` calls for the same record no longer give one caller a unique-key error: when its primary anchor loses to the other call's (`UQ_SpaceAnchor_PrimaryPerType`), the loser takes back what it wrote, re-reads the anchor and returns the space the other call made.
+- ecd21fd: `loadReach` (the space-configuration read and the grant operations) reads only the caller's seats on the space's chain. It read every active seat the caller held and refused once that came back as a full page of 2,000, so a staff member seated on thousands of application spaces got "Configuration refused" on every space and saw no tab rules.
+- 04468c0: `SyncSeats` reads the space's whole roster, page by page, instead of one read with no row count, which MemberJunction cuts at Space Members' `UserViewMaxRows` (1,000). On a space with more seats than that, a synced seat past the cut was never removed and a person already seated past it was seated a second time. The extensibility plan now describes `SyncSeats` as built, with its contract.
+- 037fd99: A write's permission check loads only the caller's seats on the target space chain, so a user seated in more than 2,000 spaces can still write instead of every write being refused with "a roster page came back full".
+- Updated dependencies [b68308d]
+- Updated dependencies [de3f37e]
+- Updated dependencies [f4b54d9]
+  - @mj-biz-apps/collaboration-core@7.2.0
+  - @mj-biz-apps/collaboration-engine-base@7.2.0
+  - @mj-biz-apps/collaboration-entities@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes

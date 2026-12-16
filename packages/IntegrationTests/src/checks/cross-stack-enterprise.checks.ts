@@ -25,18 +25,29 @@ import {
 import {
     CollaborationEngine,
     CollaborationSpaceItemArtifactPermissionDelegate,
+    createSpaceDoc,
     createSpaceDraftApprovalTask,
     createSpaceTask,
     decideAndPromoteSpaceDraft,
     decideUploadBand,
     EnsureSpaceForRecord,
     getSpaceApprovalTask,
+    getSpaceConfigurationForUser,
     getSpaceDoc,
     listSpaceApprovalTasks,
     listSpaceDocs,
     mintSpaceLink,
     postSpaceMessage,
     resolveStructuralChatScope,
+    runGetCalendarConnection,
+    runGetContactPrivacy,
+    runGetSpacePrioritiesAndKpis,
+    runPreviewScopedSpaceDigest,
+    runPublishSpaceNoticeEvent,
+    runSaveSpacePriorityOrKpi,
+    runScanSpaceItemForShareCheck,
+    runUpdateCalendarConnection,
+    runUpdateContactPrivacy,
     uploadSpaceFile,
     collaborationFileStore,
 } from '@mj-biz-apps/collaboration-core-entities-server';
@@ -934,6 +945,297 @@ const checks: NamedCheck[] = [
             // Verify enterprise names are intact
             const [hubName] = await FindRows<{ Name: string }>(ctx, SPACE_ENTITY, `ID = '${northstarHubId}'`, ['Name']);
             Assert(hubName?.Name === ENTERPRISE_SPACE_NAMES.northstarHub, `Northstar Hub name intact (${hubName?.Name})`);
+        },
+    },
+    {
+        Id: 'cross-stack-enterprise.CE7',
+        Name: "CE7 — the organization boundary: a root takes only an organization its creator belongs to, a sub-space keeps its parent's, a space's organization does not change, and an outsider holds no seat that sees the Team band",
+        RequiresMutation: true,
+        Fn: async (ctx: IntegrationCheckContext) => {
+            // Ada belongs to Meridian, Bea to Northstar, Nora to no organization. Ada and Nora hold 'Administer Spaces' (the UI role);
+            // none of the three holds 'Administer Spaces of Every Organization'.
+            const ada = await GetPersonaUser(ctx, 'ada');
+            const nora = await GetPersonaUser(ctx, 'nora');
+            const bea = await GetPersonaUser(ctx, 'bea');
+            const workspace = (await FindRows<{ ID: string }>(ctx, SPACE_TYPE_ENTITY, "Code = 'workspace'", ['ID']))[0]?.ID;
+            const roles = await FindRows<{ ID: string; Code: string }>(ctx, SPACE_ROLE_TYPE_ENTITY, "Code IN ('owner', 'member', 'client-member')", ['ID', 'Code']);
+            const owner = roles.find((r) => r.Code === 'owner')?.ID;
+            const member = roles.find((r) => r.Code === 'member')?.ID;
+            const outsideMember = roles.find((r) => r.Code === 'client-member')?.ID;
+            Assert(!!workspace && !!owner && !!member && !!outsideMember, 'The Workspace type and the Owner, Member and Outside member roles are on this host');
+
+            const stamp = Date.now();
+            const created: string[] = [];
+            const newSpace = async (user: typeof ada, name: string, parentId: string | null, organizationId: string | null) => {
+                const space = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, user);
+                space.NewRecord();
+                space.Name = `${CHECK_SPACE_PREFIX}CE7-${name}-${stamp}`;
+                space.SpaceTypeID = workspace!;
+                space.OwnerID = user.ID;
+                space.ParentID = parentId;
+                if (organizationId) space.OrganizationID = organizationId;
+                return space;
+            };
+            /** Saves a space that must be refused; one that saves anyway is recorded for cleanup before the check fails. */
+            const refusedSave = async (space: mjBizAppsCollaborationSpaceEntity, label: string, reason: string) => {
+                const saved = await space.Save();
+                if (saved) created.unshift(space.ID);
+                Assert(!saved, `${label} must be refused`);
+                const why = space.LatestResult?.CompleteMessage ?? '';
+                Assert(why.includes(reason), `${label}: expected "${reason}", got: ${why}`);
+            };
+            const storedOrganization = async (spaceId: string) =>
+                (await FindRows<{ OrganizationID: string | null }>(ctx, SPACE_ENTITY, `ID = '${spaceId}'`, ['OrganizationID'], undefined, { BypassCache: true }))[0]?.OrganizationID ?? null;
+
+            try {
+                // 1. A root names an organization only for someone who may act for it
+                const onlyYourOwn = 'you may open a top-level space only for an organization you belong to';
+                await refusedSave(await newSpace(nora, 'Nora-Meridian', null, MERIDIAN_ORG_ID), 'Nora, who belongs to no organization, opening a Meridian root', onlyYourOwn);
+                await refusedSave(await newSpace(ada, 'Ada-Northstar', null, NORTHSTAR_ORG_ID), 'Ada, of Meridian, opening a Northstar root', onlyYourOwn);
+
+                const root = await newSpace(ada, 'Meridian-Root', null, MERIDIAN_ORG_ID);
+                Assert(await root.Save(), `Ada opens a root for Meridian, her own organization: ${root.LatestResult?.CompleteMessage ?? ''}`);
+                created.unshift(root.ID);
+                Assert(SameID(await storedOrganization(root.ID), MERIDIAN_ORG_ID), 'The root is stored with Meridian as its organization');
+
+                // Ada, of Meridian, takes the owner seat of her root: opening a sub-space and changing the space both need it, and the
+                // organization rules below are judged after that right.
+                const seatFor = async (roleId: string, band: 'Team' | 'Shared', userId: string = bea.ID) => {
+                    const seat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada);
+                    seat.NewRecord();
+                    seat.SpaceID = root.ID;
+                    seat.UserID = userId;
+                    seat.SpaceRoleTypeID = roleId;
+                    seat.Band = band;
+                    seat.Status = 'Active';
+                    return seat;
+                };
+                const ownerSeat = await seatFor(owner!, 'Team', ada.ID);
+                Assert(await ownerSeat.Save(), `Ada, of Meridian, takes the owner seat of her Meridian space: ${ownerSeat.LatestResult?.CompleteMessage ?? ''}`);
+
+                // 2. A sub-space belongs to its parent's organization
+                await refusedSave(
+                    await newSpace(ada, 'Child-Northstar', root.ID, NORTHSTAR_ORG_ID),
+                    "A sub-space of a Meridian space that names Northstar",
+                    "a sub-space belongs to its parent's organization",
+                );
+                const child = await newSpace(ada, 'Child', root.ID, null);
+                Assert(await child.Save(), `Ada opens a sub-space that names no organization: ${child.LatestResult?.CompleteMessage ?? ''}`);
+                created.unshift(child.ID);
+                Assert(SameID(await storedOrganization(child.ID), MERIDIAN_ORG_ID), "The sub-space is stamped with its parent's organization");
+
+                // 3. A space's organization is set when it is created and does not change
+                const doesNotChange = "a space's organization is set when it is created and does not change";
+                const moved = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ada);
+                Assert(await moved.Load(root.ID), 'Ada loads her Meridian root');
+                moved.OrganizationID = NORTHSTAR_ORG_ID;
+                Assert(!(await moved.Save()), "Changing a saved space's organization must be refused");
+                Assert((moved.LatestResult?.CompleteMessage ?? '').includes(doesNotChange), `The refusal names the rule: ${moved.LatestResult?.CompleteMessage ?? ''}`);
+                const cleared = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ada);
+                Assert(await cleared.Load(root.ID), 'Ada loads her Meridian root again');
+                cleared.OrganizationID = null;
+                Assert(!(await cleared.Save()), "Clearing a saved space's organization must be refused");
+                Assert((cleared.LatestResult?.CompleteMessage ?? '').includes(doesNotChange), `The refusal names the rule: ${cleared.LatestResult?.CompleteMessage ?? ''}`);
+                Assert(SameID(await storedOrganization(root.ID), MERIDIAN_ORG_ID), 'The root still belongs to Meridian');
+
+                // 4. Bea, of Northstar, is an outsider in a Meridian space: no seat that sees the Team band, a Shared-band seat is fine
+                const teamSeat = await seatFor(member!, 'Team');
+                Assert(!(await teamSeat.Save()), 'Seating Bea, of Northstar, as a Member of a Meridian space must be refused');
+                const whySeat = teamSeat.LatestResult?.CompleteMessage ?? '';
+                Assert(whySeat.includes("this person does not belong to the space's organization"), `The refusal names the organization: ${whySeat}`);
+                const sharedSeat = await seatFor(outsideMember!, 'Shared');
+                Assert(await sharedSeat.Save(), `Bea may be seated as an Outside member: ${sharedSeat.LatestResult?.CompleteMessage ?? ''}`);
+            } finally {
+                // Newest first: a sub-space before its parent
+                for (const spaceId of created) {
+                    await cleanupSpace(ctx.Provider, ctx.User, spaceId);
+                }
+            }
+        },
+    },
+    {
+        Id: 'cross-stack-enterprise.CE8',
+        Name: 'CE8 — space-scoped operations require an active seat or Access Every Space across priorities, share-check, digests, privacy, calendar, docs, approvals, and configuration',
+        RequiresMutation: true,
+        Fn: async (ctx: IntegrationCheckContext) => {
+            const ada = await GetPersonaUser(ctx, 'ada'); // Meridian, owner of space below
+            const sam = await GetPersonaUser(ctx, 'sam'); // Meridian (same org), unseated
+            const nora = await GetPersonaUser(ctx, 'nora'); // Outside Meridian, unseated
+            const [workspace] = await FindRows<{ ID: string }>(ctx, SPACE_TYPE_ENTITY, "Code = 'workspace'", ['ID']);
+            const [ownerRole] = await FindRows<{ ID: string }>(ctx, SPACE_ROLE_TYPE_ENTITY, "Code = 'owner'", ['ID']);
+            Assert(!!workspace && !!ownerRole, 'Workspace type and Owner role exist');
+
+            const provider = ctx.Provider as IMetadataProvider;
+            const stamp = Date.now();
+            const root = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceEntity>(SPACE_ENTITY, ada);
+            root.NewRecord();
+            root.Name = `${CHECK_SPACE_PREFIX}CE8-seat-isolation-${stamp}`;
+            root.SpaceTypeID = workspace.ID;
+            root.OwnerID = ada.ID;
+            root.OrganizationID = MERIDIAN_ORG_ID;
+            Assert(await root.Save() && !!root.ID, `Ada creates a Meridian root space: ${root.LatestResult?.CompleteMessage ?? ''}`);
+
+            let createdArtifactId: string | null = null;
+            try {
+                const ownerSeat = await ctx.Provider.GetEntityObject<mjBizAppsCollaborationSpaceMemberEntity>(SPACE_MEMBER_ENTITY, ada);
+                ownerSeat.NewRecord();
+                ownerSeat.SpaceID = root.ID;
+                ownerSeat.UserID = ada.ID;
+                ownerSeat.SpaceRoleTypeID = ownerRole.ID;
+                ownerSeat.Band = 'Team';
+                ownerSeat.Status = 'Active';
+                Assert(await ownerSeat.Save(), `Ada seats herself as Owner: ${ownerSeat.LatestResult?.CompleteMessage ?? ''}`);
+
+                // Seed Team KPI, Team doc with contact info, and Team notice as Ada
+                const savedKpi = await runSaveSpacePriorityOrKpi(provider, ada, {
+                    SpaceID: root.ID,
+                    Action: 'upsert-metric',
+                    Metric: {
+                        id: `ce8-kpi-${stamp}`,
+                        title: 'Internal Margin',
+                        group: 'Finance',
+                        current: 42,
+                        target: 45,
+                        prefix: '',
+                        suffix: '%',
+                        band: 'Team',
+                        updatedAtIso: new Date().toISOString(),
+                    },
+                });
+                Assert(savedKpi.Success, 'Ada saves a Team KPI');
+
+                const doc = await createSpaceDoc({
+                    provider,
+                    callerUser: ada,
+                    spaceId: root.ID,
+                    title: `CE8 Team Memo ${stamp}`,
+                    content: 'Contact ceo@meridian.example or 555-019-9999 for internal pricing.',
+                    band: 'Team',
+                });
+                Assert(doc.ok, `Ada creates a Team doc: ${doc.ok ? '' : doc.message}`);
+                if (!doc.ok) return;
+                createdArtifactId = doc.data.artifactId;
+
+                const notice = await runPublishSpaceNoticeEvent(provider, ada, {
+                    SpaceID: root.ID,
+                    EventKind: 'System',
+                    Band: 'Team',
+                    Title: `CE8 Team Notice ${stamp}`,
+                    Body: 'Internal-only notice.',
+                });
+                Assert(notice.Success, 'Ada publishes a Team notice');
+
+                const expectThrows = async (fn: () => Promise<object | void>, label: string) => {
+                    let threw = false;
+                    try {
+                        await fn();
+                    } catch {
+                        threw = true;
+                    }
+                    Assert(threw, `${label} must be refused`);
+                };
+
+                // Both Sam (same org, unseated) and Nora (outside org, unseated) must be refused every surface
+                for (const { label, user } of [
+                    { label: 'Sam (same org, unseated)', user: sam },
+                    { label: 'Nora (outside org, unseated)', user: nora },
+                ]) {
+                    await expectThrows(
+                        () => runGetSpacePrioritiesAndKpis(provider, user, { SpaceID: root.ID }),
+                        `${label} reading Team KPIs`,
+                    );
+                    await expectThrows(
+                        () =>
+                            runSaveSpacePriorityOrKpi(provider, user, {
+                                SpaceID: root.ID,
+                                Action: 'upsert-metric',
+                                Metric: {
+                                    id: `ce8-kpi-${stamp}`,
+                                    title: 'Internal Margin',
+                                    group: 'Finance',
+                                    current: 0,
+                                    target: 45,
+                                    prefix: '',
+                                    suffix: '%',
+                                    band: 'Team',
+                                    updatedAtIso: new Date().toISOString(),
+                                },
+                            }),
+                        `${label} overwriting a Team KPI`,
+                    );
+                    await expectThrows(
+                        () => runScanSpaceItemForShareCheck(provider, user, { SpaceItemID: doc.data.spaceItemId, SpaceID: root.ID }),
+                        `${label} running Share Check on a Team doc`,
+                    );
+                    await expectThrows(
+                        () => runPreviewScopedSpaceDigest(provider, user, { TargetUserID: ada.ID, SpaceID: root.ID }),
+                        `${label} previewing the owner's digest`,
+                    );
+                    await expectThrows(
+                        () => runGetContactPrivacy(provider, user, { SpaceID: root.ID }),
+                        `${label} reading space contact privacy`,
+                    );
+                    await expectThrows(
+                        () => runUpdateContactPrivacy(provider, user, { SpaceID: root.ID, Patch: { shareEmail: false } }),
+                        `${label} updating space contact privacy`,
+                    );
+                    await expectThrows(
+                        () => runGetCalendarConnection(provider, user, { SpaceID: root.ID }),
+                        `${label} reading space calendar binding`,
+                    );
+                    await expectThrows(
+                        () =>
+                            runUpdateCalendarConnection(provider, user, {
+                                SpaceID: root.ID,
+                                Patch: { outlookConnected: true },
+                                SpaceCalendarSyncProvider: 'Google',
+                            }),
+                        `${label} updating space calendar binding`,
+                    );
+
+                    const docsList = await listSpaceDocs({ provider, callerUser: user, spaceId: root.ID });
+                    Assert(!docsList.ok, `${label} refused listSpaceDocs`);
+                    const docGet = await getSpaceDoc({ provider, callerUser: user, spaceId: root.ID, spaceItemId: doc.data.spaceItemId });
+                    Assert(!docGet.ok, `${label} refused getSpaceDoc`);
+                    const approvals = await listSpaceApprovalTasks({ provider, callerUser: user, spaceId: root.ID });
+                    Assert(!approvals.ok, `${label} refused listSpaceApprovalTasks`);
+                    const cfg = await getSpaceConfigurationForUser(provider, user, root.ID);
+                    Assert(!cfg.ok, `${label} refused getSpaceConfigurationForUser`);
+                }
+
+                // Confirm Ada's Team KPI was untouched
+                const afterRead = await runGetSpacePrioritiesAndKpis(provider, ada, { SpaceID: root.ID });
+                Assert(
+                    afterRead.Payload.metrics.find((m) => m.id === `ce8-kpi-${stamp}`)?.current === 42,
+                    'Team KPI value remains intact after refused writes',
+                );
+
+                // Developer (holding Access Every Space) with no seat can still inspect Team KPIs, docs, configuration, and digest preview
+                const dev = await GetPersonaUser(ctx, 'dev');
+                const devKpis = await runGetSpacePrioritiesAndKpis(provider, dev, { SpaceID: root.ID });
+                Assert(
+                    devKpis.Success && devKpis.CanSeeTeamBand && devKpis.Payload.metrics.find((m) => m.id === `ce8-kpi-${stamp}`)?.current === 42,
+                    'Developer holding Access Every Space reads Team KPIs without a seat',
+                );
+                const devDocs = await listSpaceDocs({ provider, callerUser: dev, spaceId: root.ID });
+                Assert(devDocs.ok, `Developer holding Access Every Space lists docs without a seat: ${devDocs.ok ? '' : devDocs.message}`);
+                const devCfg = await getSpaceConfigurationForUser(provider, dev, root.ID);
+                Assert(devCfg.ok && devCfg.canSeeTeam && devCfg.full, 'Developer holding Access Every Space gets full configuration without a seat');
+                const devPreview = await runPreviewScopedSpaceDigest(provider, dev, { TargetUserID: ada.ID, SpaceID: root.ID });
+                Assert(devPreview.Success, 'Developer holding Access Every Space can preview the owner digest');
+            } finally {
+                await cleanupStep(() =>
+                    deleteWhere(ctx.Provider, ctx.User, 'MJ: User Settings', `Setting LIKE '%${root.ID}%'`, 'CE8 Team priorities setting'),
+                );
+                await cleanupStep(() =>
+                    deleteWhere(ctx.Provider, ctx.User, 'MJ_BizApps_Collaboration: Space Notice Events', `SpaceID = '${root.ID}'`, 'CE8 notice events'),
+                );
+                await cleanupStep(() => cleanupSpace(ctx.Provider, ctx.User, root.ID));
+                if (createdArtifactId) {
+                    await cleanupStep(() => deleteWhere(ctx.Provider, ctx.User, ARTIFACT_VERSION_ENTITY, `ArtifactID = '${createdArtifactId}'`, 'CE8 artifact version'));
+                    await cleanupStep(() => deleteWhere(ctx.Provider, ctx.User, ARTIFACT_ENTITY, `ID = '${createdArtifactId}'`, 'CE8 artifact'));
+                }
+            }
         },
     },
 ];

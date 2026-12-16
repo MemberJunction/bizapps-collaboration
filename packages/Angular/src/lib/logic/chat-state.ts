@@ -46,3 +46,15 @@ export function chatState(input: ChatStateInput): ChatState {
     if (!input.canContribute) return { kind: 'noSeat', note: noSeatChatNote(input.overList) };
     return { kind: 'open' };
 }
+
+/**
+ * Whether the page asks the server for a space's chat host rules (`GetSpaceChatHostRules`). The server gives them only to a
+ * caller whose seat reaches the space, and refuses everyone else ("Caller does not reach this space."). Someone who reads a
+ * space with no seat in it, as a Developer reads every space, is a reader the chat already answers for itself: no composer,
+ * and the no-seat note. Their rules are the defaults the page sets before any request, so it doesn't ask. Asking would only
+ * earn a refusal, logged as an error each time they open such a space. While the seat isn't known yet, or its lookup failed,
+ * the server is asked and decides.
+ */
+export function HostRulesWanted(seat: SeatLookup, reachesSpace: boolean): boolean {
+    return seat !== 'known' || reachesSpace;
+}

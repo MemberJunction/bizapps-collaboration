@@ -83,7 +83,10 @@ function select(entityName: string, filter = ''): Array<Record<string, string | 
             if (filter.includes('UserID') && !filter.includes('SpaceID')) return same(row.UserID, quoted(filter, 'UserID'));
             if (filter.includes('<>')) return same(row.SpaceID, quoted(filter, 'SpaceID')) && row.Status !== 'Removed';
             if (filter.includes("Status = 'Active'")) return same(row.SpaceID, quoted(filter, 'SpaceID')) && row.Status === 'Active' && listed(row.SpaceRoleTypeID, filter);
-            if (filter.includes('UserID')) return same(row.UserID, quoted(filter, 'UserID'));
+            if (filter.includes('UserID')) {
+                const spaceList = filter.match(/SpaceID IN \(([^)]*)\)/i)?.[1];
+                return same(row.UserID, quoted(filter, 'UserID')) && (spaceList === undefined || listed(row.SpaceID, spaceList));
+            }
             return false;
         });
     }
@@ -150,6 +153,32 @@ describe('loadWriteContext on SQL Server ids', () => {
         }
     });
 
+    it('loads only the caller\'s seats on the target chain, so a caller seated in thousands of spaces can still write', async () => {
+        const source = WellKnownUserSource.Instance;
+        const original = source.GetSystemUser.bind(source);
+        source.GetSystemUser = async () => ({ ID: USER }) as UserInfo;
+        const saved = tables.members;
+        const elsewhere = Array.from({ length: 2500 }, (_, index) => ({
+            ...saved[0],
+            ID: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+            SpaceID: `11111111-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        }));
+        tables.members = [...saved, ...elsewhere];
+        try {
+            const entity = {
+                RunViewProviderToUse: runViewProvider,
+                ProviderToUse: entityDataProvider,
+            } as Partial<BaseEntity> as BaseEntity;
+            const context = await loadWriteContext(entity, { ID: USER } as UserInfo, SPACE, ROLE);
+            assert.equal(context.memberships.length, 1);
+            assert.equal(context.memberships[0]?.spaceId, SPACE.toLowerCase());
+            assert.equal(context.role?.isOwnerRole, true);
+        } finally {
+            tables.members = saved;
+            source.GetSystemUser = original;
+        }
+    });
+
     it('refuses when neither an entity nor an explicit provider override is supplied', async () => {
         await assert.rejects(
             () => loadWriteContext(null, { ID: USER } as UserInfo, SPACE, ROLE),
@@ -185,5 +214,16 @@ describe('loadMemberReach', () => {
         } finally {
             tables.members = saved;
         }
+    });
+});
+
+describe('toNode and the organization boundary', () => {
+    it('carries Space.OrganizationID onto the node, and reads a row without the column as no organization', async () => {
+        const { toNode } = await import('../dist/load-graph.js');
+        const ORG = 'AAAAAAAA-BBBB-4CCC-8DDD-0000000000A1';
+        const base = { ID: SPACE, ParentID: null, InheritsMembership: true, OwnerID: USER, AgentRetrieval: 'Included' as const, SpaceTypeID: TYPE };
+        assert.equal(toNode({ ...base, OrganizationID: ORG }).organizationId?.toLowerCase(), ORG.toLowerCase());
+        assert.equal(toNode({ ...base, OrganizationID: null }).organizationId, null);
+        assert.equal(toNode(base).organizationId, null);
     });
 });

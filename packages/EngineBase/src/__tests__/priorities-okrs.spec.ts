@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    AuthorizationInfo,
     BaseRemotableOperation,
     type IMetadataProvider,
     type IRunViewProvider,
@@ -27,6 +28,7 @@ interface MockRow {
     ID: string;
     SpaceID?: string;
     ParentID?: string | null;
+    OrganizationID?: string | null;
     SpaceTypeID?: string;
     OwnerID?: string;
     InheritsMembership?: boolean;
@@ -1348,5 +1350,142 @@ describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
         expect(echoedByTeamReadonly.Success).toBe(true);
         expect(echoedByTeamReadonly.Payload.taskSignOffs).toEqual(baseline.taskSignOffs);
         expect(JSON.stringify(tables[USER_SETTINGS_ENTITY])).toBe(teamSettingBefore);
+    });
+
+    it('requires an active seat for Administer Spaces callers and honors organization boundaries on parent spaces', async () => {
+        const ORG_MERIDIAN = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const ORG_NORTHSTAR = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const ROLE_UI_ID = 'bbbbbbbb-0000-4000-8000-000000000001';
+        const ROLE_DEV_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+        const ROOT_AUTH_ID = '1AB4325C-EBD6-44D3-BA0D-2916DCD3320E';
+        const ADMIN_AUTH_ID = 'F22C7B81-D6F8-4439-A4EB-F4C88FC1C9F1';
+        const ACCESS_EVERY_SPACE_AUTH_ID = 'DCC5261D-7200-47DC-B19B-E51D42D20A4D';
+
+        const { provider, tables } = createHarness();
+        const targetSpace = tables['MJ_BizApps_Collaboration: Spaces'].find((s) => s.ID === SPACE_ID)!;
+        targetSpace.OrganizationID = ORG_MERIDIAN;
+
+        const northstarParentId = '44444444-4444-4444-8444-444444444471';
+        const meridianChildId = '44444444-4444-4444-8444-444444444472';
+        tables['MJ_BizApps_Collaboration: Spaces'].push(
+            {
+                ID: northstarParentId,
+                ParentID: null,
+                OrganizationID: ORG_NORTHSTAR,
+                OwnerID: OUTSIDER_ID,
+                InheritsMembership: false,
+                Configuration: JSON.stringify({}),
+                PriorityLevel: 'Normal',
+            },
+            {
+                ID: meridianChildId,
+                ParentID: northstarParentId,
+                OrganizationID: ORG_MERIDIAN,
+                OwnerID: STAFF_ID,
+                InheritsMembership: true,
+                Configuration: JSON.stringify({}),
+                PriorityLevel: 'Normal',
+            },
+        );
+        tables['MJ_BizApps_Collaboration: Space Members'].push({
+            ID: '99999999-9999-4999-8999-999999999971',
+            SpaceID: northstarParentId,
+            UserID: OUTSIDER_ID,
+            SpaceRoleTypeID: ROLE_STAFF_ID,
+            Band: 'Team',
+            Status: 'Active',
+        });
+
+        const rootAuth = new AuthorizationInfo();
+        rootAuth.ID = ROOT_AUTH_ID;
+        rootAuth.Name = 'Collaboration';
+        rootAuth.ParentID = '';
+        rootAuth.IsActive = true;
+        Object.defineProperty(rootAuth, 'UserCanExecute', { value: () => false });
+
+        const adminAuth = new AuthorizationInfo();
+        adminAuth.ID = ADMIN_AUTH_ID;
+        adminAuth.Name = 'Administer Spaces';
+        adminAuth.ParentID = ROOT_AUTH_ID;
+        adminAuth.IsActive = true;
+        Object.defineProperty(adminAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_UI_ID.toLowerCase()),
+        });
+
+        const accessEverySpaceAuth = new AuthorizationInfo();
+        accessEverySpaceAuth.ID = ACCESS_EVERY_SPACE_AUTH_ID;
+        accessEverySpaceAuth.Name = 'Access Every Space';
+        accessEverySpaceAuth.ParentID = ROOT_AUTH_ID;
+        accessEverySpaceAuth.IsActive = true;
+        Object.defineProperty(accessEverySpaceAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_DEV_ID.toLowerCase()),
+        });
+
+        Object.defineProperty(provider, 'Authorizations', {
+            value: [rootAuth, adminAuth, accessEverySpaceAuth],
+            configurable: true,
+        });
+
+        const owner = makeUser(STAFF_ID);
+        await runSaveSpacePriorityOrKpi(provider, owner, {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-metric',
+            Metric: {
+                id: 'kpi-team-secret',
+                title: 'Internal Margin',
+                group: 'Finance',
+                current: 42,
+                target: 45,
+                prefix: '',
+                suffix: '%',
+                band: 'Team',
+                updatedAtIso: '2026-12-16T10:00:00.000Z',
+            },
+        });
+
+        const unseatedUiUser = makeUser(OUTSIDER_ID);
+        unseatedUiUser.UserRoles = [{ RoleID: ROLE_UI_ID, Role: 'UI' }] as UserInfo['UserRoles'];
+
+        // 1. Reading Team KPIs without a seat is refused
+        await expect(
+            runGetSpacePrioritiesAndKpis(provider, unseatedUiUser, { SpaceID: SPACE_ID }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 2. Overwriting a Team KPI without a seat is refused and leaves the stored value intact
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, unseatedUiUser, {
+                SpaceID: SPACE_ID,
+                Action: 'upsert-metric',
+                Metric: {
+                    id: 'kpi-team-secret',
+                    title: 'Internal Margin',
+                    group: 'Finance',
+                    current: 0,
+                    target: 45,
+                    prefix: '',
+                    suffix: '%',
+                    band: 'Team',
+                    updatedAtIso: '2026-12-16T10:05:00.000Z',
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        const ownerRead = await runGetSpacePrioritiesAndKpis(provider, owner, { SpaceID: SPACE_ID });
+        expect(ownerRead.Payload.metrics.find((m) => m.id === 'kpi-team-secret')?.current).toBe(42);
+
+        // 3. Parent seat in Northstar does NOT grant reach into an inheriting child in Meridian
+        await expect(
+            runGetSpacePrioritiesAndKpis(provider, unseatedUiUser, { SpaceID: meridianChildId }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 4. Unseated caller holding Access Every Space can read Team KPIs
+        const unseatedDevUser = makeUser('11111111-1111-4111-8111-111111111198');
+        unseatedDevUser.UserRoles = [{ RoleID: ROLE_DEV_ID, Role: 'Developer' }] as UserInfo['UserRoles'];
+        const devRead = await runGetSpacePrioritiesAndKpis(provider, unseatedDevUser, { SpaceID: SPACE_ID });
+        expect(devRead.Success).toBe(true);
+        expect(devRead.CanSeeTeamBand).toBe(true);
+        expect(devRead.Payload.metrics.find((m) => m.id === 'kpi-team-secret')?.current).toBe(42);
     });
 });

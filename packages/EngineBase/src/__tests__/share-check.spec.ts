@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+    AuthorizationInfo,
     BaseRemotableOperation,
     type EntityInfo,
     type IMetadataProvider,
@@ -32,6 +33,7 @@ import {
     runSetActiveArtifactVersionForAI,
     runUnshareSpaceItem,
     runUpdateSpaceDoc,
+    resolveCollaborationSpaceAccess,
     SCAN_SHARE_CHECK_OPERATION_KEY,
     ScanSpaceItemForShareCheckOperation,
     SET_ACTIVE_AI_VERSION_OPERATION_KEY,
@@ -47,6 +49,7 @@ interface MockRow {
     ID: string;
     SpaceID?: string;
     ParentID?: string | null;
+    OrganizationID?: string | null;
     OwnerID?: string;
     InheritsMembership?: boolean;
     StatusID?: string | null;
@@ -1479,5 +1482,145 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
         const itemAfter = tables['MJ_BizApps_Collaboration: Space Items'].find((r) => r['ID'] === fileItemId);
         expect(itemAfter?.['ArtifactVersionID']).toBe(fileVer1Id);
+    });
+
+    it('requires an active seat for Administer Spaces callers and stops inheritance across OrganizationID boundaries', async () => {
+        const ORG_MERIDIAN = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const ORG_NORTHSTAR = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const ROLE_UI_ID = 'bbbbbbbb-0000-4000-8000-000000000001';
+        const ROLE_DEV_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+        const ROOT_AUTH_ID = '1AB4325C-EBD6-44D3-BA0D-2916DCD3320E';
+        const ADMIN_AUTH_ID = 'F22C7B81-D6F8-4439-A4EB-F4C88FC1C9F1';
+        const ACCESS_EVERY_SPACE_AUTH_ID = 'DCC5261D-7200-47DC-B19B-E51D42D20A4D';
+
+        const { provider, tables } = createHarness();
+        const rootSpace = tables['MJ_BizApps_Collaboration: Spaces'].find((s) => s.ID === SPACE_ID)!;
+        rootSpace.OrganizationID = ORG_MERIDIAN;
+
+        const crossOrgParentId = '44444444-4444-4444-8444-444444444420';
+        const crossOrgChildId = '44444444-4444-4444-8444-444444444421';
+        const noOrgSpaceId = '44444444-4444-4444-8444-444444444422';
+        tables['MJ_BizApps_Collaboration: Spaces'].push(
+            {
+                ID: crossOrgParentId,
+                ParentID: null,
+                OrganizationID: ORG_NORTHSTAR,
+                OwnerID: OUTSIDER_ID,
+                InheritsMembership: false,
+                StatusID: null,
+                ClosedAt: null,
+            },
+            {
+                ID: crossOrgChildId,
+                ParentID: crossOrgParentId,
+                OrganizationID: ORG_MERIDIAN,
+                OwnerID: PROMOTER_ID,
+                InheritsMembership: true,
+                StatusID: null,
+                ClosedAt: null,
+            },
+            {
+                ID: noOrgSpaceId,
+                ParentID: null,
+                OrganizationID: null,
+                OwnerID: PROMOTER_ID,
+                InheritsMembership: false,
+                StatusID: null,
+                ClosedAt: null,
+            },
+        );
+        tables['MJ_BizApps_Collaboration: Space Members'].push({
+            ID: '99999999-9999-4999-8999-999999999920',
+            SpaceID: crossOrgParentId,
+            UserID: OUTSIDER_ID,
+            SpaceRoleTypeID: ROLE_PROMOTER_ID,
+            Band: 'Team',
+            Status: 'Active',
+        });
+
+        const rootAuth = new AuthorizationInfo();
+        rootAuth.ID = ROOT_AUTH_ID;
+        rootAuth.Name = 'Collaboration';
+        rootAuth.ParentID = '';
+        rootAuth.IsActive = true;
+        Object.defineProperty(rootAuth, 'UserCanExecute', { value: () => false });
+
+        const adminAuth = new AuthorizationInfo();
+        adminAuth.ID = ADMIN_AUTH_ID;
+        adminAuth.Name = 'Administer Spaces';
+        adminAuth.ParentID = ROOT_AUTH_ID;
+        adminAuth.IsActive = true;
+        Object.defineProperty(adminAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_UI_ID.toLowerCase()),
+        });
+
+        const accessEverySpaceAuth = new AuthorizationInfo();
+        accessEverySpaceAuth.ID = ACCESS_EVERY_SPACE_AUTH_ID;
+        accessEverySpaceAuth.Name = 'Access Every Space';
+        accessEverySpaceAuth.ParentID = ROOT_AUTH_ID;
+        accessEverySpaceAuth.IsActive = true;
+        Object.defineProperty(accessEverySpaceAuth, 'UserCanExecute', {
+            value: (u: UserInfo) =>
+                (u.UserRoles ?? []).some((ur) => ur.RoleID?.toLowerCase() === ROLE_DEV_ID.toLowerCase()),
+        });
+
+        Object.defineProperty(provider, 'Authorizations', {
+            value: [rootAuth, adminAuth, accessEverySpaceAuth],
+            configurable: true,
+        });
+
+        const unseatedUiUser = makeUser(OUTSIDER_ID);
+        unseatedUiUser.UserRoles = [{ RoleID: ROLE_UI_ID, Role: 'UI' }] as UserInfo['UserRoles'];
+        const unseatedDevUser = makeUser('11111111-1111-4111-8111-111111111189');
+        unseatedDevUser.UserRoles = [{ RoleID: ROLE_DEV_ID, Role: 'Developer' }] as UserInfo['UserRoles'];
+        const systemUser = makeUser(PROMOTER_ID);
+
+        // 1. Unseated caller holding Administer Spaces gets zero reach on org-scoped and org-less spaces
+        for (const targetSpace of [SPACE_ID, noOrgSpaceId]) {
+            const access = await resolveCollaborationSpaceAccess(provider, systemUser, unseatedUiUser, targetSpace, 'mssql');
+            expect(access.hasReach).toBe(false);
+            expect(access.canSeeTeamBand).toBe(false);
+            expect(access.canPromoteBand).toBe(false);
+            expect(access.canContribute).toBe(false);
+            expect(access.isAdmin).toBe(false);
+        }
+
+        // 2. Share Check on a Team document requires an active seat
+        await expect(
+            runScanSpaceItemForShareCheck(provider, unseatedUiUser, {
+                SpaceItemID: SPACE_ITEM_ID,
+                SpaceID: SPACE_ID,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 3. Doc creation on an unseated space requires an active seat
+        await expect(
+            runCreateSpaceDoc(provider, unseatedUiUser, {
+                SpaceID: SPACE_ID,
+                Title: 'Unauthorized Draft',
+                Content: 'Should not save',
+                Band: 'Team',
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 4. Parent traversal stops when OrganizationID differs between child (Meridian) and parent (Northstar)
+        const crossOrgAccess = await resolveCollaborationSpaceAccess(
+            provider,
+            systemUser,
+            unseatedUiUser,
+            crossOrgChildId,
+            'mssql',
+        );
+        expect(crossOrgAccess.hasReach).toBe(false);
+        expect(crossOrgAccess.chainSpaceIds).toEqual([crossOrgChildId]);
+
+        // 5. Unseated caller holding Access Every Space receives full space reach
+        const devAccess = await resolveCollaborationSpaceAccess(provider, systemUser, unseatedDevUser, SPACE_ID, 'mssql');
+        expect(devAccess.hasReach).toBe(true);
+        expect(devAccess.canSeeTeamBand).toBe(true);
+        expect(devAccess.canPromoteBand).toBe(true);
+        expect(devAccess.canContribute).toBe(true);
+        expect(devAccess.isAdmin).toBe(true);
     });
 });
