@@ -1757,9 +1757,94 @@ describe('SpaceItemEntityServer file-version retention (B3) and SetActiveArtifac
                 SpaceItemEntityServer.prototype.ValidateAsync.call(makeSwitchItem(VER_1_ID, FILE_V1_ID)),
             );
             assert.equal(directCrud.Success, false);
+
+            // 5. Same-FileID version switch (recordIdDirty === false, ArtifactVersionID dirty) also passes for non-uploader
+            const sameFileItem = makeSwitchItem(VER_1_ID, FILE_V1_ID);
+            Object.defineProperty(sameFileItem, 'Fields', {
+                value: [
+                    { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                    { Name: 'EntityID', Dirty: false, Value: FILES_ENTITY_ID, OldValue: FILES_ENTITY_ID },
+                    { Name: 'RecordID', Dirty: false, Value: `ID|${FILE_V1_ID}`, OldValue: `ID|${FILE_V1_ID}` },
+                    { Name: 'ArtifactVersionID', Dirty: true, Value: VER_1_ID, OldValue: VER_2_ID },
+                    { Name: 'Band', Dirty: false, Value: 'Shared', OldValue: 'Shared' },
+                ],
+                writable: true,
+            });
+            const sameFileSwitch = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.SetActiveArtifactVersionForAI',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: CALLER_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(sameFileItem),
+            );
+            assert.equal(sameFileSwitch.Success, true, sameFileSwitch.Errors.map((e) => e.Message).join('; '));
         } finally {
             baseProto.ValidateAsync = origValidateAsync;
             if (usersDesc) Object.defineProperty(UserCache, 'Users', usersDesc);
+        }
+    });
+
+    it('preserves stored file on Delete() when another SpaceItem holds RecordID with different UUID casing (PostgreSQL case-sensitive TEXT parity)', async () => {
+        const OTHER_ITEM_ID = '77777777-7777-4777-8777-777777777702';
+        const { provider, deletedEntities } = createVersionedFileHarness({ itemStillExists: false });
+        const origRunViews = (provider as unknown as IRunViewProvider).RunViews.bind(provider);
+        // Simulate case-sensitive PostgreSQL TEXT comparison where another SpaceItem holds UPPERCASE RecordID
+        // while MJ: Artifact Versions returned lowercase FileID / ArtifactID.
+        const siblingUpperRecordId = `ID|${FILE_V1_ID.toUpperCase()}`;
+        (provider as unknown as IRunViewProvider).RunViews = (async (list: Array<{ EntityName: string; ExtraFilter?: string }>) => {
+            const baseResults = await origRunViews(list);
+            return list.map((q, idx) => {
+                if (q.EntityName === 'MJ_BizApps_Collaboration: Space Items' && q.ExtraFilter && q.ExtraFilter.includes('RecordID')) {
+                    const exactMatch = q.ExtraFilter.includes(`'${siblingUpperRecordId}'`);
+                    return {
+                        Success: true,
+                        Results: exactMatch ? [{ ID: OTHER_ITEM_ID }] : [],
+                        RowCount: exactMatch ? 1 : 0,
+                        TotalRowCount: exactMatch ? 1 : 0,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                return baseResults[idx];
+            });
+        }) as IRunViewProvider['RunViews'];
+
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Contributor',
+            Email: 'contrib@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ID: { value: ITEM_ID, writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            IsSaved: { value: true, writable: true },
+            TransactionGroup: { value: undefined, writable: true },
+            EntityID: { value: FILES_ENTITY_ID, writable: true },
+            RecordID: { value: `ID|${FILE_V2_ID}`, writable: true },
+            ArtifactVersionID: { value: VER_2_ID, writable: true },
+            ProviderToUse: { value: provider, writable: true },
+            ContextCurrentUser: { value: caller, writable: true },
+            CheckPermissions: { value: () => true, writable: true },
+            _resultHistory: { value: [], writable: true },
+        });
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origDelete = baseProto.Delete;
+        baseProto.Delete = async () => true;
+        try {
+            const deleted = await SpaceItemEntityServer.prototype.Delete.call(item);
+            assert.equal(deleted, true);
+            const deletedFileIds = deletedEntities.filter((e) => e.entity === 'MJ: Files').map((e) => e.id.toLowerCase());
+            assert.equal(deletedFileIds.includes(FILE_V1_ID.toLowerCase()), false, 'Must NOT delete v1 file still referenced by another SpaceItem with uppercase RecordID');
+            assert.equal(deletedFileIds.includes(FILE_V2_ID.toLowerCase()), true, 'Unreferenced v2 file is still cleaned up');
+        } finally {
+            baseProto.Delete = origDelete;
         }
     });
 });

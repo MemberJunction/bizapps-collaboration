@@ -1634,8 +1634,7 @@ export async function runSaveSpacePriorityOrKpi(
                 !canWriteTeam &&
                 (incomingTeamPayload.metrics.length > 0 ||
                     incomingTeamPayload.priorities.length > 0 ||
-                    (incomingTeamPayload.subTeams?.length ?? 0) > 0 ||
-                    (incomingTeamPayload.taskSignOffs?.length ?? 0) > 0)
+                    (incomingTeamPayload.subTeams?.length ?? 0) > 0)
             ) {
                 throw new RemoteOperationError('FORBIDDEN', 'Shared-band callers cannot write Team-band priorities or KPIs.');
             }

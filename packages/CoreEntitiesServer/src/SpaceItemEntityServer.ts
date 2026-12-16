@@ -135,19 +135,20 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         if (isFile) {
             const entityIdDirty = this.Fields.some((f) => f.Dirty && f.Name === 'EntityID');
             const recordIdDirty = this.Fields.some((f) => f.Dirty && f.Name === 'RecordID');
+            const versionIdDirty = this.Fields.some((f) => f.Dirty && f.Name === 'ArtifactVersionID');
             const isNewFilePointer = !this.IsSaved || entityIdDirty || recordIdDirty;
-            if (isNewFilePointer && !vouchedItems.has(this)) {
-                isVerifiedVersionSwitch =
-                    this.IsSaved &&
-                    !entityIdDirty &&
-                    recordIdDirty &&
-                    activeDocOpFrame?.operationKey === 'Collaboration.SetActiveArtifactVersionForAI' &&
-                    (await isVerifiedActiveVersionFileSwitch(this));
-                if (!isVerifiedVersionSwitch) {
-                    const isExternal = await isExternalUrlFile(this, effectiveActorUser);
-                    if (!isExternal) {
-                        return fail(result, 'Item change refused: file items must be created through space upload.');
-                    }
+            if (
+                this.IsSaved &&
+                !entityIdDirty &&
+                (recordIdDirty || versionIdDirty) &&
+                activeDocOpFrame?.operationKey === 'Collaboration.SetActiveArtifactVersionForAI'
+            ) {
+                isVerifiedVersionSwitch = await isVerifiedActiveVersionFileSwitch(this);
+            }
+            if (isNewFilePointer && !vouchedItems.has(this) && !isVerifiedVersionSwitch) {
+                const isExternal = await isExternalUrlFile(this, effectiveActorUser);
+                if (!isExternal) {
+                    return fail(result, 'Item change refused: file items must be created through space upload.');
                 }
             }
         }
@@ -704,6 +705,28 @@ async function cleanupStoredFilesForDeletedItem(
     }
 }
 
+function recordIdInFilter(uuids: ReadonlyArray<string>): string {
+    const candidates = Array.from(
+        new Set(
+            uuids.flatMap((id) => {
+                const upper = id.toUpperCase();
+                const lower = id.toLowerCase();
+                return [
+                    `ID|${id}`,
+                    `ID|${upper}`,
+                    `ID|${lower}`,
+                    `id|${upper}`,
+                    `id|${lower}`,
+                    id,
+                    upper,
+                    lower,
+                ];
+            }),
+        ),
+    ).map((v) => `'${EscapeSQLString(v)}'`);
+    return `RecordID IN (${candidates.join(', ')})`;
+}
+
 async function cleanupStoredFileIfUnreferenced(
     provider: IMetadataProvider,
     contextEntity: BaseEntity,
@@ -719,7 +742,7 @@ async function cleanupStoredFileIfUnreferenced(
         const escapedFileId = EscapeSQLString(fileId);
         const escapedFilesEntityId = EscapeSQLString(filesEntityId);
         const escapedCurrentItemId = EscapeSQLString(currentItemId);
-        const recIdFilter = `(RecordID = 'ID|${escapedFileId}' OR RecordID = '${escapedFileId}')`;
+        const recIdFilter = recordIdInFilter([fileId]);
         const [otherItemsRes, fileVersionsRes] = await rvw.RunViews([
             {
                 EntityName: ENTITY,
@@ -785,12 +808,9 @@ async function cleanupStoredFileIfUnreferenced(
                     MaxRows: 1,
                 });
             }
-            const artRecCandidates = artifactIds
-                .flatMap((id) => [`'ID|${EscapeSQLString(id)}'`, `'${EscapeSQLString(id)}'`])
-                .join(', ');
             refChecks.push({
                 EntityName: ENTITY,
-                ExtraFilter: `RecordID IN (${artRecCandidates})${excludeClause}`,
+                ExtraFilter: `${recordIdInFilter(artifactIds)}${excludeClause}`,
                 Fields: ['ID'],
                 ResultType: 'simple',
                 MaxRows: 1,

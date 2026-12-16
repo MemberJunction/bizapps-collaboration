@@ -1261,5 +1261,62 @@ describe('uploadNewVersionForExistingItem real SpaceItemEntityServer.Save() + cl
             }
         });
     }
+
+    it('uses neutral fallback metadata (not v2 filename/MIME) when forked v1 MJ: Files row has null Name/ContentType, and fails closed when MJ: Files lookup errors', async () => {
+        const h = realSaveHarness({ mode: 'null-artifact-version' });
+        const origRunView = (h.provider as unknown as { RunView: (p: { EntityName: string; ExtraFilter?: string }) => Promise<unknown> }).RunView.bind(h.provider);
+        let failFilesLookup = false;
+        (h.provider as unknown as { RunView: (p: { EntityName: string; ExtraFilter?: string }) => Promise<unknown> }).RunView = async (p) => {
+            if (p.EntityName === 'MJ: Files') {
+                if (failFilesLookup) {
+                    return { Success: false, ErrorMessage: 'Simulated files lookup outage', Results: [] };
+                }
+                return { Success: true, Results: [{ ID: h.oldFileId, Name: null, ContentType: null }] };
+            }
+            return origRunView(p);
+        };
+        try {
+            // 1. Lookup failure fails closed and rolls back created Artifact/stored file
+            failFilesLookup = true;
+            const failed = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: h.provider,
+                store: h.store,
+                spaceId: h.spaceId,
+                folder: null,
+                fileName: 'summary-v2.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: h.itemId,
+                gate: async () => ({ ok: true, band: 'Shared' }),
+            });
+            assert.equal(failed.ok, false);
+            assert.match(failed.message, /Simulated files lookup outage/i);
+            assert.equal(h.artifacts.length, 0, 'Forked Artifact must be cleaned up on prior-file lookup failure');
+
+            // 2. Null Name/ContentType falls back to neutral metadata, not v2's filename/MIME type
+            failFilesLookup = false;
+            const ok = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: h.provider,
+                store: h.store,
+                spaceId: h.spaceId,
+                folder: null,
+                fileName: 'summary-v2.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: h.itemId,
+                gate: async () => ({ ok: true, band: 'Shared' }),
+            });
+            assert.equal(ok.ok, true, ok.ok ? '' : ok.message);
+            const v1 = h.versions.find((v) => v['VersionNumber'] === 1);
+            assert.equal(v1?.['FileName'], 'Previous version');
+            assert.equal(v1?.['MimeType'], 'application/octet-stream');
+        } finally {
+            h.restore();
+        }
+    });
 });
 

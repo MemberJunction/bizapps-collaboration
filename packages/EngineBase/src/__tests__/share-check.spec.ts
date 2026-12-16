@@ -77,6 +77,7 @@ interface MockRow {
     Visibility?: string;
     ContentMode?: string | null;
     Content?: string | null;
+    FileID?: string | null;
     Description?: string | null;
     DelegateEntityID?: string | null;
     DelegateRecordID?: string | null;
@@ -1416,5 +1417,67 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
             }),
         ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
         expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === errDraft.SpaceItemID)).toBe(true);
+    });
+
+    it('rejects SetActiveArtifactVersionForAI when a file-backed SpaceItem targets an ArtifactVersion with null FileID', async () => {
+        const { tables, provider } = createHarness();
+        const promoter = makeUser(PROMOTER_ID);
+        const filesEntityId = '33333333-3333-4333-8333-333333333304';
+        const origEntityByName = provider.EntityByName.bind(provider);
+        provider.EntityByName = ((name: string) => {
+            if (name === 'MJ: Files') return { ID: filesEntityId, Name: 'MJ: Files' } as EntityInfo;
+            return origEntityByName(name);
+        }) as IMetadataProvider['EntityByName'];
+        const fileItemId = '66666666-6666-4666-8666-666666666688';
+        const fileArtId = '55555555-5555-4555-8555-555555555588';
+        const fileVer1Id = '44444444-4444-4444-8444-444444444481';
+        const nullFileVer2Id = '44444444-4444-4444-8444-444444444482';
+        const fileId = '33333333-3333-4333-8333-333333333388';
+
+        tables['MJ: Artifacts'].push({
+            ID: fileArtId,
+            Name: 'File Artifact',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: PROMOTER_ID,
+            DelegateEntityID: SPACE_ITEMS_ENTITY_ID,
+            DelegateRecordID: fileItemId,
+        });
+        tables['MJ: Artifact Versions'].push(
+            {
+                ID: fileVer1Id,
+                ArtifactID: fileArtId,
+                VersionNumber: 1,
+                Name: 'v1.pdf',
+                ContentMode: 'File',
+                FileID: fileId,
+                UserID: PROMOTER_ID,
+            },
+            {
+                ID: nullFileVer2Id,
+                ArtifactID: fileArtId,
+                VersionNumber: 2,
+                Name: 'text-only',
+                ContentMode: 'Text',
+                FileID: null,
+                UserID: PROMOTER_ID,
+            },
+        );
+        tables['MJ_BizApps_Collaboration: Space Items'].push({
+            ID: fileItemId,
+            SpaceID: SPACE_ID,
+            EntityID: filesEntityId,
+            RecordID: `ID|${fileId}`,
+            ArtifactVersionID: fileVer1Id,
+            Band: 'Team',
+        });
+
+        await expect(
+            runSetActiveArtifactVersionForAI(provider, promoter, {
+                SpaceItemID: fileItemId,
+                ArtifactVersionID: nullFileVer2Id,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+        const itemAfter = tables['MJ_BizApps_Collaboration: Space Items'].find((r) => r['ID'] === fileItemId);
+        expect(itemAfter?.['ArtifactVersionID']).toBe(fileVer1Id);
     });
 });

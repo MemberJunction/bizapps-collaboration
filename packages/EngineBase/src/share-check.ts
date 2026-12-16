@@ -1708,6 +1708,13 @@ export async function runSetActiveArtifactVersionForAI(
         }
     }
 
+    if (isFileBackedItem && !versionRow.FileID) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            'Target artifact version does not reference a stored file.',
+        );
+    }
+
     await ServerOperationScopeManager.Instance.RunWithAuthority(
         {
             operationKey: SET_ACTIVE_AI_VERSION_OPERATION_KEY,

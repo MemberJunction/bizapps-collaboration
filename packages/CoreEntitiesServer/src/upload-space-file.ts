@@ -556,7 +556,10 @@ async function uploadNewVersionForExistingItem(
                         ResultType: 'simple',
                         MaxRows: 1,
                     }, request.storageUser);
-                    const prevFile = prevFileRes?.Success ? prevFileRes.Results?.[0] : undefined;
+                    if (!prevFileRes?.Success) {
+                        throw new Error(prevFileRes?.ErrorMessage || 'Could not inspect the previous file record.');
+                    }
+                    const prevFile = prevFileRes.Results?.[0];
                     if (!priorFileName && prevFile?.Name?.trim()) priorFileName = prevFile.Name.trim();
                     if (!priorName && prevFile?.Name?.trim()) priorName = prevFile.Name.trim();
                     if (!priorMimeType && prevFile?.ContentType?.trim()) priorMimeType = prevFile.ContentType.trim();
@@ -566,11 +569,11 @@ async function uploadNewVersionForExistingItem(
                 priorVersion.NewRecord();
                 priorVersion.ArtifactID = artifactId;
                 priorVersion.VersionNumber = 1;
-                priorVersion.Name = priorName || fileName;
+                priorVersion.Name = priorName || 'Previous version';
                 priorVersion.ContentMode = 'File';
                 priorVersion.FileID = previousFileId;
-                priorVersion.FileName = priorFileName || fileName;
-                priorVersion.MimeType = priorMimeType || storedContentType(request.mimeType);
+                priorVersion.FileName = priorFileName || 'Previous version';
+                priorVersion.MimeType = priorMimeType || 'application/octet-stream';
                 if (priorSize !== null) {
                     priorVersion.ContentSizeBytes = priorSize;
                 }
