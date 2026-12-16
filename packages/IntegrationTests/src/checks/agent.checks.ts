@@ -2426,12 +2426,13 @@ const checks: NamedCheck[] = [
                 Assert(genTurn.ok === true, `General turn succeeded: ${genTurn.ok ? '' : genTurn.message}`);
                 if (genTurn.ok) {
                     createdDetailIds.push(...genTurn.replyDetailIds);
-                    const genReplies = await FindRows<{ Message: string }>(
+                    const genReplies = await FindRows<{ ID: string; Message: string }>(
                         ctx,
                         CONVERSATION_DETAIL_ENTITY,
                         `ID = '${genTurn.replyDetailIds[0]}'`,
-                        ['Message'],
+                        ['ID', 'Message'],
                         bea,
+                        { BypassCache: true },
                     );
                     const genReplyText = genReplies[0]?.Message ?? '';
                     Assert(
@@ -2463,12 +2464,13 @@ const checks: NamedCheck[] = [
                 Assert(privTurn.ok === true, `Private turn succeeded: ${privTurn.ok ? '' : privTurn.message}`);
                 if (privTurn.ok) {
                     createdDetailIds.push(...privTurn.replyDetailIds);
-                    const privReplies = await FindRows<{ Message: string }>(
+                    const privReplies = await FindRows<{ ID: string; Message: string }>(
                         ctx,
                         CONVERSATION_DETAIL_ENTITY,
                         `ID = '${privTurn.replyDetailIds[0]}'`,
-                        ['Message'],
+                        ['ID', 'Message'],
                         ada,
+                        { BypassCache: true },
                     );
                     const privReplyText = privReplies[0]?.Message ?? '';
                     Assert(

@@ -22,8 +22,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -92,8 +90,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -105,7 +101,7 @@ jobs:
         if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/MJ
-          ref: 3706d7eb22f21a7e6eecee2358d250e01f385d31
+          ref: 62992f3c066b89768bd97a42b083af90e040de51
           path: .ci/MJ
           # MJ's prompt templates @include files under these generated-for-prompt folders, so the push needs them too.
           sparse-checkout: |
@@ -117,7 +113,7 @@ jobs:
         if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-common
-          ref: 5f1d764a153a17cb8f9bf48fed45cce06da39157
+          ref: 8499832642b1e4fc434a95128c3804a8b01a7944
           path: .ci/bizapps-common
           sparse-checkout: |
             migrations
@@ -126,7 +122,7 @@ jobs:
         if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-tasks
-          ref: 1b3bedb237e852e4f91ceb12d4256103e88c1286
+          ref: 91966fa12f3d9ccb591ac1e0927a61516f20edea
           path: .ci/bizapps-tasks
           sparse-checkout: |
             migrations
@@ -242,7 +238,7 @@ jobs:
   database-client:
     name: Build the database from empty and run the client harness (integration-client.mjs)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     if: (github.event_name == 'pull_request' && github.base_ref == 'next') || github.ref == 'refs/heads/next'
     permissions:
       contents: read
@@ -272,14 +268,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - name: Install joined workspace (MJ next + sibling apps)
         uses: ./.github/actions/ci-install
+        env:
+          # Pin MJ to v6.3.0-edge.4 and bizapps-tasks to v7.0.0 while 6.3 releases directly from next
+          # (avoids unrelated next HEAD drift between MJ and sibling apps).
+          MJ_NEXT_REF: 62992f3c066b89768bd97a42b083af90e040de51
+          MJ_SIBLING_REFS: '{"bizapps-tasks":"v7.0.0"}'
         with:
           mode: next
       - name: Build Collaboration, sibling server dependencies, and MJAPI
@@ -288,7 +287,7 @@ jobs:
           (cd .. && \
             node MJ/packages/MJAPI/scripts/ensure-manifest.mjs && \
             pnpm --filter @mj-biz-apps/common-actions --filter @mj-biz-apps/common-activity-sync --filter @mj-biz-apps/common-core-entities-server --filter @mj-biz-apps/tasks-core --filter @mj-biz-apps/tasks-entities-server --filter @mj-biz-apps/tasks-actions run build && \
-            pnpm --filter @mj-biz-apps/common-server --filter @mj-biz-apps/tasks-server --filter mj_api run build)
+            pnpm --filter @mj-biz-apps/common-server --filter @mj-biz-apps/tasks-server --filter mj_api... run build)
       - name: Wait for SQL Server and create the database
         run: |
           node --input-type=module -e "

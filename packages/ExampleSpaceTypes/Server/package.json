@@ -13,28 +13,28 @@
     "test": "tsc -p tsconfig.test.json && vitest run"
   },
   "dependencies": {
-    "@memberjunction/actions": "^6.3.0-edge.1",
-    "@memberjunction/actions-base": "^6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-example-space-types-entities": "6.3.0-edge.1",
+    "@memberjunction/actions": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/actions-base": ">=6.3.0-edge.4 <6.4.0",
+    "@mj-biz-apps/collaboration-example-space-types-entities": "workspace:*",
     "class-validator": "^0.14.3"
   },
   "peerDependencies": {
-    "@memberjunction/actions": "^6.3.0-edge.1",
-    "@memberjunction/actions-base": "^6.3.0-edge.1",
-    "@memberjunction/core": "^6.3.0-edge.1",
-    "@memberjunction/global": "^6.3.0-edge.1",
-    "@memberjunction/server": "^6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-core": "^6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-core-entities-server": "^6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-entities": "^6.3.0-edge.1"
+    "@memberjunction/actions": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/actions-base": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/core": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/server": ">=6.3.0-edge.4 <6.4.0",
+    "@mj-biz-apps/collaboration-core": ">=6.3.0-edge.1 <8.0.0",
+    "@mj-biz-apps/collaboration-core-entities-server": ">=6.3.0-edge.1 <8.0.0",
+    "@mj-biz-apps/collaboration-entities": ">=6.3.0-edge.1 <8.0.0"
   },
   "devDependencies": {
-    "@memberjunction/core": "6.3.0-edge.1",
-    "@memberjunction/global": "6.3.0-edge.1",
-    "@memberjunction/server": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-core": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-core-entities-server": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-entities": "6.3.0-edge.1",
+    "@memberjunction/core": "6.3.0-edge.4",
+    "@memberjunction/global": "6.3.0-edge.4",
+    "@memberjunction/server": "6.3.0-edge.4",
+    "@mj-biz-apps/collaboration-core": "workspace:*",
+    "@mj-biz-apps/collaboration-core-entities-server": "workspace:*",
+    "@mj-biz-apps/collaboration-entities": "workspace:*",
     "@types/node": "24.10.11",
     "typescript": "5.9.3",
     "vitest": "^4.0.18"

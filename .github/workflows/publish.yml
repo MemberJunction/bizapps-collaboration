@@ -1,6 +1,8 @@
 # Publishes a release line: the newest line through `main` (npm dist-tag `latest`), every older
-# line from its own `lts/X.Y` branch (dist-tag `lts-X.Y`). `next` never publishes. Which line is
-# which comes from release-lines.json on `next` (guides/RELEASE_LINES.md).
+# line from its own `lts/X.Y` branch (dist-tag `lts-X.Y`). `next` never publishes directly, though
+# as a documented exception the `main` line may set `branch: "next"` in `release-lines.json` so
+# `main` releases from `next` and back-merges into `next` (guides/RELEASE_LINES.md). Which line is
+# which comes from release-lines.json on `next`.
 #
 # This workflow does not compute or commit a version. `changeset version` runs earlier, in the
 # Version Packages PR (changeset-release/main -> main, or changeset-release/lts/X.Y -> lts/X.Y; see
@@ -340,7 +342,7 @@ jobs:
       # Red on failure for the same reason as the back-merge: npm already has the release, and a
       # stale changeset on `next` would be released a second time at the next cut.
       - name: Remove this release's changesets from next
-        if: steps.tag.outputs.released == 'true'
+        if: steps.tag.outputs.released == 'true' && needs.resolve.outputs.back_merge != 'next'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ steps.tag.outputs.version }}

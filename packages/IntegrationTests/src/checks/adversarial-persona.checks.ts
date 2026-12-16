@@ -59,7 +59,7 @@ import { FindRows, GetPersonaUser, SameID, View } from '../wire.js';
 import { getPersonaContext, type PersonaIntegrationCheckContext } from '../persona-provider.js';
 import { COLLABORATION_STORAGE_ACCOUNT_ID, ensureLocalStorageAccount } from '../world/local-storage-account.js';
 import { worldStorageRoot } from '../world/seed-files.js';
-import { cleanupConversation, cleanupStep, deleteRowAndConfirm, deleteWhere, registerChecks, runAllSteps } from './cleanup-helpers.js';
+import { cleanupConversation, cleanupStep, deleteMeetingRow, deleteRowAndConfirm, deleteWhere, registerChecks, runAllSteps, withTemporaryRecordAccessGrant } from './cleanup-helpers.js';
 import { makePdf, purgeTestSpaceItemPipelineRows, waitForSpaceItemPipeline } from './content-pipeline-fixtures.js';
 import { attachTestAgent, detachTestAgent } from './test-agent-attachment.js';
 
@@ -148,9 +148,11 @@ async function cleanupMeetingRows(ctx: IntegrationCheckContext, meetingId: strin
         await deleteWhere(ctx.Provider, ctx.User, ITEM_USE_ENTITY, `ItemID = '${item.ID}'`, 'AP meeting item use');
     }
     await deleteWhere(ctx.Provider, ctx.User, SPACE_ITEM_ENTITY, `RecordID IN ('${meetingId}', 'ID|${meetingId}')`, 'AP meeting item');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'AP meeting link');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'AP meeting attendees');
-    await deleteWhere(ctx.Provider, ctx.User, MEETING_ENTITY, `ID = '${meetingId}'`, 'AP meeting');
+    await withTemporaryRecordAccessGrant(ctx.Provider, ctx.User, MEETING_ENTITY, meetingId, async () => {
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_LINK_ENTITY, `MeetingID = '${meetingId}'`, 'AP meeting link');
+        await deleteWhere(ctx.Provider, ctx.User, MEETING_ATTENDEE_ENTITY, `MeetingID = '${meetingId}'`, 'AP meeting attendees');
+        await deleteMeetingRow(ctx.Provider, ctx.User, meetingId, 'AP meeting');
+    });
 }
 
 async function assertFieldAccessDeniedOrOmitted(
@@ -911,11 +913,11 @@ const checks: NamedCheck[] = [
                 Assert(turn.ok === true, `Authorized participant turn succeeds: ${turn.ok ? '' : turn.message}`);
                 if (!turn.ok) throw new Error(turn.message);
 
-                const [reply] = await FindRows<{ Message: string }>(
+                const [reply] = await FindRows<{ ID: string; Message: string }>(
                     asPersona(ctx, beaCtx),
                     CONVERSATION_DETAIL_ENTITY,
                     `ID = '${turn.replyDetailIds[0]}'`,
-                    ['Message'],
+                    ['ID', 'Message'],
                     beaCtx.User,
                     { BypassCache: true },
                 );
@@ -1414,6 +1416,7 @@ const checks: NamedCheck[] = [
                         ],
                     },
                     MaxRowsPerProbe: 10,
+                    TimeoutMs: 45_000,
                 },
                 dev,
                 ctx.Provider,

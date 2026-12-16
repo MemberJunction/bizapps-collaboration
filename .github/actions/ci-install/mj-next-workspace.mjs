@@ -169,15 +169,29 @@ function cloneSiblings() {
  * needs SIBLING_TOKEN, an org App token the caller mints; it is passed to git through an
  * environment-scoped header, never in the URL, so it cannot reach a log or an error message.
  */
+function resolveSiblingRef(repo) {
+  const raw = process.env.MJ_SIBLING_REFS?.trim();
+  if (!raw) return 'next';
+  try {
+    const map = JSON.parse(raw);
+    const ref = map?.[repo];
+    if (typeof ref === 'string' && ref.trim()) return ref.trim();
+  } catch {
+    // Ignore malformed override and fall back to next.
+  }
+  return 'next';
+}
+
 function cloneSibling(owner, repo, target) {
   const url = `https://github.com/${owner}/${repo}`;
+  const ref = resolveSiblingRef(repo);
   try {
-    return shallowCloneQuiet(url, 'next', target);
+    return shallowCloneQuiet(url, ref, target);
   } catch (error) {
     const token = process.env.SIBLING_TOKEN;
     if (!token) throw error;
     const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
-    return shallowCloneQuiet(url, 'next', target, {
+    return shallowCloneQuiet(url, ref, target, {
       GIT_CONFIG_COUNT: '1',
       GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
       GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
