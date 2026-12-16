@@ -1627,4 +1627,4 @@ INSERT INTO [${mjSchema}].[EntityIndex] ([ID], [EntityID], [Name], [IndexType], 
 INSERT INTO [${mjSchema}].[EntityIndexField] ([ID], [EntityIndexID], [EntityFieldID], [Expression], [Sequence], [Role], [SortDirection]) SELECT '4970bf74-d967-4e00-b217-29527796e34e', ei.[ID], '8E1A86E8-2712-4F34-8000-29E668914CD9', NULL, 1, 'Key', 'ASC' FROM [${mjSchema}].[EntityIndex] ei WHERE ei.[EntityID] = '75E3ED25-C46B-45C1-96F7-91578D88DBE2' AND ei.[Name] = 'IDX_AUTO_MJ_FKEY_SpaceChat_ParticipantUserID' AND ei.[Status] = 'Active' AND NOT EXISTS (SELECT 1 FROM [${mjSchema}].[EntityIndexField] existingField WHERE existingField.[EntityIndexID] = ei.[ID] AND existingField.[Sequence] = 1);
 
 /* SQL text to set default column width where needed */
-EXEC [${mjSchema}].[spSetDefaultColumnWidthWhereNeeded] @ExcludedSchemaNames='sys,staging,dbo,${mjSchema}', @EntityIDs='75E3ED25-C46B-45C1-96F7-91578D88DBE2', @IncludedSchemaNames='${flyway:defaultSchema}';
+EXEC [${mjSchema}].[spSetDefaultColumnWidthWhereNeeded] @ExcludedSchemaNames='sys,staging,dbo,${mjSchema}', @IncludedSchemaNames='${flyway:defaultSchema}';
