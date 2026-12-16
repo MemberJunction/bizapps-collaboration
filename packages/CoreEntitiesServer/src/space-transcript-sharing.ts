@@ -47,6 +47,8 @@ interface SpaceRow {
     InheritsMembership: boolean;
     OwnerID?: string | null;
     ClosedAt: string | null;
+    /** `Space.OrganizationID`, or null for none. A seat does not reach across a change of organization (`membershipReaches`). */
+    OrganizationID?: string | null;
 }
 
 interface MemberRow {
@@ -311,7 +313,7 @@ async function collectEntitledUsersForSpaceBand(
             {
                 EntityName: SPACES_ENTITY,
                 ExtraFilter: `ID = '${cursor}'`,
-                Fields: ['ID', 'ParentID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
+                Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'ClosedAt'],
                 MaxRows: 1,
                 ResultType: 'simple',
             },
@@ -339,6 +341,7 @@ async function collectEntitledUsersForSpaceBand(
             agentRetrieval: 'Included',
             allowParentAssignees: true,
             closedAt: row.ClosedAt ? String(row.ClosedAt) : null,
+            organizationId: row.OrganizationID ? parseUuid(row.OrganizationID) ?? row.OrganizationID : null,
         });
         chainIds.push(normalizedId);
         cursor = row.InheritsMembership ? parentId : null;

@@ -24,6 +24,7 @@ import {
 } from '@mj-biz-apps/collaboration-ng-widgets';
 import { CollaborationSectionResource } from '../lib/collaboration-section.component.ts';
 import type { PromotedNoteDocumentResult } from '../lib/logic/note-to-document.ts';
+import { LatestOnly } from '../lib/logic/latest-only.ts';
 
 beforeAll(() => {
     const testBed = getTestBed();
@@ -607,6 +608,7 @@ describe('Angular SpaceNotes "Turn into document" native MJ: Artifacts wiring', 
             selectSpaceInternal: (spaceId: string) => Promise<void>;
             selectSpaceBody: (spaceId: string, requestId: number, quiet: boolean) => Promise<void>;
             applyQueryParams: (params: Record<string, string>) => Promise<void>;
+            deepLinkReads: LatestOnly;
         }
 
         const emptyRunViewResult = <T>(): RunViewResult<T> => ({
@@ -638,6 +640,7 @@ describe('Angular SpaceNotes "Turn into document" native MJ: Artifacts wiring', 
         host.activeTab = 'Notes';
         host.activeView = 'space';
         host.activeConversationId = '';
+        host.deepLinkReads = new LatestOnly();
         host.selectSpaceRequestId = 1;
         host.rawSpaces = [
             { ID: SPACE_A, Name: 'Space Alpha', SpaceTypeID: TYPE_ID, SpaceType: 'Workspace', OwnerID: USER_ID },

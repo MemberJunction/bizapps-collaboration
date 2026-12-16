@@ -172,7 +172,7 @@ async function resolveOrCreateRelationshipTypeId(provider: IMetadataProvider, sy
     const existing = await findSingleId(
         provider,
         RELATIONSHIP_TYPE_ENTITY,
-        "Category = 'PersonToOrganization' AND IsActive = 1",
+        "Category = 'PersonToOrganization' AND IsActive = 1 AND Name = 'Member'",
         system,
     );
     if (existing) return existing;
@@ -183,7 +183,7 @@ async function resolveOrCreateRelationshipTypeId(provider: IMetadataProvider, sy
     );
     record.NewRecord();
     record.ID = ENTERPRISE_REL_TYPE_ID;
-    record.Name = 'Organization Member';
+    record.Name = 'Member';
     record.Description = 'Person holds a role within an organization';
     record.Category = 'PersonToOrganization';
     record.IsDirectional = true;

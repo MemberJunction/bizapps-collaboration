@@ -16,7 +16,7 @@ export const EXPECTED_BUNDLES: Record<string, number> = {
     'stage4': 5,
     'space-meetings': 2,
     'adversarial-persona': 7,
-    'cross-stack-enterprise': 6,
+    'cross-stack-enterprise': 7,
     'round2-substrate': 6,
     'space-note-to-artifact-doc': 3,
     'dual-dialect-metadata': 3,

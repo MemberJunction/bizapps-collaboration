@@ -39,3 +39,21 @@ describe('ServerDriverRegistry.GetDriverForType', () => {
         );
     });
 });
+
+describe('the Community type driver', () => {
+    it('is registered under the key the shipped Community type names, so writes to communities resolve instead of failing closed', async () => {
+        const { COMMUNITY_SPACE_SERVER_DRIVER, CommunitySpaceServerDriver } = await import('../dist/community-space-server-driver.js');
+        assert.equal(COMMUNITY_SPACE_SERVER_DRIVER, 'CommunitySpaceServerDriver');
+        const registry = ServerDriverRegistry.Instance;
+        registry.ClearCache();
+        const driver = registry.GetDriverForType(typeNaming(COMMUNITY_SPACE_SERVER_DRIVER, 'community'));
+        assert.ok(driver instanceof CommunitySpaceServerDriver);
+        assert.ok(driver instanceof BaseSpaceTypeServerDriver);
+    });
+
+    it('adds no rule of its own in v0.x: every hook answers as the base driver does', async () => {
+        const { CommunitySpaceServerDriver } = await import('../dist/community-space-server-driver.js');
+        const own = Object.getOwnPropertyNames(CommunitySpaceServerDriver.prototype).filter((name) => name !== 'constructor');
+        assert.deepEqual(own, [], 'the community surface (self-serve join, listing) is deferred, and a driver may only narrow');
+    });
+});

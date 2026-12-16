@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { WellKnownUserSource, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { CompositeKey, WellKnownUserSource, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import type { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 import { BaseSpaceTypeServerDriver } from '../dist/base-space-type-server-driver.js';
 
@@ -27,6 +27,9 @@ const PERSON_CAROL = 'aaaa0000-0000-4000-8000-000000000003';
 const USER_MANUAL = 'bbbb0000-0000-4000-8000-000000000004';
 const USER_OTHER_SOURCE = 'bbbb0000-0000-4000-8000-000000000005';
 
+/** Space Members' UserViewMaxRows in the baseline migration: what a read with no row count returns at most. */
+const SPACE_MEMBERS_USER_VIEW_MAX_ROWS = 1000;
+
 interface SeatRecord {
     ID: string;
     SpaceID: string;
@@ -45,6 +48,11 @@ function createMockProvider(options: {
     failPeopleLookup?: boolean;
     failUsersLookup?: boolean;
     inviteApproval?: 'Approve' | 'AutoApprove';
+    /**
+     * Reads of the space's roster behave as MemberJunction's provider does: ordered and paged when asked (`OrderBy`, `MaxRows`,
+     * `AfterKey`), and cut at the entity's UserViewMaxRows (1,000 for Space Members) when no row count is given.
+     */
+    rosterPaging?: boolean;
     /** Role types beside the three every world has, read before them. */
     extraRoles?: Array<{ ID: string; Name: string; Code: string; CanSeeTeamBand: boolean }>;
 }) {
@@ -108,7 +116,7 @@ function createMockProvider(options: {
         },
     ];
 
-    const runSingleView = async (params: { EntityName: string; ExtraFilter?: string }) => {
+    const runSingleView = async (params: { EntityName: string; ExtraFilter?: string; MaxRows?: number; AfterKey?: CompositeKey }) => {
         const filter = (params.ExtraFilter ?? '').toLowerCase();
         if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
             if (filter.includes('isownerrole = 1')) {
@@ -145,6 +153,11 @@ function createMockProvider(options: {
                 if (match) {
                     list = list.filter((s) => s.UserID.toLowerCase() === match[1]);
                 }
+            } else if (options.rosterPaging) {
+                list.sort((a, b) => a.ID.toLowerCase().localeCompare(b.ID.toLowerCase()));
+                const after = params.AfterKey ? String(params.AfterKey.GetValueByFieldName('ID')).toLowerCase() : null;
+                if (after) list = list.filter((s) => s.ID.toLowerCase() > after);
+                list = list.slice(0, params.MaxRows && params.MaxRows > 0 ? params.MaxRows : SPACE_MEMBERS_USER_VIEW_MAX_ROWS);
             }
             return { Success: true, Results: list };
         }
@@ -884,5 +897,36 @@ describe('BaseSpaceTypeServerDriver.SyncSeats', () => {
         assert.equal(result.errors.length, 2);
         assert.match(result.errors[0], /Unknown space role type 'NonExistentRole'/);
         assert.match(result.errors[1], /last owner/);
+    });
+    it('reads the whole roster however long it is, so a seat past the first thousand is neither seated twice nor left behind', async () => {
+        // A thousand seats people invited, whose ids sort before the two the roster manages
+        const filler: SeatRecord[] = Array.from({ length: SPACE_MEMBERS_USER_VIEW_MAX_ROWS }, (_, i) => {
+            const n = String(i + 1).padStart(12, '0');
+            return { ID: `0000aaaa-0000-4000-8000-${n}`, SpaceID: SPACE_ID, UserID: `0000bbbb-0000-4000-8000-${n}`, SpaceRoleTypeID: ROLE_MEMBER, Band: 'Team', Status: 'Active', SyncSource: null };
+        });
+        const SEAT_ALICE = 'ffff0000-0000-4000-8000-000000000001';
+        const SEAT_BOB = 'ffff0000-0000-4000-8000-000000000002';
+        const { provider, space, seats, savedSeats } = createMockProvider({
+            rosterPaging: true,
+            existingSeats: [
+                ...filler,
+                { ID: SEAT_ALICE, SpaceID: SPACE_ID, UserID: USER_ALICE, PersonID: PERSON_ALICE, SpaceRoleTypeID: ROLE_MEMBER, Band: 'Team', Status: 'Active', SyncSource: 'roster:main' },
+                { ID: SEAT_BOB, SpaceID: SPACE_ID, UserID: USER_BOB, PersonID: PERSON_BOB, SpaceRoleTypeID: ROLE_MEMBER, Band: 'Team', Status: 'Active', SyncSource: 'roster:main' },
+            ],
+        });
+
+        const result = await new BaseSpaceTypeServerDriver().SyncSeats(
+            space,
+            'roster:main',
+            [{ PersonID: PERSON_ALICE, RoleTypeName: 'member' }],
+            ACTING_USER,
+            provider
+        );
+
+        assert.deepEqual(result, { added: 0, updated: 0, removed: 1, invited: 0, errors: [] });
+        assert.equal(seats.get(SEAT_BOB)?.Status, 'Removed', 'Bob\'s synced seat past the first thousand is removed');
+        assert.equal(seats.get(SEAT_ALICE)?.Status, 'Active');
+        assert.deepEqual(savedSeats.map((seat) => seat.ID), [SEAT_BOB], 'Alice already holds her seat: no second one is written');
+        assert.ok(filler.every((seat) => seats.get(seat.ID)?.Status === 'Active'), 'the seats people invited are untouched');
     });
 });

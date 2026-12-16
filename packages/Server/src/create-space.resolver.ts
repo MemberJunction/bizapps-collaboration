@@ -21,6 +21,10 @@ export class CreateSpaceInput {
     @Field({ nullable: true })
     InheritsMembership?: boolean;
 
+    /** The organization a top-level space belongs to (MJ_BizApps_Common: Organizations). A sub-space takes its parent's. */
+    @Field({ nullable: true })
+    OrganizationID?: string;
+
     /** Optional Font Awesome icon class overriding the space type default. */
     @Field({ nullable: true })
     IconClass?: string;
@@ -73,6 +77,7 @@ export class CreateSpaceResolver extends ResolverBase {
                 Description: input.Description,
                 ParentID: input.ParentID ?? null,
                 InheritsMembership: input.InheritsMembership ?? undefined,
+                OrganizationID: input.OrganizationID ?? null,
                 IconClass: input.IconClass,
                 Color: input.Color,
                 ImageURL: input.ImageURL,

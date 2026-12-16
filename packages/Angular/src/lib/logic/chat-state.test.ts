@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CLOSED_CHAT_NOTE, SEAT_UNKNOWN_CHAT_NOTE, chatState, noSeatChatNote } from './chat-state.ts';
+import { CLOSED_CHAT_NOTE, HostRulesWanted, SEAT_UNKNOWN_CHAT_NOTE, chatState, noSeatChatNote } from './chat-state.ts';
 
 describe('the state of the Chat tab', () => {
     it('is closed, with the closed note, when the space is closed, whatever the seat', () => {
@@ -30,5 +30,20 @@ describe('the state of the Chat tab', () => {
 
     it('is open when the seat is known and may post', () => {
         assert.deepEqual(chatState({ isClosed: false, seat: 'known', canContribute: true, overList: false }), { kind: 'open' });
+    });
+});
+
+describe('whether the page asks for the chat host rules', () => {
+    it("doesn't ask when the seat is known and none reaches the space: the server would refuse, and the defaults are the answer", () => {
+        assert.equal(HostRulesWanted('known', false), false);
+    });
+
+    it('asks when a seat reaches the space', () => {
+        assert.equal(HostRulesWanted('known', true), true);
+    });
+
+    it("asks while the seat isn't known or its lookup failed: the server decides", () => {
+        assert.equal(HostRulesWanted('pending', false), true);
+        assert.equal(HostRulesWanted('failed', false), true);
     });
 });

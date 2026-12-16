@@ -1746,6 +1746,12 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
     *   * Standard
     *   * Team Only
         * * Description: Contact privacy visibility policy for members in this space (Standard, Team Only, or Private).`),
+    OrganizationID: z.string().nullable().describe(`
+        * * Field Name: OrganizationID
+        * * Display Name: Organization ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+        * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved.`),
     SpaceType: z.string().nullable().describe(`
         * * Field Name: SpaceType
         * * Display Name: Space Type
@@ -1762,6 +1768,10 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * Field Name: Status
         * * Display Name: Status
         * * SQL Data Type: nvarchar(100)`),
+    Organization: z.string().nullable().describe(`
+        * * Field Name: Organization
+        * * Display Name: Organization
+        * * SQL Data Type: nvarchar(255)`),
     RootParentID: z.string().nullable().describe(`
         * * Field Name: RootParentID
         * * Display Name: Root Parent ID

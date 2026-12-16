@@ -87,6 +87,8 @@ interface SpaceChainDbRow {
     StatusID?: string | null;
     SpaceTypeID: string;
     Configuration?: string | null;
+    /** `Space.OrganizationID`, or null for none. A seat does not reach across a change of organization (`membershipReaches`). */
+    OrganizationID?: string | null;
 }
 
 interface SpaceTypeLookupRow {
@@ -267,6 +269,7 @@ export class CollaborationChatWritePermissionProvider extends BaseSingleton<Coll
                 Fields: [
                     'ID',
                     'ParentID',
+                    'OrganizationID',
                     'InheritsMembership',
                     'OwnerID',
                     'AgentRetrieval',
@@ -395,6 +398,7 @@ export class CollaborationChatWritePermissionProvider extends BaseSingleton<Coll
                 agentRetrieval: row.AgentRetrieval,
                 allowParentAssignees: row.AllowParentAssignees !== undefined ? !!row.AllowParentAssignees : true,
                 closedAt: row.ClosedAt ? String(row.ClosedAt) : null,
+                organizationId: row.OrganizationID ? parseUuid(row.OrganizationID) ?? row.OrganizationID : null,
                 status: CollaborationEngine.Instance.StatusReachForSpace(row),
             });
             if (!stopMembershipWalk) {

@@ -18,6 +18,11 @@ const NON_ATTENDEE_TEAM = '11111111-1111-4111-8111-111111111119';
 const SPACE_ID = '22222222-2222-4222-8222-222222222222';
 const MEETING_STD = '33333333-3333-4333-8333-333333333331';
 const MEETING_PRIV = '33333333-3333-4333-8333-333333333332';
+/** One hour in milliseconds. */
+const HOUR_MS = 60 * 60 * 1000;
+/** The two upcoming fixtures start one and two days from now, so they stay upcoming whenever the suite runs. */
+const UPCOMING_STD_START = new Date(Date.now() + 24 * HOUR_MS);
+const UPCOMING_PRIV_START = new Date(Date.now() + 48 * HOUR_MS);
 const MEETING_PAST = '33333333-3333-4333-8333-333333333333';
 const SERIES_ID = '44444444-4444-4444-8444-444444444444';
 

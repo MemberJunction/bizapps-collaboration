@@ -19,7 +19,10 @@ import {
     magicLinkBlocksAccount,
     resourcesFromRoster,
     membershipReaches,
+    organizationBoundaryRefusal,
+    organizationForNewSpace,
     resolveTargetApplicationId,
+    sameOrganization,
     rosterActions,
     rosterBySeat,
     seatSpacesForSubtree,
@@ -1053,3 +1056,105 @@ describe('access after close in membershipReaches', () => {
 });
 
 
+
+describe('organization boundary', () => {
+    const orgA = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    const orgB = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    // A whole tree in organization A, a root of organization B, and one row that crosses the boundary as only bad SQL could write it
+    const estate: SpaceNode[] = [
+        space({ id: 'a-root', organizationId: orgA }),
+        space({ id: 'a-child', parentId: 'a-root', organizationId: orgA.toUpperCase() }),
+        space({ id: 'a-grandchild', parentId: 'a-child', organizationId: orgA }),
+        space({ id: 'b-under-a', parentId: 'a-root', organizationId: orgB }),
+        space({ id: 'b-below', parentId: 'b-under-a', organizationId: orgB }),
+        space({ id: 'none-under-a', parentId: 'a-root' }),
+        space({ id: 'b-root', organizationId: orgB }),
+    ];
+    const ownerOnA = member({ spaceId: 'a-root', userId: 'ada', role: ownerRole });
+
+    it('treats two spaces that name no organization as one, and compares ids without case', () => {
+        assert.equal(sameOrganization(null, undefined), true);
+        assert.equal(sameOrganization(orgA, orgA.toUpperCase()), true);
+        assert.equal(sameOrganization(orgA, null), false);
+        assert.equal(sameOrganization(orgA, orgB), false);
+    });
+
+    it('stamps a new sub-space with its parent organization unless it names one', () => {
+        assert.equal(organizationForNewSpace({ requested: null, parentOrganizationId: orgA }), orgA);
+        assert.equal(organizationForNewSpace({ requested: '  ', parentOrganizationId: orgA }), orgA);
+        assert.equal(organizationForNewSpace({ requested: orgB, parentOrganizationId: orgA }), orgB);
+        assert.equal(organizationForNewSpace({ requested: null, parentOrganizationId: null }), null);
+    });
+
+    it('lets a seat reach down its own organization and stops it at another, as at a sealed space', () => {
+        assert.equal(membershipReaches(estate, [ownerOnA], 'ada', 'a-grandchild')?.spaceId, 'a-root');
+        assert.equal(membershipReaches(estate, [ownerOnA], 'ada', 'b-under-a'), null);
+        assert.equal(membershipReaches(estate, [ownerOnA], 'ada', 'b-below'), null);
+        assert.equal(membershipReaches(estate, [ownerOnA], 'ada', 'none-under-a'), null);
+        assert.deepEqual(visibleSpaces(estate, [ownerOnA], 'ada').map((s) => s.id).sort(), ['a-child', 'a-grandchild', 'a-root']);
+    });
+
+    it('still lets a direct seat on the other organization reach it', () => {
+        const seatOnB = member({ spaceId: 'b-under-a', userId: 'bo', role: guestRole, band: 'Shared' });
+        assert.equal(membershipReaches(estate, [seatOnB], 'bo', 'b-below')?.spaceId, 'b-under-a');
+    });
+
+    it('ends a roster walk at the boundary', () => {
+        const seats = [ownerOnA, member({ spaceId: 'b-under-a', userId: 'bo', role: guestRole, band: 'Shared' })];
+        const walk = rosterBySeat(estate, seats, 'b-below');
+        assert.equal(walk.stop, 'organization');
+        assert.deepEqual(walk.groups.map((g) => g.spaceId), ['b-under-a']);
+        assert.equal(rosterBySeat(estate, seats, 'a-grandchild').stop, 'root');
+    });
+
+    it('takes no seat space across the boundary, up or down', () => {
+        assert.deepEqual(seatSpacesForSubtree(estate, 'a-root').sort(), ['a-child', 'a-grandchild', 'a-root']);
+        assert.deepEqual(seatSpacesForSubtree(estate, 'b-below').sort(), ['b-below', 'b-under-a']);
+    });
+
+    it('refuses a sub-space of another organization, created or moved in', () => {
+        const created = organizationBoundaryRefusal({ kind: 'create-child', organization: { next: orgB, previous: null, parent: orgA } });
+        assert.equal(created?.code, 'organization-boundary');
+        assert.equal(organizationBoundaryRefusal({ kind: 'create-child', organization: { next: null, previous: null, parent: orgA } })?.code, 'organization-boundary');
+        assert.equal(organizationBoundaryRefusal({ kind: 'create-child', organization: { next: orgA, previous: null, parent: orgA.toUpperCase() } }), null);
+        assert.equal(organizationBoundaryRefusal({ kind: 'move', organization: { next: orgA, previous: orgA, parent: orgB } })?.code, 'organization-boundary');
+        assert.equal(organizationBoundaryRefusal({ kind: 'move', organization: { next: orgA, previous: orgA, parent: orgA } }), null);
+        assert.equal(organizationBoundaryRefusal({ kind: 'move', toRoot: true, organization: { next: orgA, previous: orgA, parent: null } }), null);
+        assert.equal(organizationBoundaryRefusal({ kind: 'create-root', organization: { next: orgB, previous: null, parent: null } }), null);
+    });
+
+    it('refuses a change of organization on a saved space, set or cleared', () => {
+        assert.equal(organizationBoundaryRefusal({ kind: 'edit', organization: { next: orgB, previous: orgA, parent: null } })?.code, 'organization-boundary');
+        assert.equal(organizationBoundaryRefusal({ kind: 'edit', organization: { next: null, previous: orgA, parent: null } })?.code, 'organization-boundary');
+        assert.equal(organizationBoundaryRefusal({ kind: 'edit', organization: { next: orgA, previous: null, parent: null } })?.code, 'organization-boundary');
+        assert.equal(organizationBoundaryRefusal({ kind: 'edit', organization: { next: orgA, previous: orgA.toUpperCase(), parent: null } }), null);
+    });
+
+    it('judges the boundary in authorizeSpaceWrite only after the rights pass, and only when given', () => {
+        const onRoot = member({ spaceId: 'a-root', userId: 'ada', role: ownerRole });
+        const base = { kind: 'create-child' as const, callerUserId: 'ada', callerMayAdminister: false, nextOwnerId: 'ada', here: null, onParent: onRoot };
+        assert.equal(authorizeSpaceWrite(base).ok, true);
+        const refused = authorizeSpaceWrite({ ...base, organization: { next: orgB, previous: null, parent: orgA } });
+        assert.equal(refused.ok, false);
+        if (!refused.ok) assert.equal(refused.code, 'organization-boundary');
+        assert.equal(authorizeSpaceWrite({ ...base, organization: { next: orgA, previous: null, parent: orgA } }).ok, true);
+        const noRights = authorizeSpaceWrite({ ...base, onParent: null, organization: { next: orgB, previous: null, parent: orgA } });
+        assert.equal(!noRights.ok && noRights.code, 'not-a-member');
+    });
+
+    it('refuses moving an item to a space of another organization, even for someone seated on both', () => {
+        const now = new Date('2026-09-22T00:00:00Z');
+        const seats = [ownerOnA, member({ spaceId: 'b-root', userId: 'ada', role: ownerRole })];
+        const crossing = authorizeItemWrite({ callerUserId: 'ada', previousSpaceId: 'a-child', nextSpaceId: 'b-root', previousBand: 'Team', nextBand: 'Team', now, spaces: estate, memberships: seats });
+        assert.equal(crossing.ok, false);
+        if (!crossing.ok) assert.equal(crossing.code, 'organization-boundary');
+        const within = authorizeItemWrite({ callerUserId: 'ada', previousSpaceId: 'a-child', nextSpaceId: 'a-grandchild', previousBand: 'Team', nextBand: 'Team', now, spaces: estate, memberships: seats });
+        assert.equal(within.ok, true);
+    });
+
+    it('changes nothing for a host whose spaces name no organization', () => {
+        const seats = [member({ spaceId: 'root', userId: 'ada', role: ownerRole })];
+        assert.equal(membershipReaches(tree, seats, 'ada', 'grandchild')?.spaceId, 'root');
+        assert.equal(rosterBySeat(tree, seats, 'grandchild').stop, 'root');
+    });
+});
