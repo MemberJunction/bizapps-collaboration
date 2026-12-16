@@ -209,9 +209,10 @@ export interface SpaceChatProjectionInput {
     readonly ID: string;
     readonly SpaceID: string;
     readonly ConversationID: string;
-    readonly Kind: 'General' | 'Private' | 'Topic' | 'Assistant';
+    readonly Kind: 'General' | 'Private' | 'Topic' | 'Assistant' | 'Direct';
     readonly Status: string;
     readonly OwnerUserID: string | null;
+    readonly ParticipantUserID?: string | null;
 }
 
 export interface SpaceNoteProjectionInput {
@@ -523,6 +524,7 @@ export function ComputeSpaceItemProjectedGrants(
 export function ComputeSpaceChatProjectedGrants(
     chat: SpaceChatProjectionInput,
     status: EffectiveSpaceStatusSnapshot,
+    activeSpaceMemberUserIds?: ReadonlySet<string>,
 ): readonly ProjectedGrantTarget[] {
     const chatKey = NormalizeUUID(chat.ID);
     const spaceKey = NormalizeUUID(chat.SpaceID);
@@ -530,23 +532,38 @@ export function ComputeSpaceChatProjectedGrants(
 
     const grantList: RecordAccessGrantSpec[] = [];
     if (status.Visible) {
-        if (chat.Kind === 'Assistant') {
-            if (
-                chat.OwnerUserID &&
-                IsValidUUID(chat.OwnerUserID) &&
-                !UUIDsEqual(chat.OwnerUserID, SHARED_ANONYMOUS_USER_ID_LITERAL)
-            ) {
-                grantList.push({
-                    PrincipalType: 'User',
-                    PrincipalID: NormalizeUUID(chat.OwnerUserID),
-                    CanRead: true,
-                    CanUpdate: canWrite,
-                    CanDelete: false,
-                    CanShare: false,
-                    MaxVisibilityTier: 0,
-                    InheritUpHierarchy: false,
-                    PropagatesToLinked: true,
-                });
+        if (chat.Kind === 'Assistant' || chat.Kind === 'Direct') {
+            const candidateIds: Array<string | null | undefined> =
+                chat.Kind === 'Direct' ? [chat.OwnerUserID, chat.ParticipantUserID] : [chat.OwnerUserID];
+            const added = new Set<string>();
+            for (const rawUid of candidateIds) {
+                if (
+                    rawUid &&
+                    IsValidUUID(rawUid) &&
+                    !UUIDsEqual(rawUid, SHARED_ANONYMOUS_USER_ID_LITERAL)
+                ) {
+                    const normalizedUid = NormalizeUUID(rawUid);
+                    if (
+                        chat.Kind === 'Direct' &&
+                        activeSpaceMemberUserIds !== undefined &&
+                        !activeSpaceMemberUserIds.has(normalizedUid)
+                    ) {
+                        continue;
+                    }
+                    if (added.has(normalizedUid)) continue;
+                    added.add(normalizedUid);
+                    grantList.push({
+                        PrincipalType: 'User',
+                        PrincipalID: normalizedUid,
+                        CanRead: true,
+                        CanUpdate: canWrite,
+                        CanDelete: false,
+                        CanShare: false,
+                        MaxVisibilityTier: 0,
+                        InheritUpHierarchy: false,
+                        PropagatesToLinked: true,
+                    });
+                }
             }
         } else {
             const tier: RecordAccessVisibilityTier = chat.Kind === 'Private' ? 1 : 2;
@@ -946,19 +963,28 @@ export class CollaborationRecordAccessProjector
         if (targetScope.includeChats) {
             activeSourceEntityIds.push(COLLABORATION_SPACE_CHATS_ENTITY_ID);
             const chats = await sqlExec.ExecuteSQL<SpaceChatProjectionInput>(
-                `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('ConversationID')}, ${q('Kind')}, ${q('Status')}, ${q('OwnerUserID')} FROM ${schema}.${q('SpaceChat')}`,
+                `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('ConversationID')}, ${q('Kind')}, ${q('Status')}, ${q('OwnerUserID')}, ${q('ParticipantUserID')} FROM ${schema}.${q('SpaceChat')}`,
                 [],
                 { description: 'CollaborationReconcileAll load SpaceChat', ignoreLogging: true },
                 contextUser,
             );
+            const hasDirectChats = chats.some((c) => c.Kind === 'Direct');
+            const activeMembersBySpace = hasDirectChats
+                ? await this.loadActiveReachableMembersBySpace(sqlExec, coreSchema, q, contextUser)
+                : undefined;
             for (const chat of chats) {
                 recordsScanned++;
-                const st = statusBySpace.get(NormalizeUUID(chat.SpaceID)) ?? {
-                    SpaceID: NormalizeUUID(chat.SpaceID),
+                const normalizedSpaceId = NormalizeUUID(chat.SpaceID);
+                const st = statusBySpace.get(normalizedSpaceId) ?? {
+                    SpaceID: normalizedSpaceId,
                     Visible: false,
                     ReadOnly: true,
                 };
-                desiredTargets.push(...ComputeSpaceChatProjectedGrants(chat, st));
+                const activeSet =
+                    chat.Kind === 'Direct' && activeMembersBySpace
+                        ? (activeMembersBySpace.get(normalizedSpaceId) ?? new Set<string>())
+                        : undefined;
+                desiredTargets.push(...ComputeSpaceChatProjectedGrants(chat, st, activeSet));
             }
         }
 
@@ -1115,18 +1141,27 @@ export class CollaborationRecordAccessProjector
         if (targetScope.includeChats) {
             sourceIds.push(COLLABORATION_SPACE_CHATS_ENTITY_ID);
             const chats = await sqlExec.ExecuteSQL<SpaceChatProjectionInput>(
-                `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('ConversationID')}, ${q('Kind')}, ${q('Status')}, ${q('OwnerUserID')} FROM ${schema}.${q('SpaceChat')}`,
+                `SELECT ${q('ID')}, ${q('SpaceID')}, ${q('ConversationID')}, ${q('Kind')}, ${q('Status')}, ${q('OwnerUserID')}, ${q('ParticipantUserID')} FROM ${schema}.${q('SpaceChat')}`,
                 [],
                 { description: 'CollaborationCheckDrift load SpaceChat', ignoreLogging: true },
                 contextUser,
             );
+            const hasDirectChats = chats.some((c) => c.Kind === 'Direct');
+            const activeMembersBySpace = hasDirectChats
+                ? await this.loadActiveReachableMembersBySpace(sqlExec, coreSchema, q, contextUser)
+                : undefined;
             for (const chat of chats) {
-                const st = statusBySpace.get(NormalizeUUID(chat.SpaceID)) ?? {
-                    SpaceID: NormalizeUUID(chat.SpaceID),
+                const normalizedSpaceId = NormalizeUUID(chat.SpaceID);
+                const st = statusBySpace.get(normalizedSpaceId) ?? {
+                    SpaceID: normalizedSpaceId,
                     Visible: false,
                     ReadOnly: true,
                 };
-                expectedTargets.push(...ComputeSpaceChatProjectedGrants(chat, st));
+                const activeSet =
+                    chat.Kind === 'Direct' && activeMembersBySpace
+                        ? (activeMembersBySpace.get(normalizedSpaceId) ?? new Set<string>())
+                        : undefined;
+                expectedTargets.push(...ComputeSpaceChatProjectedGrants(chat, st, activeSet));
             }
         }
         if (targetScope.includeNotes) {
@@ -1518,6 +1553,42 @@ export class CollaborationRecordAccessProjector
                 norm === COLLABORATION_CORE_CONVERSATIONS_ENTITY.toLowerCase(),
             includeNotes: norm === COLLABORATION_SPACE_NOTES_ENTITY.toLowerCase(),
         };
+    }
+
+    private async loadActiveReachableMembersBySpace(
+        sqlExec: CollaborationRecordAccessSqlExecutor,
+        coreSchema: string,
+        q: (id: string) => string,
+        contextUser?: UserInfo,
+    ): Promise<Map<string, Set<string>>> {
+        const isActiveExpr = sqlExec.PlatformKey === 'postgresql' ? 'TRUE' : '1';
+        const rows = await sqlExec.ExecuteSQL<{ SpaceID: string; UserID: string }>(
+            `SELECT DISTINCT COALESCE(rhc.${q('DescendantUUID')}, pgm.${q('PrincipalID')}) AS ${q('SpaceID')}, pgm.${q('MemberID')} AS ${q('UserID')} ` +
+                `FROM ${coreSchema}.${q('PrincipalGroupMember')} AS pgm ` +
+                `LEFT JOIN ${coreSchema}.${q('RecordHierarchyClosure')} AS rhc ` +
+                `ON rhc.${q('EntityID')} = '${COLLABORATION_SPACES_ENTITY_ID}' ` +
+                `AND rhc.${q('InheritanceScope')} = 'Membership' ` +
+                `AND rhc.${q('AncestorUUID')} = pgm.${q('PrincipalID')} ` +
+                `WHERE pgm.${q('PrincipalType')} = 'Space' ` +
+                `AND pgm.${q('MemberType')} = 'User' ` +
+                `AND pgm.${q('IsActive')} = ${isActiveExpr}`,
+            [],
+            { description: 'CollaborationProjector load active space members for Direct chats', ignoreLogging: true },
+            contextUser,
+        );
+        const bySpace = new Map<string, Set<string>>();
+        for (const row of rows) {
+            if (!row.SpaceID || !row.UserID) continue;
+            const spaceId = NormalizeUUID(row.SpaceID);
+            const userId = NormalizeUUID(row.UserID);
+            let set = bySpace.get(spaceId);
+            if (!set) {
+                set = new Set<string>();
+                bySpace.set(spaceId, set);
+            }
+            set.add(userId);
+        }
+        return bySpace;
     }
 
     private resolveExecutor(explicit?: CollaborationRecordAccessSqlExecutor): CollaborationRecordAccessSqlExecutor {

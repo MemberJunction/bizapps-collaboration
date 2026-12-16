@@ -19,6 +19,7 @@ export const EXPECTED_BUNDLES: Record<string, number> = {
     'cross-stack-enterprise': 7,
     'round2-substrate': 6,
     'space-note-to-artifact-doc': 3,
+    'dual-dialect-metadata': 3,
 };
 
 export const EXPECTED_CLIENT_BUNDLES: Record<string, number> = {

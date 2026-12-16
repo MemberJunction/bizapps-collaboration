@@ -6,6 +6,7 @@ import {
     audienceOfConversationKind,
     effectiveRetrievalScope,
     membershipReaches,
+    normalizeAssistantIndexingPolicy,
     seatSpacesForSubtree,
     spaceAllowsAgentRetrieval,
     type Band,
@@ -162,6 +163,8 @@ export interface SpaceAgentRetrievalOptions {
     spaceChatId?: string;
     /** Optional hydrated audience reader records for SearchEngine audience intersection. */
     audienceUsers?: readonly UserInfo[];
+    /** When true (client/guest preview or ClientSafe mode), restrict retrieval strictly to Shared band only. */
+    clientSafe?: boolean;
 }
 
 export interface SpaceAgentRetrievalResult {
@@ -293,12 +296,15 @@ function getReachableSubtreeSpaceIds(
         if (!spaceAllowsAgentRetrieval(s)) {
             continue;
         }
-        // Check ExcludedEntirely up to root
+        // Check ExcludedEntirely and AssistantIndexingPolicy === 'Excluded' up to root
         let current: SpaceNode | undefined = s;
         let excludedEntirely = false;
         const seen = new Set<string>();
         while (current && !seen.has(current.id.toLowerCase())) {
-            if (current.agentRetrieval === 'ExcludedEntirely') {
+            if (
+                current.agentRetrieval === 'ExcludedEntirely' ||
+                normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Excluded'
+            ) {
                 excludedEntirely = true;
                 break;
             }
@@ -307,12 +313,15 @@ function getReachableSubtreeSpaceIds(
         }
         if (excludedEntirely) continue;
 
-        // Check ExcludedFromParentScope between s and cleanAsked
+        // Check ExcludedFromParentScope and AssistantIndexingPolicy === 'Self Only' between s and cleanAsked
         current = s;
         let excludedFromParent = false;
         const between = new Set<string>();
         while (current && current.id.toLowerCase() !== cleanAsked && !between.has(current.id.toLowerCase())) {
-            if (current.agentRetrieval === 'ExcludedFromParentScope') {
+            if (
+                current.agentRetrieval === 'ExcludedFromParentScope' ||
+                normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Self Only'
+            ) {
                 excludedFromParent = true;
                 break;
             }
@@ -340,7 +349,7 @@ async function loadSpacesAndRoles(rvSystem: RunView, system: UserInfo): Promise<
     const [spacesRes, rolesRes] = await rvSystem.RunViews([
         {
             EntityName: SPACES_ENTITY,
-            Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID'],
+            Fields: ['ID', 'ParentID', 'OrganizationID', 'InheritsMembership', 'OwnerID', 'AgentRetrieval', 'AssistantIndexingPolicy', 'AllowParentAssignees', 'ClosedAt', 'StatusID', 'SpaceTypeID'],
             MaxRows: 2000, // row-cap-ok: refuses on a full page
             ResultType: 'simple',
         },
@@ -685,7 +694,8 @@ export async function resolveSpaceAgentRetrieval(
         return emptyResult(cleanSpaceId, cleanUserId);
     }
 
-    const callerCanSeeTeam = reach.role.canSeeTeamBand;
+    const forceClientSafe = options?.clientSafe === true;
+    const callerCanSeeTeam = forceClientSafe ? false : reach.role.canSeeTeamBand;
     const roomBand = options?.conversationKind && !isAssistantChat ? audienceOfConversationKind(options.conversationKind) : null;
 
     let principalIds: string[];
@@ -714,7 +724,7 @@ export async function resolveSpaceAgentRetrieval(
             const r = membershipReaches(spaceNodes, memberSnapshots, uid, s.id);
             if (r) {
                 reachableSpaceIds.push(s.id);
-                if (r.role.canSeeTeamBand) {
+                if (!forceClientSafe && r.role.canSeeTeamBand) {
                     canSeeTeamSpaceIds.push(s.id);
                 }
             }
@@ -748,7 +758,7 @@ export async function resolveSpaceAgentRetrieval(
         spaces: spaceNodes,
         principalReaches,
     });
-    if (roomBand === 'Shared') {
+    if (roomBand === 'Shared' || forceClientSafe) {
         scope.allowedBand = 'Shared';
         for (const key of scope.spaceBands.keys()) {
             scope.spaceBands.set(key, 'Shared');
@@ -837,7 +847,7 @@ export async function resolveSpaceAgentRetrieval(
         const cleanTargetRecordId = parseUuid(cleanedRec);
         const itemSpaceId = parseUuid(raw.SpaceID) ?? raw.SpaceID;
         const itemReach = membershipReaches(spaceNodes, memberSnapshots, cleanUserId, itemSpaceId);
-        const itemCallerCanSeeTeam = itemReach ? itemReach.role.canSeeTeamBand : false;
+        const itemCallerCanSeeTeam = !forceClientSafe && itemReach ? itemReach.role.canSeeTeamBand : false;
         const inAnchorSubtree = isAncestorOrSelf(spaceIndex, cleanSpaceId, itemSpaceId);
         const callerAllowed =
             inAnchorSubtree
@@ -924,7 +934,7 @@ export async function resolveSpaceAgentRetrieval(
                     queryText: rankingQueryText,
                     ...(options?.spaceChatId ? { spaceChatId: options.spaceChatId } : {}),
                     anchorSpaceId: cleanSpaceId,
-                    chatAudience: roomBand ?? (callerCanSeeTeam ? 'Team' : 'Shared'),
+                    chatAudience: forceClientSafe ? 'Shared' : (roomBand ?? (callerCanSeeTeam ? 'Team' : 'Shared')),
                     allowedSpaces,
                     allowedBandsBySpaceId: allowedBandsBySpace,
                     allowedSpaceItemIds,

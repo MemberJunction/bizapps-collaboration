@@ -83,8 +83,25 @@ describe('OpenApp v3 registration parity, NavigationService hygiene, and --mj-* 
 
         const appsJson = JSON.parse(
             readFileSync(resolve(repoRoot, 'metadata/applications/.applications.json'), 'utf8'),
-        ) as Array<{ fields: { DefaultNavItems: string } }>;
-        const navItems = JSON.parse(appsJson[0].fields.DefaultNavItems) as Array<{ DriverClass: string }>;
+        ) as Array<{ fields: { Name: string; DefaultNavItems: string } }>;
+        expect(appsJson.length).toBeGreaterThan(0);
+        const navItems = JSON.parse(appsJson[0].fields.DefaultNavItems) as Array<{
+            Label: string;
+            Icon: string;
+            ResourceType: string;
+            DriverClass: string;
+            isDefault?: boolean;
+        }>;
+        expect(Array.isArray(navItems)).toBe(true);
+        expect(navItems.length).toBeGreaterThan(0);
+        expect(navItems.filter((item) => item.isDefault === true).length).toBe(1);
+        for (const item of navItems) {
+            expect(item.Label.trim().length).toBeGreaterThan(0);
+            expect(item.Icon.trim().length).toBeGreaterThan(0);
+            expect(item.ResourceType).toBe('Custom');
+            const reg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseResourceComponent, item.DriverClass);
+            expect(reg, `Nav item "${item.Label}" DriverClass "${item.DriverClass}" must be registered`).toBeDefined();
+        }
         expect(navItems.some((item) => item.DriverClass === 'CollaborationSectionResource')).toBe(true);
     });
 

@@ -6,6 +6,8 @@ export interface ChatRow {
     ConversationID: string;
     Name: string | null;
     Kind: string | null;
+    OwnerUserID?: string | null;
+    ParticipantUserID?: string | null;
 }
 
 /** One entry per conversation, whatever the casing of its ID, in the order the rows came. */

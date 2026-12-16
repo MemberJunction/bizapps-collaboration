@@ -4,10 +4,11 @@ import {
     LogError,
     RunView,
 } from '@memberjunction/core';
+import { EscapeSQLString, UUIDsEqual } from '@memberjunction/global';
 import type { MJConversationEntity, MJResourcePermissionEntity } from '@memberjunction/core-entities';
 import type { mjBizAppsCollaborationSpaceChatEntity } from '@mj-biz-apps/collaboration-entities';
 import { spaceIsReadOnly, membershipReaches } from '@mj-biz-apps/collaboration-core';
-import { loadWriteContext, requireSystemUser } from './load-graph.js';
+import { loadMemberReach, loadWriteContext, requireSystemUser } from './load-graph.js';
 import { resolveSpaceChatSettings } from './resolve-space-chat-settings.js';
 import { syncRoomEditGrantsForSpace, CONVERSATIONS_RESOURCE_TYPE_ID } from './room-edit-grants.js';
 import { refusalOf, resolveSpaceDriver } from './space-driver-call.js';
@@ -18,8 +19,9 @@ import { COLLABORATION_APP_ID } from '@mj-biz-apps/collaboration-engine-base';
 export interface CreateSpaceConversationInput {
     SpaceID: string;
     Name: string;
-    Kind?: 'General' | 'Topic' | 'Private' | 'Assistant';
+    Kind?: 'General' | 'Topic' | 'Private' | 'Assistant' | 'Direct';
     Subject?: string | null;
+    ParticipantUserID?: string | null;
 }
 
 export interface CreateSpaceConversationResult {
@@ -31,18 +33,32 @@ export interface CreateSpaceConversationResult {
     kind?: string;
 }
 
+function isDirectMessageUniqueConflict(message: string | null | undefined): boolean {
+    if (!message) return false;
+    const lower = message.toLowerCase();
+    return (
+        lower.includes('uq_spacechat_direct_activepair') ||
+        lower.includes('unique constraint') ||
+        lower.includes('duplicate key') ||
+        lower.includes('cannot insert duplicate key') ||
+        lower.includes('2601') ||
+        lower.includes('2627') ||
+        lower.includes('23505')
+    );
+}
+
 export function evaluateCanStartSpaceConversation(
     isSpaceClosed: boolean,
     whoCanStart: string,
     reachRole: { isOwnerRole?: boolean; canContribute?: boolean; canSeeTeamBand?: boolean } | null | undefined
-): { canStartConversation: boolean; allowedConversationKinds: ('General' | 'Topic' | 'Private' | 'Assistant')[] } {
+): { canStartConversation: boolean; allowedConversationKinds: ('General' | 'Topic' | 'Private' | 'Assistant' | 'Direct')[] } {
     if (isSpaceClosed || !reachRole || !reachRole.canContribute) {
         return { canStartConversation: false, allowedConversationKinds: [] };
     }
     if (whoCanStart === 'Owners' && !reachRole.isOwnerRole) {
         return { canStartConversation: false, allowedConversationKinds: [] };
     }
-    const kinds: ('General' | 'Topic' | 'Private' | 'Assistant')[] = ['General', 'Topic', 'Assistant'];
+    const kinds: ('General' | 'Topic' | 'Private' | 'Assistant' | 'Direct')[] = ['General', 'Topic', 'Assistant', 'Direct'];
     if (reachRole.canSeeTeamBand) {
         kinds.push('Private');
     }
@@ -122,9 +138,10 @@ export async function createSpaceConversation(
         input.Kind !== 'General' &&
         input.Kind !== 'Topic' &&
         input.Kind !== 'Private' &&
-        input.Kind !== 'Assistant'
+        input.Kind !== 'Assistant' &&
+        input.Kind !== 'Direct'
     ) {
-        return { ok: false, message: 'Invalid conversation kind. Only General, Topic, Private (Internal Only), and Assistant (1-to-1) are permitted.' };
+        return { ok: false, message: 'Invalid conversation kind. Only General, Topic, Private (Internal Only), Assistant (1-to-1), and Direct are permitted.' };
     }
 
     const targetKind = input.Kind ?? 'General';
@@ -134,6 +151,24 @@ export async function createSpaceConversation(
     const callerId = parseUuid(user.ID);
     if (!callerId) {
         return { ok: false, message: 'Caller user ID is invalid.' };
+    }
+
+    let participantUserId: string | null = null;
+    if (targetKind === 'Direct') {
+        participantUserId = parseUuid(input.ParticipantUserID);
+        if (!participantUserId) {
+            return { ok: false, message: 'A valid recipient user ID is required for a direct message.' };
+        }
+        if (UUIDsEqual(participantUserId, callerId)) {
+            return { ok: false, message: 'Cannot start a direct message with yourself.' };
+        }
+        const recipientReach = await loadMemberReach(probe, system, participantUserId, spaceId);
+        if (!recipientReach) {
+            return { ok: false, message: 'Recipient does not hold an active seat reaching this space.' };
+        }
+        if (!recipientReach.role.canContribute) {
+            return { ok: false, message: 'Recipient has read-only access in this space and cannot receive direct messages.' };
+        }
     }
 
     // The space type's driver has the last word, and a type whose driver is missing refuses (fail closed)
@@ -147,6 +182,36 @@ export async function createSpaceConversation(
     }));
     if (chatRefusal) return { ok: false, message: chatRefusal };
 
+    if (targetKind === 'Direct' && participantUserId) {
+        // Reuse existing active 1:1 DM between these two users in this space (in either direction).
+        const rv = RunView.FromMetadataProvider(provider);
+        const safeSpaceId = EscapeSQLString(spaceId);
+        const safeCallerId = EscapeSQLString(callerId);
+        const safeParticipantId = EscapeSQLString(participantUserId);
+        const existingDmRes = await rv.RunView<{ ID: string; ConversationID: string; Name: string; Kind: string }>({
+            EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+            ExtraFilter: `SpaceID = '${safeSpaceId}' AND Kind = 'Direct' AND Status = 'Active' AND ((OwnerUserID = '${safeCallerId}' AND ParticipantUserID = '${safeParticipantId}') OR (OwnerUserID = '${safeParticipantId}' AND ParticipantUserID = '${safeCallerId}'))`,
+            Fields: ['ID', 'ConversationID', 'Name', 'Kind'],
+            MaxRows: 1,
+            ResultType: 'simple',
+        }, system);
+        if (!existingDmRes.Success) {
+            return {
+                ok: false,
+                message: existingDmRes.ErrorMessage || 'Could not verify existing direct messages in this space.',
+            };
+        }
+        const existingDm = existingDmRes.Results?.[0];
+        if (existingDm?.ConversationID) {
+            return {
+                ok: true,
+                conversationId: existingDm.ConversationID,
+                spaceChatId: existingDm.ID,
+                name: existingDm.Name,
+                kind: existingDm.Kind,
+            };
+        }
+    }
 
     // 2. Create Conversation and SpaceChat in one transaction owned by system user
     const conversation = await provider.GetEntityObject<MJConversationEntity>('MJ: Conversations', system);
@@ -163,18 +228,55 @@ export async function createSpaceConversation(
     spaceChat.Name = cleanName;
     spaceChat.Kind = targetKind;
     spaceChat.Subject = input.Subject?.trim() ? input.Subject.trim() : null;
-    spaceChat.OwnerUserID = targetKind === 'Assistant' ? callerId : null;
+    spaceChat.OwnerUserID = targetKind === 'Assistant' || targetKind === 'Direct' ? callerId : null;
+    spaceChat.ParticipantUserID = targetKind === 'Direct' ? participantUserId : null;
     spaceChat.Status = 'Active';
 
     if (typeof provider.CreateTransactionGroup === 'function') {
         const tg = await provider.CreateTransactionGroup();
         conversation.TransactionGroup = tg;
         spaceChat.TransactionGroup = tg;
-        await conversation.Save();
-        await spaceChat.Save();
-        const submitted = await tg.Submit();
+        let submitted = false;
+        let submitError = '';
+        try {
+            await conversation.Save();
+            await spaceChat.Save();
+            submitted = await tg.Submit();
+        } catch (err) {
+            submitError = err instanceof Error ? err.message : String(err);
+            submitted = false;
+        }
         if (!submitted || !conversation.ID || !spaceChat.ID) {
-            const msg = conversation.LatestResult?.CompleteMessage || spaceChat.LatestResult?.CompleteMessage || 'Failed to submit conversation creation transaction.';
+            const msg =
+                submitError ||
+                conversation.LatestResult?.CompleteMessage ||
+                spaceChat.LatestResult?.CompleteMessage ||
+                'Failed to submit conversation creation transaction.';
+            if (targetKind === 'Direct' && participantUserId && isDirectMessageUniqueConflict(msg)) {
+                // Concurrent 1:1 DM creation race (A->B and B->A or double-click):
+                // re-query for the winning active Direct chat ONLY on unique-constraint conflict.
+                const rvRetry = RunView.FromMetadataProvider(provider);
+                const safeSpaceId = EscapeSQLString(spaceId);
+                const safeCallerId = EscapeSQLString(callerId);
+                const safeParticipantId = EscapeSQLString(participantUserId);
+                const retryDmRes = await rvRetry.RunView<{ ID: string; ConversationID: string; Name: string; Kind: string }>({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                    ExtraFilter: `SpaceID = '${safeSpaceId}' AND Kind = 'Direct' AND Status = 'Active' AND ((OwnerUserID = '${safeCallerId}' AND ParticipantUserID = '${safeParticipantId}') OR (OwnerUserID = '${safeParticipantId}' AND ParticipantUserID = '${safeCallerId}'))`,
+                    Fields: ['ID', 'ConversationID', 'Name', 'Kind'],
+                    MaxRows: 1,
+                    ResultType: 'simple',
+                }, system);
+                const winner = retryDmRes.Success ? retryDmRes.Results?.[0] : undefined;
+                if (winner?.ConversationID) {
+                    return {
+                        ok: true,
+                        conversationId: winner.ConversationID,
+                        spaceChatId: winner.ID,
+                        name: winner.Name,
+                        kind: winner.Kind,
+                    };
+                }
+            }
             LogError(`createSpaceConversation transaction failed for space ${spaceId}: ${msg}`);
             return { ok: false, message: msg };
         }

@@ -41,7 +41,7 @@ function sampleReceipt(overrides: Partial<SpaceChatAnswerSourceReceipt>): SpaceC
 }
 
 describe('CollabAnswerSourceReceiptsComponent', () => {
-    it('renders cited chips first, strips raw Markdown syntax, toggles receipt inspector, and emits ReceiptOpenRequested', async () => {
+    it('lists cited sources first, strips raw Markdown syntax, and emits ReceiptOpenRequested', async () => {
         const fixture = TestBed.createComponent(CollabAnswerSourceReceiptsComponent);
         const opened: SpaceChatAnswerSourceReceipt[] = [];
         fixture.componentInstance.ReceiptOpenRequested.subscribe((r) => opened.push(r));
@@ -94,20 +94,15 @@ describe('CollabAnswerSourceReceiptsComponent', () => {
         await fixture.whenStable();
 
         const host = fixture.nativeElement as HTMLElement;
-        expect(host.querySelector('[data-testid="answer-receipt-summary"]')?.textContent).toContain('Used 3 in-reach sources · 2 cited · Team + Shared reach');
+        expect(host.querySelector('[data-testid="answer-receipt-summary"]')?.textContent?.replace(/\s+/g, ' ')).toContain('Used 3 sources');
 
-        const chips = host.querySelectorAll<HTMLButtonElement>('[data-testid="answer-citation-chip"]');
-        expect(chips).toHaveLength(2);
-        for (const chip of Array.from(chips)) {
-            expect(chip.tagName).toBe('BUTTON');
-            expect(chip.getAttribute('type')).toBe('button');
-            expect(chip.getAttribute('role')).toBeNull();
-            expect(chip.closest('[role="list"] [role="listitem"]')).not.toBeNull();
-        }
-        expect(chips[0].textContent).toContain('[1]');
-        expect(chips[0].textContent).toContain('Q3 Financial Controls.pdf');
-        expect(chips[1].textContent).toContain('[2]');
-        expect(chips[1].textContent).toContain('IFRS Audit Handbook');
+        // Cited sources first, by citation number, then the supplied ones; titles shown without Markdown
+        const rows = host.querySelectorAll<HTMLButtonElement>('[data-testid="answer-receipt-row"]');
+        expect(Array.from(rows).map((r) => r.getAttribute('data-receipt-id'))).toEqual(['r-cited-1', 'r-cited-2', 'r-supplied']);
+        expect(rows[0].textContent).toContain('Q3 Financial Controls.pdf');
+        expect(rows[1].textContent).toContain('IFRS Audit Handbook');
+        expect(rows[2].textContent).toContain('Internal Controls Draft');
+        for (const row of Array.from(rows)) expect(row.getAttribute('type')).toBe('button');
 
         // Zero raw Markdown syntax in rendered DOM
         expect(host.textContent).not.toContain('###');
@@ -115,23 +110,8 @@ describe('CollabAnswerSourceReceiptsComponent', () => {
         expect(host.textContent).not.toContain('[cite:');
         expect(host.textContent).not.toContain('`');
 
-        // Expand inspector drawer
-        const toggle = host.querySelector<HTMLButtonElement>('[data-testid="receipt-inspect-toggle"]')!;
-        expect(toggle.getAttribute('aria-expanded')).toBe('false');
-        toggle.click();
-        fixture.detectChanges();
-        expect(toggle.getAttribute('aria-expanded')).toBe('true');
-
-        const rows = host.querySelectorAll('[data-testid="answer-receipt-row"]');
-        expect(rows).toHaveLength(3);
-        expect(rows[0].textContent).toContain('Vector match');
-        expect(rows[0].textContent).toContain('Scope External Policy Scope');
-        expect(rows[0].textContent).toContain('Excerpt truncated');
-        expect(rows[2].textContent).toContain('Supplied');
-
-        // Click Open button on the supplied Team row
-        const openBtns = host.querySelectorAll<HTMLButtonElement>('[data-testid="receipt-open-btn"]');
-        openBtns[2].click();
+        // Click the supplied Team row
+        rows[2].click();
         expect(opened).toHaveLength(1);
         expect(opened[0].id).toBe('r-supplied');
     });

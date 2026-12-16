@@ -96,11 +96,22 @@ export interface FindingModel {
   status: 'Flagged' | 'Applied' | 'Dismissed';
 }
 
+export interface LibraryRowVersionModel {
+  id: string;
+  number: number;
+  by: string;
+  when: string;
+  sizeLabel?: string;
+  note?: string;
+  fileId?: string | null;
+}
+
 export interface LibraryRowModel {
   id: string;
   fileId?: string;
   entityName?: string;
   artifactId?: string;
+  artifactVersionId?: string | null;
   artifactType?: string;
   kind: FileKind;
   name: string;
@@ -110,10 +121,14 @@ export interface LibraryRowModel {
   when: string;
   /** When the item last changed (ISO): the "Recently updated" view sorts on it. */
   updatedAt?: string;
+  sizeBytes?: number;
+  sizeLabel?: string;
   flagCount?: number;
   openers?: AvatarItem[];
   aiSeenCount?: number;
   selected?: boolean;
+  versions?: ReadonlyArray<LibraryRowVersionModel>;
+  activeVersionNumber?: number | null;
 }
 
 export interface RecentUseModel {
@@ -158,6 +173,7 @@ export interface SpaceConversationItem {
   lastMessageSnippet?: string;
   lastMessageTime?: string;
   isActive?: boolean;
+  isPinned?: boolean;
 }
 
 export interface ChatMessageCitation {
@@ -228,6 +244,7 @@ export interface TaskItemModel {
   assigneeInitials?: string;
   assigneeAvatarUrl?: string;
   assigneeNames?: readonly string[];
+  assignedByName?: string | null;
   dueDate?: string;
   percentComplete?: number | null;
   subtaskCount?: number;
@@ -242,6 +259,10 @@ export interface SpaceMemberModel {
   userId: string;
   name: string;
   email: string;
+  phone?: string;
+  hideContactEmail?: boolean;
+  hideContactPhone?: boolean;
+  contactPrivacyTooltip?: string;
   initials: string;
   avatarUrl?: string;
   iconClass?: string;
@@ -282,6 +303,10 @@ export interface SpaceSettingsModel {
   isTerminal?: boolean;
   /** True when the current status is read-only (e.g. Paused, Closed, Archived). */
   isReadOnly?: boolean;
+  /** Optional per-space MJ Communication Provider name for invite emails (empty/null inherits host default). */
+  emailProviderName?: string | null;
+  /** Optional per-space verified sender email address for invite emails (empty/null inherits host default). */
+  emailFromAddress?: string | null;
 }
 
 

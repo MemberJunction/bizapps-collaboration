@@ -30,7 +30,7 @@ import { lockoutMessage } from '@mj-biz-apps/collaboration-core';
       min-height: 400px;
       width: 100%;
       height: 100%;
-      background: var(--mj-bg-surface, #ffffff);
+      background: var(--mj-bg-surface);
     }
     .no-access-container {
       max-width: 480px;

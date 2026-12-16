@@ -12,11 +12,10 @@ import {
     type RunViewResult,
     type UserInfo,
 } from '@memberjunction/core';
-import type { AppContext } from '@memberjunction/server';
-import type { PubSubEngine } from 'type-graphql';
 import {
     COLLABORATION_SOURCE_RECEIPT_ENTITY,
     SpaceAgentSourceReceiptEntityServer,
+    loadSpaceAgentSourceReceiptById,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 
 // @memberjunction/server evaluates LoadConfig() on module load; provide benign non-secret
@@ -30,9 +29,9 @@ process.env.DB_DATABASE ??= 'unit_test_db';
 process.env.DB_USERNAME ??= 'unit_test_user';
 process.env.DB_PASSWORD ??= 'unit_test_placeholder';
 
-const [{ LoadBizAppsCollaborationServer }, { SpaceAgentSourceReceiptResolver }] = await Promise.all([
+const [{ LoadBizAppsCollaborationServer }, { mjBizAppsCollaborationSpaceAgentSourceReceiptResolver }] = await Promise.all([
     import('../dist/index.js'),
-    import('../dist/space-agent-source-receipt.resolver.js'),
+    import('../dist/generated/generated.js'),
 ]);
 
 if (heldEnv.DB_DATABASE === undefined) delete process.env.DB_DATABASE;
@@ -65,7 +64,7 @@ function makeUser(id: string, roleName: string): UserInfo {
     return partial as UserInfo;
 }
 
-describe('SpaceAgentSourceReceipt GraphQL resolver, hand-written over the generated one (CR-2)', () => {
+describe('SpaceAgentSourceReceipt generated GraphQL resolver (CR-2)', () => {
     it('routes single-record resolver and view queries through provider hook and strict reach validation', async () => {
         LoadBizAppsCollaborationServer();
 
@@ -314,102 +313,71 @@ describe('SpaceAgentSourceReceipt GraphQL resolver, hand-written over the genera
         const metaProvider = providerState as Partial<IMetadataProvider> as IMetadataProvider;
         Metadata.Provider = metaProvider;
         try {
-            const resolver = new SpaceAgentSourceReceiptResolver();
-            const pubSub: PubSubEngine = { async publish() {} } as Partial<PubSubEngine> as PubSubEngine;
+            const resolver = new mjBizAppsCollaborationSpaceAgentSourceReceiptResolver();
             const participant = makeUser(USER_PARTICIPANT_ID, 'Space Participant');
             const outsider = makeUser(USER_OUTSIDER_ID, 'Space Participant');
 
-            const makeCtx = (user: UserInfo): AppContext => ({
-                providers: [{ provider: metaProvider, type: 'Read-Write' }],
-                userPayload: { email: user.Email, userRecord: user },
-            } as Partial<AppContext> as AppContext);
-
-            // 1. Authorized single-record GraphQL query succeeds with PostgreSQL GUC context automatically set
-            const validGql = await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(
-                VALID_REC_ID,
-                makeCtx(participant),
-                pubSub,
+            // 0. MJ 6.3.0-edge.4 CodeGen retires generated per-entity @Query methods so direct
+            //    GraphQL reads cannot bypass SpaceAgentSourceReceiptEntityServer.InnerLoad / RunView.
+            assert.equal(
+                'mjBizAppsCollaborationSpaceAgentSourceReceipt' in resolver,
+                false,
+                'Generated resolver must not expose a raw-SQL single-record @Query bypass',
             );
-            assert.ok(validGql);
-            assert.equal(validGql.SourceTitle, 'Valid Shared Receipt');
+            assert.equal(
+                'RunmjBizAppsCollaborationSpaceAgentSourceReceiptDynamicView' in resolver,
+                false,
+                'Generated resolver must not expose a legacy per-entity DynamicView @Query',
+            );
+
+            // Install the startup PostgreSQL GUC hook just as LoadBizAppsCollaborationServer does.
+            LoadBizAppsCollaborationServer();
+
+            // 1. Authorized single-record load succeeds with PostgreSQL GUC context automatically set
+            const validLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: participant,
+                receiptId: VALID_REC_ID,
+            });
+            assert.equal(validLoaded.ok, true);
+            assert.ok(validLoaded.receipt);
+            assert.equal(validLoaded.receipt.SourceTitle, 'Valid Shared Receipt');
             assert.ok(
                 observedContextDuringSql.some((c) => c.appUser === USER_PARTICIPANT_ID && c.mjUser === USER_PARTICIPANT_ID),
-                'Resolver must establish both app.current_user_id and mj.current_user_id on PostgreSQL provider',
+                'Receipt load must establish both app.current_user_id and mj.current_user_id on PostgreSQL provider',
             );
-            assert.equal(activeAppUser, null, 'GUCs must reset cleanly after resolver completes');
+            assert.equal(activeAppUser, null, 'GUCs must reset cleanly after load completes');
             assert.equal(activeMjUser, null);
 
-            // 2. Moved item & revoked grant receipts fail closed (null) via generated single-record resolver
-            assert.equal(
-                await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(MOVED_REC_ID, makeCtx(participant), pubSub),
-                null,
-            );
-            assert.equal(
-                await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(REVOKED_REC_ID, makeCtx(participant), pubSub),
-                null,
-            );
+            // 2. Moved item & revoked grant receipts fail closed (null receipt)
+            const movedLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: participant,
+                receiptId: MOVED_REC_ID,
+            });
+            assert.equal(movedLoaded.receipt, null);
+
+            const revokedLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: participant,
+                receiptId: REVOKED_REC_ID,
+            });
+            assert.equal(revokedLoaded.receipt, null);
 
             // 3. Consecutive different-user request switches context cleanly to outsider and returns null
             observedContextDuringSql.length = 0;
-            const outsiderGql = await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(
-                VALID_REC_ID,
-                makeCtx(outsider),
-                pubSub,
-            );
-            assert.equal(outsiderGql, null);
+            const outsiderLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: outsider,
+                receiptId: VALID_REC_ID,
+            });
+            assert.equal(outsiderLoaded.receipt, null);
             assert.ok(
                 observedContextDuringSql.some((c) => c.appUser === USER_OUTSIDER_ID && c.mjUser === USER_OUTSIDER_ID),
             );
             assert.equal(activeAppUser, null);
         } finally {
             Metadata.Provider = priorProvider;
-        }
-    });
-});
-
-describe('the receipt resolver in the schema: one field per operation, answered by the hand-written class', () => {
-    const OPERATIONS = {
-        query: [
-            'RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewByID',
-            'RunmjBizAppsCollaborationSpaceAgentSourceReceiptViewByName',
-            'RunmjBizAppsCollaborationSpaceAgentSourceReceiptDynamicView',
-            'mjBizAppsCollaborationSpaceAgentSourceReceipt',
-        ],
-        mutation: [
-            'CreatemjBizAppsCollaborationSpaceAgentSourceReceipt',
-            'UpdatemjBizAppsCollaborationSpaceAgentSourceReceipt',
-            'DeletemjBizAppsCollaborationSpaceAgentSourceReceipt',
-        ],
-    };
-
-    it('overrides every generated operation itself, so a regenerated base with none of the hand edits still gets the reach check and the hook', () => {
-        for (const name of [...OPERATIONS.query, ...OPERATIONS.mutation]) {
-            assert.ok(Object.prototype.hasOwnProperty.call(SpaceAgentSourceReceiptResolver.prototype, name), `${name} is the hand-written class's own`);
-        }
-    });
-
-    it("builds a schema whose single-record query runs the subclass's method, with the generated arguments, and no field twice", async () => {
-        const { buildSchemaSync } = await import('@memberjunction/server');
-        const schema = buildSchemaSync({ resolvers: [SpaceAgentSourceReceiptResolver], validate: false });
-        const queries = schema.getQueryType()?.getFields() ?? {};
-        const mutations = schema.getMutationType()?.getFields() ?? {};
-        for (const name of OPERATIONS.query) assert.ok(queries[name], `query ${name} is in the schema`);
-        for (const name of OPERATIONS.mutation) assert.ok(mutations[name], `mutation ${name} is in the schema`);
-        const single = queries['mjBizAppsCollaborationSpaceAgentSourceReceipt'];
-        assert.deepEqual(single.args.map((a) => a.name), ['ID']);
-
-        // The field's resolver calls the method on the subclass: swap it for a marker and see the marker come back
-        const prototype = SpaceAgentSourceReceiptResolver.prototype;
-        const held = prototype.mjBizAppsCollaborationSpaceAgentSourceReceipt;
-        const marker = { ID: 'from-the-hand-written-class' };
-        prototype.mjBizAppsCollaborationSpaceAgentSourceReceipt = async () => marker as never;
-        try {
-            const resolve = single.resolve;
-            assert.ok(resolve);
-            const answered = await resolve(undefined, { ID: VALID_REC_ID }, {}, {} as Parameters<typeof resolve>[3]);
-            assert.equal(answered, marker);
-        } finally {
-            prototype.mjBizAppsCollaborationSpaceAgentSourceReceipt = held;
         }
     });
 });

@@ -6,7 +6,7 @@ import {
     type PrincipalReach,
     type AgentCandidateItem,
 } from './retrieval.ts';
-import type { SpaceNode } from './rules.ts';
+import { normalizeAssistantIndexingPolicy, type SpaceNode } from './rules.ts';
 
 describe('Audience-Bounded Retrieval & Verification Matrix (§ 10)', () => {
     // ------------------------------------------------------------------------
@@ -514,5 +514,92 @@ describe('closure and cycles in the retrieval scope (item 28)', () => {
         const result = effectiveRetrievalScope({ audience: { principals: ['u'], mode: 'Private' }, spaces: [a, b], principalReaches: [cyclic] });
         assert.deepEqual([...result.allowedSpaceIds].sort(), ['a', 'b']);
         assert.equal(result.allowedBand, 'Shared');
+    });
+
+    it('enforces AssistantIndexingPolicy (Excluded and Self Only, plus legacy aliases) in effectiveRetrievalScope', () => {
+        assert.equal(normalizeAssistantIndexingPolicy(null), 'Included');
+        assert.equal(normalizeAssistantIndexingPolicy('in'), 'Included');
+        assert.equal(normalizeAssistantIndexingPolicy('self'), 'Self Only');
+        assert.equal(normalizeAssistantIndexingPolicy('off'), 'Excluded');
+
+        const rootSpace: SpaceNode = {
+            id: 'root-space',
+            parentId: null,
+            inheritsMembership: false,
+            ownerId: 'u',
+            agentRetrieval: 'Included',
+            assistantIndexingPolicy: 'Included',
+        };
+        const selfOnlyChild: SpaceNode = {
+            id: 'child-self-only',
+            parentId: 'root-space',
+            inheritsMembership: true,
+            ownerId: 'u',
+            agentRetrieval: 'Included',
+            assistantIndexingPolicy: 'Self Only',
+        };
+        const excludedChild: SpaceNode = {
+            id: 'child-excluded',
+            parentId: 'root-space',
+            inheritsMembership: true,
+            ownerId: 'u',
+            agentRetrieval: 'Included',
+            assistantIndexingPolicy: 'Excluded',
+        };
+        const legacySelfChild: SpaceNode = {
+            id: 'child-legacy-self',
+            parentId: 'root-space',
+            inheritsMembership: true,
+            ownerId: 'u',
+            agentRetrieval: 'Included',
+            assistantIndexingPolicy: 'self',
+        };
+        const legacyOffChild: SpaceNode = {
+            id: 'child-legacy-off',
+            parentId: 'root-space',
+            inheritsMembership: true,
+            ownerId: 'u',
+            agentRetrieval: 'Included',
+            assistantIndexingPolicy: 'off',
+        };
+        const childReach: PrincipalReach = {
+            userId: 'u',
+            reachableSpaceIds: ['root-space', 'child-self-only', 'child-excluded', 'child-legacy-self', 'child-legacy-off'],
+            canSeeTeamSpaceIds: ['root-space', 'child-self-only', 'child-excluded', 'child-legacy-self', 'child-legacy-off'],
+            isInternalOrg: true,
+        };
+        const tree = [rootSpace, selfOnlyChild, excludedChild, legacySelfChild, legacyOffChild];
+
+        // Anchored at root: Self Only and Excluded children are excluded from parent retrieval
+        const fromRoot = effectiveRetrievalScope({
+            audience: { principals: ['u'], mode: 'Private', anchorSpaceId: 'root-space', narrowing: 'ThisSpaceAndSubspaces' },
+            spaces: tree,
+            principalReaches: [childReach],
+        });
+        assert.deepEqual(fromRoot.allowedSpaceIds, ['root-space']);
+
+        // Anchored directly at Self Only child: included directly
+        const directSelfOnly = effectiveRetrievalScope({
+            audience: { principals: ['u'], mode: 'Private', anchorSpaceId: 'child-self-only', narrowing: 'ThisSpaceAndSubspaces' },
+            spaces: tree,
+            principalReaches: [childReach],
+        });
+        assert.deepEqual(directSelfOnly.allowedSpaceIds, ['child-self-only']);
+
+        // Anchored directly at Excluded child: still excluded completely
+        const directExcluded = effectiveRetrievalScope({
+            audience: { principals: ['u'], mode: 'Private', anchorSpaceId: 'child-excluded', narrowing: 'ThisSpaceAndSubspaces' },
+            spaces: tree,
+            principalReaches: [childReach],
+        });
+        assert.deepEqual(directExcluded.allowedSpaceIds, []);
+
+        // No anchor (Everything): Self Only and Excluded are excluded
+        const everything = effectiveRetrievalScope({
+            audience: { principals: ['u'], mode: 'Private', narrowing: 'Everything' },
+            spaces: tree,
+            principalReaches: [childReach],
+        });
+        assert.deepEqual(everything.allowedSpaceIds, ['root-space']);
     });
 });

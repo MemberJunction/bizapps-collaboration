@@ -7,6 +7,14 @@ const SPACES_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
 const USERS_ENTITY = 'MJ: Users';
 const USER_ROLES_ENTITY = 'MJ: User Roles';
 
+/** A deliberate refusal with words for the person, as opposed to an unexpected failure that is only logged. */
+export class CloseConsequenceRefusedError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'CloseConsequenceRefusedError';
+    }
+}
+
 /** What closing a space would do, worked out as the close will stamp it (stage 1: the status it moves to, and what that allows). */
 export interface CloseConsequence {
     /** The status the close moves the space to: its type's first terminal status. Null when the type declares none (the space then reads as read-only and visible). */
@@ -29,7 +37,7 @@ export interface CloseConsequence {
  */
 export async function resolveCloseConsequence(provider: IMetadataProvider, viewer: UserInfo, spaceId: string): Promise<CloseConsequence> {
     const id = parseUuid(spaceId);
-    if (!id) throw new Error(`'${spaceId}' is not a valid space id.`);
+    if (!id) throw new CloseConsequenceRefusedError('That is not a valid space id.');
     const system = await WellKnownUserSource.Instance.GetSystemUser(provider);
     if (!system) throw new Error('The system user is not available, so the space cannot be read.');
     const rv = RunView.FromMetadataProvider(provider);
@@ -37,8 +45,8 @@ export async function resolveCloseConsequence(provider: IMetadataProvider, viewe
     // Only someone who may close the space is told who keeps it and what they hold: the viewer's own reads decide, and the rest is
     // read as the system user. A person who can read the space but not close it is refused, as the page never asks them.
     const own = await rv.RunView<{ ID: string }>({ EntityName: SPACES_ENTITY, ExtraFilter: `ID = '${id}'`, Fields: ['ID'], ResultType: 'simple' }, viewer);
-    if (!own.Success || !own.Results?.length) throw new Error('That space is not one you can read.');
-    if (!(await CollaborationEngine.Instance.UserCanCloseSpace(viewer, id, provider))) throw new Error('Only someone who may close this space can ask what closing does.');
+    if (!own.Success || !own.Results?.length) throw new CloseConsequenceRefusedError('That space is not one you can read.');
+    if (!(await CollaborationEngine.Instance.UserCanCloseSpace(viewer, id, provider))) throw new CloseConsequenceRefusedError('Only someone who may close this space can ask what closing does.');
 
     const spaces = await rv.RunView<{ SpaceTypeID: string | null; OwnerID: string }>({
         EntityName: SPACES_ENTITY,

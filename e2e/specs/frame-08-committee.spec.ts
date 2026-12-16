@@ -146,27 +146,23 @@ test.describe('Frame 08 — Board & Committee Member Portal', () => {
         await expect(thisSpacePill).toHaveAttribute('aria-pressed', 'true');
         await expect(subtreePill).toHaveAttribute('aria-pressed', 'false');
 
-        // Open New Conversation dialog and select 1-to-1 Assistant
+        // Open New Conversation dialog and create a topic conversation
         await page.getByTestId('btn-open-new-conversation').click();
         const dialog = page.locator('mjc-new-conversation-dialog');
-        await expect(dialog.locator('.mj-dialog-container')).toBeVisible();
-        const assistantOption = dialog.getByTestId('kind-card-assistant');
-        await expect(assistantOption).toBeVisible();
-        await expect(assistantOption).toContainText('1-to-1 Assistant');
-        await assistantOption.click();
+        const modal = dialog.locator('dialog[open]');
+        await expect(modal).toBeVisible();
+        await modal.getByTestId('nt-topic-input').fill('audit-prep-topic');
+        await modal.getByTestId('nt-message-input').fill('Starting audit prep thread.');
+        await modal.getByTestId('nt-submit-btn').click();
 
-        const nameInput = dialog.locator('#convo-name');
-        await nameInput.fill('audit-prep-assistant');
-        await dialog.locator('button:has-text("Create Conversation")').click();
-
-        // Dialog closes and active chat switches to the 1-to-1 Assistant conversation
+        // Dialog closes and active chat switches to the created conversation
         await expect(dialog).toHaveCount(0);
-        await expect(page.getByTestId('active-chat-title')).toHaveText('audit-prep-assistant');
-        await expect(page.getByTestId('active-chat-subtitle')).toContainText('1-to-1 Assistant');
+        await expect(page.getByTestId('active-chat-title')).toHaveText('audit-prep-topic');
+        await expect(page.getByTestId('active-chat-subtitle')).toContainText('Team members and outside participants can see this conversation.');
 
-        // All My Spaces scope pill is now available and selectable in the 1-to-1 Assistant chat
-        await expect(everythingPill).toBeVisible();
-        await everythingPill.click();
-        await expect(everythingPill).toHaveAttribute('aria-pressed', 'true');
+        // Subtree and This Space scope pills remain interactive on the newly created topic chat
+        await expect(thisSpacePill).toBeVisible();
+        await subtreePill.click();
+        await expect(subtreePill).toHaveAttribute('aria-pressed', 'true');
     });
 });

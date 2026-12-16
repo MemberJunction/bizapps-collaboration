@@ -25,11 +25,17 @@ export interface UploadSpaceFileInput {
     Folder?: string | null;
     /** The band the person chose. Left out, the space type's default applies. */
     Band?: 'Shared' | 'Team';
+    /** When set, appends a new file version onto this existing SpaceItem instead of creating a new row. */
+    SpaceItemID?: string | null;
+    /** Optional change note stored on the new artifact version. */
+    VersionNote?: string | null;
 }
 
 export interface UploadSpaceFilePayload {
     Success: boolean;
     ItemID?: string;
+    FileID?: string;
+    VersionNumber?: number;
     ErrorMessage?: string;
 }
 
@@ -158,7 +164,8 @@ export interface ExecuteSpaceChatTurnGraphQLPayload {
 export interface CreateSpaceConversationGraphQLInput {
     SpaceID: string;
     Name: string;
-    Kind?: 'General' | 'Topic' | 'Private' | 'Assistant';
+    Kind?: 'General' | 'Topic' | 'Private' | 'Assistant' | 'Direct';
+    ParticipantUserID?: string;
 }
 
 export interface CreateSpaceConversationGraphQLPayload {
@@ -497,6 +504,8 @@ mutation UploadSpaceFile($input: UploadSpaceFileInput!) {
     UploadSpaceFile(input: $input) {
         Success
         ItemID
+        FileID
+        VersionNumber
         ErrorMessage
     }
 }

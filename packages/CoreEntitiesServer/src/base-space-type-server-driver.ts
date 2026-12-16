@@ -103,7 +103,7 @@ export interface ItemChangeContext extends DriverBaseContext {
 
 export interface ChatChangeContext extends DriverBaseContext {
     chatName: string;
-    chatKind: 'General' | 'Topic' | 'Private' | 'Assistant';
+    chatKind: 'General' | 'Topic' | 'Private' | 'Assistant' | 'Direct';
     isNew: boolean;
 }
 

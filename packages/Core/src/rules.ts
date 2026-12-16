@@ -37,12 +37,25 @@ export interface MemberSnapshot {
     role: RoleFlags;
 }
 
+export type AssistantIndexingPolicy = 'Included' | 'Self Only' | 'Excluded';
+
+export function normalizeAssistantIndexingPolicy(raw: string | null | undefined): AssistantIndexingPolicy {
+    if (typeof raw !== 'string') {
+        return 'Included';
+    }
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'off' || normalized === 'excluded') return 'Excluded';
+    if (normalized === 'self' || normalized === 'self only') return 'Self Only';
+    return 'Included';
+}
+
 export interface SpaceNode {
     id: string;
     parentId: string | null;
     inheritsMembership: boolean;
     ownerId: string;
     agentRetrieval: AgentRetrieval;
+    assistantIndexingPolicy?: AssistantIndexingPolicy | 'in' | 'self' | 'off' | null;
     allowParentAssignees?: boolean;
     /** When the space entered a terminal status; null while it has not. */
     closedAt?: string | Date | null;
@@ -977,7 +990,10 @@ export function agentMayQuote(input: {
     let current: SpaceNode | undefined = itemSpace;
     const seen = new Set<string>();
     while (current && !seen.has(idKey(current.id))) {
-        if (current.agentRetrieval === 'ExcludedEntirely') {
+        if (
+            current.agentRetrieval === 'ExcludedEntirely' ||
+            normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Excluded'
+        ) {
             return false;
         }
         seen.add(idKey(current.id));
@@ -986,7 +1002,10 @@ export function agentMayQuote(input: {
     current = itemSpace;
     const between = new Set<string>();
     while (current && idKey(current.id) !== idKey(input.askedFromSpaceId) && !between.has(idKey(current.id))) {
-        if (current.agentRetrieval === 'ExcludedFromParentScope') {
+        if (
+            current.agentRetrieval === 'ExcludedFromParentScope' ||
+            normalizeAssistantIndexingPolicy(current.assistantIndexingPolicy) === 'Self Only'
+        ) {
             return false;
         }
         between.add(idKey(current.id));

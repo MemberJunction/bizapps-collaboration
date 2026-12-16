@@ -1,21 +1,25 @@
-import { BaseEntity, type FieldValueCollection, type IMetadataProvider, LogError, Metadata, RunView, type RunViewParams, type RunViewResult, type UserInfo, ValidationErrorInfo, ValidationErrorType, type ValidationResult } from '@memberjunction/core';
+import { BaseEntity, type FieldValueCollection, type IMetadataProvider, LogError, Metadata, RunView, type RunViewParams, type RunViewResult, ServerOperationScopeManager, type UserInfo, ValidationErrorInfo, ValidationErrorType, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
     authorizeSpaceWrite,
     chainsForSpaceWrite,
     membershipReaches,
+    normalizeAssistantIndexingPolicy,
+    normalizeSpaceContactPrivacyLevel,
     parentCreatesCycle,
     refuseChildType,
     planSpaceWrite,
     RulesOf,
     statusChangeRefusal,
     ValidateCollaborationSettings,
+    type AssistantIndexingPolicy,
     type CollaborationSettings,
     type ISpaceConfiguration,
     type ISpaceTypeConfiguration,
     type SpaceNode,
     organizationForNewSpace,
     type SpaceOrganizationChange,
+    type SpaceContactPrivacyLevel,
     type SpaceTypeStatusAttributes,
     type SpaceWriteKind,
     typeSeatsAudience,
@@ -214,8 +218,12 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
 
     private _callerSpecifiedAllowParentAssignees = false;
     private _callerSpecifiedAgentRetrieval = false;
+    private _callerSpecifiedAssistantIndexingPolicy = false;
+    private _callerSpecifiedContactPrivacyLevel = false;
     private _newRecordAllowParentAssignees: boolean | null | undefined = undefined;
     private _newRecordAgentRetrieval: mjBizAppsCollaborationSpaceEntity['AgentRetrieval'] | null | undefined = undefined;
+    private _newRecordAssistantIndexingPolicy: AssistantIndexingPolicy | mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy'] | null | undefined = undefined;
+    private _newRecordContactPrivacyLevel: SpaceContactPrivacyLevel | mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel'] | null | undefined = undefined;
 
     public override get DefaultSkipAsyncValidation(): boolean {
         return false;
@@ -224,11 +232,17 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
     public override NewRecord(newValues?: FieldValueCollection): boolean {
         const hasAllowInNewValues = newValues?.KeyValuePairs?.some((kv) => kv.FieldName === 'AllowParentAssignees') ?? false;
         const hasAgentInNewValues = newValues?.KeyValuePairs?.some((kv) => kv.FieldName === 'AgentRetrieval') ?? false;
+        const hasIndexingInNewValues = newValues?.KeyValuePairs?.some((kv) => kv.FieldName === 'AssistantIndexingPolicy') ?? false;
+        const hasPrivacyInNewValues = newValues?.KeyValuePairs?.some((kv) => kv.FieldName === 'ContactPrivacyLevel') ?? false;
         this._callerSpecifiedAllowParentAssignees = hasAllowInNewValues;
         this._callerSpecifiedAgentRetrieval = hasAgentInNewValues;
+        this._callerSpecifiedAssistantIndexingPolicy = hasIndexingInNewValues;
+        this._callerSpecifiedContactPrivacyLevel = hasPrivacyInNewValues;
         const res = super.NewRecord(newValues);
         this._newRecordAllowParentAssignees = hasAllowInNewValues ? undefined : this.AllowParentAssignees;
         this._newRecordAgentRetrieval = hasAgentInNewValues ? undefined : this.AgentRetrieval;
+        this._newRecordAssistantIndexingPolicy = hasIndexingInNewValues ? undefined : getFieldVal<mjBizAppsCollaborationSpaceEntity['AssistantIndexingPolicy']>(this, 'AssistantIndexingPolicy');
+        this._newRecordContactPrivacyLevel = hasPrivacyInNewValues ? undefined : getFieldVal<mjBizAppsCollaborationSpaceEntity['ContactPrivacyLevel']>(this, 'ContactPrivacyLevel');
         return res;
     }
 
@@ -258,6 +272,14 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             const agentRetrievalChanged = this.Fields.some((field) => field.Name === 'AgentRetrieval' && field.Dirty);
             if (agentRetrievalChanged && !mayAdminister(this, user)) {
                 return fail(result, 'AgentRetrieval', 'Space change refused: only someone with the Administer Spaces authorization may change the agent retrieval setting.');
+            }
+            const assistantIndexingChanged = this.Fields.some((field) => field.Name === 'AssistantIndexingPolicy' && field.Dirty);
+            if (assistantIndexingChanged && !mayAdminister(this, user)) {
+                return fail(result, 'AssistantIndexingPolicy', 'Space change refused: only someone with the Administer Spaces authorization may change the assistant indexing policy.');
+            }
+            const contactPrivacyChanged = this.Fields.some((field) => field.Name === 'ContactPrivacyLevel' && field.Dirty);
+            if (contactPrivacyChanged && !mayAdminister(this, user)) {
+                return fail(result, 'ContactPrivacyLevel', 'Space change refused: only someone with the Administer Spaces authorization may change the contact privacy level.');
             }
         }
 
@@ -463,14 +485,53 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         change.childKind = refined.childKind;
         const isReopening = change.justReopened;
 
-        if (configDirty) {
-            const canConfig = await CollaborationEngine.Instance.UserCanConfigureSpaces(
-                user,
-                this.IsSaved ? this.ID : null,
-                md
+        const nonSystemDirtyNames = dirty
+            .filter((field) => !field.Name.startsWith('__mj_'))
+            .map((field) => field.Name);
+        const calendarFieldsOnly =
+            this.IsSaved &&
+            nonSystemDirtyNames.length > 0 &&
+            nonSystemDirtyNames.every((name) => name === 'CalendarSyncProvider' || name === 'CalendarSyncBindingID');
+        const prioritiesFieldsOnly =
+            this.IsSaved &&
+            nonSystemDirtyNames.length > 0 &&
+            nonSystemDirtyNames.every(
+                (name) =>
+                    name === 'PriorityLevel' ||
+                    name === 'ObjectiveSummary' ||
+                    name === 'KpiTargetSummary' ||
+                    name === 'Configuration',
             );
-            if (!canConfig) {
-                return fail(result, 'Configuration', "Space change refused: user lacks 'Configure Spaces' authorization or does not hold an owner role on this space.");
+        const calendarOpFrame =
+            calendarFieldsOnly && !ServerOperationScopeManager.Instance.IsInDirectClientCrud()
+                ? ServerOperationScopeManager.Instance.GetActiveOperationFrame(
+                      ['Collaboration.UpdateCalendarConnection'],
+                      ENTITY,
+                  )
+                : undefined;
+        const prioritiesOpFrame =
+            prioritiesFieldsOnly && !ServerOperationScopeManager.Instance.IsInDirectClientCrud()
+                ? ServerOperationScopeManager.Instance.GetActiveOperationFrame(
+                      ['Collaboration.SaveSpacePriorityOrKpi'],
+                      ENTITY,
+                  )
+                : undefined;
+        const inScopedSpaceUpdateOp = calendarOpFrame !== undefined || prioritiesOpFrame !== undefined;
+
+        if (configDirty) {
+            const oldConfigRaw = this.Fields.find((f) => f.Name === 'Configuration')?.OldValue as string | null | undefined;
+            const skipConfigureAuth =
+                prioritiesOpFrame !== undefined &&
+                onlyPrioritiesOkrsConfigChanged(oldConfigRaw, parsedSpaceConfig);
+            if (!skipConfigureAuth) {
+                const canConfig = await CollaborationEngine.Instance.UserCanConfigureSpaces(
+                    user,
+                    this.IsSaved ? this.ID : null,
+                    md
+                );
+                if (!canConfig) {
+                    return fail(result, 'Configuration', "Space change refused: user lacks 'Configure Spaces' authorization or does not hold an owner role on this space.");
+                }
             }
         }
 
@@ -565,6 +626,48 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
                 } else if (!mayAdminister(this, user) && this.AgentRetrieval !== defaultAgent) {
                     return fail(result, 'AgentRetrieval', 'Space change refused: only someone with the Administer Spaces authorization may change the agent retrieval setting.');
                 }
+
+                const defaultIndexing = normalizeAssistantIndexingPolicy(spaceType.DefaultAssistantIndexingPolicy);
+                const hasIndexingField =
+                    this.Fields.some((field) => field.Name === 'AssistantIndexingPolicy') ||
+                    Object.getOwnPropertyDescriptor(this, 'AssistantIndexingPolicy') !== undefined;
+                if (hasIndexingField) {
+                    const currentIndexingRaw = getFieldVal<string | null>(this, 'AssistantIndexingPolicy');
+                    const currentIndexing = normalizeAssistantIndexingPolicy(currentIndexingRaw);
+                    const prevNewRecordIndexing =
+                        this._newRecordAssistantIndexingPolicy !== undefined
+                            ? normalizeAssistantIndexingPolicy(this._newRecordAssistantIndexingPolicy)
+                            : undefined;
+                    const indexingSpecified =
+                        this._callerSpecifiedAssistantIndexingPolicy ||
+                        (prevNewRecordIndexing !== undefined && currentIndexing !== prevNewRecordIndexing);
+                    if (!indexingSpecified) {
+                        setFieldVal(this, 'AssistantIndexingPolicy', defaultIndexing);
+                    } else if (!mayAdminister(this, user) && currentIndexing !== defaultIndexing) {
+                        return fail(result, 'AssistantIndexingPolicy', 'Space change refused: only someone with the Administer Spaces authorization may change the assistant indexing policy.');
+                    }
+                }
+
+                const defaultPrivacy = normalizeSpaceContactPrivacyLevel(spaceType.DefaultContactPrivacyLevel);
+                const hasPrivacyField =
+                    this.Fields.some((field) => field.Name === 'ContactPrivacyLevel') ||
+                    Object.getOwnPropertyDescriptor(this, 'ContactPrivacyLevel') !== undefined;
+                if (hasPrivacyField) {
+                    const currentPrivacyRaw = getFieldVal<string | null>(this, 'ContactPrivacyLevel');
+                    const currentPrivacy = normalizeSpaceContactPrivacyLevel(currentPrivacyRaw);
+                    const prevNewRecordPrivacy =
+                        this._newRecordContactPrivacyLevel !== undefined
+                            ? normalizeSpaceContactPrivacyLevel(this._newRecordContactPrivacyLevel)
+                            : undefined;
+                    const privacySpecified =
+                        this._callerSpecifiedContactPrivacyLevel ||
+                        (prevNewRecordPrivacy !== undefined && currentPrivacy !== prevNewRecordPrivacy);
+                    if (!privacySpecified) {
+                        setFieldVal(this, 'ContactPrivacyLevel', defaultPrivacy);
+                    } else if (!mayAdminister(this, user) && currentPrivacy !== defaultPrivacy) {
+                        return fail(result, 'ContactPrivacyLevel', 'Space change refused: only someone with the Administer Spaces authorization may change the contact privacy level.');
+                    }
+                }
             }
         }
         const spaceId = this.ID ? parseUuid(this.ID) : null;
@@ -605,20 +708,22 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         if (kind === 'create-child') {
             this.OrganizationID = organizationForNewSpace({ requested: this.OrganizationID, parentOrganizationId: destination?.spaces[0]?.organizationId ?? null });
         }
-        const here = hereId && hereContext ? membershipReaches(hereContext.spaces, hereContext.memberships, caller, hereId, new Date(), statusMoves || legacyLifecycle) : null;
-        const onParent = parentId && destination ? membershipReaches(destination.spaces, destination.memberships, caller, parentId) : null;
-        const decision = authorizeSpaceWrite({
-            kind,
-            callerUserId: caller,
-            callerMayAdminister: mayAdminister(this, user),
-            nextOwnerId: ownerId,
-            toRoot,
-            here,
-            onParent,
-            organization: spaceOrganizationChange(kind, toRoot, this.OrganizationID ?? null, hereContext?.spaces, destination?.spaces),
-        });
-        if (!decision.ok) {
-            return fail(result, 'ParentID', decision.message);
+        if (!inScopedSpaceUpdateOp) {
+            const here = hereId && hereContext ? membershipReaches(hereContext.spaces, hereContext.memberships, caller, hereId, new Date(), statusMoves || legacyLifecycle) : null;
+            const onParent = parentId && destination ? membershipReaches(destination.spaces, destination.memberships, caller, parentId) : null;
+            const decision = authorizeSpaceWrite({
+                kind,
+                callerUserId: caller,
+                callerMayAdminister: mayAdminister(this, user),
+                nextOwnerId: ownerId,
+                toRoot,
+                here,
+                onParent,
+                organization: spaceOrganizationChange(kind, toRoot, this.OrganizationID ?? null, hereContext?.spaces, destination?.spaces),
+            });
+            if (!decision.ok) {
+                return fail(result, 'ParentID', decision.message);
+            }
         }
         // A root takes the organization it names, and 'Administer Spaces' (every UI user's by default) does not let a user name any
         // organization they like: only one they may act for (SpaceOrganizationAccess). A sub-space takes its parent's, judged above.
@@ -1246,6 +1351,41 @@ function getFieldVal<T>(entity: BaseEntity, name: string): T | undefined {
     const desc = Object.getOwnPropertyDescriptor(entity, name);
     if (desc && 'value' in desc) return desc.value as T;
     return undefined;
+}
+
+function parseJsonRecord(raw: string | null | undefined): Record<string, string> | null {
+    if (!raw || raw.trim().length === 0) return {};
+    try {
+        const parsed = JSON.parse(raw) as Record<string, object | string | number | boolean | null>;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+        const normalized: Record<string, string> = {};
+        for (const [key, val] of Object.entries(parsed)) {
+            if (key === 'prioritiesOkrs' || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+            normalized[key] = JSON.stringify(val);
+        }
+        return normalized;
+    } catch {
+        return null;
+    }
+}
+
+function onlyPrioritiesOkrsConfigChanged(
+    oldRaw: string | null | undefined,
+    newParsed: CollaborationSettings | null,
+): boolean {
+    const oldWithoutPriorities = parseJsonRecord(oldRaw);
+    if (!oldWithoutPriorities) return false;
+    const newWithoutPriorities: Record<string, string> = {};
+    if (newParsed) {
+        for (const [key, val] of Object.entries(newParsed)) {
+            if (key === 'prioritiesOkrs' || val === undefined || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+            newWithoutPriorities[key] = JSON.stringify(val);
+        }
+    }
+    const oldKeys = Object.keys(oldWithoutPriorities).sort();
+    const newKeys = Object.keys(newWithoutPriorities).sort();
+    if (oldKeys.length !== newKeys.length) return false;
+    return oldKeys.every((key, idx) => key === newKeys[idx] && oldWithoutPriorities[key] === newWithoutPriorities[key]);
 }
 
 /** Writes a field the way `getFieldVal` reads it: through the entity's own setter, or onto a plain field or own property. */

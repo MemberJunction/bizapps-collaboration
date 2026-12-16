@@ -11,11 +11,63 @@
       "TypeID": "@lookup:MJ: AI Prompt Types.Name=Chat",
       "Status": "Active",
       "ResponseFormat": "Any",
-      "SelectionStrategy": "Default",
-      "PowerPreference": "Highest",
+      "SelectionStrategy": "Specific",
+      "PowerPreference": "Lowest",
       "ParallelizationMode": "None",
       "PromptRole": "System",
       "PromptPosition": "First"
+    },
+    "relatedEntities": {
+      "MJ: AI Prompt Models": [
+        {
+          "primaryKey": {
+            "ID": "77D07923-DC1D-477D-8864-45D94FD000C5"
+          },
+          "fields": {
+            "PromptID": "@parent:ID",
+            "ModelID": "@lookup:MJ: AI Models.Name=Gemini 3.5 Flash-Lite",
+            "VendorID": "@lookup:MJ: AI Vendors.Name=Google",
+            "Priority": 100,
+            "Status": "Active"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "D2BE32B9-B749-4E77-8075-7EF7094F2B8F"
+          },
+          "fields": {
+            "PromptID": "@parent:ID",
+            "ModelID": "@lookup:MJ: AI Models.Name=Gemini 3.5 Flash-Lite",
+            "VendorID": "@lookup:MJ: AI Vendors.Name=Vertex AI",
+            "Priority": 90,
+            "Status": "Active"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "82954C4A-0161-4A05-91D6-76CE77C65342"
+          },
+          "fields": {
+            "PromptID": "@parent:ID",
+            "ModelID": "@lookup:MJ: AI Models.Name=Gemini 3.5 Flash-Lite",
+            "VendorID": "@lookup:MJ: AI Vendors.Name=OpenRouter",
+            "Priority": 80,
+            "Status": "Active"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "6A022527-A3B6-4BB0-9BF5-3BD0C311B58D"
+          },
+          "fields": {
+            "PromptID": "@parent:ID",
+            "ModelID": "@lookup:MJ: AI Models.Name=Gemini 3.5 Flash",
+            "VendorID": "@lookup:MJ: AI Vendors.Name=Google",
+            "Priority": 50,
+            "Status": "Active"
+          }
+        }
+      ]
     }
   }
 ]

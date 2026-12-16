@@ -2,18 +2,19 @@
 import '@angular/compiler';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { installBrowserStandIns } from '../lib/__tests__/browser-stand-ins.ts';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import {
   buildUploadIngestDisclosureModel,
   CollabSpaceLibraryComponent,
-  CollabUploadDialogComponent,
   CollabUploadIngestDisclosureComponent,
   UploadIngestDisclosureComponent,
 } from '../public-api.ts';
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  installBrowserStandIns();
 });
 
 afterEach(() => {
@@ -134,7 +135,7 @@ describe('CollabUploadIngestDisclosureComponent (XS-8)', () => {
     expect(parentExcludedModel.items[1].description).toContain('excluded from parent-space queries');
   });
 
-  it('prevents Team band badge when CanSeeTeamBand is false and renders inside CollabUploadDialogComponent & CollabSpaceLibraryComponent', async () => {
+  it('prevents Team band badge when CanSeeTeamBand is false and renders inside CollabSpaceLibraryComponent', async () => {
     const restrictedModel = buildUploadIngestDisclosureModel({
       spaceName: 'Partner Room',
       mode: 'upload',
@@ -142,20 +143,6 @@ describe('CollabUploadIngestDisclosureComponent (XS-8)', () => {
       canSeeTeamBand: false,
     });
     expect(restrictedModel.bandKind).toBe('Default');
-
-    const dialogFixture = TestBed.createComponent(CollabUploadDialogComponent);
-    dialogFixture.componentRef.setInput('SpaceName', 'Partner Room');
-    dialogFixture.componentRef.setInput('AllowedBands', ['Shared']);
-    dialogFixture.componentRef.setInput('StartBand', 'Shared');
-    dialogFixture.componentRef.setInput('DisclosureDefaultExpanded', true);
-    dialogFixture.detectChanges();
-    await dialogFixture.whenStable();
-
-    const dialogHost = dialogFixture.nativeElement as HTMLElement;
-    expect(dialogHost.querySelector('[data-testid="upload-ingest-disclosure"]')).not.toBeNull();
-    expect(dialogHost.querySelector('[data-testid="disclosure-details-panel"]')).not.toBeNull();
-    expect(dialogHost.querySelector('[data-testid="disclosure-band-pill"]')?.textContent?.trim()).toBe('Shared band');
-    dialogFixture.destroy();
 
     const libraryFixture = TestBed.createComponent(CollabSpaceLibraryComponent);
     libraryFixture.componentRef.setInput('SpaceName', 'Partner Room');

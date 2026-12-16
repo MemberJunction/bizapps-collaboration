@@ -1,6 +1,6 @@
 import { LogError } from '@memberjunction/core';
 import { Arg, Ctx, Field, ObjectType, Query, Resolver, ResolverBase, AppContext, GetReadWriteProvider } from '@memberjunction/server';
-import { resolveCloseConsequence } from '@mj-biz-apps/collaboration-core-entities-server';
+import { CloseConsequenceRefusedError, resolveCloseConsequence } from '@mj-biz-apps/collaboration-core-entities-server';
 
 @ObjectType()
 export class CloseConsequencePayload {
@@ -62,9 +62,12 @@ export class CloseConsequenceResolver extends ResolverBase {
                 KeeperCanReopen: result.keeperCanReopen ?? undefined,
             };
         } catch (error) {
+            if (error instanceof CloseConsequenceRefusedError) {
+                return { Success: false, ErrorMessage: error.message };
+            }
             const message = error instanceof Error ? error.message : String(error);
             LogError(`GetCloseConsequence failed: ${message}`);
-            return { Success: false, ErrorMessage: message };
+            return { Success: false, ErrorMessage: 'Unable to resolve close consequences.' };
         }
     }
 }

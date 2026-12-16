@@ -80,7 +80,7 @@ export class HomeListsResolver extends ResolverBase {
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             LogError(`GetHomeLists failed: ${message}`);
-            return { Success: false, ErrorMessage: message };
+            return { Success: false, ErrorMessage: 'Unable to load home lists.' };
         }
     }
 }

@@ -25,6 +25,7 @@ export interface ChatWriteSpaceChatSummary {
     kind: string | null | undefined;
     status: string | null | undefined;
     ownerUserId?: string | null;
+    participantUserId?: string | null;
 }
 
 export interface ChatWriteRuleEvaluationInput {
@@ -53,7 +54,7 @@ export interface ChatWriteRuleEvaluationInput {
     isServerAuthoredReply?: boolean;
 }
 
-const VALID_CHAT_KINDS = new Set(['General', 'Topic', 'Private', 'Assistant']);
+const VALID_CHAT_KINDS = new Set(['General', 'Topic', 'Private', 'Assistant', 'Direct']);
 
 const POLICY_STRICTNESS: Record<ChatWhoCanWrite, number> = {
     Contributors: 0,
@@ -176,6 +177,14 @@ export function evaluateSpaceChatWriteRules(input: ChatWriteRuleEvaluationInput)
 
     if (chatKind === 'Assistant' && idKey(chat.ownerUserId) !== callerId) {
         return { Decision: 'Deny', Reason: "Chat write denied: cannot write to another member's assistant conversation." };
+    }
+
+    if (chatKind === 'Direct') {
+        const dmOwner = idKey(chat.ownerUserId);
+        const dmParticipant = idKey(chat.participantUserId);
+        if (!dmOwner || !dmParticipant || (dmOwner !== callerId && dmParticipant !== callerId)) {
+            return { Decision: 'Deny', Reason: 'Chat write denied: direct messages are visible and writable only to the two participants.' };
+        }
     }
 
     if (writePolicy === 'Owners' && !seat.role.isOwnerRole) {

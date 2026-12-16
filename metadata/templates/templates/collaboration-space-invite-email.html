@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if Title %}{{ Title }}{% else %}You have been invited to {{ ApplicationName | default('Collaboration') }}{% endif %}</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #1e293b;
+            margin: 0;
+            padding: 0;
+            background-color: #f8fafc;
+        }
+        .container {
+            max-width: 600px;
+            margin: 24px auto;
+            background: #ffffff;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+        }
+        .header {
+            background: #264faf;
+            color: #ffffff;
+            padding: 26px 28px;
+        }
+        .header-kicker {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            opacity: 0.9;
+            margin-bottom: 6px;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 600;
+            line-height: 1.35;
+        }
+        .content {
+            padding: 28px;
+        }
+        .invite-card {
+            background: #f8fafc;
+            border-left: 4px solid #0d9488;
+            border-radius: 4px;
+            padding: 16px 18px;
+            margin: 18px 0;
+        }
+        .space-title {
+            font-weight: 600;
+            font-size: 17px;
+            color: #0f172a;
+            margin: 0 0 6px 0;
+        }
+        .space-meta {
+            font-size: 14px;
+            color: #475569;
+            margin: 0;
+        }
+        .cta {
+            display: inline-block;
+            background: #264faf;
+            color: #ffffff;
+            padding: 12px 26px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 14px;
+            margin: 10px 0 16px 0;
+        }
+        .note {
+            font-size: 13px;
+            color: #64748b;
+            margin: 0;
+        }
+        .footer {
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+            padding: 18px 28px;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-kicker">MemberJunction {{ ApplicationName | default('Collaboration') }}</div>
+            <h1>{% if Title %}{{ Title }}{% else %}Space Invitation{% endif %}</h1>
+        </div>
+        <div class="content">
+            <p>{% if RecipientName %}Hi {{ RecipientName }},{% else %}Hello,{% endif %}</p>
+            <p>{% if InviterName %}<strong>{{ InviterName }}</strong> invited you{% else %}You have been invited{% endif %} to collaborate{% if SpaceName %} in <strong>{{ SpaceName }}</strong>{% endif %}.</p>
+            <div class="invite-card">
+                <p class="space-title">{{ SpaceName | default(ApplicationName | default('Collaboration Space')) }}</p>
+                {% if Body %}
+                <p class="space-meta">{{ Body }}</p>
+                {% else %}
+                <p class="space-meta">Access shared documents, discussions, and deliverables inside your assigned space boundary.</p>
+                {% endif %}
+            </div>
+            {% if InviteUrl %}
+            <p><a href="{{ InviteUrl }}" class="cta">Accept Space Invitation</a></p>
+            <p class="note">This invitation link is single-use{% if ExpiresInHours %} and expires in {{ ExpiresInHours }} hours{% endif %}.</p>
+            {% elif SignInUrl %}
+            <p><a href="{{ SignInUrl }}" class="cta">Sign In to {{ ApplicationName | default('Collaboration') }}</a></p>
+            {% if RecipientEmail %}
+            <p class="note">Sign in with your organization account using <strong>{{ RecipientEmail }}</strong>.</p>
+            {% endif %}
+            {% endif %}
+        </div>
+        <div class="footer">
+            <p>Sent by MemberJunction {{ ApplicationName | default('Collaboration') }}.</p>
+            <p>Access is governed by your active space seat and ends automatically if your seat is removed.</p>
+        </div>
+    </div>
+</body>
+</html>

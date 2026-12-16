@@ -98,10 +98,10 @@ export async function syncRoomEditGrantsForSpace(
     const rv = RunView.FromMetadataProvider(provider);
 
     // 1. Find all conversations for this space
-    const chatsRes = await rv.RunView<{ ID: string; ConversationID: string; Kind: string; Status: string; OwnerUserID?: string | null }>({
+    const chatsRes = await rv.RunView<{ ID: string; ConversationID: string; Kind: string; Status: string; OwnerUserID?: string | null; ParticipantUserID?: string | null }>({
         EntityName: SPACE_CHATS_ENTITY,
         ExtraFilter: `SpaceID = '${spaceId}'`,
-        Fields: ['ID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID'],
+        Fields: ['ID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
         MaxRows: 200,
     }, systemUser);
 
@@ -289,18 +289,27 @@ export async function syncRoomEditGrantsForSpace(
 
         const isPrivate = chat.Kind === 'Private';
         const isAssistant = chat.Kind === 'Assistant';
+        const isDirect = chat.Kind === 'Direct';
         const isChatActive = chat.Status === 'Active';
-        const ownerId = isAssistant ? parseUuid(chat.OwnerUserID) : null;
+        const ownerId = (isAssistant || isDirect) ? parseUuid(chat.OwnerUserID) : null;
+        const participantId = isDirect ? parseUuid(chat.ParticipantUserID) : null;
+        const directUsers: string[] = [];
+        if (isDirect) {
+            if (ownerId && allContributingUserIds.has(ownerId)) directUsers.push(ownerId);
+            if (participantId && allContributingUserIds.has(participantId)) directUsers.push(participantId);
+        }
         const targetUserIds = new Set<string>(
             !isChatActive
                 ? []
-                : isAssistant
-                  ? ownerId && allContributingUserIds.has(ownerId)
-                      ? [ownerId]
-                      : []
-                  : isPrivate
-                    ? teamContributingUserIds
-                    : allContributingUserIds
+                : isDirect
+                  ? directUsers
+                  : isAssistant
+                    ? ownerId && allContributingUserIds.has(ownerId)
+                        ? [ownerId]
+                        : []
+                    : isPrivate
+                      ? teamContributingUserIds
+                      : allContributingUserIds
         );
 
         const existingGrantsRes = await rv.RunView<ExistingGrantRow>({

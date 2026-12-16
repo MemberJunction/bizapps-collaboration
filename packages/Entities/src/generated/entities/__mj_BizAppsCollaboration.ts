@@ -1045,14 +1045,15 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     * * Value List Type: List
     * * Possible Values 
     *   * Assistant
+    *   * Direct
     *   * General
     *   * Private
     *   * Topic
     */
-    get Kind(): 'Assistant' | 'General' | 'Private' | 'Topic' {
+    get Kind(): 'Assistant' | 'Direct' | 'General' | 'Private' | 'Topic' {
         return this.Get('Kind');
     }
-    set Kind(value: 'Assistant' | 'General' | 'Private' | 'Topic') {
+    set Kind(value: 'Assistant' | 'Direct' | 'General' | 'Private' | 'Topic') {
         this.Set('Kind', value);
     }
 
@@ -1112,13 +1113,47 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     * * Display Name: Owner User ID
     * * SQL Data Type: uniqueidentifier
     * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
-    * * Description: For an Assistant space chat (1-to-1 with an agent): the user who owns the conversation. Null on General, Private, and Topic chats.
+    * * Description: For an Assistant space chat (1-to-1 with an agent) or Direct space chat (1-to-1 direct message): the initiating user who owns the conversation. Null on General, Private, and Topic chats.
     */
     get OwnerUserID(): string | null {
         return this.Get('OwnerUserID');
     }
     set OwnerUserID(value: string | null) {
         this.Set('OwnerUserID', value);
+    }
+
+    /**
+    * * Field Name: ParticipantUserID
+    * * Display Name: Participant User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: For a Direct space chat (1-to-1 direct message): the second user participating in the direct message alongside OwnerUserID. Null on General, Private, Topic, and Assistant chats.
+    */
+    get ParticipantUserID(): string | null {
+        return this.Get('ParticipantUserID');
+    }
+    set ParticipantUserID(value: string | null) {
+        this.Set('ParticipantUserID', value);
+    }
+
+    /**
+    * * Field Name: DirectPairUserLowID
+    * * Display Name: Direct Pair User Low ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Deterministic persisted lower user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.
+    */
+    get DirectPairUserLowID(): string | null {
+        return this.Get('DirectPairUserLowID');
+    }
+
+    /**
+    * * Field Name: DirectPairUserHighID
+    * * Display Name: Direct Pair User High ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Deterministic persisted higher user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.
+    */
+    get DirectPairUserHighID(): string | null {
+        return this.Get('DirectPairUserHighID');
     }
 
     /**
@@ -1146,6 +1181,15 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     */
     get OwnerUser(): string | null {
         return this.Get('OwnerUser');
+    }
+
+    /**
+    * * Field Name: ParticipantUser
+    * * Display Name: Participant User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get ParticipantUser(): string | null {
+        return this.Get('ParticipantUser');
     }
 }
 
@@ -2266,6 +2310,39 @@ export class mjBizAppsCollaborationSpaceMemberEntity extends BaseEntity<mjBizApp
     }
     set PersonID(value: string | null) {
         this.Set('PersonID', value);
+    }
+
+    /**
+    * * Field Name: ContactPrivacyMode
+    * * Display Name: Contact Privacy Mode
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Inherit
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Inherit
+    *   * Private
+    *   * Team Only
+    * * Description: Member-level contact privacy override within the space (Inherit, Team Only, or Private).
+    */
+    get ContactPrivacyMode(): 'Inherit' | 'Private' | 'Team Only' {
+        return this.Get('ContactPrivacyMode');
+    }
+    set ContactPrivacyMode(value: 'Inherit' | 'Private' | 'Team Only') {
+        this.Set('ContactPrivacyMode', value);
+    }
+
+    /**
+    * * Field Name: HideContactEmailFromParticipants
+    * * Display Name: Hide Contact Email From Participants
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: When 1, suppresses this member's email and direct contact metadata from Shared-band Space Participants.
+    */
+    get HideContactEmailFromParticipants(): boolean {
+        return this.Get('HideContactEmailFromParticipants');
+    }
+    set HideContactEmailFromParticipants(value: boolean) {
+        this.Set('HideContactEmailFromParticipants', value);
     }
 
     /**
@@ -3818,6 +3895,44 @@ export class mjBizAppsCollaborationSpaceTypeEntity extends BaseEntity<mjBizAppsC
     }
 
     /**
+    * * Field Name: DefaultAssistantIndexingPolicy
+    * * Display Name: Default Assistant Indexing Policy
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Included
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Excluded
+    *   * Included
+    *   * Self Only
+    * * Description: Default AssistantIndexingPolicy applied when creating new spaces of this type (Included, Self Only, or Excluded).
+    */
+    get DefaultAssistantIndexingPolicy(): 'Excluded' | 'Included' | 'Self Only' {
+        return this.Get('DefaultAssistantIndexingPolicy');
+    }
+    set DefaultAssistantIndexingPolicy(value: 'Excluded' | 'Included' | 'Self Only') {
+        this.Set('DefaultAssistantIndexingPolicy', value);
+    }
+
+    /**
+    * * Field Name: DefaultContactPrivacyLevel
+    * * Display Name: Default Contact Privacy Level
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Standard
+    *   * Team Only
+    * * Description: Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, Team Only, or Private).
+    */
+    get DefaultContactPrivacyLevel(): 'Private' | 'Standard' | 'Team Only' {
+        return this.Get('DefaultContactPrivacyLevel');
+    }
+    set DefaultContactPrivacyLevel(value: 'Private' | 'Standard' | 'Team Only') {
+        this.Set('DefaultContactPrivacyLevel', value);
+    }
+
+    /**
     * * Field Name: TargetApplication
     * * Display Name: Target Application
     * * SQL Data Type: nvarchar(100)
@@ -4229,17 +4344,120 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     }
 
     /**
-    * * Field Name: OrganizationID
-    * * Display Name: Organization ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
-    * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved.
+    * * Field Name: PriorityLevel
+    * * Display Name: Priority Level
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Normal
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Critical
+    *   * High
+    *   * Low
+    *   * Normal
+    * * Description: Execution priority tier for the space (Low, Normal, High, or Critical).
     */
-    get OrganizationID(): string | null {
-        return this.Get('OrganizationID');
+    get PriorityLevel(): 'Critical' | 'High' | 'Low' | 'Normal' {
+        return this.Get('PriorityLevel');
     }
-    set OrganizationID(value: string | null) {
-        this.Set('OrganizationID', value);
+    set PriorityLevel(value: 'Critical' | 'High' | 'Low' | 'Normal') {
+        this.Set('PriorityLevel', value);
+    }
+
+    /**
+    * * Field Name: ObjectiveSummary
+    * * Display Name: Objective Summary
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Summary of top-level objectives and OKRs / Key Results anchored to this space.
+    */
+    get ObjectiveSummary(): string | null {
+        return this.Get('ObjectiveSummary');
+    }
+    set ObjectiveSummary(value: string | null) {
+        this.Set('ObjectiveSummary', value);
+    }
+
+    /**
+    * * Field Name: KpiTargetSummary
+    * * Display Name: Kpi Target Summary
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Summary of KPI targets and measurable outcomes tracked for this space.
+    */
+    get KpiTargetSummary(): string | null {
+        return this.Get('KpiTargetSummary');
+    }
+    set KpiTargetSummary(value: string | null) {
+        this.Set('KpiTargetSummary', value);
+    }
+
+    /**
+    * * Field Name: CalendarSyncProvider
+    * * Display Name: Calendar Sync Provider
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: None
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Google
+    *   * None
+    *   * Outlook
+    *   * Teams
+    * * Description: External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google).
+    */
+    get CalendarSyncProvider(): 'Google' | 'None' | 'Outlook' | 'Teams' {
+        return this.Get('CalendarSyncProvider');
+    }
+    set CalendarSyncProvider(value: 'Google' | 'None' | 'Outlook' | 'Teams') {
+        this.Set('CalendarSyncProvider', value);
+    }
+
+    /**
+    * * Field Name: CalendarSyncBindingID
+    * * Display Name: Calendar Sync Binding ID
+    * * SQL Data Type: nvarchar(450)
+    * * Description: External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled.
+    */
+    get CalendarSyncBindingID(): string | null {
+        return this.Get('CalendarSyncBindingID');
+    }
+    set CalendarSyncBindingID(value: string | null) {
+        this.Set('CalendarSyncBindingID', value);
+    }
+
+    /**
+    * * Field Name: AssistantIndexingPolicy
+    * * Display Name: Assistant Indexing Policy
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Included
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Excluded
+    *   * Included
+    *   * Self Only
+    * * Description: Assistant indexing policy governing vector/search scope: Included (included across ancestor/peer retrieval), Self Only (indexed only when querying this space directly), or Excluded (excluded from assistant indexing).
+    */
+    get AssistantIndexingPolicy(): 'Excluded' | 'Included' | 'Self Only' {
+        return this.Get('AssistantIndexingPolicy');
+    }
+    set AssistantIndexingPolicy(value: 'Excluded' | 'Included' | 'Self Only') {
+        this.Set('AssistantIndexingPolicy', value);
+    }
+
+    /**
+    * * Field Name: ContactPrivacyLevel
+    * * Display Name: Contact Privacy Level
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Standard
+    *   * Team Only
+    * * Description: Contact privacy visibility policy for members in this space (Standard, Team Only, or Private).
+    */
+    get ContactPrivacyLevel(): 'Private' | 'Standard' | 'Team Only' {
+        return this.Get('ContactPrivacyLevel');
+    }
+    set ContactPrivacyLevel(value: 'Private' | 'Standard' | 'Team Only') {
+        this.Set('ContactPrivacyLevel', value);
     }
 
     /**
@@ -4276,15 +4494,6 @@ export class mjBizAppsCollaborationSpaceEntity extends BaseEntity<mjBizAppsColla
     */
     get Status(): string | null {
         return this.Get('Status');
-    }
-
-    /**
-    * * Field Name: Organization
-    * * Display Name: Organization
-    * * SQL Data Type: nvarchar(255)
-    */
-    get Organization(): string | null {
-        return this.Get('Organization');
     }
 
     /**

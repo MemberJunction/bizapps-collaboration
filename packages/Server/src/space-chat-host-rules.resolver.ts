@@ -115,7 +115,7 @@ export class SpaceChatHostRulesResolver extends ResolverBase {
             LogError(`GetSpaceChatHostRules failed: ${message}`);
             return {
                 Success: false,
-                ErrorMessage: message,
+                ErrorMessage: 'Unable to resolve space chat host rules.',
                 AgentReplyMode: 'MentionOnly',
                 AllowedAgentIDs: [],
                 MentionPeople: [],

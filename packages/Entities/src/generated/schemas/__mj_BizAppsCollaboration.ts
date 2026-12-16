@@ -410,7 +410,7 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
         * * Field Name: Subject
         * * Display Name: Subject
         * * SQL Data Type: nvarchar(500)`),
-    Kind: z.union([z.literal('Assistant'), z.literal('General'), z.literal('Private'), z.literal('Topic')]).describe(`
+    Kind: z.union([z.literal('Assistant'), z.literal('Direct'), z.literal('General'), z.literal('Private'), z.literal('Topic')]).describe(`
         * * Field Name: Kind
         * * Display Name: Kind
         * * SQL Data Type: nvarchar(50)
@@ -418,6 +418,7 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
     * * Value List Type: List
     * * Possible Values 
     *   * Assistant
+    *   * Direct
     *   * General
     *   * Private
     *   * Topic`),
@@ -451,7 +452,23 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
         * * Display Name: Owner User ID
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
-        * * Description: For an Assistant space chat (1-to-1 with an agent): the user who owns the conversation. Null on General, Private, and Topic chats.`),
+        * * Description: For an Assistant space chat (1-to-1 with an agent) or Direct space chat (1-to-1 direct message): the initiating user who owns the conversation. Null on General, Private, and Topic chats.`),
+    ParticipantUserID: z.string().nullable().describe(`
+        * * Field Name: ParticipantUserID
+        * * Display Name: Participant User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: For a Direct space chat (1-to-1 direct message): the second user participating in the direct message alongside OwnerUserID. Null on General, Private, Topic, and Assistant chats.`),
+    DirectPairUserLowID: z.string().nullable().describe(`
+        * * Field Name: DirectPairUserLowID
+        * * Display Name: Direct Pair User Low ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Deterministic persisted lower user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.`),
+    DirectPairUserHighID: z.string().nullable().describe(`
+        * * Field Name: DirectPairUserHighID
+        * * Display Name: Direct Pair User High ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Deterministic persisted higher user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.`),
     Space: z.string().nullable().describe(`
         * * Field Name: Space
         * * Display Name: Space
@@ -463,6 +480,10 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
     OwnerUser: z.string().nullable().describe(`
         * * Field Name: OwnerUser
         * * Display Name: Owner User
+        * * SQL Data Type: nvarchar(100)`),
+    ParticipantUser: z.string().nullable().describe(`
+        * * Field Name: ParticipantUser
+        * * Display Name: Participant User
         * * SQL Data Type: nvarchar(100)`),
 });
 
@@ -909,6 +930,23 @@ export const mjBizAppsCollaborationSpaceMemberSchema = z.object({
         * * Display Name: Person ID
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)`),
+    ContactPrivacyMode: z.union([z.literal('Inherit'), z.literal('Private'), z.literal('Team Only')]).describe(`
+        * * Field Name: ContactPrivacyMode
+        * * Display Name: Contact Privacy Mode
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Inherit
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Inherit
+    *   * Private
+    *   * Team Only
+        * * Description: Member-level contact privacy override within the space (Inherit, Team Only, or Private).`),
+    HideContactEmailFromParticipants: z.boolean().describe(`
+        * * Field Name: HideContactEmailFromParticipants
+        * * Display Name: Hide Contact Email From Participants
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: When 1, suppresses this member's email and direct contact metadata from Shared-band Space Participants.`),
     Space: z.string().nullable().describe(`
         * * Field Name: Space
         * * Display Name: Space
@@ -1503,6 +1541,28 @@ export const mjBizAppsCollaborationSpaceTypeSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Applications (vwApplications.ID)
         * * Description: Optional target MJ Application ID that invited users land in for spaces of this type. NULL defaults to the Collaboration application.`),
+    DefaultAssistantIndexingPolicy: z.union([z.literal('Excluded'), z.literal('Included'), z.literal('Self Only')]).describe(`
+        * * Field Name: DefaultAssistantIndexingPolicy
+        * * Display Name: Default Assistant Indexing Policy
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Included
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Excluded
+    *   * Included
+    *   * Self Only
+        * * Description: Default AssistantIndexingPolicy applied when creating new spaces of this type (Included, Self Only, or Excluded).`),
+    DefaultContactPrivacyLevel: z.union([z.literal('Private'), z.literal('Standard'), z.literal('Team Only')]).describe(`
+        * * Field Name: DefaultContactPrivacyLevel
+        * * Display Name: Default Contact Privacy Level
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Standard
+    *   * Team Only
+        * * Description: Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, Team Only, or Private).`),
     TargetApplication: z.string().nullable().describe(`
         * * Field Name: TargetApplication
         * * Display Name: Target Application
@@ -1625,12 +1685,67 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * Display Name: Image URL
         * * SQL Data Type: nvarchar(MAX)
         * * Description: Optional square avatar/logo URL or 128x128 WebP data URI for the Space.`),
-    OrganizationID: z.string().nullable().describe(`
-        * * Field Name: OrganizationID
-        * * Display Name: Organization ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
-        * * Description: The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved.`),
+    PriorityLevel: z.union([z.literal('Critical'), z.literal('High'), z.literal('Low'), z.literal('Normal')]).describe(`
+        * * Field Name: PriorityLevel
+        * * Display Name: Priority Level
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Normal
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Critical
+    *   * High
+    *   * Low
+    *   * Normal
+        * * Description: Execution priority tier for the space (Low, Normal, High, or Critical).`),
+    ObjectiveSummary: z.string().nullable().describe(`
+        * * Field Name: ObjectiveSummary
+        * * Display Name: Objective Summary
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Summary of top-level objectives and OKRs / Key Results anchored to this space.`),
+    KpiTargetSummary: z.string().nullable().describe(`
+        * * Field Name: KpiTargetSummary
+        * * Display Name: Kpi Target Summary
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Summary of KPI targets and measurable outcomes tracked for this space.`),
+    CalendarSyncProvider: z.union([z.literal('Google'), z.literal('None'), z.literal('Outlook'), z.literal('Teams')]).describe(`
+        * * Field Name: CalendarSyncProvider
+        * * Display Name: Calendar Sync Provider
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: None
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Google
+    *   * None
+    *   * Outlook
+    *   * Teams
+        * * Description: External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google).`),
+    CalendarSyncBindingID: z.string().nullable().describe(`
+        * * Field Name: CalendarSyncBindingID
+        * * Display Name: Calendar Sync Binding ID
+        * * SQL Data Type: nvarchar(450)
+        * * Description: External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled.`),
+    AssistantIndexingPolicy: z.union([z.literal('Excluded'), z.literal('Included'), z.literal('Self Only')]).describe(`
+        * * Field Name: AssistantIndexingPolicy
+        * * Display Name: Assistant Indexing Policy
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Included
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Excluded
+    *   * Included
+    *   * Self Only
+        * * Description: Assistant indexing policy governing vector/search scope: Included (included across ancestor/peer retrieval), Self Only (indexed only when querying this space directly), or Excluded (excluded from assistant indexing).`),
+    ContactPrivacyLevel: z.union([z.literal('Private'), z.literal('Standard'), z.literal('Team Only')]).describe(`
+        * * Field Name: ContactPrivacyLevel
+        * * Display Name: Contact Privacy Level
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Standard
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Standard
+    *   * Team Only
+        * * Description: Contact privacy visibility policy for members in this space (Standard, Team Only, or Private).`),
     SpaceType: z.string().nullable().describe(`
         * * Field Name: SpaceType
         * * Display Name: Space Type
@@ -1647,10 +1762,6 @@ export const mjBizAppsCollaborationSpaceSchema = z.object({
         * * Field Name: Status
         * * Display Name: Status
         * * SQL Data Type: nvarchar(100)`),
-    Organization: z.string().nullable().describe(`
-        * * Field Name: Organization
-        * * Display Name: Organization
-        * * SQL Data Type: nvarchar(255)`),
     RootParentID: z.string().nullable().describe(`
         * * Field Name: RootParentID
         * * Display Name: Root Parent ID

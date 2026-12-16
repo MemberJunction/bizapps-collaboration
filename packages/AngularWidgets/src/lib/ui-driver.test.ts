@@ -1,6 +1,7 @@
 import '@angular/compiler';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import type { Type } from '@angular/core';
+import type { IRunViewProvider, RunViewParams, RunViewResult } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import {
     BaseSpaceTypeUIDriver,
@@ -310,8 +311,40 @@ describe('UI Driver & Extensibility Contributions', () => {
     });
 
     describe('collectSpaceAgendaItems', () => {
+        let collectSpaceAgendaItems: typeof import('./space-coming-up-card.component').collectSpaceAgendaItems;
+        const loadSpaceMeetingCardsMock = vi.fn(async () => []);
+
+        beforeAll(async () => {
+            vi.doMock('./space-meetings-tab.component', () => ({
+                loadSpaceMeetingCards: loadSpaceMeetingCardsMock,
+            }));
+            ({ collectSpaceAgendaItems } = await import('./space-coming-up-card.component'));
+        });
+
         it('skips agenda providers registered for non-matching spaceTypes and filters out past items', async () => {
-            const { collectSpaceAgendaItems } = await import('./space-coming-up-card.component');
+            loadSpaceMeetingCardsMock.mockClear();
+            const mockProvider: IRunViewProvider = {
+                Config: async () => true,
+                RunView: vi.fn(async <T>(_params: RunViewParams): Promise<RunViewResult<T>> => ({
+                    Success: true,
+                    Results: [] as T[],
+                    RowCount: 0,
+                    TotalRowCount: 0,
+                    ExecutionTime: 1,
+                    ErrorMessage: '',
+                })),
+                RunViews: vi.fn(async <T>(batch: RunViewParams[]): Promise<RunViewResult<T>[]> =>
+                    batch.map(() => ({
+                        Success: true,
+                        Results: [] as T[],
+                        RowCount: 0,
+                        TotalRowCount: 0,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    })),
+                ),
+            };
+
             class BoardOnlyProvider extends BaseAgendaProvider {
                 public override async getItemsForSpaces(context: SpaceBatchContext): Promise<AgendaItem[]> {
                     return context.spaceIds.map((spaceId) => ({
@@ -369,6 +402,7 @@ describe('UI Driver & Extensibility Contributions', () => {
             const nonBoardItems = await collectSpaceAgendaItems({
                 spaceIds: ['sp-1'],
                 viewerId: 'u-1',
+                provider: mockProvider,
             });
             expect(nonBoardItems.map((i) => i.title)).toEqual(['Future Wildcard Meeting']);
 
@@ -376,11 +410,13 @@ describe('UI Driver & Extensibility Contributions', () => {
                 spaceIds: ['sp-1'],
                 viewerId: 'u-1',
                 spaceType: 'example-board',
+                provider: mockProvider,
             });
             expect(boardItems.map((i) => i.title)).toEqual([
                 'Board-Only Meeting',
                 'Future Wildcard Meeting',
             ]);
+            expect(loadSpaceMeetingCardsMock).toHaveBeenCalledWith('sp-1', mockProvider, false, 'u-1');
         });
     });
 });
