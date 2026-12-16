@@ -185,7 +185,8 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-CREATE OR REPLACE VIEW __mj_bizappscollaboration."vwSpaceAgentSourceReceiptsAuthorized"
+DROP VIEW IF EXISTS __mj_bizappscollaboration."vwSpaceAgentSourceReceiptsAuthorized";
+CREATE VIEW __mj_bizappscollaboration."vwSpaceAgentSourceReceiptsAuthorized"
 WITH (security_invoker = true)
 AS SELECT v.*
 FROM __mj_bizappscollaboration."vwSpaceAgentSourceReceipts" AS v;

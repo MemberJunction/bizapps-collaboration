@@ -204,6 +204,8 @@ export interface ExecuteSpaceChatTurnInput {
     itemsPageSize?: number;
     /** Optional CX-3 override enabling server-bound action grants on this turn even if space config omits Agents.EnableBoundActionGrants. */
     enableBoundActionGrants?: boolean;
+    /** Optional unit-test seam for AgentRunner injection (avoids cross-package prototype patching). */
+    agentRunner?: Pick<AgentRunner, 'RunAgent'>;
 }
 
 /** Candidate item in retrieval scope for the turn (sources-in-scope chip). */
@@ -972,7 +974,7 @@ async function runClaimedTurn(
                     }
                 }
 
-                const runner = new AgentRunner(provider);
+                const runner = input.agentRunner ?? new AgentRunner(provider);
                 type SpaceExecuteAgentParams = ExecuteAgentParams & {
                     Audience?: { Mode: 'Intersection'; UserIDs: string[] };
                     boundActionParams?: BoundActionParamsMap;
