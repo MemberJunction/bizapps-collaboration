@@ -37,6 +37,7 @@ const ALL_BUNDLES = [
     'cross-stack-enterprise',
     'round2-substrate',
     'space-note-to-artifact-doc',
+    'dual-dialect-metadata',
 ];
 
 const args = process.argv.slice(2);

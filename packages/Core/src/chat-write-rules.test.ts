@@ -280,4 +280,46 @@ describe('CS-3 pure chat write permission rules', () => {
             assert.equal(ownerDelete.IsOwnerOverride, true);
         }
     });
+
+    it('isolates Direct messages strictly to OwnerUserID and ParticipantUserID', () => {
+        const directChat = makeChat({
+            kind: 'Direct',
+            ownerUserId: TEAM_USER,
+            participantUserId: SHARED_USER,
+        });
+        assert.equal(evaluateSpaceChatWriteRules({
+            callerUserId: TEAM_USER,
+            operation: 'create',
+            spaceId: ROOT_SPACE,
+            spaceChat: directChat,
+            spaces: SPACES,
+            memberships: MEMBERSHIPS,
+        }).Decision, 'Allow');
+        assert.equal(evaluateSpaceChatWriteRules({
+            callerUserId: SHARED_USER,
+            operation: 'create',
+            spaceId: ROOT_SPACE,
+            spaceChat: directChat,
+            spaces: SPACES,
+            memberships: MEMBERSHIPS,
+        }).Decision, 'Allow');
+        // Space owner who is not a participant is denied
+        assert.equal(evaluateSpaceChatWriteRules({
+            callerUserId: OWNER_USER,
+            operation: 'create',
+            spaceId: ROOT_SPACE,
+            spaceChat: directChat,
+            spaces: SPACES,
+            memberships: MEMBERSHIPS,
+        }).Decision, 'Deny');
+        // Missing participant fails closed even for ownerUserId
+        assert.equal(evaluateSpaceChatWriteRules({
+            callerUserId: TEAM_USER,
+            operation: 'create',
+            spaceId: ROOT_SPACE,
+            spaceChat: makeChat({ kind: 'Direct', ownerUserId: TEAM_USER, participantUserId: null }),
+            spaces: SPACES,
+            memberships: MEMBERSHIPS,
+        }).Decision, 'Deny');
+    });
 });

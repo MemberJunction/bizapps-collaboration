@@ -76,10 +76,10 @@ export async function postSpaceMessage(
     if (!parsedTarget) {
         return { ok: false, message: 'The conversation ID is invalid.' };
     }
-    const chatCheck = await view.RunView<{ ID: string; ConversationID: string; Kind: string; OwnerUserID?: string | null }>({
+    const chatCheck = await view.RunView<{ ID: string; ConversationID: string; Kind: string; OwnerUserID?: string | null; ParticipantUserID?: string | null }>({
         EntityName: 'MJ_BizApps_Collaboration: Space Chats',
         ExtraFilter: `SpaceID = '${spaceId}' AND ConversationID = '${parsedTarget}' AND Status = 'Active'`,
-        Fields: ['ID', 'ConversationID', 'Kind', 'OwnerUserID'],
+        Fields: ['ID', 'ConversationID', 'Kind', 'OwnerUserID', 'ParticipantUserID'],
         MaxRows: 1,
         ResultType: 'simple',
     }, system);
@@ -93,6 +93,13 @@ export async function postSpaceMessage(
     }
     if (foundChat.Kind === 'Assistant' && parseUuid(foundChat.OwnerUserID) !== callerId) {
         return { ok: false, message: 'Caller cannot post in another member\'s assistant conversation.' };
+    }
+    if (
+        foundChat.Kind === 'Direct' &&
+        parseUuid(foundChat.OwnerUserID) !== callerId &&
+        parseUuid(foundChat.ParticipantUserID) !== callerId
+    ) {
+        return { ok: false, message: 'Caller is not a participant in this direct message.' };
     }
     const conversationId = parsedTarget;
     const parsedParentId = input.parentDetailId ? parseUuid(input.parentDetailId) : null;

@@ -10,6 +10,8 @@ import {
     type UserInfo,
     WellKnownUserSource,
 } from '@memberjunction/core';
+import { BaseAction } from '@memberjunction/actions';
+import { type ActionParam, type ActionResultSimple } from '@memberjunction/actions-base';
 import { MJGlobal } from '@memberjunction/global';
 import {
     NotificationEngine,
@@ -21,13 +23,16 @@ import {
     CollaborationEngine,
     EnsureCollaborationCommsV2TransportRegistered,
     GetCollaborationCommsV2Transport,
+    LoadRunScopedSpaceDigestsAction,
     MJCommsV2NotificationTransport,
     PREVIEW_SCOPED_SPACE_DIGEST_OPERATION_KEY,
     PreviewScopedSpaceDigestOperation,
     RegisterCollaborationCommsV2Transport,
     ResetCollaborationCommsV2DirectMessageDispatcher,
     ResetCollaborationCommsV2Transport,
+    RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
     RUN_SCOPED_SPACE_DIGESTS_OPERATION_KEY,
+    RunScopedSpaceDigestsAction,
     RunScopedSpaceDigestsOperation,
     SPACE_DIGEST_CHECKPOINT_ENTITY,
     SPACE_NOTICE_EVENT_ENTITY,
@@ -368,5 +373,156 @@ describe('S10 Slice 3 CoreEntitiesServer NT-2 Scoped Digests & CollaborationEngi
                 ),
             /active reach/i,
         );
+    });
+
+    it('registers RunScopedSpaceDigestsAction, validates parameters, and delegates to CollaborationEngine', async () => {
+        LoadRunScopedSpaceDigestsAction();
+        const action = MJGlobal.Instance.ClassFactory.CreateInstance<BaseAction>(
+            BaseAction,
+            RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME,
+        );
+        assert.ok(action instanceof RunScopedSpaceDigestsAction);
+
+        type RunParamType = Parameters<BaseAction['Run']>[0];
+        const actionMeta = { ID: 'act-1', Name: RUN_SCOPED_SPACE_DIGESTS_ACTION_NAME } as RunParamType['Action'];
+
+        const unauthParams: Partial<RunParamType> = {
+            Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+            Filters: [],
+            Action: actionMeta,
+        };
+        const missingUserRes: ActionResultSimple = await action.Run(unauthParams as RunParamType);
+        assert.equal(missingUserRes.Success, false);
+        assert.equal(missingUserRes.ResultCode, 'UNAUTHORIZED');
+
+        const nonAdminMember = makeUser(MEMBER_USER_ID, 'User');
+        const nonAdminRes = await action.Run({
+            Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+            Filters: [],
+            ContextUser: nonAdminMember,
+            Action: actionMeta,
+        });
+        assert.equal(nonAdminRes.Success, false);
+        assert.equal(nonAdminRes.ResultCode, 'UNAUTHORIZED');
+
+        // System-typed user without Administer Spaces authorization is also rejected (matches space-digests.ts gate)
+        const systemWithoutAuth = { ...makeUser(SYSTEM_USER_ID, 'User'), Type: 'System' } as UserInfo;
+        const sysUnauthorizedRes = await action.Run({
+            Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+            Filters: [],
+            ContextUser: systemWithoutAuth,
+            Action: actionMeta,
+        });
+        assert.equal(sysUnauthorizedRes.Success, false);
+        assert.equal(sysUnauthorizedRes.ResultCode, 'UNAUTHORIZED');
+
+        const admin = makeUser(ADMIN_USER_ID, 'Owner');
+        const badCadenceRes = await action.Run({
+            Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Hourly' }],
+            Filters: [],
+            ContextUser: admin,
+            Action: actionMeta,
+        });
+        assert.equal(badCadenceRes.Success, false);
+        assert.equal(badCadenceRes.ResultCode, 'VALIDATION_ERROR');
+
+        const badSpaceRes = await action.Run({
+            Params: [
+                { Name: 'Cadence', Type: 'Input', Value: 'Daily' },
+                { Name: 'SpaceID', Type: 'Input', Value: 'not-a-uuid' },
+            ],
+            Filters: [],
+            ContextUser: admin,
+            Action: actionMeta,
+        });
+        assert.equal(badSpaceRes.Success, false);
+        assert.equal(badSpaceRes.ResultCode, 'VALIDATION_ERROR');
+
+        const badDryRunRes = await action.Run({
+            Params: [
+                { Name: 'Cadence', Type: 'Input', Value: 'Daily' },
+                { Name: 'DryRun', Type: 'Input', Value: 'maybe' },
+            ],
+            Filters: [],
+            ContextUser: admin,
+            Action: actionMeta,
+        });
+        assert.equal(badDryRunRes.Success, false);
+        assert.equal(badDryRunRes.ResultCode, 'VALIDATION_ERROR');
+
+        const badForceWindowRes = await action.Run({
+            Params: [
+                { Name: 'Cadence', Type: 'Input', Value: 'Daily' },
+                { Name: 'ForceWindow', Type: 'Input', Value: 'yes' },
+            ],
+            Filters: [],
+            ContextUser: admin,
+            Action: actionMeta,
+        });
+        assert.equal(badForceWindowRes.Success, false);
+        assert.equal(badForceWindowRes.ResultCode, 'VALIDATION_ERROR');
+
+        const origRun = CollaborationEngine.Instance.RunScopedSpaceDigests.bind(CollaborationEngine.Instance);
+        let capturedCadence: string | undefined;
+        let capturedDryRun: boolean | undefined;
+        let capturedForceWindow: boolean | undefined;
+        CollaborationEngine.Instance.RunScopedSpaceDigests = async (input) => {
+            capturedCadence = input?.Cadence;
+            capturedDryRun = input?.DryRun;
+            capturedForceWindow = input?.ForceWindow;
+            return {
+                Success: true,
+                Cadence: input?.Cadence ?? 'Daily',
+                WindowEndIso: '2026-12-01T08:00:00.000Z',
+                PagesTraversed: 1,
+                TotalEventsScanned: 5,
+                TotalCandidateRecipients: 3,
+                DeliveredCount: 2,
+                SuppressedCount: 3,
+                EmptySuppressedCount: 2,
+                FailedCount: 0,
+                CheckpointsAdvancedCount: 2,
+                BatchedQueryCount: 4,
+                Outcomes: [],
+            };
+        };
+
+        try {
+            const actionParams: ActionParam[] = [
+                { Name: 'Cadence', Type: 'Input', Value: 'Weekly' },
+                { Name: 'DryRun', Type: 'Input', Value: 'false' },
+                { Name: 'ForceWindow', Type: 'Input', Value: 'true' },
+            ];
+            const okRes = await action.Run({
+                Params: actionParams,
+                Filters: [],
+                ContextUser: admin,
+                Action: actionMeta,
+            });
+            assert.equal(okRes.Success, true);
+            assert.equal(okRes.ResultCode, 'SUCCESS');
+            assert.equal(capturedCadence, 'Weekly');
+            assert.equal(capturedDryRun, false);
+            assert.equal(capturedForceWindow, true);
+            assert.equal(actionParams.find((p) => p.Name === 'DeliveredCount')?.Value, 2);
+            // SkippedCount must NOT double-count EmptySuppressedCount (already inside SuppressedCount)
+            assert.equal(actionParams.find((p) => p.Name === 'SkippedCount')?.Value, 3);
+            assert.equal(actionParams.find((p) => p.Name === 'CheckpointsAdvancedCount')?.Value, 2);
+
+            CollaborationEngine.Instance.RunScopedSpaceDigests = async () => {
+                throw new Error('Synthetic provider failure');
+            };
+            const throwRes = await action.Run({
+                Params: [{ Name: 'Cadence', Type: 'Input', Value: 'Daily' }],
+                Filters: [],
+                ContextUser: admin,
+                Action: actionMeta,
+            });
+            assert.equal(throwRes.Success, false);
+            assert.equal(throwRes.ResultCode, 'FAILED');
+            assert.match(throwRes.Message ?? '', /Synthetic provider failure/);
+        } finally {
+            CollaborationEngine.Instance.RunScopedSpaceDigests = origRun;
+        }
     });
 });

@@ -1,18 +1,24 @@
 // @vitest-environment jsdom
 import '@angular/compiler';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installBrowserStandIns } from '../lib/__tests__/browser-stand-ins.ts';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import type { IRunViewProvider, RunViewParams, RunViewResult } from '@memberjunction/core';
 import {
     buildMeetingIcsContent,
+    clearSpaceMeetingsCache,
     computeMeetingPermissions,
     createDefaultSpaceMeetingDraft,
     filterSpaceMeetings,
+    getCachedSpaceMeetings,
+    invalidateSpaceMeetingsCache,
     loadSpaceChildSpaces,
     loadSpaceMeetingDetail,
     loadSpaceMeetingsWithRollup,
     meetingVisibilityToSpaceBand,
+    primeSpaceMeetingsCache,
+    sanitizeMeetingJoinUrl,
     type SpaceMeetingCardItem,
     SpaceMeetingsTabComponent,
     toMeetingRow,
@@ -21,9 +27,11 @@ import {
 
 beforeAll(() => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+    installBrowserStandIns();
 });
 
 afterEach(() => {
+    clearSpaceMeetingsCache();
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
 });
@@ -162,7 +170,7 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
         expect(rootRow.typeName).toBeNull();
     });
 
-    it('renders <bizapps-meeting-list>, hides Private meetings & Open Form for external viewers, and opens the in-place drawer on row click', async () => {
+    it('hides Team (Private) meetings from an external viewer in the list and in the drawer, and opens a Shared one in the in-place drawer', async () => {
         const fixture = TestBed.createComponent(SpaceMeetingsTabComponent);
         const comp = fixture.componentInstance;
 
@@ -188,7 +196,6 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
         fixture.componentRef.setInput('CanSeeTeamSide', false);
         fixture.componentRef.setInput('CanSchedule', true);
         fixture.componentRef.setInput('Meetings', [sharedMeeting, privateMeeting]);
-        comp.ChildSpaces = [{ ID: childSpaceId, Name: 'Workstream Alpha', ParentID: rootSpaceId }];
         Object.defineProperty(comp, 'RunViewToUse', {
             value: mockRunViewProvider(() => ({
                 Success: true,
@@ -201,63 +208,38 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
             configurable: true,
         });
 
-        const chatEvents: SpaceMeetingCardItem[] = [];
-        comp.OpenMeetingChatRequested.subscribe((m) => chatEvents.push(m));
-        comp.OpenMeetingRequested.subscribe(() => {});
-
         fixture.detectChanges();
         await fixture.whenStable();
 
         const host = fixture.nativeElement as HTMLElement;
-        expect(host.querySelector('bizapps-meeting-list')).not.toBeNull();
-        expect(host.querySelector('[data-testid="include-subspaces-toggle"]')?.textContent).toContain(
-            'Include sub-spaces (1)',
-        );
+        expect(host.querySelector('[data-testid="meetings-upcoming-section"] .meet-card')).not.toBeNull();
         expect(host.textContent).toContain('Shared Steering Committee');
         expect(host.textContent).not.toContain('Secret Internal Prep');
 
-        // External viewer cannot open Private meeting programmatically either
+        // External viewer cannot open a Private meeting programmatically either
         comp.openMeetingDrawer(privateMeeting);
         fixture.detectChanges();
-        expect(host.querySelector('[data-testid="meeting-drawer-sheet"]')).toBeNull();
+        expect(host.querySelector('mjc-space-meeting-drawer')).toBeNull();
+        expect(host.textContent).not.toContain('Secret Internal Prep');
 
-        // Click Shared meeting row -> opens in-place slide-over drawer
-        const rowEl = host.querySelector<HTMLElement>('bizapps-meeting-list .row');
-        expect(rowEl).not.toBeNull();
-        rowEl!.click();
+        // Click the Shared meeting card -> opens the in-place drawer, with no staff-only parts
+        const cardBtn = host.querySelector<HTMLElement>(
+            '[data-testid="meeting-card-open-M1000001-0000-4000-8000-000000000010"]',
+        );
+        expect(cardBtn).not.toBeNull();
+        cardBtn!.click();
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        const drawer = host.querySelector<HTMLElement>('[data-testid="meeting-drawer-sheet"]');
+        const drawer = host.querySelector<HTMLElement>('mjc-space-meeting-drawer dialog.drawer');
         expect(drawer).not.toBeNull();
-        expect(drawer?.getAttribute('role')).toBe('dialog');
-        expect(drawer?.getAttribute('aria-modal')).toBe('true');
-        expect(drawer?.querySelector('bizapps-meeting-header')).not.toBeNull();
-        expect(drawer?.querySelector('bizapps-meeting-agenda')).not.toBeNull();
-        expect(drawer?.querySelector('bizapps-meeting-people')).not.toBeNull();
-        expect(drawer?.querySelector('bizapps-meeting-notes')).not.toBeNull();
-        expect(drawer?.querySelector('bizapps-meeting-followups')).not.toBeNull();
-
-        // Sub-space provenance pill rendered in drawer header
-        expect(drawer?.querySelector('[data-testid="drawer-subspace-pill"]')?.textContent).toContain(
-            'Workstream Alpha',
-        );
-
-        // External viewer MUST NOT see Run Live Meeting or Open Form buttons
-        expect(drawer?.querySelector('[data-testid="drawer-live-toggle-btn"]')).toBeNull();
-        expect(drawer?.querySelector('[data-testid="drawer-open-form-btn"]')).toBeNull();
-
-        // External viewer CAN click Open/Start Chat, preserving the child SpaceID
-        const chatBtn = drawer?.querySelector<HTMLButtonElement>('[data-testid="drawer-chat-btn"]');
-        expect(chatBtn).not.toBeNull();
-        chatBtn!.click();
-        expect(chatEvents.length).toBe(1);
-        expect(chatEvents[0].ID).toBe(sharedMeeting.ID);
-        expect(chatEvents[0].SpaceID).toBe(childSpaceId);
+        expect(drawer?.querySelector('.dlg-head h2')?.textContent?.trim()).toBe('Shared Steering Committee');
+        expect(drawer?.querySelector('[data-testid="md-team-chip"]')).toBeNull();
+        expect(drawer?.querySelector('[data-testid="md-send-invites-btn"]')).toBeNull();
     });
 
-    it('allows staff team contributors to view Private meetings, toggle <bizapps-meeting-live>, and see Open Form', async () => {
+    it('lets staff team contributors see and open Private meetings, marked Team only, and close the drawer', async () => {
         const fixture = TestBed.createComponent(SpaceMeetingsTabComponent);
         const comp = fixture.componentInstance;
 
@@ -283,34 +265,28 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
             })),
             configurable: true,
         });
-        comp.OpenMeetingRequested.subscribe(() => {});
 
         fixture.detectChanges();
         await fixture.whenStable();
 
         const host = fixture.nativeElement as HTMLElement;
         expect(host.textContent).toContain('Team Delivery Sync');
+        expect(host.querySelector(`[data-testid="meeting-team-chip-${privateMeeting.ID}"]`)).not.toBeNull();
 
         comp.openMeetingDrawer(privateMeeting);
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        const liveToggle = host.querySelector<HTMLButtonElement>('[data-testid="drawer-live-toggle-btn"]');
-        const openFormBtn = host.querySelector<HTMLButtonElement>('[data-testid="drawer-open-form-btn"]');
-        expect(liveToggle).not.toBeNull();
-        expect(openFormBtn).not.toBeNull();
-
-        // Enter Live Runner mode inside drawer
-        liveToggle!.click();
-        fixture.detectChanges();
-        expect(host.querySelector('bizapps-meeting-live')).not.toBeNull();
-        expect(host.querySelector('[data-testid="drawer-live-indicator"]')).not.toBeNull();
+        const drawer = host.querySelector<HTMLElement>('mjc-space-meeting-drawer dialog.drawer');
+        expect(drawer).not.toBeNull();
+        expect(drawer?.querySelector('.dlg-head h2')?.textContent?.trim()).toBe('Team Delivery Sync');
+        expect(drawer?.querySelector('[data-testid="md-team-chip"]')?.textContent?.trim()).toBe('Team only');
 
         // Close drawer
-        host.querySelector<HTMLButtonElement>('[data-testid="drawer-close-btn"]')!.click();
+        host.querySelector<HTMLButtonElement>('[data-testid="md-close-btn"]')!.click();
         fixture.detectChanges();
-        expect(host.querySelector('[data-testid="meeting-drawer-sheet"]')).toBeNull();
+        expect(host.querySelector('mjc-space-meeting-drawer')).toBeNull();
     });
 
     it('recursively discovers descendant spaces in loadSpaceChildSpaces and terminates cleanly on cycles', async () => {
@@ -416,7 +392,8 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
             CanSeeTeamSide: true,
         });
         expect(rollup.Meetings).toHaveLength(1);
-        expect(provider.RunViews).toHaveBeenCalledTimes(1);
+        // Batch 1: Meetings + Space Chats + Viewer Person; Batch 2: Meeting Attendees + Meeting Agenda Items
+        expect(provider.RunViews).toHaveBeenCalledTimes(2);
 
         const detailProvider = mockRunViewProvider((params) => {
             if (params.EntityName === 'MJ_BizApps_Common: People') {
@@ -440,5 +417,123 @@ describe('SpaceMeetingsTabComponent (meetings widget composition, drawer, sub-sp
         // All 7 independent detail reads (Agenda, ItemTypes, Attendees, Notes, TaskLinks, People, ViewerPerson) batch into ONE RunViews call
         expect(detailProvider.RunViews).toHaveBeenCalledTimes(1);
         expect(detailProvider.RunView).not.toHaveBeenCalled();
+
+        // Fast-path: when ChildSpaces, PreloadedMeetingLinks, PreloadedMeetings, PreloadedSpaceChats, and CurrentPersonId
+        // are provided by the host, ZERO RunView calls run and ONLY 1 RunViews batch runs (Attendees + Agenda Items).
+        const fastProvider = mockRunViewProvider((params) => {
+            if (params.EntityName === 'MJ_BizApps_Tasks: Meeting Attendees') {
+                return { Success: true, Results: [{ ID: 'ATT-1', MeetingID: meetingId, UserID: 'U-VIEWER', Role: 'Organizer', ResponseStatus: 'Accepted' }], RowCount: 1, TotalRowCount: 1, ExecutionTime: 1, ErrorMessage: '' };
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Meeting Agenda Items') {
+                return { Success: true, Results: [{ ID: 'AG-1', MeetingID: meetingId }, { ID: 'AG-2', MeetingID: meetingId }], RowCount: 2, TotalRowCount: 2, ExecutionTime: 1, ErrorMessage: '' };
+            }
+            throw new Error(`Unexpected query on preloaded fast-path: ${params.EntityName}`);
+        });
+        const fastRollup = await loadSpaceMeetingsWithRollup(rootSpaceId, fastProvider, {
+            CurrentUserId: 'U-VIEWER',
+            CurrentPersonId: 'P-VIEWER',
+            IncludeSubSpaces: true,
+            CanSeeTeamSide: true,
+            ChildSpaces: [],
+            PreloadedMeetingLinks: [{ ID: 'L1', MeetingID: meetingId, SeriesID: null, RecordID: rootSpaceId }],
+            PreloadedMeetings: [{ ID: meetingId, Name: 'Batched Sync', StartsAt: futureIso(4), EndsAt: futureIso(5), Status: 'Scheduled', Visibility: 'Standard' }],
+            PreloadedSpaceChats: [],
+        });
+        expect(fastRollup.Meetings).toHaveLength(1);
+        expect(fastRollup.Meetings[0].AgendaCount).toBe(2);
+        expect(fastRollup.Meetings[0].AttendeeCount).toBe(1);
+        expect(fastProvider.RunView).not.toHaveBeenCalled();
+        expect(fastProvider.RunViews).toHaveBeenCalledTimes(1);
+    });
+
+    it('keys spaceMeetingsCache by spaceId, userId, canSeeTeamSide, and includeSubSpaces and supports clearSpaceMeetingsCache()', async () => {
+        const spaceId = 'S5000001-0000-4000-8000-000000000001';
+        const teamMeetings = [makeMeeting({ ID: 'M-TEAM', Visibility: 'Private' })];
+        const sharedMeetings = [makeMeeting({ ID: 'M-SHARED', Visibility: 'Standard' })];
+
+        primeSpaceMeetingsCache(spaceId, teamMeetings, { UserId: 'u-staff', CanSeeTeamSide: true, IncludeSubSpaces: true });
+        primeSpaceMeetingsCache(spaceId, sharedMeetings, { UserId: 'u-client', CanSeeTeamSide: false, IncludeSubSpaces: true });
+
+        expect(await getCachedSpaceMeetings(spaceId, { UserId: 'u-staff', CanSeeTeamSide: true, IncludeSubSpaces: true })).toEqual(teamMeetings);
+        expect(await getCachedSpaceMeetings(spaceId, { UserId: 'u-client', CanSeeTeamSide: false, IncludeSubSpaces: true })).toEqual(sharedMeetings);
+        // Client/preview/direct queries must NOT hit the staff rollup entry (cache poisoning check)
+        expect(getCachedSpaceMeetings(spaceId, { UserId: 'u-staff', CanSeeTeamSide: false, IncludeSubSpaces: true })).toBeNull();
+        expect(getCachedSpaceMeetings(spaceId, { UserId: 'u-staff', CanSeeTeamSide: true, IncludeSubSpaces: false })).toBeNull();
+
+        invalidateSpaceMeetingsCache(spaceId);
+        expect(getCachedSpaceMeetings(spaceId, { UserId: 'u-staff', CanSeeTeamSide: true, IncludeSubSpaces: true })).toBeNull();
+        expect(getCachedSpaceMeetings(spaceId, { UserId: 'u-client', CanSeeTeamSide: false, IncludeSubSpaces: true })).toBeNull();
+
+        primeSpaceMeetingsCache(spaceId, teamMeetings, { UserId: 'u-staff', CanSeeTeamSide: true, IncludeSubSpaces: false });
+        clearSpaceMeetingsCache();
+        expect(getCachedSpaceMeetings(spaceId, { UserId: 'u-staff', CanSeeTeamSide: true, IncludeSubSpaces: false })).toBeNull();
+    });
+
+    it('sanitizes join URLs (XSS/CRLF defense) across sanitizeMeetingJoinUrl, validateNewSpaceMeetingDraft, and buildMeetingIcsContent', () => {
+        expect(sanitizeMeetingJoinUrl('https://meet.example.com/room?a=1')).toBe('https://meet.example.com/room?a=1');
+        expect(sanitizeMeetingJoinUrl('http://localhost:8080/call')).toBe('http://localhost:8080/call');
+        expect(sanitizeMeetingJoinUrl('javascript:alert(1)')).toBeNull();
+        expect(sanitizeMeetingJoinUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+        expect(sanitizeMeetingJoinUrl('vbscript:msgbox(1)')).toBeNull();
+        expect(sanitizeMeetingJoinUrl('')).toBeNull();
+
+        const baseDraft = createDefaultSpaceMeetingDraft(new Date('2026-12-20T10:00:00Z'));
+        baseDraft.Name = 'Quarterly Sync';
+        expect(validateNewSpaceMeetingDraft({ ...baseDraft, VideoJoinURL: 'javascript:alert(1)' }).valid).toBe(false);
+        expect(validateNewSpaceMeetingDraft({ ...baseDraft, VideoJoinURL: 'https://zoom.us/j/123\r\nX-EVIL: 1' }).valid).toBe(false);
+        expect(validateNewSpaceMeetingDraft({ ...baseDraft, VideoJoinURL: 'https://zoom.us/j/123' }).valid).toBe(true);
+
+        const xssIcs = buildMeetingIcsContent(
+            makeMeeting({ Location: '', VideoJoinURL: 'javascript:alert(1)\r\nBEGIN:VALARM' }),
+        );
+        expect(xssIcs).not.toContain('javascript:');
+        expect(xssIcs).not.toContain('URL:');
+        expect(xssIcs).not.toContain('LOCATION:');
+        expect(xssIcs).not.toContain('BEGIN:VALARM');
+
+        const crlfIcs = buildMeetingIcsContent(
+            makeMeeting({ Location: '', VideoJoinURL: 'https://meet.example.com/room\r\nX-INJECT: evil' }),
+        );
+        expect(crlfIcs).not.toContain('\r\nX-INJECT:');
+    });
+
+    it('suppresses attendee raw emails when CanSeeTeamSide is false', async () => {
+        const meetingId = 'M6000001-0000-4000-8000-000000000001';
+        let capturedAttendeeFields: readonly string[] | undefined;
+        const provider = mockRunViewProvider((params) => {
+            if (params.EntityName === 'MJ_BizApps_Tasks: Meeting Attendees') {
+                capturedAttendeeFields = params.Fields;
+                return {
+                    Success: true,
+                    Results: [
+                        {
+                            ID: 'ATT-PRIV',
+                            MeetingID: meetingId,
+                            PersonID: null,
+                            UserID: null,
+                            DisplayName: '',
+                            Person: '',
+                            Email: 'secret.partner@firm.com',
+                            Role: 'Required',
+                            ResponseStatus: 'Accepted',
+                        },
+                    ],
+                    RowCount: 1,
+                    TotalRowCount: 1,
+                    ExecutionTime: 1,
+                    ErrorMessage: '',
+                };
+            }
+            return { Success: true, Results: [], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+        });
+
+        const bundle = await loadSpaceMeetingDetail(makeMeeting({ ID: meetingId }), provider, {
+            CurrentUserId: 'U-CLIENT',
+            CanSeeTeamSide: false,
+        });
+        expect(capturedAttendeeFields).toBeDefined();
+        expect(capturedAttendeeFields).not.toContain('Email');
+        expect(bundle.Attendees[0].email).toBeNull();
+        expect(bundle.Attendees[0].name).toBe('Attendee');
     });
 });

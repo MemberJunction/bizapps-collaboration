@@ -1,6 +1,12 @@
 import { type IMetadataProvider, Metadata, RunView, WellKnownUserSource, type UserInfo } from '@memberjunction/core';
 import type { BaseEntity } from '@memberjunction/core';
-import { membershipReaches, type MemberSnapshot, type RoleFlags, type SpaceNode } from '@mj-biz-apps/collaboration-core';
+import {
+    membershipReaches,
+    normalizeAssistantIndexingPolicy,
+    type MemberSnapshot,
+    type RoleFlags,
+    type SpaceNode,
+} from '@mj-biz-apps/collaboration-core';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
@@ -22,6 +28,10 @@ export interface WriteContext {
     typeId?: string | null;
     /** Raw SpaceType.Configuration JSON resolved from the provider's Space Types row (or null when unset/absent). */
     typeConfiguration?: string | null;
+    /** Raw Space.Configuration JSON of the target space (or null when unset/absent). */
+    spaceConfiguration?: string | null;
+    /** Raw Space.Configuration JSON values along the ancestor chain in leaf-to-root order. */
+    spaceConfigurations?: Array<string | null>;
     /** Target space's display name when returned by the space query. */
     spaceName?: string | null;
     /** Target MJ Application ID declared on the space's type, or null for the host default. */
@@ -37,10 +47,12 @@ export interface SpaceRow {
     InheritsMembership: boolean;
     OwnerID: string;
     AgentRetrieval: SpaceNode['agentRetrieval'];
+    AssistantIndexingPolicy?: string | null;
     SpaceTypeID: string;
     AllowParentAssignees?: boolean;
     ClosedAt?: string | Date | null;
     StatusID?: string | null;
+    Configuration?: string | null;
 }
 
 export function toNode(row: SpaceRow): SpaceNode {
@@ -50,6 +62,7 @@ export function toNode(row: SpaceRow): SpaceNode {
         inheritsMembership: !!row.InheritsMembership,
         ownerId: parseUuid(row.OwnerID) ?? row.OwnerID,
         agentRetrieval: row.AgentRetrieval,
+        assistantIndexingPolicy: normalizeAssistantIndexingPolicy(row.AssistantIndexingPolicy),
         allowParentAssignees: row.AllowParentAssignees !== undefined ? !!row.AllowParentAssignees : true,
         closedAt: row.ClosedAt ? String(row.ClosedAt) : null,
         // The space's effective status, from the engine's statuses; null for a type with none, which the rules read from ClosedAt alone
@@ -73,8 +86,9 @@ async function one<T>(rv: RunView, entityName: string, filter: string, user: Use
 }
 
 /** Ancestors of `startId`, including it, following ParentID. Stops if a parent is not visible. */
-async function chain(rv: RunView, startId: string, user: UserInfo): Promise<{ nodes: SpaceNode[]; typeId: string | null; spaceName: string | null }> {
+async function chain(rv: RunView, startId: string, user: UserInfo): Promise<{ nodes: SpaceNode[]; typeId: string | null; spaceName: string | null; spaceConfigurations: Array<string | null> }> {
     const nodes: SpaceNode[] = [];
+    const spaceConfigurations: Array<string | null> = [];
     let typeId: string | null = null;
     let spaceName: string | null = null;
     let current: string | null = startId;
@@ -93,9 +107,10 @@ async function chain(rv: RunView, startId: string, user: UserInfo): Promise<{ no
             spaceName = row.Name.trim() || null;
         }
         nodes.push(toNode(row));
+        spaceConfigurations.push(row.Configuration ?? null);
         current = row.ParentID;
     }
-    return { nodes, typeId, spaceName };
+    return { nodes, typeId, spaceName, spaceConfigurations };
 }
 
 /**
@@ -199,6 +214,8 @@ export async function loadWriteContext(
         ownerCount: owners.length,
         typeId: resolvedTypeId,
         typeConfiguration,
+        spaceConfiguration: walked.spaceConfigurations[0] ?? null,
+        spaceConfigurations: walked.spaceConfigurations,
         spaceName: walked.spaceName,
         targetApplicationId: parseUuid(typeRows[0]?.TargetApplicationID ?? ''),
         targetApplicationName: typeRows[0]?.TargetApplication?.trim() || null,

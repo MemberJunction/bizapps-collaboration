@@ -41,7 +41,9 @@ describe('CollaborationSectionResource XS-8 upload ingest disclosure & OpenApp v
     expect(sectionSrc).toContain('ChangeDetectionStrategy.OnPush');
     expect(sectionSrc).toContain('<mj-page-layout');
     expect(sectionSrc).toContain('NotifyLoadComplete(');
-    expect(sectionSrc).toContain('[ShowUploadDisclosure]="canAddHere"');
+    expect(sectionSrc).toContain('<mjc-dec11-files');
+    expect(sectionSrc).toContain('(UploadFileRequested)="onUploadClicked()"');
+    expect(sectionSrc).toContain('(NewDocRequested)="onCreateNewDocClicked()"');
     expect(sectionSrc).toContain('[AgentRetrieval]="spaceSettings.agentRetrieval || \'Included\'"');
     expect(sectionSrc).not.toContain('window.print(');
   });

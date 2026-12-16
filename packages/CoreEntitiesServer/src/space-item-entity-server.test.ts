@@ -6,11 +6,12 @@ import {
     EntityPermissionType,
     ServerOperationScopeManager,
     TransactionGroupBase,
+    UserInfo,
+    UserRoleInfo,
     WellKnownUserSource,
+    type EntityInfo,
     type IMetadataProvider,
     type IRunViewProvider,
-    type UserInfo,
-    type UserRoleInfo,
 } from '@memberjunction/core';
 import {
     USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME,
@@ -19,7 +20,8 @@ import {
     USER_WORK_SURFACE_PREFERENCE_ENTITY_NAME,
     WORK_ACTIVITY_ENTITY_NAME,
 } from '@memberjunction/core-entities';
-import { BaseSpaceTypeServerDriver } from '../dist/base-space-type-server-driver.js';
+import { UserCache } from '@memberjunction/generic-database-provider';
+import { BaseSpaceTypeServerDriver, type ItemChangeContext } from '../dist/base-space-type-server-driver.js';
 import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
 import { COLLABORATION_SOURCE_RECEIPT_ENTITY } from '../dist/ai-run-lockdown.js';
 import { SpaceAgentSourceReceiptEntityServer } from '../dist/SpaceAgentSourceReceiptEntityServer.js';
@@ -359,11 +361,16 @@ describe('SpaceItemEntityServer file ownership and validation', () => {
                 }
                 return { Success: true, Results: opts.itemsRunViewResult ?? [] };
             },
-            async RunViews() {
+            async RunViews(views: Array<{ EntityName: string; ExtraFilter?: string }>) {
                 if (opts.runViewFails) {
-                    return [{ Success: false, ErrorMessage: 'Database connection failed', Results: [] }];
+                    return views.map(() => ({ Success: false, ErrorMessage: 'Database connection failed', Results: [] }));
                 }
-                return [{ Success: true, Results: opts.itemsRunViewResult ?? [] }];
+                return views.map((v) => {
+                    if (v.EntityName === 'MJ: Artifact Versions') {
+                        return { Success: true, Results: [] };
+                    }
+                    return { Success: true, Results: opts.itemsRunViewResult ?? [] };
+                });
             },
             async GetEntityObject(entityName: string) {
                 if (entityName === 'MJ: Files') {
@@ -392,6 +399,7 @@ describe('SpaceItemEntityServer file ownership and validation', () => {
             TransactionGroup: { value: undefined, writable: true },
             EntityID: { value: FILES_ENTITY_ID, writable: true },
             RecordID: { value: recordId, writable: true },
+            ArtifactVersionID: { value: null, writable: true },
             ProviderToUse: { value: provider, writable: true },
             ContextCurrentUser: { value: user, writable: true },
             CheckPermissions: { value: () => true, writable: true },
@@ -1009,6 +1017,286 @@ describe('SpaceItemEntityServer file ownership and validation', () => {
             Object.getPrototypeOf(SpaceItemEntityServer.prototype).Save = originalSave;
         }
     });
+
+    it('ValidateAsync permits Collaboration.UpdateSpaceDoc for Space Contributor under Artifact RLS while still enforcing authorizeItemWrite (B-P0-1)', async () => {
+        const CONTRIBUTOR_ID = '11111111-1111-4111-8111-111111111111';
+        const ARTIFACT_ID = '99999999-1111-4111-8111-111111111111';
+        const ARTIFACT_ENTITY_ID = '77777777-1111-4111-8111-111111111111';
+        const ROLE_SHARED_CONTRIB = '44444444-4444-4444-8444-444444444445';
+        const baseProvider = mockProvider();
+
+        const docProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [
+                stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' }),
+            ],
+            EntityByName(name: string) {
+                if (name === 'MJ: Artifacts') return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                return baseProvider.EntityByName(name);
+            },
+            EntityByID(id: string) {
+                if (id.toLowerCase() === ARTIFACT_ENTITY_ID.toLowerCase()) {
+                    return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                }
+                return baseProvider.EntityByID(id);
+            },
+            async GetEntityObject<T extends BaseEntity>(entityName: string): Promise<T> {
+                if (entityName === 'MJ: Artifacts') {
+                    // Simulate Artifact UserID RLS returning false for another author's artifact
+                    return stubObject<T>({
+                        InnerLoad: async () => false,
+                    });
+                }
+                return baseProvider.GetEntityObject(entityName) as Promise<T>;
+            },
+            async RunView<T>(params: Parameters<IRunViewProvider['RunView']>[0], userArg?: UserInfo) {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: ROLE_SHARED_CONTRIB, Level: 10, MaxGrantableLevel: 10, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: 'mem-c1', SpaceID: SPACE_ID, UserID: CONTRIBUTOR_ID, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_SHARED_CONTRIB }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    return { Success: true, Results: [] as T[], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+                }
+                return (baseProvider as unknown as IRunViewProvider).RunView<T>(params, userArg);
+            },
+            async RunViews<T>(paramsList: Parameters<IRunViewProvider['RunViews']>[0], userArg?: UserInfo) {
+                return Promise.all(paramsList.map((p) => docProvider.RunView!(p, userArg)));
+            },
+        };
+
+        const makeDocSpaceItem = (band: 'Shared' | 'Team') => {
+            const item = createMockItem(stubObject<IMetadataProvider>(docProvider));
+            Object.defineProperties(item, {
+                IsSaved: { value: true, writable: true },
+                ContextCurrentUser: { value: { ID: CONTRIBUTOR_ID, Name: 'Contributor' }, writable: true },
+                ID: { value: '88888888-2222-4222-8222-222222222222', writable: true },
+                SpaceID: { value: SPACE_ID, writable: true },
+                Band: { value: band, writable: true },
+                EntityID: { value: ARTIFACT_ENTITY_ID, writable: true },
+                RecordID: { value: `ID|${ARTIFACT_ID}`, writable: true },
+                PromotedAt: { value: null, writable: true },
+                PromotedByUserID: { value: null, writable: true },
+                Fields: {
+                    value: [
+                        { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                        { Name: 'Band', Dirty: false, Value: band, OldValue: band },
+                        { Name: 'EntityID', Dirty: false, Value: ARTIFACT_ENTITY_ID, OldValue: ARTIFACT_ENTITY_ID },
+                        { Name: 'RecordID', Dirty: false, Value: `ID|${ARTIFACT_ID}`, OldValue: `ID|${ARTIFACT_ID}` },
+                        { Name: 'ArtifactVersionID', Dirty: true, Value: 'ver-2', OldValue: 'ver-1' },
+                    ],
+                    writable: true,
+                },
+            });
+            return item;
+        };
+
+        // Direct client CRUD without doc op fails closed on Artifact RLS check
+        const directRes = await ServerOperationScopeManager.Instance.RunInClientCrudBoundary(() =>
+            SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Shared')),
+        );
+        assert.equal(directRes.Success, false);
+
+        // Collaboration.UpdateSpaceDoc scope passes for Shared contributor updating Shared doc
+        const scopedSharedRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateSpaceDoc',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                userId: CONTRIBUTOR_ID,
+            },
+            () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Shared')),
+        );
+        assert.equal(scopedSharedRes.Success, true, scopedSharedRes.Errors.map((e) => e.Message).join('; '));
+
+        // Still fails closed for Team-band write attempted by Shared-only contributor
+        const scopedTeamRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: 'Collaboration.UpdateSpaceDoc',
+                source: 'ServerEngine',
+                allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                userId: CONTRIBUTOR_ID,
+            },
+            () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeDocSpaceItem('Team')),
+        );
+        assert.equal(scopedTeamRes.Success, false);
+    });
+
+    it('resolves genuine UserInfo prototype instance for activeDocOpFrame.userId and passes effectiveActorUser to driver checks (Smaller #12)', async () => {
+        const SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000000';
+        const SCOPED_ACTOR_ID = '11111111-1111-4111-8111-111111111111';
+        const UNRESOLVED_ACTOR_ID = '11111111-1111-4111-8111-999999999999';
+        const ARTIFACT_ID = '99999999-1111-4111-8111-111111111111';
+        const ARTIFACT_ENTITY_ID = '77777777-1111-4111-8111-111111111111';
+        const ROLE_SHARED_CONTRIB = '44444444-4444-4444-8444-444444444445';
+        const baseProvider = mockProvider();
+
+        const observedActors: UserInfo[] = [];
+        class CapturingDriver extends BaseSpaceTypeServerDriver {
+            public override ValidateItemChange(ctx: ItemChangeContext) {
+                observedActors.push(ctx.actingUser);
+                return { ok: true };
+            }
+        }
+        const heldResolve = ServerDriverRegistry.Instance.ResolveSpaceAndType;
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = async () =>
+            stubObject<Awaited<ReturnType<typeof heldResolve>>>({
+                driver: new CapturingDriver(),
+                space: {},
+                spaceType: {},
+                configuration: undefined,
+            });
+
+        const docProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' })],
+            EntityByName(name: string) {
+                if (name === 'MJ: Artifacts') return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                return baseProvider.EntityByName(name);
+            },
+            EntityByID(id: string) {
+                if (id.toLowerCase() === ARTIFACT_ENTITY_ID.toLowerCase()) {
+                    return stubObject<EntityInfo>({ ID: ARTIFACT_ENTITY_ID, Name: 'MJ: Artifacts' });
+                }
+                return baseProvider.EntityByID(id);
+            },
+            async GetEntityObject<T extends BaseEntity>(entityName: string): Promise<T> {
+                if (entityName === 'MJ: Artifacts') {
+                    return stubObject<T>({ InnerLoad: async () => true });
+                }
+                return baseProvider.GetEntityObject(entityName) as Promise<T>;
+            },
+            async RunView<T>(params: Parameters<IRunViewProvider['RunView']>[0], userArg?: UserInfo) {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: ROLE_SHARED_CONTRIB, Level: 10, MaxGrantableLevel: 10, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: 'mem-c1', SpaceID: SPACE_ID, UserID: SCOPED_ACTOR_ID, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_SHARED_CONTRIB }] as unknown as T[],
+                        RowCount: 1,
+                        TotalRowCount: 1,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    return { Success: true, Results: [] as T[], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+                }
+                if (params.EntityName === 'MJ: Users' || params.EntityName === 'MJ: User Roles') {
+                    return { Success: true, Results: [] as T[], RowCount: 0, TotalRowCount: 0, ExecutionTime: 1, ErrorMessage: '' };
+                }
+                return (baseProvider as unknown as IRunViewProvider).RunView<T>(params, userArg);
+            },
+            async RunViews<T>(paramsList: Parameters<IRunViewProvider['RunViews']>[0], userArg?: UserInfo) {
+                return Promise.all(paramsList.map((p) => docProvider.RunView!(p, userArg)));
+            },
+        };
+
+        const mdStub = stubObject<IMetadataProvider>(docProvider);
+        const genuineActor = new UserInfo(mdStub, {
+            ID: SCOPED_ACTOR_ID,
+            Name: 'Genuine Actor',
+            Email: 'actor@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: SCOPED_ACTOR_ID, RoleID: ROLE_SHARED_CONTRIB, Role: 'Space Participant' })],
+        });
+        const systemUserInstance = new UserInfo(mdStub, {
+            ID: SYSTEM_ACTOR_ID,
+            Name: 'System',
+            Type: 'Owner',
+            IsActive: true,
+            UserRoles: [],
+        });
+
+        const makeItem = () => {
+            const item = createMockItem(mdStub);
+            Object.defineProperties(item, {
+                IsSaved: { value: true, writable: true },
+                ContextCurrentUser: { value: systemUserInstance, writable: true },
+                ID: { value: '88888888-2222-4222-8222-222222222222', writable: true },
+                SpaceID: { value: SPACE_ID, writable: true },
+                Band: { value: 'Shared', writable: true },
+                EntityID: { value: ARTIFACT_ENTITY_ID, writable: true },
+                RecordID: { value: `ID|${ARTIFACT_ID}`, writable: true },
+                PromotedAt: { value: null, writable: true },
+                PromotedByUserID: { value: null, writable: true },
+                Fields: {
+                    value: [
+                        { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                        { Name: 'Band', Dirty: false, Value: 'Shared', OldValue: 'Shared' },
+                        { Name: 'EntityID', Dirty: false, Value: ARTIFACT_ENTITY_ID, OldValue: ARTIFACT_ENTITY_ID },
+                        { Name: 'RecordID', Dirty: false, Value: `ID|${ARTIFACT_ID}`, OldValue: `ID|${ARTIFACT_ID}` },
+                        { Name: 'ArtifactVersionID', Dirty: true, Value: 'ver-2', OldValue: 'ver-1' },
+                    ],
+                    writable: true,
+                },
+            });
+            return item;
+        };
+
+        const usersDesc = Object.getOwnPropertyDescriptor(UserCache, 'Users');
+        let currentUsers: UserInfo[] = [genuineActor];
+        Object.defineProperty(UserCache, 'Users', {
+            configurable: true,
+            get: () => currentUsers,
+        });
+
+        try {
+            const res = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.UpdateSpaceDoc',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: SCOPED_ACTOR_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeItem()),
+            );
+            assert.equal(res.Success, true, res.Errors.map((e) => e.Message).join('; '));
+            assert.equal(observedActors.length, 1);
+            assert.equal(observedActors[0] instanceof UserInfo, true, 'Resolved actor must preserve UserInfo prototype');
+            assert.equal(observedActors[0]?.ID, SCOPED_ACTOR_ID);
+
+            // Unresolvable scoped actor fails cleanly instead of spreading System UserInfo
+            currentUsers = [];
+            const failRes = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.UpdateSpaceDoc',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: UNRESOLVED_ACTOR_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeItem()),
+            );
+            assert.equal(failRes.Success, false);
+            assert.match(failRes.Errors.map((e) => e.Message).join('; '), /scoped actor user could not be resolved/);
+        } finally {
+            ServerDriverRegistry.Instance.ResolveSpaceAndType = heldResolve;
+            if (usersDesc) {
+                Object.defineProperty(UserCache, 'Users', usersDesc);
+            }
+        }
+    });
 });
 
 describe('SpaceItemEntityServer refuses filing private work-surface records', () => {
@@ -1110,6 +1398,454 @@ describe('SpaceItemEntityServer refuses filing private work-surface records', ()
     it('refuses a binding record when the item carries the entity id in upper case', async () => {
         const result = await validateNewItem(USER_CONNECTED_ACCOUNT_BINDING_ENTITY_NAME, TARGET_ENTITY_ID.toUpperCase());
         assert.deepEqual(result.messages, [PRIVATE_REFUSAL]);
+    });
+});
+
+describe('SpaceItemEntityServer file-version retention (B3) and SetActiveArtifactVersionForAI switch (Item 3 / B4)', () => {
+    const FILES_ENTITY_ID = '33642155-617e-4825-a2cc-f071a60f3739';
+    const SPACE_ID = '22222222-2222-4222-8222-222222222222';
+    const ROLE_ID = '44444444-4444-4444-8444-444444444444';
+    const ITEM_ID = '77777777-7777-4777-8777-777777777701';
+    const ARTIFACT_ID = '66666666-6666-4666-8666-666666666601';
+    const OTHER_ARTIFACT_ID = '66666666-6666-4666-8666-666666666699';
+    const VER_1_ID = '88888888-8888-4888-8888-888888888801';
+    const VER_2_ID = '88888888-8888-4888-8888-888888888802';
+    const VER_OTHER_ID = '88888888-8888-4888-8888-888888888899';
+    const FILE_V1_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+    const FILE_V2_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+    const FILE_OTHER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa99';
+    const CALLER_ID = '11111111-1111-4111-8111-111111111111';
+
+    let origGetSystemUser: typeof WellKnownUserSource.Instance.GetSystemUser;
+    let origResolveSpaceAndType: typeof ServerDriverRegistry.Instance.ResolveSpaceAndType;
+    before(() => {
+        const src = WellKnownUserSource.Instance;
+        origGetSystemUser = src.GetSystemUser.bind(src);
+        src.GetSystemUser = async () => stubObject<UserInfo>({ ID: '00000000-0000-0000-0000-000000000000', Name: 'System', Type: 'Owner', UserRoles: [] });
+        origResolveSpaceAndType = ServerDriverRegistry.Instance.ResolveSpaceAndType.bind(ServerDriverRegistry.Instance);
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = async () =>
+            stubObject<Awaited<ReturnType<typeof origResolveSpaceAndType>>>({ driver: new BaseSpaceTypeServerDriver(), space: {}, spaceType: {} });
+    });
+    after(() => {
+        WellKnownUserSource.Instance.GetSystemUser = origGetSystemUser;
+        ServerDriverRegistry.Instance.ResolveSpaceAndType = origResolveSpaceAndType;
+    });
+
+    function createVersionedFileHarness(opts?: { callerCanReadFileV1?: boolean; itemStillExists?: boolean }) {
+        const deletedEntities: Array<{ entity: string; id: string }> = [];
+        const versions = [
+            { ID: VER_1_ID, ArtifactID: ARTIFACT_ID, FileID: FILE_V1_ID },
+            { ID: VER_2_ID, ArtifactID: ARTIFACT_ID, FileID: FILE_V2_ID },
+            { ID: VER_OTHER_ID, ArtifactID: OTHER_ARTIFACT_ID, FileID: FILE_OTHER_ID },
+        ];
+        const liveItems = opts?.itemStillExists === false
+            ? []
+            : [{ ID: ITEM_ID, EntityID: FILES_ENTITY_ID, RecordID: `ID|${FILE_V2_ID}`, ArtifactVersionID: VER_2_ID }];
+
+        const runOne = (params: { EntityName: string; ExtraFilter?: string }) => {
+            const filter = (params.ExtraFilter ?? '').toLowerCase();
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Spaces') {
+                return { Success: true, Results: [{ ID: SPACE_ID, ParentID: null, SpaceTypeID: null, AgentRetrieval: 'Inherited', AllowParentAssignees: true }] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
+                return { Success: true, Results: [{ ID: ROLE_ID, Level: 50, MaxGrantableLevel: 50, CanInvite: false, CanPromoteBand: false, CanSeeTeamBand: false, IsOwnerRole: false, CanContribute: true }] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                return { Success: true, Results: [{ ID: 'mem-1', SpaceID: SPACE_ID, UserID: CALLER_ID, Status: 'Active', Band: 'Shared', SpaceRoleTypeID: ROLE_ID }] };
+            }
+            if (params.EntityName === 'MJ: Artifact Versions') {
+                const matched = versions.filter((v) => {
+                    if (filter.includes('fileid =')) return filter.includes(v.FileID.toLowerCase());
+                    if (filter.includes('artifactid in') || filter.includes('artifactid =')) return filter.includes(v.ArtifactID.toLowerCase());
+                    if (filter.includes('id in') || filter.includes('id =')) return filter.includes(v.ID.toLowerCase());
+                    return true;
+                });
+                return { Success: true, Results: matched };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                const matched = liveItems.filter((it) => {
+                    if (filter.includes(`id <> '${ITEM_ID.toLowerCase()}'`)) return false;
+                    if (filter.includes('artifactversionid in')) return filter.includes(it.ArtifactVersionID.toLowerCase());
+                    if (filter.includes('recordid =') || filter.includes('recordid in')) return filter.includes(it.RecordID.toLowerCase());
+                    return true;
+                });
+                return { Success: true, Results: matched };
+            }
+            if (params.EntityName === 'MJ: Users' || params.EntityName === 'MJ: User Roles') {
+                return { Success: true, Results: [] };
+            }
+            return { Success: true, Results: [] };
+        };
+
+        const mockTg: Partial<TransactionGroupBase> = {
+            AddTransaction() {},
+            async Submit() { return true; },
+        };
+
+        const provider = stubObject<IMetadataProvider>({
+            EntityByName: (name: string) => (name === 'MJ: Files' ? stubObject<EntityInfo>({ ID: FILES_ENTITY_ID, Name: 'MJ: Files' }) : undefined),
+            EntityByID: (id: string) => (id.toLowerCase() === FILES_ENTITY_ID.toLowerCase() ? stubObject<EntityInfo>({ ID: FILES_ENTITY_ID, Name: 'MJ: Files' }) : undefined),
+            CreateTransactionGroup: async () => mockTg as TransactionGroupBase,
+            RunView: async (params: { EntityName: string; ExtraFilter?: string }) => runOne(params),
+            RunViews: async (list: Array<{ EntityName: string; ExtraFilter?: string }>) => list.map((p) => runOne(p)),
+            GetEntityObject: async (entityName: string, contextUser?: UserInfo) => {
+                let loadedId = '';
+                const obj = {
+                    ID: '',
+                    IsSaved: true,
+                    ProviderID: '11111111-1111-1111-1111-111111111111',
+                    ProviderKey: '',
+                    TransactionGroup: undefined as TransactionGroupBase | undefined,
+                    async Load(id: string) {
+                        loadedId = id;
+                        obj.ID = id;
+                        if (entityName === 'MJ: Files' && contextUser?.ID === CALLER_ID && id.toLowerCase() === FILE_V1_ID.toLowerCase() && opts?.callerCanReadFileV1 === false) {
+                            return false;
+                        }
+                        return true;
+                    },
+                    async InnerLoad(key: { GetValueByFieldName?: (f: string) => string; KeyValuePairs?: Array<{ Value: string }> }) {
+                        const id = key.GetValueByFieldName ? key.GetValueByFieldName('ID') : (key.KeyValuePairs?.[0]?.Value ?? '');
+                        loadedId = id;
+                        obj.ID = id;
+                        if (entityName === 'MJ: Files' && contextUser?.ID === CALLER_ID && id.toLowerCase() === FILE_V1_ID.toLowerCase() && opts?.callerCanReadFileV1 === false) {
+                            return false;
+                        }
+                        return true;
+                    },
+                    async Delete() {
+                        deletedEntities.push({ entity: entityName, id: loadedId });
+                        if (entityName === 'MJ: Artifact Versions') {
+                            const idx = versions.findIndex((v) => v.ID.toLowerCase() === loadedId.toLowerCase());
+                            if (idx >= 0) versions.splice(idx, 1);
+                        }
+                        return true;
+                    },
+                };
+                return stubObject<BaseEntity>(obj);
+            },
+        });
+
+        return { provider, deletedEntities };
+    }
+
+    it('preserves prior file version on Save() when updating RecordID from v1 to v2 or switching v2 back to v1 (B3)', async () => {
+        const { provider, deletedEntities } = createVersionedFileHarness({ itemStillExists: true });
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Contributor',
+            Email: 'contrib@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ID: { value: ITEM_ID, writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            IsSaved: { value: true, writable: true },
+            EntityID: { value: FILES_ENTITY_ID, writable: true },
+            RecordID: { value: `ID|${FILE_V2_ID}`, writable: true },
+            ArtifactVersionID: { value: VER_2_ID, writable: true },
+            Band: { value: 'Shared', writable: true },
+            ProviderToUse: { value: provider, writable: true },
+            ContextCurrentUser: { value: caller, writable: true },
+            Fields: {
+                value: [
+                    { Name: 'EntityID', Dirty: false, Value: FILES_ENTITY_ID, OldValue: FILES_ENTITY_ID },
+                    { Name: 'RecordID', Dirty: true, Value: `ID|${FILE_V2_ID}`, OldValue: `ID|${FILE_V1_ID}` },
+                    { Name: 'ArtifactVersionID', Dirty: true, Value: VER_2_ID, OldValue: VER_1_ID },
+                ],
+                writable: true,
+            },
+        });
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origSave = baseProto.Save;
+        baseProto.Save = async () => true;
+        try {
+            const saved = await SpaceItemEntityServer.prototype.Save.call(item);
+            assert.equal(saved, true);
+            assert.deepEqual(
+                deletedEntities,
+                [],
+                'Updating a versioned MJ:Files SpaceItem from v1 to v2 must NOT delete v1 file, ArtifactVersion, or Artifact',
+            );
+        } finally {
+            baseProto.Save = origSave;
+        }
+    });
+
+    it('cleans up ALL file versions (v1 and v2) when the SpaceItem itself is deleted (B3)', async () => {
+        const { provider, deletedEntities } = createVersionedFileHarness({ itemStillExists: false });
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Contributor',
+            Email: 'contrib@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ID: { value: ITEM_ID, writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            IsSaved: { value: true, writable: true },
+            TransactionGroup: { value: undefined, writable: true },
+            EntityID: { value: FILES_ENTITY_ID, writable: true },
+            RecordID: { value: `ID|${FILE_V2_ID}`, writable: true },
+            ArtifactVersionID: { value: VER_2_ID, writable: true },
+            ProviderToUse: { value: provider, writable: true },
+            ContextCurrentUser: { value: caller, writable: true },
+            CheckPermissions: { value: () => true, writable: true },
+            _resultHistory: { value: [], writable: true },
+        });
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origDelete = baseProto.Delete;
+        baseProto.Delete = async () => true;
+        try {
+            const deleted = await SpaceItemEntityServer.prototype.Delete.call(item);
+            assert.equal(deleted, true);
+            const deletedFileIds = deletedEntities.filter((e) => e.entity === 'MJ: Files').map((e) => e.id.toLowerCase()).sort();
+            const deletedVersionIds = deletedEntities.filter((e) => e.entity === 'MJ: Artifact Versions').map((e) => e.id.toLowerCase()).sort();
+            const deletedArtifactIds = deletedEntities.filter((e) => e.entity === 'MJ: Artifacts').map((e) => e.id.toLowerCase());
+            assert.deepEqual(deletedFileIds, [FILE_V1_ID, FILE_V2_ID].sort(), 'Both v1 and v2 MJ:Files rows must be deleted');
+            assert.deepEqual(deletedVersionIds, [VER_1_ID, VER_2_ID].sort(), 'Both v1 and v2 ArtifactVersions must be deleted');
+            assert.deepEqual(deletedArtifactIds, [ARTIFACT_ID], 'Parent Artifact must be deleted once unreferenced');
+        } finally {
+            baseProto.Delete = origDelete;
+        }
+    });
+
+    it('preserves file versions on SpaceItem.Delete() when an external MJ: Collection Artifacts row still references the artifact', async () => {
+        const { provider, deletedEntities } = createVersionedFileHarness({ itemStillExists: false });
+        const origEntityByName = provider.EntityByName.bind(provider);
+        const origRunViews = (provider as unknown as IRunViewProvider).RunViews.bind(provider);
+        provider.EntityByName = ((name: string) => {
+            if (name === 'MJ: Collection Artifacts') return stubObject<EntityInfo>({ ID: '33333333-3333-4333-8333-333333333311', Name: name });
+            return origEntityByName(name);
+        }) as IMetadataProvider['EntityByName'];
+        (provider as unknown as IRunViewProvider).RunViews = (async (list: Array<{ EntityName: string; ExtraFilter?: string }>) => {
+            const baseResults = await origRunViews(list);
+            return list.map((q, idx) =>
+                q.EntityName === 'MJ: Collection Artifacts'
+                    ? { Success: true, Results: [{ ID: 'coll-art-1' }], RowCount: 1, TotalRowCount: 1, ExecutionTime: 1, ErrorMessage: '' }
+                    : baseResults[idx],
+            );
+        }) as IRunViewProvider['RunViews'];
+
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Contributor',
+            Email: 'contrib@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ID: { value: ITEM_ID, writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            IsSaved: { value: true, writable: true },
+            TransactionGroup: { value: undefined, writable: true },
+            EntityID: { value: FILES_ENTITY_ID, writable: true },
+            RecordID: { value: `ID|${FILE_V2_ID}`, writable: true },
+            ArtifactVersionID: { value: VER_2_ID, writable: true },
+            ProviderToUse: { value: provider, writable: true },
+            ContextCurrentUser: { value: caller, writable: true },
+            CheckPermissions: { value: () => true, writable: true },
+            _resultHistory: { value: [], writable: true },
+        });
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origDelete = baseProto.Delete;
+        baseProto.Delete = async () => true;
+        try {
+            const deleted = await SpaceItemEntityServer.prototype.Delete.call(item);
+            assert.equal(deleted, true);
+            assert.deepEqual(deletedEntities, [], 'Must NOT delete stored files or ArtifactVersions still attached to a Collection');
+        } finally {
+            baseProto.Delete = origDelete;
+        }
+    });
+
+    it('allows SetActiveArtifactVersionForAI file version switch even when caller cannot read prior version FileID via RLS (B4) and rejects spoofed or cross-artifact switches (Item 3)', async () => {
+        const { provider } = createVersionedFileHarness({ callerCanReadFileV1: false, itemStillExists: true });
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Non-Uploader Contributor',
+            Email: 'nonuploader@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const usersDesc = Object.getOwnPropertyDescriptor(UserCache, 'Users');
+        Object.defineProperty(UserCache, 'Users', { configurable: true, get: () => [caller] });
+
+        const makeSwitchItem = (nextVersionId: string, nextFileId: string) => {
+            const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+            Object.defineProperties(item, {
+                ID: { value: ITEM_ID, writable: true },
+                SpaceID: { value: SPACE_ID, writable: true },
+                IsSaved: { value: true, writable: true },
+                EntityID: { value: FILES_ENTITY_ID, writable: true },
+                RecordID: { value: `ID|${nextFileId}`, writable: true },
+                ArtifactVersionID: { value: nextVersionId, writable: true },
+                Band: { value: 'Shared', writable: true },
+                PromotedAt: { value: null, writable: true },
+                PromotedByUserID: { value: null, writable: true },
+                ProviderToUse: { value: provider, writable: true },
+                ContextCurrentUser: { value: caller, writable: true },
+                Fields: {
+                    value: [
+                        { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                        { Name: 'EntityID', Dirty: false, Value: FILES_ENTITY_ID, OldValue: FILES_ENTITY_ID },
+                        { Name: 'RecordID', Dirty: true, Value: `ID|${nextFileId}`, OldValue: `ID|${FILE_V2_ID}` },
+                        { Name: 'ArtifactVersionID', Dirty: true, Value: nextVersionId, OldValue: VER_2_ID },
+                        { Name: 'Band', Dirty: false, Value: 'Shared', OldValue: 'Shared' },
+                    ],
+                    writable: true,
+                },
+            });
+            return item;
+        };
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origValidateAsync = baseProto.ValidateAsync;
+        baseProto.ValidateAsync = async () => ({ Success: true, Errors: [] });
+
+        try {
+            // 1. Legitimate SetActiveArtifactVersionForAI switch v2 -> v1 passes even though callerCanReadFileV1 is false (B4)
+            const validSwitch = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.SetActiveArtifactVersionForAI',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: CALLER_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeSwitchItem(VER_1_ID, FILE_V1_ID)),
+            );
+            assert.equal(validSwitch.Success, true, validSwitch.Errors.map((e) => e.Message).join('; '));
+
+            // 2. Mismatched FileID (target version is v1, but RecordID points to FILE_OTHER_ID) is refused
+            const mismatchedFile = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.SetActiveArtifactVersionForAI',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: CALLER_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeSwitchItem(VER_1_ID, FILE_OTHER_ID)),
+            );
+            assert.equal(mismatchedFile.Success, false);
+
+            // 3. Cross-artifact version switch (VER_OTHER_ID belongs to OTHER_ARTIFACT_ID) is refused
+            const crossArtifact = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.SetActiveArtifactVersionForAI',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: CALLER_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(makeSwitchItem(VER_OTHER_ID, FILE_OTHER_ID)),
+            );
+            assert.equal(crossArtifact.Success, false);
+
+            // 4. Direct client CRUD without SetActiveArtifactVersionForAI authority is refused
+            const directCrud = await ServerOperationScopeManager.Instance.RunInClientCrudBoundary(() =>
+                SpaceItemEntityServer.prototype.ValidateAsync.call(makeSwitchItem(VER_1_ID, FILE_V1_ID)),
+            );
+            assert.equal(directCrud.Success, false);
+
+            // 5. Same-FileID version switch (recordIdDirty === false, ArtifactVersionID dirty) also passes for non-uploader
+            const sameFileItem = makeSwitchItem(VER_1_ID, FILE_V1_ID);
+            Object.defineProperty(sameFileItem, 'Fields', {
+                value: [
+                    { Name: 'SpaceID', Dirty: false, Value: SPACE_ID, OldValue: SPACE_ID },
+                    { Name: 'EntityID', Dirty: false, Value: FILES_ENTITY_ID, OldValue: FILES_ENTITY_ID },
+                    { Name: 'RecordID', Dirty: false, Value: `ID|${FILE_V1_ID}`, OldValue: `ID|${FILE_V1_ID}` },
+                    { Name: 'ArtifactVersionID', Dirty: true, Value: VER_1_ID, OldValue: VER_2_ID },
+                    { Name: 'Band', Dirty: false, Value: 'Shared', OldValue: 'Shared' },
+                ],
+                writable: true,
+            });
+            const sameFileSwitch = await ServerOperationScopeManager.Instance.RunWithAuthority(
+                {
+                    operationKey: 'Collaboration.SetActiveArtifactVersionForAI',
+                    source: 'ServerEngine',
+                    allowedEntities: ['MJ_BizApps_Collaboration: Space Items'],
+                    userId: CALLER_ID,
+                },
+                () => SpaceItemEntityServer.prototype.ValidateAsync.call(sameFileItem),
+            );
+            assert.equal(sameFileSwitch.Success, true, sameFileSwitch.Errors.map((e) => e.Message).join('; '));
+        } finally {
+            baseProto.ValidateAsync = origValidateAsync;
+            if (usersDesc) Object.defineProperty(UserCache, 'Users', usersDesc);
+        }
+    });
+
+    it('preserves stored file on Delete() when another SpaceItem holds RecordID with different UUID casing (PostgreSQL case-sensitive TEXT parity)', async () => {
+        const OTHER_ITEM_ID = '77777777-7777-4777-8777-777777777702';
+        const { provider, deletedEntities } = createVersionedFileHarness({ itemStillExists: false });
+        const origRunViews = (provider as unknown as IRunViewProvider).RunViews.bind(provider);
+        // Simulate case-sensitive PostgreSQL TEXT comparison where another SpaceItem holds UPPERCASE RecordID
+        // while MJ: Artifact Versions returned lowercase FileID / ArtifactID.
+        const siblingUpperRecordId = `ID|${FILE_V1_ID.toUpperCase()}`;
+        (provider as unknown as IRunViewProvider).RunViews = (async (list: Array<{ EntityName: string; ExtraFilter?: string }>) => {
+            const baseResults = await origRunViews(list);
+            return list.map((q, idx) => {
+                if (q.EntityName === 'MJ_BizApps_Collaboration: Space Items' && q.ExtraFilter && q.ExtraFilter.includes('RecordID')) {
+                    const exactMatch = q.ExtraFilter.includes(`'${siblingUpperRecordId}'`);
+                    return {
+                        Success: true,
+                        Results: exactMatch ? [{ ID: OTHER_ITEM_ID }] : [],
+                        RowCount: exactMatch ? 1 : 0,
+                        TotalRowCount: exactMatch ? 1 : 0,
+                        ExecutionTime: 1,
+                        ErrorMessage: '',
+                    };
+                }
+                return baseResults[idx];
+            });
+        }) as IRunViewProvider['RunViews'];
+
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Contributor',
+            Email: 'contrib@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ID: { value: ITEM_ID, writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            IsSaved: { value: true, writable: true },
+            TransactionGroup: { value: undefined, writable: true },
+            EntityID: { value: FILES_ENTITY_ID, writable: true },
+            RecordID: { value: `ID|${FILE_V2_ID}`, writable: true },
+            ArtifactVersionID: { value: VER_2_ID, writable: true },
+            ProviderToUse: { value: provider, writable: true },
+            ContextCurrentUser: { value: caller, writable: true },
+            CheckPermissions: { value: () => true, writable: true },
+            _resultHistory: { value: [], writable: true },
+        });
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origDelete = baseProto.Delete;
+        baseProto.Delete = async () => true;
+        try {
+            const deleted = await SpaceItemEntityServer.prototype.Delete.call(item);
+            assert.equal(deleted, true);
+            const deletedFileIds = deletedEntities.filter((e) => e.entity === 'MJ: Files').map((e) => e.id.toLowerCase());
+            assert.equal(deletedFileIds.includes(FILE_V1_ID.toLowerCase()), false, 'Must NOT delete v1 file still referenced by another SpaceItem with uppercase RecordID');
+            assert.equal(deletedFileIds.includes(FILE_V2_ID.toLowerCase()), true, 'Unreferenced v2 file is still cleaned up');
+        } finally {
+            baseProto.Delete = origDelete;
+        }
     });
 });
 

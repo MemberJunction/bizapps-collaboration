@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {
     typeSeatsAudience,
     DEFAULT_SPACE_RULES,
+    isValidEmailDeliveryAddress,
+    mergeSpaceEmailDeliveryIntoConfiguration,
+    parseSpaceEmailDelivery,
     ResolveCollaborationSettings,
+    resolveSpaceEmailDelivery,
     ValidateCollaborationSettings,
     validateSpaceConfiguration,
     refuseChildType,
@@ -328,5 +332,132 @@ describe("ValidateCollaborationSettings knows stage 1's keys", () => {
         assert.match(ValidateCollaborationSettings({ DataReach: reach }, 'space', { SpaceOverridable: ['DataReach'] }).errors.join(' '), /DataReach cannot be set on a space/);
         assert.match(ValidateCollaborationSettings({ Grants: { Action: { ListMode: 'Replace' } } }, 'space', {}).errors.join(' '), /Grants.Action cannot be overridden/);
         assert.equal(ValidateCollaborationSettings({ Grants: { Action: { ListMode: 'Replace' } } }, 'space', { SpaceOverridable: ['Grants.Action'] }).valid, true);
+    });
+});
+
+describe('ValidateCollaborationSettings prioritiesOkrs gate (B-P0-1 / B-P0-2)', () => {
+    it('accepts valid Shared-band prioritiesOkrs on space scope without requiring SpaceOverridable', () => {
+        const res = ValidateCollaborationSettings(
+            {
+                prioritiesOkrs: {
+                    metrics: [
+                        { id: 'kpi-1', title: 'NPS', group: 'Health', current: 54, target: 60, prefix: '', suffix: '', band: 'Shared', updatedAtIso: '2026-12-13T00:00:00.000Z' },
+                    ],
+                    priorities: [
+                        { id: 'okr-1', title: 'Launch', group: 'Q1', band: 'Shared', rollupMode: 'metric', current: 80, target: 100, unit: '%', linkedTaskIds: [] },
+                    ],
+                },
+            },
+            'space',
+            {},
+        );
+        assert.deepEqual(res, { valid: true, errors: [] });
+    });
+
+    it('rejects Team-band metrics or priorities inside Space.Configuration.prioritiesOkrs and rejects non-space scopes', () => {
+        const teamRes = ValidateCollaborationSettings(
+            {
+                prioritiesOkrs: {
+                    metrics: [
+                        { id: 'kpi-team', title: 'Margin', group: 'Internal', current: 42, target: 45, prefix: '', suffix: '%', band: 'Team', updatedAtIso: '2026-12-13T00:00:00.000Z' },
+                    ],
+                    priorities: [
+                        { id: 'okr-team', title: 'Internal Hiring', group: 'Ops', band: 'Team', rollupMode: 'metric', current: 1, target: 2, unit: 'hires', linkedTaskIds: [] },
+                    ],
+                },
+            },
+            'space',
+            {},
+        );
+        assert.equal(teamRes.valid, false);
+        assert.match(teamRes.errors.join(' '), /cannot be Team/);
+
+        const typeRes = ValidateCollaborationSettings(
+            { prioritiesOkrs: { metrics: [], priorities: [] } },
+            'type',
+        );
+        assert.equal(typeRes.valid, false);
+        assert.match(typeRes.errors.join(' '), /only allowed on a space configuration/);
+    });
+
+    it('validates per-space EmailDelivery settings and refuses unknown or secret keys and invalid addresses', () => {
+        const valid = ValidateCollaborationSettings(
+            { EmailDelivery: { ProviderName: 'SendGrid', FromAddress: 'invites@meridian.example' } },
+            'space',
+            {},
+        );
+        assert.deepEqual(valid, { valid: true, errors: [] });
+
+        const withSecretKey = ValidateCollaborationSettings(
+            { EmailDelivery: { ProviderName: 'SendGrid', ApiKey: 'SG.secret' } as unknown as { ProviderName: string } },
+            'space',
+            {},
+        );
+        assert.equal(withSecretKey.valid, false);
+        assert.match(withSecretKey.errors.join(' '), /Unknown EmailDelivery key: ApiKey/);
+
+        const badEmail = ValidateCollaborationSettings(
+            { EmailDelivery: { ProviderName: 'SendGrid', FromAddress: 'not-an-email' } },
+            'space',
+            {},
+        );
+        assert.equal(badEmail.valid, false);
+        assert.match(badEmail.errors.join(' '), /valid email address/);
+
+        const headerInject = ValidateCollaborationSettings(
+            { EmailDelivery: { ProviderName: 'SendGrid', FromAddress: 'a@b.com\r\nBcc:evil@x.com' } },
+            'space',
+            {},
+        );
+        assert.equal(headerInject.valid, false);
+        assert.equal(isValidEmailDeliveryAddress('invites@meridian.example'), true);
+        assert.equal(isValidEmailDeliveryAddress('bad@@domain.com'), false);
+    });
+
+    it('merges and resolves EmailDelivery across space -> parent -> type -> host without clobbering other keys', () => {
+        const existing = JSON.stringify({ prioritiesOkrs: { metrics: [], priorities: [] } });
+        const merged = mergeSpaceEmailDeliveryIntoConfiguration(existing, {
+            ProviderName: '  SendGrid  ',
+            FromAddress: '  invites@meridian.example  ',
+        });
+        assert.ok(merged);
+        const parsed = JSON.parse(merged);
+        assert.deepEqual(parsed.prioritiesOkrs, { metrics: [], priorities: [] });
+        assert.deepEqual(parsed.EmailDelivery, { ProviderName: 'SendGrid', FromAddress: 'invites@meridian.example' });
+        assert.deepEqual(parseSpaceEmailDelivery(merged), { ProviderName: 'SendGrid', FromAddress: 'invites@meridian.example' });
+
+        // Clearing EmailDelivery keeps prioritiesOkrs intact
+        const cleared = mergeSpaceEmailDeliveryIntoConfiguration(merged, { ProviderName: '', FromAddress: '' });
+        assert.ok(cleared);
+        const afterClear = JSON.parse(cleared);
+        assert.equal(afterClear.EmailDelivery, undefined);
+        assert.deepEqual(afterClear.prioritiesOkrs, { metrics: [], priorities: [] });
+
+        // Clearing the only key returns null
+        assert.equal(mergeSpaceEmailDeliveryIntoConfiguration(JSON.stringify({ EmailDelivery: { ProviderName: 'SendGrid' } }), null), null);
+
+        // Resolution: leaf space -> parent space -> space type -> host
+        assert.deepEqual(
+            resolveSpaceEmailDelivery({
+                spaceConfigurations: [
+                    JSON.stringify({ EmailDelivery: { FromAddress: 'subspace@meridian.example' } }),
+                    JSON.stringify({ EmailDelivery: { ProviderName: 'Microsoft Graph', FromAddress: 'parent@meridian.example' } }),
+                ],
+                typeConfiguration: JSON.stringify({ EmailDelivery: { ProviderName: 'Gmail', FromAddress: 'type@meridian.example' } }),
+                hostProviderName: 'SendGrid',
+                hostFromAddress: 'host@meridian.example',
+            }),
+            { providerName: 'Microsoft Graph', fromAddress: 'subspace@meridian.example' },
+        );
+
+        assert.deepEqual(
+            resolveSpaceEmailDelivery({
+                spaceConfigurations: [null],
+                typeConfiguration: null,
+                hostProviderName: 'SendGrid',
+                hostFromAddress: 'host@meridian.example',
+            }),
+            { providerName: 'SendGrid', fromAddress: 'host@meridian.example' },
+        );
     });
 });

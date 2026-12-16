@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import {
     mjBizAppsCollaborationSpaceDigestCheckpointSchema,
+    mjBizAppsCollaborationSpaceMemberSchema,
     mjBizAppsCollaborationSpaceNoticeEventSchema,
     mjBizAppsCollaborationSpaceNoticeWatermarkSchema,
     mjBizAppsCollaborationSpaceSchema,
@@ -126,6 +127,12 @@ describe('GraphQL schema to Entity parity (CR-3)', () => {
                 updateName: 'UpdatemjBizAppsCollaborationSpaceDigestCheckpointInput',
                 schemaShape: mjBizAppsCollaborationSpaceDigestCheckpointSchema.shape,
             },
+            {
+                gqlTypeName: 'mjBizAppsCollaborationSpaceMember_',
+                createName: 'CreatemjBizAppsCollaborationSpaceMemberInput',
+                updateName: 'UpdatemjBizAppsCollaborationSpaceMemberInput',
+                schemaShape: mjBizAppsCollaborationSpaceMemberSchema.shape,
+            },
         ];
 
         for (const pair of pairs) {
@@ -145,6 +152,36 @@ describe('GraphQL schema to Entity parity (CR-3)', () => {
                 if (field === 'ReadableFields___') continue;
                 assert.equal(entityFields.has(field), true, `Unexpected extra field '${field}' on ${pair.gqlTypeName}`);
             }
+        }
+    });
+
+    it('exposes Phase 1 priority/OKR/KPI, calendar sync, Assistant indexing policy, and contact privacy fields on both entities and GraphQL schemas', () => {
+        const fieldsByClass = extractFieldNamesByClass(schemaPath);
+
+        const spaceGql = fieldsByClass.get('mjBizAppsCollaborationSpace_')!;
+        for (const field of [
+            'PriorityLevel',
+            'ObjectiveSummary',
+            'KpiTargetSummary',
+            'CalendarSyncProvider',
+            'CalendarSyncBindingID',
+            'AssistantIndexingPolicy',
+            'ContactPrivacyLevel',
+        ]) {
+            assert.equal(field in mjBizAppsCollaborationSpaceSchema.shape, true, `Space Zod schema missing ${field}`);
+            assert.equal(spaceGql.has(field), true, `Space GraphQL type missing ${field}`);
+        }
+
+        const spaceTypeGql = fieldsByClass.get('mjBizAppsCollaborationSpaceType_')!;
+        for (const field of ['DefaultAssistantIndexingPolicy', 'DefaultContactPrivacyLevel']) {
+            assert.equal(field in mjBizAppsCollaborationSpaceTypeSchema.shape, true, `SpaceType Zod schema missing ${field}`);
+            assert.equal(spaceTypeGql.has(field), true, `SpaceType GraphQL type missing ${field}`);
+        }
+
+        const spaceMemberGql = fieldsByClass.get('mjBizAppsCollaborationSpaceMember_')!;
+        for (const field of ['ContactPrivacyMode', 'HideContactEmailFromParticipants']) {
+            assert.equal(field in mjBizAppsCollaborationSpaceMemberSchema.shape, true, `SpaceMember Zod schema missing ${field}`);
+            assert.equal(spaceMemberGql.has(field), true, `SpaceMember GraphQL type missing ${field}`);
         }
     });
 });

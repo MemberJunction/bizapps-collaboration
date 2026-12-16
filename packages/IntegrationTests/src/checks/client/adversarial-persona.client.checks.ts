@@ -712,11 +712,11 @@ const checks: NamedCheck[] = [
                     UserMessageID: beaMsg.DetailID!,
                 });
                 Assert(beaTurn.Success === true, `Bea General turn succeeds over wire: ${beaTurn.ErrorMessage ?? ''}`);
-                const [reply] = await FindRows<{ Message: string }>(
+                const [reply] = await FindRows<{ ID: string; Message: string }>(
                     asPersona(ctx, bea),
                     CONVERSATION_DETAIL_ENTITY,
                     `ID = '${beaTurn.ReplyDetailIDs?.[0]}'`,
-                    ['Message'],
+                    ['ID', 'Message'],
                     bea.User,
                     { BypassCache: true },
                 );
@@ -787,11 +787,11 @@ const checks: NamedCheck[] = [
                 });
                 Assert(turn.Success === true, `Authorized participant wire turn succeeds: ${turn.ErrorMessage ?? ''}`);
 
-                const [reply] = await FindRows<{ Message: string }>(
+                const [reply] = await FindRows<{ ID: string; Message: string }>(
                     asPersona(ctx, bea),
                     CONVERSATION_DETAIL_ENTITY,
                     `ID = '${turn.ReplyDetailIDs?.[0]}'`,
-                    ['Message'],
+                    ['ID', 'Message'],
                     bea.User,
                     { BypassCache: true },
                 );

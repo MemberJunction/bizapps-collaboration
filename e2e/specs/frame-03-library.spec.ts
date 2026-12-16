@@ -76,12 +76,11 @@ test.describe('Frame 03 — Space Library', () => {
         await expect(rows.nth(2)).toHaveClass(/sel/);
         await expect(rows.nth(2)).toContainText('Interview synthesis v3');
 
-        // 5. Preview Drawer
-        const drawer = lib.locator('.drawer');
-        await expect(drawer).toBeVisible();
-        await expect(drawer.locator('.doc-prev')).toBeVisible();
-        await expect(drawer.locator('.flag-box')).toContainText('2 people could be identified');
-        await expect(drawer.locator('button.mj-btn.mj-btn--primary').filter({ hasText: 'Share with Northwind' })).toBeVisible();
+        // 5. Preview Drawer (CollabItemPreviewComponent on native <dialog>)
+        const previewDialog = page.locator('mjc-item-preview dialog[open]');
+        await expect(previewDialog).toBeVisible();
+        await expect(previewDialog.getByTestId('preview-excerpt')).toBeVisible();
+        await expect(previewDialog.getByTestId('preview-share')).toContainText('Share with Northwind');
 
         const screenshot = await page.screenshot({ fullPage: false, animations: 'disabled' });
         saveTestResultScreenshot('03-light.png', screenshot);

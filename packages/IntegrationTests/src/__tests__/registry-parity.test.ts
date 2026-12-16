@@ -24,6 +24,7 @@ import '../checks/adversarial-persona.checks.js';
 import '../checks/cross-stack-enterprise.checks.js';
 import '../checks/round2-substrate.checks.js';
 import '../checks/space-note-to-artifact-doc.checks.js';
+import '../checks/dual-dialect-metadata.checks.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../..');

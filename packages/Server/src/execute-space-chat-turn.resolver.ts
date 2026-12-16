@@ -26,6 +26,14 @@ export class ExecuteSpaceChatTurnInput {
     /** Answer once the reply row is written In-Progress; the run goes on, and its progress and text reach this session. */
     @Field({ nullable: true })
     Background?: boolean;
+
+    /** When true (client preview / ClientSafe mode), restrict retrieval and chat audience strictly to Shared band. */
+    @Field({ nullable: true })
+    ClientSafe?: boolean;
+
+    /** When true, instruct the agent to run in planning mode before executing edits. */
+    @Field({ nullable: true })
+    PlanMode?: boolean;
 }
 
 @ObjectType()
@@ -95,6 +103,8 @@ export class ExecuteSpaceChatTurnResolver extends ResolverBase {
                 retrievalScope: validScope,
                 // A background turn answers at once, and the run's progress and text reach the browser as they happen
                 background: input.Background === true,
+                clientSafe: input.ClientSafe === true,
+                planMode: input.PlanMode === true,
                 observer: input.Background === true ? this.observeTurn(pubSub, context.userPayload) : undefined,
             });
             if (result.ok === false) {

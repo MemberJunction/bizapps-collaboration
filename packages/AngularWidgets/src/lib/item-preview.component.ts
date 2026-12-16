@@ -1,354 +1,125 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { MarkdownModule } from '@memberjunction/ng-markdown';
 import type { AvatarItem, FileKind, RecentUseModel, SpaceBand } from './types';
-import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
-import { CollabAvatarComponent } from './avatar.component';
-import { CollabBandChipComponent } from './band-chip.component';
-import { CollabFileIconComponent } from './file-icon.component';
-import { COLLAB_TOKENS_CSS } from './tokens';
+import { CollabDialogComponent } from './dialog.component';
+import { CollabIconComponent } from './icon.component';
+import { FileBadgeOf } from './ui-helpers';
 
+/** One person who can see a file, as the drawer's names list shows them: "Ada Lovell (Partner)". */
+export interface CollabFilePerson {
+  Name: string;
+  /** Their role; the part before " · " is shown. */
+  Role?: string;
+}
+
+/** One version of a file, newest first in the drawer's history. */
+export interface CollabFileVersion {
+  Number: number;
+  By: string;
+  /** When it was added, as the host formats it ("Today", "Sep 24"). */
+  When: string;
+  Note?: string;
+}
+
+/**
+ * The file drawer: who can see the file, its folder, when it was added, the person's own use of it, a preview, its versions,
+ * and what the Assistant may do with it. The footer shares, unshares, discusses, deletes or closes. Every action is reported
+ * through an output; the owner opens the matching dialog. Render it while the drawer is open.
+ */
 @Component({
   selector: 'mjc-item-preview',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CollabAvatarComponent, CollabBandChipComponent, CollabFileIconComponent, MJButtonDirective, SharedGenericModule],
+  imports: [CollabDialogComponent, CollabIconComponent, MarkdownModule],
   template: `
-    <section class="drawer" aria-label="Document preview">
-      <div class="row gap10 header-row">
-        <mjc-file-icon [Kind]="Kind" Size="md" />
-        <div class="grow">
-          <div class="fw7 fs14 ellipsis title">{{ Title }}</div>
-          <div class="fs12 muted meta">{{ Meta }}</div>
-        </div>
-        <button mjButton Variant="icon" class="icon-btn-ghost close-btn" (click)="onClose()" AriaLabel="Close preview">
-          <i class="fa-solid fa-xmark muted"></i>
-        </button>
-      </div>
-
-      @if (Paragraphs.length > 0) {
-      <div class="doc-prev">
-        <div class="dp-page">
-          <div class="dp-h"></div>
-          @for (p of Paragraphs; track $index) {
-            <p>@for (seg of parseParagraph(p); track $index) {@if (seg.isMarked) {<mark class="marked-phrase">{{ seg.text }}</mark>} @else {{{ seg.text }}}}</p>
-          }
-          <div class="dp-l"></div>
-          <div class="dp-l s"></div>
-        </div>
-      </div>
-      }
-
-      <div class="dr-sec">
-        <div class="row gap8 band-row">
-          <mjc-band-chip [Band]="Band" [Label]="BandLabel" />
-          <span class="fs12 muted">{{ AudienceSubtitle }}</span>
-          <span class="stack staff-stack">
-            @for (av of StaffAvatars; track av.name || av.initials) {
-              <mjc-avatar [Avatar]="av" Size="xs" />
+    <mjc-dlg #dlg Mode="drawer" [Title]="Title" (Closed)="onClose()" data-testid="item-preview">
+      <ng-container ngProjectAs="[dlgMark]"><span class="ftype {{ badge.Class }} sm">{{ badge.Label }}</span></ng-container>
+      <dl class="facts">
+        <dt>Who can see</dt>
+        @if (!IsStaff) {
+          <dd class="t-sm" data-testid="preview-who-everyone">Everyone in {{ SpaceName }} ({{ TeamPeople.length + ClientPeople.length }} people)</dd>
+        } @else {
+          <dd class="who-dd" data-testid="preview-who">
+            @if (isTeamOnly) {
+              <span class="chip team"><mjc-icon Name="lock" /> Team only</span>
+            } @else {
+              <span class="chip shared"><mjc-icon Name="eye" /> Shared with {{ ClientOrgName }}</span>
             }
-          </span>
-        </div>
-
-        @if (FlagCount) {
-          <div class="flag-box">
-            <div class="row gap8">
-              <span class="ai-av sm">
-                <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
-                  <path d="M12 2.5c.4 3.9 1.5 6.2 3.1 7.6 1.4 1.3 3.5 2 6.4 2.4-2.9.4-5 1.1-6.4 2.4-1.6 1.4-2.7 3.7-3.1 7.6-.4-3.9-1.5-6.2-3.1-7.6-1.4-1.3-3.5-2-6.4-2.4 2.9-.4 5-1.1 6.4-2.4 1.6-1.4 2.7-3.7 3.1-7.6z"/>
-                  <path d="M19 1.8c.15 1.3.5 2 1.05 2.5.5.45 1.2.7 2.2.85-1 .15-1.7.4-2.2.85-.55.5-.9 1.2-1.05 2.5-.15-1.3-.5-2-1.05-2.5-.5-.45-1.2-.7-2.2-.85 1-.15 1.7-.4 2.2-.85.55-.5.9-1.2 1.05-2.5z" opacity=".8"/>
-                </svg>
-              </span>
-              <span class="fw6 fs13">{{ FlagTitle }}</span>
-            </div>
-            <div class="fs12 secondary flag-desc">{{ FlagDescription }}</div>
-          </div>
-        }
-
-        <div class="preview-actions">
-          @if (CanShare) {
-            <button type="button" mjButton Variant="primary" class="share-btn-full" (click)="onShare()">
-              <i class="fa-solid fa-share-from-square" aria-hidden="true"></i>
-              <span>{{ ShareButtonLabel || 'Share' }}</span>
-            </button>
-          }
-          @if (FileId) {
-            <button
-              type="button"
-              mjButton
-              Variant="secondary"
-              class="open-file-btn"
-              [disabled]="IsOpeningFile"
-              [attr.aria-busy]="IsOpeningFile"
-              (click)="onOpenFile()"
-              [title]="IsOpeningFile ? (OpeningLabel || 'Opening document…') : 'Open Document'"
-            >
-              @if (IsOpeningFile) {
-                <mj-loading Size="small" [ShowText]="false"></mj-loading>
-                <span>{{ OpeningLabel || 'Opening…' }}</span>
-              } @else {
-                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                <span>Open Document</span>
+            <details class="who-names">
+              <summary><span>{{ whoCount }} people</span><mjc-icon Name="down" /></summary>
+              @if (!isTeamOnly) {
+                <p class="t-xs muted who-grp">{{ teamName }} ({{ TeamPeople.length }})</p>
               }
-            </button>
-          }
-        </div>
-      </div>
-
-      @if (RecentUses && RecentUses.length > 0) {
-        <div class="dr-sec">
-          <div class="eyebrow">Recent use</div>
-          @for (use of RecentUses; track use.id || $index) {
-            <div class="use">
-              @if (use.isSpark) {
-                <span class="ai-av sm">
-                  <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
-                    <path d="M12 2.5c.4 3.9 1.5 6.2 3.1 7.6 1.4 1.3 3.5 2 6.4 2.4-2.9.4-5 1.1-6.4 2.4-1.6 1.4-2.7 3.7-3.1 7.6-.4-3.9-1.5-6.2-3.1-7.6-1.4-1.3-3.5-2-6.4-2.4 2.9-.4 5-1.1 6.4-2.4 1.6-1.4 2.7-3.7 3.1-7.6z"/>
-                    <path d="M19 1.8c.15 1.3.5 2 1.05 2.5.5.45 1.2.7 2.2.85-1 .15-1.7.4-2.2.85-.55.5-.9 1.2-1.05 2.5-.15-1.3-.5-2-1.05-2.5-.5-.45-1.2-.7-2.2-.85 1-.15 1.7-.4 2.2-.85.55-.5.9-1.2 1.05-2.5z" opacity=".8"/>
-                  </svg>
-                </span>
-              } @else if (use.avatar) {
-                <mjc-avatar [Avatar]="use.avatar" Size="xs" />
-              }
-              <span class="grow fs12-5">
-                @for (part of parseRecentUseText(use.text); track $index) {
-                  @if (part.isBold) {
-                    <b>{{ part.text }}</b>
-                  } @else {
-                    {{ part.text }}
-                  }
+              <ul>
+                @for (p of TeamPeople; track $index) {
+                  <li class="t-sm" style="padding:var(--mj-space-0-5) 0">{{ p.Name }} @if (roleOf(p)) {<span class="muted">({{ roleOf(p) }})</span>}</li>
                 }
-              </span>
-              <span class="fs12 muted">{{ use.timestamp }}</span>
-            </div>
-          }
-        </div>
-      }
-    </section>
+              </ul>
+              @if (!isTeamOnly) {
+                <p class="t-xs muted who-grp">{{ ClientOrgName }} ({{ ClientPeople.length }})</p>
+                <ul>
+                  @for (p of ClientPeople; track $index) {
+                    <li class="t-sm" style="padding:var(--mj-space-0-5) 0">{{ p.Name }} @if (roleOf(p)) {<span class="muted">({{ roleOf(p) }})</span>}</li>
+                  }
+                </ul>
+              }
+            </details>
+          </dd>
+        }
+        @if (Folder) {
+          <dt>Folder</dt>
+          <dd class="row"><span class="chip">{{ Folder }}</span>@if (CanChange) {<button type="button" class="btn ghost sm" data-act="doc-move" (click)="MoveRequested.emit()" data-testid="preview-move">Move…</button>}</dd>
+        }
+        <dt>Added</dt>
+        <dd class="t-sm">{{ Meta }}{{ Size ? ' · ' + Size : '' }}</dd>
+        <dt>You</dt>
+        <dd><span class="t-sm" data-testid="preview-you">{{ OpenedLabel ? 'Opened ' + OpenedLabel : 'Not opened yet' }}{{ IsPinned ? ' · Pinned' : '' }}</span><button type="button" class="btn ghost sm" data-act="pin-doc" [attr.aria-pressed]="IsPinned" (click)="PinToggled.emit(!IsPinned)" data-testid="preview-pin"><mjc-icon Name="pin" /><span>{{ IsPinned ? 'Unpin' : 'Pin for me' }}</span></button></dd>
+      </dl>
+      <section class="col">
+        <div class="sec-head"><h3 class="sec-title"><mjc-icon Name="file" /><span>Preview</span></h3>@if (canEdit) {<button type="button" class="btn sm" data-act="doc-edit" (click)="EditRequested.emit()" data-testid="preview-edit"><mjc-icon Name="edit" /><span>{{ IsNative ? 'Edit' : 'Edit in ' + EditApp }}</span></button>} @else if (FileId) {<button type="button" class="btn sm" (click)="OpenFileRequested.emit(FileId)" [disabled]="IsOpeningFile" data-testid="preview-open"><mjc-icon Name="file" /><span>{{ IsOpeningFile ? OpeningLabel : 'Open' }}</span></button>}</div>
+        <div class="doc-preview" [style.white-space]="IsNative ? null : 'pre-wrap'" data-testid="preview-excerpt">@if (IsLoadingPreview) {<span class="muted">Loading preview…</span>} @else if (excerpt && IsNative) {<mj-markdown [data]="excerpt" [enableCollapsibleHeadings]="false" [OpenLinksInNewTab]="true"></mj-markdown>} @else if (excerpt) {{{ excerpt }}} @else {<span class="muted">No inline text preview available. Use Open to view the full file.</span>}</div>
+      </section>
+      <section class="col" data-testid="preview-versions">
+        <div class="sec-head"><h3 class="sec-title"><mjc-icon Name="history" /><span>Version history ({{ Versions.length }})</span></h3>@if (CanChange && NewVersionRequested.observed) {<button type="button" class="btn sm" data-act="doc-newver" (click)="NewVersionRequested.emit()" data-testid="preview-new-version"><mjc-icon Name="upload" /><span>Upload new version</span></button>}</div>
+        @if (Versions.length > 1 && CanChange) {
+          <div class="form-field"><label for="ver-use">Version in use</label><select class="select" id="ver-use" (change)="onVersionInUse($event)" data-testid="preview-version-in-use">@for (x of Versions; track x.Number; let i = $index) {<option [value]="x.Number" [selected]="x.Number === activeVersion">Version {{ x.Number }}{{ i === 0 ? ' (latest)' : '' }} · {{ x.By }}</option>}</select><span class="t-xs muted">Everyone opens this version, and the Assistant answers from it. A new upload switches back to the latest.</span></div>
+        }
+        @if (isPinnedBack) {
+          <div class="aud-note ext" data-testid="preview-pinned-back"><mjc-icon Name="info" /><span>Version {{ activeVersion }} is in use, not the latest (version {{ Versions[0].Number }}).</span></div>
+        }
+        @if (Versions.length > 0) {
+          <ul class="ver-list in-drawer">
+            @for (x of Versions; track x.Number; let i = $index) {
+              <li><span class="ver-n">v{{ x.Number }}</span><span class="grow t-sm">{{ x.By }} · {{ x.When }}@if (x.Note) {<span class="muted" style="display:block">{{ x.Note }}</span>}</span>@if (i === 0) {<span class="chip">Latest</span>}@if (x.Number === activeVersion) {<span class="chip ok">In use</span>}</li>
+            }
+          </ul>
+        }
+      </section>
+      <p class="t-sm muted row" style="align-items:flex-start" data-testid="preview-assistant"><mjc-icon Name="spark" /><span>{{ assistantNote }}</span></p>
+      <ng-container ngProjectAs="[dlgFoot]">
+        @if (showShare) {
+          <button type="button" class="btn shared-cta sm" data-act="share" [title]="'Share with ' + ClientOrgName" (click)="onShare()" data-testid="preview-share"><mjc-icon Name="eye" /><span>{{ ShareButtonLabel || 'Share…' }}</span></button>
+        } @else if (showUnshare) {
+          <button type="button" class="btn sm" data-act="unshare" (click)="UnshareRequested.emit()" data-testid="preview-unshare"><mjc-icon Name="lock" /><span>Unshare…</span></button>
+        }
+        @if (CanDiscuss) {
+          <button type="button" class="btn sm" data-act="discuss-item" (click)="DiscussRequested.emit()" data-testid="preview-discuss"><mjc-icon Name="chat" /><span>Discuss</span></button>
+        }
+        @if (CanChange) {
+          <button type="button" class="btn ghost sm" style="margin-left:auto;color:var(--mj-status-error-text)" data-act="doc-delete" (click)="DeleteRequested.emit()" data-testid="preview-delete"><mjc-icon Name="trash" /><span>Delete</span></button>
+        }
+        <button type="button" class="btn sm" [style.margin-left]="CanChange ? null : 'auto'" data-act="dlg-close" (click)="dlg.Close()" data-testid="preview-close">Close</button>
+      </ng-container>
+    </mjc-dlg>
   `,
-  styles: [COLLAB_TOKENS_CSS, `
-    :host {
-      display: block;
-      color: var(--mj-text-primary);
-      font-family: var(--mj-font-family, Inter, sans-serif);
-      font-size: 14px;
-      line-height: var(--mjc-line-height);
-    }
-
-    .drawer {
-      border-left: 1px solid var(--mj-border-default);
-      background: var(--mj-bg-surface);
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      min-height: 0;
-      overflow: hidden;
-      width: 318px;
-      box-sizing: border-box;
-    }
-
-    @media (max-width: 1024px) {
-      .drawer {
-        width: 100%;
-        border-left: 0;
-        border-top: 1px solid var(--mj-border-default);
-      }
-    }
-
-    .row {
-      display: flex;
-      align-items: center;
-    }
-
-    .gap8 { gap: 8px; }
-    .gap10 { gap: 10px; }
-
-    .grow {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .close-btn {
-      background: transparent;
-      border: 0;
-      cursor: pointer;
-      font-size: 15px;
-      padding: 4px;
-      line-height: 1;
-    }
-
-    .doc-prev {
-      background: var(--mj-bg-surface-sunken);
-      border-radius: 12px;
-      padding: 14px 16px 0;
-      height: 196px;
-      overflow: hidden;
-      border: 1px solid var(--mj-border-default);
-      box-sizing: border-box;
-    }
-
-    .dp-page {
-      background: var(--mj-bg-surface);
-      border-radius: 6px 6px 0 0;
-      box-shadow: var(--mj-shadow-md);
-      padding: 14px 16px;
-      height: 100%;
-      font-size: 10.5px;
-      line-height: 1.6;
-      color: var(--mj-text-secondary);
-      font-family: Georgia, 'DejaVu Serif', serif;
-      box-sizing: border-box;
-
-      p {
-        font-size: 10.5px;
-        margin: 0 0 8px;
-      }
-
-      .marked-phrase {
-        background: color-mix(in srgb, var(--mj-status-warning) 35%, transparent);
-        color: var(--mj-text-primary);
-        border-radius: 2px;
-        padding: 0 1px;
-      }
-    }
-
-    .dp-h {
-      width: 55%;
-      height: 9px;
-      border-radius: 3px;
-      background: var(--mj-text-secondary);
-      opacity: 0.55;
-      margin-bottom: 10px;
-    }
-
-    .dp-l {
-      height: 5px;
-      border-radius: 3px;
-      background: var(--mj-border-default);
-      margin-top: 7px;
-
-      &.s {
-        width: 60%;
-      }
-    }
-
-    .dr-sec {
-      border-top: 1px solid var(--mj-border-default);
-      padding-top: 14px;
-    }
-
-    .staff-stack {
-      margin-left: auto;
-      display: flex;
-      align-items: center;
-    }
-
-    .flag-box {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: var(--mj-status-warning-bg);
-      border: 1px solid color-mix(in srgb, var(--mj-status-warning) 35%, transparent);
-    }
-
-    .flag-desc {
-      margin-top: 4px;
-      color: var(--mj-text-secondary);
-    }
-
-    .share-btn-full {
-      width: 100%;
-      margin-top: 12px;
-      min-height: 44px;
-      height: 44px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-weight: 600;
-      font-size: 14px;
-      border-radius: var(--mj-radius-md);
-      border: 0;
-      background: var(--mj-brand-primary);
-      color: var(--mj-brand-on-primary);
-      cursor: pointer;
-
-      &:hover {
-        background: var(--mj-brand-primary-hover);
-      }
-    }
-
-    .preview-actions {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .open-file-btn {
-      width: 100%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 9px 14px;
-      font-weight: 600;
-      font-size: 13.5px;
-      border-radius: var(--mj-radius-md);
-      cursor: pointer;
-
-      &:disabled {
-        opacity: 0.65;
-        cursor: not-allowed;
-      }
-    }
-
-    .eyebrow {
-      font-size: 11px;
-      font-weight: 650;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--mj-text-muted);
-      margin-bottom: 8px;
-    }
-
-    .use {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 5px 0;
-    }
-
-    .ai-av.sm {
-      width: 18px;
-      height: 18px;
-      font-size: 9px;
-      border-radius: 5px;
-      display: inline-grid;
-      place-items: center;
-      background: linear-gradient(135deg, var(--mjc-ai-from), var(--mjc-ai-to));
-      color: var(--mj-text-inverse);
-      flex: none;
-    }
-
-    .ellipsis {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .fw6 { font-weight: 600; }
-    .fw7 { font-weight: 700; }
-    .fs12 { font-size: 12px; }
-    .fs12-5 { font-size: 12.5px; }
-    .fs13 { font-size: 13px; }
-    .fs14 { font-size: 14px; }
-    .muted { color: var(--mj-text-muted); }
-  `],
+  styles: [':host { display: contents; }'],
 })
 export class CollabItemPreviewComponent {
   @Input() public Kind: FileKind = 'doc';
   @Input() public Title = '';
+  /** Who added it and when ("Ada Lovell · Sep 24"), the drawer's Added line. */
   @Input() public Meta = '';
+  /** The file's text, shown as its preview. */
   @Input() public Paragraphs: string[] = [];
   @Input() public Band: SpaceBand = 'Team';
   @Input() public BandLabel = '';
@@ -365,9 +136,107 @@ export class CollabItemPreviewComponent {
   @Input() public IsOpeningFile = false;
   @Input() public OpeningLabel = 'Opening...';
 
+  /** Firm staff see the audience chip and the names list; anyone else sees "Everyone in {space}". */
+  @Input() public IsStaff = false;
+  @Input() public SpaceName = '';
+  /** The space's client organisation, when it has one. */
+  @Input() public ClientOrgName = '';
+  /** The firm's name, heading its half of the names list ("Meridian (4)"). */
+  @Input() public TeamOrgName = '';
+  /** The firm's people in the space. */
+  @Input() public TeamPeople: readonly CollabFilePerson[] = [];
+  /** The client's people in the space. */
+  @Input() public ClientPeople: readonly CollabFilePerson[] = [];
+  @Input() public Folder = '';
+  /** The file's size, after the Added line ("3.4 MB"). */
+  @Input() public Size = '';
+  /** When the person last opened it ("yesterday", "Sep 24"); empty when they have not. */
+  @Input() public OpenedLabel = '';
+  @Input() public IsPinned = false;
+  /** Whether the person may change this file: move, edit, upload a version, choose the version in use, delete. */
+  @Input() public CanChange = false;
+  /** Whether the person may stop sharing it: an item already Shared, by a seat that can. */
+  @Input() public CanUnshare = false;
+  /** Whether the person may start a conversation about it. */
+  @Input() public CanDiscuss = false;
+  /** A document made in Collaboration, edited in place. */
+  @Input() public IsNative = false;
+  /** The app an uploaded file opens in for editing ("Word"); empty when it can't be edited here. */
+  @Input() public EditApp = '';
+  /** Every version, newest first. */
+  @Input() public Versions: readonly CollabFileVersion[] = [];
+  /** The version everyone opens; null for the latest. */
+  @Input() public VersionInUse: number | null = null;
+  /** The Assistant is off in this space. */
+  @Input() public AssistantOff = false;
+  /** True while the host is loading the file's preview excerpt. */
+  @Input() public IsLoadingPreview = false;
+
   @Output() public CloseRequested = new EventEmitter<void>();
   @Output() public ShareRequested = new EventEmitter<void>();
   @Output() public OpenFileRequested = new EventEmitter<string>();
+  @Output() public UnshareRequested = new EventEmitter<void>();
+  @Output() public MoveRequested = new EventEmitter<void>();
+  /** Pin for me / Unpin: the new state. */
+  @Output() public PinToggled = new EventEmitter<boolean>();
+  @Output() public EditRequested = new EventEmitter<void>();
+  @Output() public NewVersionRequested = new EventEmitter<void>();
+  /** The version everyone should open from now on. */
+  @Output() public VersionInUseChanged = new EventEmitter<number>();
+  @Output() public DiscussRequested = new EventEmitter<void>();
+  @Output() public DeleteRequested = new EventEmitter<void>();
+
+  public get badge(): { Label: string; Class: string } {
+    return FileBadgeOf(this.Kind);
+  }
+
+  /** Team only when the file is Team, or the space has no client to share with. */
+  public get isTeamOnly(): boolean {
+    return this.Band === 'Team' || !this.ClientOrgName.trim();
+  }
+
+  public get whoCount(): number {
+    return this.isTeamOnly ? this.TeamPeople.length : this.TeamPeople.length + this.ClientPeople.length;
+  }
+
+  public get teamName(): string {
+    return this.TeamOrgName.trim() || 'Team';
+  }
+
+  public get showShare(): boolean {
+    return this.CanShare && this.Band === 'Team';
+  }
+
+  public get showUnshare(): boolean {
+    return this.CanUnshare && this.Band === 'Shared';
+  }
+
+  public get canEdit(): boolean {
+    return this.CanChange && (this.IsNative || !!this.EditApp);
+  }
+
+  public get excerpt(): string {
+    return this.Paragraphs.map((p) => p.replace(/<\/?mark>/g, '').trim()).filter(Boolean).join('\n\n');
+  }
+
+  public get activeVersion(): number | null {
+    if (this.Versions.length === 0) return null;
+    return this.Versions.some((v) => v.Number === this.VersionInUse) ? this.VersionInUse : this.Versions[0].Number;
+  }
+
+  public get isPinnedBack(): boolean {
+    return this.Versions.length > 0 && this.activeVersion !== this.Versions[0].Number;
+  }
+
+  public get assistantNote(): string {
+    if (this.AssistantOff) return 'Assistant is off in this space.';
+    if (this.isTeamOnly) return `Space Assistant uses this file only in answers to ${this.teamName} staff.`;
+    return `Space Assistant can cite this file for anyone in ${this.SpaceName}.`;
+  }
+
+  public roleOf(person: CollabFilePerson): string {
+    return (person.Role ?? '').split(' · ')[0].trim();
+  }
 
   public onClose(): void {
     this.CloseRequested.emit();
@@ -377,45 +246,8 @@ export class CollabItemPreviewComponent {
     this.ShareRequested.emit();
   }
 
-  public onOpenFile(): void {
-    if (this.FileId && !this.IsOpeningFile) {
-      this.OpenFileRequested.emit(this.FileId);
-    }
-  }
-
-  public parseParagraph(p: string): Array<{ text: string; isMarked: boolean }> {
-    const parts: Array<{ text: string; isMarked: boolean }> = [];
-    const regex = /<mark>(.*?)<\/mark>/g;
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(p)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push({ text: p.slice(lastIndex, match.index), isMarked: false });
-      }
-      parts.push({ text: match[1], isMarked: true });
-      lastIndex = regex.lastIndex;
-    }
-    if (lastIndex < p.length) {
-      parts.push({ text: p.slice(lastIndex), isMarked: false });
-    }
-    return parts.length > 0 ? parts : [{ text: p, isMarked: false }];
-  }
-
-  public parseRecentUseText(text: string): Array<{ text: string; isBold: boolean }> {
-    const parts: Array<{ text: string; isBold: boolean }> = [];
-    const regex = /<b>(.*?)<\/b>/g;
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push({ text: text.slice(lastIndex, match.index), isBold: false });
-      }
-      parts.push({ text: match[1], isBold: true });
-      lastIndex = regex.lastIndex;
-    }
-    if (lastIndex < text.length) {
-      parts.push({ text: text.slice(lastIndex), isBold: false });
-    }
-    return parts.length > 0 ? parts : [{ text, isBold: false }];
+  public onVersionInUse(event: Event): void {
+    const value = Number((event.target as HTMLSelectElement).value);
+    if (!Number.isNaN(value)) this.VersionInUseChanged.emit(value);
   }
 }

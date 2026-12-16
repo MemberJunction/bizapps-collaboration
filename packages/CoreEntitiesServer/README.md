@@ -53,6 +53,7 @@ The GraphQL resolvers in `@mj-biz-apps/collaboration-server` call these:
 - **`EnsureSpaceForRecord`** (`ensure-space-for-record.ts`): finds, or creates on the first call, the space of a given type anchored to another app's record.
 - **`resolveSpaceAgentRetrieval`** (`space-agent-retrieval.ts`): lists what the agent may quote for a person asking from a space: the space's subtree, read as that person, then `agentMayQuote` on every candidate. It returns every decision and the spaces it searched.
 - **`recordItemUse` and `recordShare`** (`library-events.ts`): write item uses, and one share notice per recipient with an in-app notification through `NotificationEngine`.
+- **`RunScopedSpaceDigestsAction`** (`RunScopedSpaceDigestsAction.ts`): MJ Action (`Collaboration: Run Scoped Space Digests`) that invokes `CollaborationEngine.Instance.RunScopedSpaceDigests` with `Cadence` (`Daily`, `Weekly`, `Immediate`, or `Custom`), optional `SpaceID`, `DryRun`, and `ForceWindow`, returning `DeliveredCount`, `SkippedCount`, and `CheckpointsAdvancedCount`. Paired with disabled-by-default scheduled job metadata under `metadata/scheduled-jobs/`.
 
 **Helpers:** `loadWriteContext` reads the rows a write needs (the target's ancestor chain, the caller's seats, the roles and the roster count) and refuses the write if a page comes back full. `requireSystemUser` and the functions in `uuid.ts` are shared by the rest.
 

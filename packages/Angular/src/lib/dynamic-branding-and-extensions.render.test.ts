@@ -32,8 +32,6 @@ import {
     BaseSpaceSettingsSection,
     BaseSpaceTab,
     BaseSpaceTypeUIDriver,
-    CollabAudiencePillComponent,
-    CollabHomeListComponent,
     CollabNewConversationDialogComponent,
     CollabNewSpaceDialogComponent,
     CollabPinnedStripComponent,
@@ -41,10 +39,8 @@ import {
     CollabShareCheckDialogComponent,
     CollabSpaceChatComponent,
     CollabSpaceDataComponent,
-    CollabSpaceLibraryComponent,
     CollabSpaceNotesComponent,
     CollabSpacePeopleComponent,
-    CollabSpaceRailComponent,
     CollabSpaceSettingsComponent,
     CollabUploadDialogComponent,
     type SpaceHeaderActionDescriptor,
@@ -55,8 +51,7 @@ import {
     type SpaceTabDescriptor,
     type SpaceUIContext,
 } from '@mj-biz-apps/collaboration-ng-widgets';
-import { ApprovalInboxComponent, MyTasksComponent, TaskEditPanelComponent } from '@mj-biz-apps/tasks-ng';
-import { CollabSpaceWorkWorkspaceComponent } from './space-work-workspace.component.ts';
+import { TaskEditPanelComponent } from '@mj-biz-apps/tasks-ng';
 import { MJReactModule } from '@memberjunction/ng-react';
 import { CollaborationNoAccessComponent } from './no-access.component.ts';
 import { SpaceDetailsViewComponent } from './space-details-view.component.ts';
@@ -73,6 +68,16 @@ const USER_ID = '44444444-4444-4444-8444-444444444444';
 
 beforeAll(() => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+    // jsdom has no modal dialog: open and close the element the way a browser does, firing `close`.
+    const dialogProto = HTMLDialogElement.prototype;
+    if (typeof dialogProto.showModal !== 'function') {
+        dialogProto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+        dialogProto.close = function (this: HTMLDialogElement) {
+            if (!this.hasAttribute('open')) return;
+            this.removeAttribute('open');
+            this.dispatchEvent(new Event('close'));
+        };
+    }
 });
 
 const providerCleanups: Array<() => void> = [];
@@ -135,32 +140,6 @@ declareComponent(CustomSpaceTabComponent, {
     selector: 'cx-test-space-tab',
     template: `<div class="custom-tab">Tab for {{ SpaceId }}</div>`,
     inputs: ['SpaceId', 'SpaceTypeCode', 'Sequence'],
-});
-
-class RailStub {
-    public ActiveNav = 'home';
-    public Spaces: object[] = [];
-    public ActiveSpaceId = '';
-    public MyTaskCount = 0;
-    public InboxCount = 0;
-    public CanCreateSpace = false;
-}
-declareComponent(RailStub, {
-    selector: 'mjc-space-rail',
-    template: `<nav class="rail-stub"></nav>`,
-    inputs: ['ActiveNav', 'Spaces', 'ActiveSpaceId', 'MyTaskCount', 'InboxCount', 'CanCreateSpace'],
-});
-
-class AudiencePillStub {
-    public StaffAvatars: object[] = [];
-    public OutsideAvatars: object[] = [];
-    public TotalPeople = 0;
-    public Summary = '';
-}
-declareComponent(AudiencePillStub, {
-    selector: 'mjc-audience-pill',
-    template: `<span class="aud-stub">{{ TotalPeople }}</span>`,
-    inputs: ['StaffAvatars', 'OutsideAvatars', 'TotalPeople', 'Summary'],
 });
 
 class NoAccessStub {
@@ -257,12 +236,8 @@ function configureProductionSectionTestBed(options: {
     TestBed.overrideComponent(CollaborationSectionResource, {
         remove: {
             imports: [
-                CollabSpaceRailComponent,
-                CollabAudiencePillComponent,
                 CollaborationNoAccessComponent,
                 SpaceDetailsViewComponent,
-                CollabSpaceLibraryComponent,
-                CollabSpaceWorkWorkspaceComponent,
                 CollabSpaceChatComponent,
                 CollabSpacePeopleComponent,
                 CollabSpaceNotesComponent,
@@ -272,15 +247,12 @@ function configureProductionSectionTestBed(options: {
                 CollabNewSpaceDialogComponent,
                 CollabUploadDialogComponent,
                 CollabShareCheckDialogComponent,
-                CollabHomeListComponent,
                 TaskEditPanelComponent,
                 MJReactModule,
-                MyTasksComponent,
-                ApprovalInboxComponent,
             ],
         },
         add: {
-            imports: [RailStub, AudiencePillStub, NoAccessStub],
+            imports: [NoAccessStub],
             schemas: [NO_ERRORS_SCHEMA],
         },
     });
@@ -433,13 +405,16 @@ describe('CX-8 Dynamic Agent & Application Naming (production template)', () => 
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const titleEl = (fixture.nativeElement as HTMLElement).querySelector('.home-title');
-        expect(titleEl?.textContent?.trim()).toBe('Welcome to Deal Rooms');
+        expect(comp.activeApplicationName).toBe('Deal Rooms');
+        const hostEl = fixture.nativeElement as HTMLElement;
+        expect(hostEl.querySelector('[data-testid="space-strip"]')).toBeNull();
+        expect(hostEl.querySelector('mjc-dec11-home')).not.toBeNull();
+        expect(hostEl.querySelector('[data-testid="home-greeting"]')?.textContent).toContain('Ada');
 
         activeApp$.next(null);
         comp['changeDetector'].markForCheck();
         fixture.detectChanges();
-        expect(titleEl?.textContent?.trim()).toBe('Welcome to Collaboration');
+        expect(comp.activeApplicationName).toBe('Collaboration');
     });
 
     it('replaces hardcoded The Assistant strings with configured AgentName across settings, share-check, and chat', async () => {
@@ -463,17 +438,8 @@ describe('CX-8 Dynamic Agent & Application Naming (production template)', () => 
         settingsFixture.componentRef.setInput('AgentName', 'Counsel Advisor');
         settingsFixture.detectChanges();
         await settingsFixture.whenStable();
-        expect((settingsFixture.nativeElement as HTMLElement).textContent).toContain(
-            'Counsel Advisor synthesizes files, conversations, and tasks from this space.',
-        );
         expect((settingsFixture.nativeElement as HTMLElement).textContent).not.toContain('The Assistant');
 
-        // Fallback when AgentName is empty
-        settingsFixture.componentRef.setInput('AgentName', '');
-        settingsFixture.detectChanges();
-        expect((settingsFixture.nativeElement as HTMLElement).textContent).toContain(
-            'The Assistant synthesizes files, conversations, and tasks from this space.',
-        );
 
         // 2. Share Check
         const shareFixture = TestBed.createComponent(CollabShareCheckComponent);
@@ -482,7 +448,7 @@ describe('CX-8 Dynamic Agent & Application Naming (production template)', () => 
         shareFixture.detectChanges();
         await shareFixture.whenStable();
         expect((shareFixture.nativeElement as HTMLElement).textContent).toContain(
-            "Board Copilot can quote it in this space's chats.",
+            'Board Copilot may cite it in shared conversations.',
         );
         expect((shareFixture.nativeElement as HTMLElement).textContent).not.toContain('The Assistant');
 
@@ -666,17 +632,18 @@ describe('CX-9 & CR-2/CR-4 Real Selection/Load Lifecycle & Live Space Entity', (
             }
         }
 
-        // 2. NeedsYou cards rendered inside real template and action handler switches to target tab
+        // 2. NeedsYou items rendered inside Dec 11 Brief and action handler switches to target tab
         const hostEl = fixture.nativeElement as HTMLElement;
-        expect(hostEl.querySelector('mjc-needs-you-card')?.textContent).toContain('Motion 2026-14: External Auditor');
+        expect(hostEl.querySelector('[data-testid="dec11-brief"]')?.textContent).toContain('Motion 2026-14: External Auditor');
         comp.onNeedsYouAction(comp.overviewNeedsYou[0]);
         expect(comp.activeTab).toBe('motions');
 
-        // 3. Header chips (provider + UI driver) and header actions rendered & clickable in real template
-        const headerEl = hostEl.querySelector('mjc-space-header')!;
-        expect(headerEl.textContent).toContain('Committee');
-        expect(headerEl.textContent).toContain('FY2026 term');
-        const downloadBtn = Array.from(headerEl.querySelectorAll('button')).find((b) => b.textContent?.includes('Download pack'));
+        // 3. Header chips (provider + UI driver) and header actions rendered & clickable in unified .space-strip
+        const stripEl = hostEl.querySelector('[data-testid="space-strip"]')!;
+        expect(stripEl).not.toBeNull();
+        expect(stripEl.textContent).toContain('Committee');
+        expect(stripEl.textContent).toContain('FY2026 term');
+        const downloadBtn = Array.from(stripEl.querySelectorAll('button')).find((b) => b.textContent?.includes('Download pack'));
         expect(downloadBtn).toBeDefined();
         downloadBtn!.click();
         expect(headerActionSpy).toHaveBeenCalledTimes(1);
@@ -692,7 +659,6 @@ describe('CX-9 & CR-2/CR-4 Real Selection/Load Lifecycle & Live Space Entity', (
         expect(settingsEl.querySelector('.custom-settings-section-body')?.textContent).toContain(`Custom quorum rules for ${SPACE_ID}`);
         expect(settingsEl.textContent).toContain('Committee Charter');
         expect(settingsEl.textContent).toContain('Governs meeting cadence.');
-        expect(settingsEl.textContent).toContain('Board Copilot synthesizes files, conversations, and tasks from this space.');
     });
 
     it('never calls GetTabs or GetOverviewCards when entity.Load returns false or throws (CR-2)', async () => {
@@ -1085,12 +1051,10 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
 
     it('derives overviewHasSharedBand accurately for Team-only vs dual-band spaces and attaches inline tab badge counts', () => {
         const collabSource = readFileSync(resolve(here, 'collaboration-section.component.ts'), 'utf8');
-        const railTagMatch = collabSource.match(/<mjc-space-rail[\s\S]*?\/>/);
-        expect(railTagMatch).not.toBeNull();
-        expect(railTagMatch![0]).not.toContain('[Tabs]');
-        expect(railTagMatch![0]).not.toContain('[Mode]');
-        expect(collabSource).toContain('[HasSharedBand]="overviewHasSharedBand"');
-        expect(collabSource).toContain('[Conversations]="spaceConversations"');
+        expect(collabSource).not.toContain('<mjc-space-rail');
+        expect(collabSource).toContain('data-testid="space-strip"');
+        expect(collabSource).toContain('<mjc-dec11-brief');
+        expect(collabSource).toContain('[Conversations]="visibleSpaceConversations"');
 
         configureProductionSectionTestBed({});
         const fixture = TestBed.createComponent(CollaborationSectionResource);
@@ -1114,6 +1078,7 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
         expect(comp.overviewHasSharedBand).toBe(true);
 
         // Inline badge counts populate on built-in tabs when counts are positive
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
         comp.libraryTotalCount = 4;
         comp.taskCount = 2;
         comp.spaceConversations = [
@@ -1126,6 +1091,11 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
         expect(tabCounts.get('Work')).toBe(2);
         expect(tabCounts.get('Chat')).toBe(2);
         expect(tabCounts.get('People')).toBe(6);
+
+        // External / Shared-only viewer hides Team-only conversation count from Chat tab
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(false);
+        const externalTabCounts = new Map(comp.dec11StripTabs.map((t) => [t.id, t.count]));
+        expect(externalTabCounts.get('Chat')).toBe(1);
     });
 
     it('renders full-width custom BaseSpaceTab components when a UI driver overrides built-in Overview or Work tabs (preserving pinned strip on Overview)', async () => {
@@ -1204,17 +1174,17 @@ describe('CX-12 Terminal Closed vs Resumable Paused UI Reopen Alignment', () => 
         await fixture.whenStable();
 
         const hostEl = fixture.nativeElement as HTMLElement;
-        // Overview override mounts full-width custom component instead of default mjc-space-overview, keeping pinned strip above it
-        expect(hostEl.querySelector('mjc-space-overview')).toBeNull();
-        expect(hostEl.querySelector('.pinned-wrap')).not.toBeNull();
+        // Overview override mounts full-width custom component instead of default mjc-dec11-brief, keeping pinned strip above it
+        expect(hostEl.querySelector('mjc-dec11-brief')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="contributed-tab-stage"] mjc-pinned-strip')).not.toBeNull();
         expect(hostEl.querySelector('[data-testid="contributed-tab-stage"] .custom-overview-body')?.textContent).toContain(`Custom Full-Width Overview for ${SPACE_ID}`);
 
-        // Switching to overridden Work tab mounts custom Work component full-width instead of default mjc-space-work-workspace
+        // Switching to overridden Work tab mounts custom Work component full-width instead of default mjc-dec11-tasks
         comp.onTabSelectRequested('Work');
         comp['changeDetector'].markForCheck();
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(hostEl.querySelector('mjc-space-work-workspace')).toBeNull();
+        expect(hostEl.querySelector('mjc-dec11-tasks')).toBeNull();
         expect(hostEl.querySelector('mjc-space-work')).toBeNull();
         expect(hostEl.querySelector('[data-testid="contributed-tab-stage"] .custom-work-body')?.textContent).toContain(`Custom Full-Width Work for ${SPACE_ID}`);
     });

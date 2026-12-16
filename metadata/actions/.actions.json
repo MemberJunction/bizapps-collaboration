@@ -89,20 +89,60 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040511" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040511"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040512" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Title", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Title for the proposed audience output draft." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040512"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Title for the proposed audience output draft."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040513" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Content", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Markdown body of the proposed audience output." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040513"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Content",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Markdown body of the proposed audience output."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040514" },
-          "fields": { "ActionID": "@parent:ID", "Name": "TaskID", "Type": "Output", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Created approval Task ID." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040514"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "TaskID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Created approval Task ID."
+          }
         }
       ]
     }
@@ -123,20 +163,60 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040521" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040521"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040522" },
-          "fields": { "ActionID": "@parent:ID", "Name": "DeliveryPrincipalID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040522"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DeliveryPrincipalID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040523" },
-          "fields": { "ActionID": "@parent:ID", "Name": "TaskID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Approval Task ID to approve or reject." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040523"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "TaskID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Approval Task ID to approve or reject."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040524" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Decision", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Approved or Rejected." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040524"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Decision",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Approved or Rejected."
+          }
         }
       ]
     }
@@ -157,16 +237,46 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040531" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040531"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040532" },
-          "fields": { "ActionID": "@parent:ID", "Name": "DeliveryPrincipalID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040532"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DeliveryPrincipalID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Server-bound per-root delivery principal user ID (hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040533" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Message", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Shared update message content." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040533"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Message",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Shared update message content."
+          }
         }
       ]
     }
@@ -187,24 +297,236 @@
     "relatedEntities": {
       "MJ: Action Params": [
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040541" },
-          "fields": { "ActionID": "@parent:ID", "Name": "SpaceID", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Server-bound space identifier (hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040541"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Server-bound space identifier (hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040542" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Band", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Server-bound document band (Team or Shared, hidden from space agents)." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040542"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Band",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Server-bound document band (Team or Shared, hidden from space agents)."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040543" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Operation", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": true, "Description": "Document operation: create, list, get, update, or promote." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040543"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Operation",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Document operation: create, list, get, update, or promote."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040544" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Title", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Document title." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040544"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Document title."
+          }
         },
         {
-          "primaryKey": { "ID": "A4F2C819-3D10-4E85-9B44-110203040545" },
-          "fields": { "ActionID": "@parent:ID", "Name": "Content", "Type": "Input", "ValueType": "Scalar", "IsArray": false, "IsRequired": false, "Description": "Markdown document body." }
+          "primaryKey": {
+            "ID": "A4F2C819-3D10-4E85-9B44-110203040545"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Content",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Markdown document body."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "9E00C080-95EA-4322-8FE2-C9419A710224"
+    },
+    "fields": {
+      "Name": "Collaboration: Run Scoped Space Digests",
+      "Description": "Runs reach-verified scoped space digests for subscribed members at the requested cadence (Daily or Weekly) and advances monotonic delivery checkpoints.",
+      "Type": "Custom",
+      "Status": "Active",
+      "DriverClass": "Collaboration: Run Scoped Space Digests",
+      "CodeApprovalStatus": "Approved",
+      "IconClass": "fa-solid fa-envelope-open-text"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "primaryKey": {
+            "ID": "207A48C9-229A-4A47-8DBF-35CBE9FB16B2"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Cadence",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Digest cadence to execute: Daily, Weekly, Immediate, or Custom (defaults to Daily)."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "1FEA443B-731F-442F-8E2D-9B3219716518"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SpaceID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional Space ID filter limiting digest evaluation to a single space."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "F055FEF8-7688-4BD1-954C-99DA3DB2777E"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DryRun",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, evaluates digests without dispatching notifications or advancing checkpoints."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "BFC165D5-4F6B-4FC4-AA9D-F42003C55E19"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ForceWindow",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, runs digest evaluation even if the cadence schedule window is not yet due."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "0169F5F1-4F9D-4E58-8832-4C5BC1C5ABB8"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DeliveredCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Number of non-empty digests dispatched."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "C13B77FB-0633-41AE-B74F-68B01A796EB9"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SkippedCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Number of candidates suppressed (empty, muted, opted-out, quiet hours, or window not due)."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "56380BE2-AA0D-4711-BAF4-D500F9A42A6A"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "CheckpointsAdvancedCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Number of monotonic digest checkpoints persisted."
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "primaryKey": {
+            "ID": "99DBD4EA-9E56-4A16-800F-4609594E047D"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Scoped space digest evaluation and dispatch completed."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "3DBE529A-9D40-4D2E-806A-2ECED503FCBD"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "FAILED",
+            "IsSuccess": false,
+            "Description": "Digest evaluation or dispatch failed."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "13D0C718-8A44-4E41-825C-C778DB86D9C4"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "One or more input parameters failed validation."
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "25F2CBAC-64FF-4104-BEF2-79874BEA6DE8"
+          },
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "UNAUTHORIZED",
+            "IsSuccess": false,
+            "Description": "Missing ContextUser or insufficient permissions to run scoped space digests."
+          }
         }
       ]
     }

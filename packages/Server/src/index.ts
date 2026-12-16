@@ -24,14 +24,19 @@ import {
     LoadTaskAttributionEntityServer,
     LoadSpaceMeetingsAgendaProvider,
     LoadCollaborationAIRunLockdown,
+    LoadCollaborationCalendarOperations,
+    LoadCollaborationContactPrivacyOperations,
     LoadCollaborationDigestOperations,
     LoadCollaborationNotificationOperations,
+    LoadCollaborationPrioritiesOperations,
     LoadCollaborationSecurityAuditOperations,
+    LoadCollaborationShareCheckOperations,
     LoadCollaborationSpaceNoticeOperations,
     LoadCollaborationChatWritePermissionProvider,
     LoadCollaborationPromptComponentResolver,
     LoadCollaborationRecordAccessProjector,
     LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadRunScopedSpaceDigestsAction,
     LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 import { InstallCollaborationCommsV2Bridge } from './comms-v2-bridge.js';
@@ -116,6 +121,10 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadCollaborationSpaceNoticeOperations();
     LoadCollaborationNotificationOperations();
     LoadCollaborationDigestOperations();
+    LoadCollaborationContactPrivacyOperations();
+    LoadCollaborationCalendarOperations();
+    LoadCollaborationShareCheckOperations();
+    LoadCollaborationPrioritiesOperations();
     InstallCollaborationCommsV2Bridge();
     LoadSpaceNoticeEventEntityServer();
     LoadSpaceNoticeWatermarkEntityServer();
@@ -124,6 +133,7 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadCollaborationPromptComponentResolver();
     LoadCollaborationRecordAccessProjector();
     LoadCollaborationSpaceItemArtifactPermissionDelegate();
+    LoadRunScopedSpaceDigestsAction();
     LoadSpaceAudienceActions();
     installPostgresProviderPrototypeHookFromServer();
     try {

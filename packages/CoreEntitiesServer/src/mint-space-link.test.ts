@@ -79,6 +79,7 @@ interface MockLinkTestOptions {
     };
     targetApplicationId?: string | null;
     targetApplicationName?: string | null;
+    spaceConfiguration?: string | null;
     spaceTypeConfiguration?: string | null;
     applications?: Array<{ ID: string; Name: string; Path?: string | null }>;
     roles?: Array<{ ID: string; Name: string }>;
@@ -115,6 +116,7 @@ function createMintMockProvider(options: MockLinkTestOptions) {
                     SpaceTypeID: SPACE_TYPE_ID,
                     AllowParentAssignees: true,
                     ClosedAt: null,
+                    Configuration: options.spaceConfiguration ?? null,
                 }],
             };
         }
@@ -844,5 +846,98 @@ describe('mintSpaceLink declarative MJ Authorization (CT-5)', () => {
         assert.equal(notifications[0]?.signInUrl, 'https://portal.example.test/app/deal-rooms');
         // No duplicate MJ: User Role grant when invitee already holds the lowercase participant role ID
         assert.deepEqual(state.grantedUserRoles, []);
+    });
+
+    it('uses per-space EmailDelivery override ahead of SpaceType and host defaults for magic-link and IdP invites', async () => {
+        const state = createMintMockProvider({
+            inviteeRoleIds: [PARTICIPANT_ROLE_ID],
+            authGrants: { issueLinksRoleIds: [CUSTOM_STAFF_ROLE_ID] },
+            spaceConfiguration: JSON.stringify({
+                EmailDelivery: {
+                    ProviderName: 'Microsoft Graph',
+                    FromAddress: 'meridian-invites@example.test',
+                },
+            }),
+            spaceTypeConfiguration: JSON.stringify({
+                EmailDelivery: {
+                    ProviderName: 'Gmail',
+                    FromAddress: 'type-default@example.test',
+                },
+            }),
+        });
+        const caller = new UserInfo(state.provider, {
+            ID: OWNER_USER_ID,
+            Type: 'User',
+            UserRoles: [{ UserID: OWNER_USER_ID, RoleID: CUSTOM_STAFF_ROLE_ID, Role: 'Community Manager' } as Partial<UserRoleInfo> as UserRoleInfo],
+        });
+
+        const sentEmails: Array<{ providerName: string; from: string; to: string }> = [];
+        const magicRes = await mintSpaceLink({
+            provider: state.provider,
+            user: caller,
+            spaceId: SPACE_ID,
+            email: 'override-magic@example.test',
+            roleId: GUEST_SPACE_ROLE_ID,
+            host: {
+                ...hostConfig,
+                enabled: true,
+                communicationProvider: 'SendGrid',
+                fromAddress: 'host-default@example.test',
+                sendInviteEmail: async (_system, providerName, email) => {
+                    sentEmails.push({ providerName, from: email.from, to: email.to });
+                    return true;
+                },
+            },
+        });
+        assert.equal(magicRes.ok, true);
+        assert.equal(magicRes.sent, true);
+        assert.deepEqual(sentEmails, [
+            { providerName: 'Microsoft Graph', from: 'meridian-invites@example.test', to: 'override-magic@example.test' },
+        ]);
+
+        // Also verify IdP invite path honors partial space override (FromAddress from space, ProviderName from type)
+        const idpState = createMintMockProvider({
+            inviteeRoleIds: [PARTICIPANT_ROLE_ID],
+            authGrants: { issueLinksRoleIds: [CUSTOM_STAFF_ROLE_ID] },
+            spaceConfiguration: JSON.stringify({
+                EmailDelivery: {
+                    FromAddress: 'custom-sender@example.test',
+                },
+            }),
+            spaceTypeConfiguration: JSON.stringify({
+                EmailDelivery: {
+                    ProviderName: 'SendGrid',
+                },
+            }),
+        });
+        const idpCaller = new UserInfo(idpState.provider, {
+            ID: OWNER_USER_ID,
+            Type: 'User',
+            UserRoles: [{ UserID: OWNER_USER_ID, RoleID: CUSTOM_STAFF_ROLE_ID, Role: 'Community Manager' } as Partial<UserRoleInfo> as UserRoleInfo],
+        });
+        const idpSent: Array<{ providerName: string; from: string; to: string }> = [];
+        const idpRes = await mintSpaceLink({
+            provider: idpState.provider,
+            user: idpCaller,
+            spaceId: SPACE_ID,
+            email: 'override-idp@example.test',
+            roleId: GUEST_SPACE_ROLE_ID,
+            host: {
+                ...hostConfig,
+                enabled: false,
+                idpInvites: true,
+                communicationProvider: undefined,
+                fromAddress: '',
+                sendInviteEmail: async (_system, providerName, email) => {
+                    idpSent.push({ providerName, from: email.from, to: email.to });
+                    return true;
+                },
+            },
+        });
+        assert.equal(idpRes.ok, true);
+        assert.equal(idpRes.sent, true);
+        assert.deepEqual(idpSent, [
+            { providerName: 'SendGrid', from: 'custom-sender@example.test', to: 'override-idp@example.test' },
+        ]);
     });
 });

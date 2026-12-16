@@ -23,7 +23,7 @@ import {
     type MJArtifactEntity,
     type MJArtifactVersionEntity,
 } from '@memberjunction/core-entities';
-import { BaseSingleton, RegisterClass } from '@memberjunction/global';
+import { BaseSingleton, EscapeSQLString, RegisterClass } from '@memberjunction/global';
 import {
     type Band,
     DEFAULT_NOTE_DOCUMENT_FOLDER,
@@ -150,7 +150,7 @@ interface SpaceNoteSummaryRow {
 }
 
 function escapeSql(value: string): string {
-    return value.replace(/'/g, "''");
+    return EscapeSQLString(value);
 }
 
 function extractRecordUuid(recordId: string): string | null {

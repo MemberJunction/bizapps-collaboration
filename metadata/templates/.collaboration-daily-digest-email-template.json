@@ -1,0 +1,29 @@
+[
+  {
+    "primaryKey": {
+      "ID": "7DE24149-897B-410D-A72E-B89B6C206985"
+    },
+    "fields": {
+      "Name": "Collaboration Daily Digest - Email",
+      "Description": "Branded HTML email template for daily reach-verified Collaboration space digests.",
+      "UserID": "@lookup:MJ: Users.Name=System",
+      "IsActive": true
+    },
+    "relatedEntities": {
+      "MJ: Template Contents": [
+        {
+          "primaryKey": {
+            "ID": "AA86FB30-7D54-474C-A71A-FAEE5E45D78B"
+          },
+          "fields": {
+            "TemplateID": "@parent:ID",
+            "TypeID": "@lookup:MJ: Template Content Types.Name=HTML",
+            "TemplateText": "@file:templates/collaboration-daily-digest-email.html",
+            "Priority": 100,
+            "IsActive": true
+          }
+        }
+      ]
+    }
+  }
+]

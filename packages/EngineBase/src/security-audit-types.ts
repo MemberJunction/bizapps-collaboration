@@ -5,6 +5,7 @@ import {
     type RunView,
     type UserInfo,
 } from '@memberjunction/core';
+import { EscapeSQLString } from '@memberjunction/global';
 import { CollaborationEngineBase } from './CollaborationEngineBase.js';
 
 /** Canonical Role ID for external `Space Participant` accounts (`metadata/roles/.roles.json`). */
@@ -142,7 +143,7 @@ export function buildBooleanEqualsFilter(fieldName: string, value: boolean, dial
 
 /** Builds a dual-dialect string equality filter with single-quote escaping. */
 export function buildStringEqualsFilter(fieldName: string, value: string, dialect: SqlDialect): string {
-    const escaped = value.replace(/'/g, "''");
+    const escaped = EscapeSQLString(value);
     return `${quoteAuditIdentifier(fieldName, dialect)} = '${escaped}'`;
 }
 

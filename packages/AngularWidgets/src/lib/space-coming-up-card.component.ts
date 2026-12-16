@@ -6,13 +6,14 @@ import {
     Inject,
     Input,
     OnChanges,
+    OnDestroy,
     Optional,
     Output,
     SimpleChanges,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { type IRunViewProvider } from '@memberjunction/core';
-import { MJGlobal, RegisterClassEx } from '@memberjunction/global';
+import { MJGlobal, NormalizeUUID, RegisterClassEx } from '@memberjunction/global';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import {
     type AgendaItem,
@@ -21,21 +22,36 @@ import {
     type SpaceBatchContext,
 } from '@mj-biz-apps/collaboration-core';
 import { BaseSpaceOverviewCard } from './base-space-overview-card';
-import { loadSpaceMeetingCards, type SpaceMeetingCardItem } from './space-meetings-tab.component';
+import {
+    loadSpaceMeetingCards,
+    sanitizeMeetingJoinUrl,
+    type SpaceMeetingCardItem,
+} from './space-meetings-tab.component';
 import { COLLAB_TOKENS_CSS } from './tokens';
+
+export type SpaceAgendaBatchContext = SpaceBatchContext & {
+    spaceType?: string;
+    canSeeTeamSide?: boolean;
+    canSeeTeamBySpaceId?: ReadonlyMap<string, boolean>;
+};
 
 @RegisterClassEx(BaseAgendaProvider, {
     key: 'collaboration:meetings-agenda-provider',
     metadata: { spaceTypes: ['*'] },
 })
 export class SpaceMeetingsWidgetAgendaProvider extends BaseAgendaProvider {
-    public override async getItemsForSpaces(context: SpaceBatchContext): Promise<AgendaItem[]> {
+    public override async getItemsForSpaces(context: SpaceAgendaBatchContext): Promise<AgendaItem[]> {
         const items: AgendaItem[] = [];
         const provider = context.provider as IRunViewProvider | undefined;
         const now = Date.now();
         for (const spaceId of context.spaceIds) {
-            const meetings = await loadSpaceMeetingCards(spaceId, provider);
+            const normSpaceId = NormalizeUUID(spaceId);
+            const allowTeam = context.canSeeTeamBySpaceId
+                ? Boolean(context.canSeeTeamBySpaceId.get(normSpaceId) ?? context.canSeeTeamSide)
+                : Boolean(context.canSeeTeamSide);
+            const meetings = await loadSpaceMeetingCards(spaceId, provider, allowTeam, context.viewerId);
             for (const m of meetings) {
+                if (!allowTeam && m.Visibility === 'Private') continue;
                 const done = m.Status === 'Completed' || m.Status === 'Cancelled';
                 const end = new Date(m.EndsAt).getTime();
                 if (done || (Number.isFinite(end) && end < now)) continue;
@@ -50,7 +66,8 @@ export class SpaceMeetingsWidgetAgendaProvider extends BaseAgendaProvider {
                     metadata: {
                         meetingId: m.ID,
                         status: m.Status,
-                        videoJoinUrl: m.VideoJoinURL ?? null,
+                        videoJoinUrl: sanitizeMeetingJoinUrl(m.VideoJoinURL),
+                        visibility: m.Visibility ?? 'Standard',
                     },
                 });
             }
@@ -63,7 +80,7 @@ export class SpaceMeetingsWidgetAgendaProvider extends BaseAgendaProvider {
  * Queries all registered `BaseAgendaProvider` implementations and merges their items chronologically.
  */
 export async function collectSpaceAgendaItems(
-    context: SpaceBatchContext & { spaceType?: string },
+    context: SpaceAgendaBatchContext,
 ): Promise<AgendaItem[]> {
     void SpaceMeetingsWidgetAgendaProvider;
     const normalizedType = context.spaceType?.toLowerCase().trim() ?? '';
@@ -130,23 +147,23 @@ export async function collectSpaceAgendaItems(
                 }
             </div>
 
-            @if (UpcomingMeetings.length === 0) {
+            @if (visibleUpcomingMeetings.length === 0) {
                 <div class="fs12 muted empty-row">No upcoming meetings scheduled in this space.</div>
             } @else {
                 <div class="coming-up-list">
-                    @for (m of UpcomingMeetings; track m.ID) {
+                    @for (m of visibleUpcomingMeetings; track m.ID) {
                         <div class="coming-up-item">
                             <div class="grow">
                                 <div class="fw6 fs13">{{ m.Name }}</div>
                                 <div class="fs12 muted">{{ formatStart(m.StartsAt) }}</div>
                             </div>
                             <div class="item-actions">
-                                @if (m.VideoJoinURL) {
+                                @if (safeJoinUrl(m.VideoJoinURL); as joinUrl) {
                                     <a
                                         mjButton
                                         Variant="primary"
                                         Size="sm"
-                                        [href]="m.VideoJoinURL"
+                                        [href]="joinUrl"
                                         target="_blank"
                                         rel="noopener noreferrer"
                                     >
@@ -176,8 +193,8 @@ export async function collectSpaceAgendaItems(
                 display: block;
             }
             .coming-up-card {
-                background: var(--mj-bg-surface-card, #ffffff);
-                border: 1px solid var(--mj-border-default, #e5e7eb);
+                background: var(--mj-bg-surface-card);
+                border: 1px solid var(--mj-border-default);
                 border-radius: 10px;
                 padding: 12px 14px;
                 display: flex;
@@ -201,7 +218,7 @@ export async function collectSpaceAgendaItems(
                 justify-content: space-between;
                 gap: 10px;
                 padding-top: 8px;
-                border-top: 1px solid var(--mj-border-subtle, #f3f4f6);
+                border-top: 1px solid var(--mj-border-subtle);
             }
             .item-actions {
                 display: flex;
@@ -221,7 +238,7 @@ export async function collectSpaceAgendaItems(
                 font-size: 12px;
             }
             .muted {
-                color: var(--mj-text-muted, #6b7280);
+                color: var(--mj-text-muted);
             }
             .grow {
                 flex: 1;
@@ -230,25 +247,51 @@ export async function collectSpaceAgendaItems(
         `,
     ],
 })
-export class SpaceComingUpCardComponent extends BaseSpaceOverviewCard implements OnChanges {
+export class SpaceComingUpCardComponent extends BaseSpaceOverviewCard implements OnChanges, OnDestroy {
     @Input() public Title = 'Coming up';
     @Input() public UpcomingMeetings: SpaceMeetingCardItem[] = [];
+    @Input() public CanSeeTeamSide = false;
+    @Input() public IsClientPreview = false;
+    @Input() public CurrentUserId = '';
 
     @Output() public OpenMeetingRequested = new EventEmitter<SpaceMeetingCardItem>();
     @Output() public ViewAllRequested = new EventEmitter<string>();
 
     private hasExplicitMeetings = false;
     private loadToken = 0;
+    private destroyed = false;
 
     constructor(@Optional() @Inject(ChangeDetectorRef) private readonly cdr?: ChangeDetectorRef) {
         super();
+    }
+
+    public ngOnDestroy(): void {
+        this.destroyed = true;
+    }
+
+    public get effectiveCanSeeTeam(): boolean {
+        return this.CanSeeTeamSide && !this.IsClientPreview;
+    }
+
+    public get visibleUpcomingMeetings(): SpaceMeetingCardItem[] {
+        if (this.effectiveCanSeeTeam) {
+            return this.UpcomingMeetings;
+        }
+        return this.UpcomingMeetings.filter((m) => m.Visibility !== 'Private');
+    }
+
+    public safeJoinUrl(raw: string | null | undefined): string | null {
+        return sanitizeMeetingJoinUrl(raw);
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
         if (changes['UpcomingMeetings'] && changes['UpcomingMeetings'].currentValue !== undefined) {
             this.hasExplicitMeetings = true;
         }
-        if (changes['SpaceId'] && !this.hasExplicitMeetings) {
+        if (
+            (changes['SpaceId'] || changes['CanSeeTeamSide'] || changes['IsClientPreview'] || changes['CurrentUserId']) &&
+            !this.hasExplicitMeetings
+        ) {
             void this.loadForSpace(this.SpaceId);
         }
     }
@@ -261,20 +304,29 @@ export class SpaceComingUpCardComponent extends BaseSpaceOverviewCard implements
             return;
         }
         const token = ++this.loadToken;
+        const allowTeam = this.effectiveCanSeeTeam;
+        const userId = (this.CurrentUserId ?? '').trim();
         try {
             const [cards, agendaItems] = await Promise.all([
-                loadSpaceMeetingCards(cleanId, this.RunViewToUse),
-                collectSpaceAgendaItems({ spaceIds: [cleanId], viewerId: '', provider: this.RunViewToUse }),
+                loadSpaceMeetingCards(cleanId, this.RunViewToUse, allowTeam, userId || undefined),
+                collectSpaceAgendaItems({
+                    spaceIds: [cleanId],
+                    viewerId: userId,
+                    provider: this.RunViewToUse,
+                    canSeeTeamSide: allowTeam,
+                }),
             ]);
-            if (token !== this.loadToken) return;
+            if (this.destroyed || token !== this.loadToken) return;
             const now = Date.now();
             const upcomingCards = cards.filter((m) => {
+                if (!allowTeam && m.Visibility === 'Private') return false;
                 const done = m.Status === 'Completed' || m.Status === 'Cancelled';
                 const end = new Date(m.EndsAt).getTime();
                 return !done && (!Number.isFinite(end) || end >= now);
             });
             const cardMeetingIds = new Set(upcomingCards.map((c) => c.ID.toLowerCase()));
             for (const item of agendaItems) {
+                if (!allowTeam && item.metadata?.['visibility'] === 'Private') continue;
                 const rawMeetingId = typeof item.metadata?.['meetingId'] === 'string'
                     ? item.metadata['meetingId']
                     : item.id.replace(/^meeting:/i, '');
@@ -286,7 +338,10 @@ export class SpaceComingUpCardComponent extends BaseSpaceOverviewCard implements
                     EndsAt: item.date instanceof Date ? item.date.toISOString() : String(item.date),
                     Status: typeof item.metadata?.['status'] === 'string' ? item.metadata['status'] : 'Scheduled',
                     Location: item.context ?? null,
-                    VideoJoinURL: typeof item.metadata?.['videoJoinUrl'] === 'string' ? item.metadata['videoJoinUrl'] : null,
+                    VideoJoinURL: sanitizeMeetingJoinUrl(
+                        typeof item.metadata?.['videoJoinUrl'] === 'string' ? item.metadata['videoJoinUrl'] : null,
+                    ),
+                    Visibility: item.metadata?.['visibility'] === 'Private' ? 'Private' : 'Standard',
                 });
             }
             this.UpcomingMeetings = upcomingCards;

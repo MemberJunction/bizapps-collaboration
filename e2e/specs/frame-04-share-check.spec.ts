@@ -54,41 +54,29 @@ test.describe('Frame 04 — Share Check Dialog', () => {
         const topbar = page.locator('header.topbar');
         await expect(topbar).toBeVisible();
 
-        // 2. mj-dialog's backdrop and container; the dialog is named, and draws one close button
+        // 2. Native <dialog> modal via CollabDialogComponent; named with one close button
         const dialog = page.locator('mjc-share-check-dialog');
-        await expect(dialog.locator('.mj-dialog-backdrop')).toBeVisible();
-        const modal = dialog.locator('.mj-dialog-container');
+        const modal = dialog.locator('dialog[open]');
         await expect(modal).toBeVisible();
-        await expect(modal).toHaveAttribute('aria-labelledby', /^mj-dialog-title-/);
-        await expect(modal.locator('[aria-label="Close dialog"]')).toHaveCount(1);
+        await expect(modal).toHaveAttribute('aria-labelledby', /^mjc-dlg-title-/);
+        await expect(modal.locator('[aria-label="Close"]')).toHaveCount(1);
 
-        // 3. Title (mj-dialog's) and the item line (share-check's header)
-        await expect(modal.locator('.mj-dialog-title')).toContainText('Share with Northwind');
-        await expect(modal.locator('.m-h')).toContainText('Interview synthesis v3');
+        // 3. Title and item summary
+        await expect(modal.locator('.dlg-head h2')).toContainText('Share with Northwind');
+        await expect(modal.locator('.dlg-body')).toContainText('Interview synthesis v3');
 
-        // 4. Audience Grid
-        const pgrid = modal.locator('.pgrid .pp');
-        await expect(pgrid).toHaveCount(5);
-        await expect(pgrid.nth(0)).toContainText('Casey Morgan');
-        await expect(pgrid.nth(4)).toContainText('2 more');
+        // 4. Assistant Review Findings
+        await expect(modal.getByTestId('share-check-flagged')).toContainText('Assistant found 2 phrases to fix first');
+        await expect(modal.locator('input[type="checkbox"][data-fix]')).toHaveCount(2);
 
-        // 5. Assistant Review Findings
-        const review = modal.locator('.review');
-        await expect(review).toBeVisible();
-        await expect(review.locator('.chip.warn')).toContainText('2 to review');
-        const fixes = review.locator('.fix');
-        await expect(fixes).toHaveCount(2);
+        // 5. Effects list
+        await expect(modal.locator('.dlg-body ul li')).toHaveCount(3);
 
-        // 6. Effects
-        const effects = modal.locator('.effects .eff');
-        await expect(effects).toHaveCount(3);
-
-        // 7. Action buttons, in mj-dialog's actions (outside the scrolling body)
-        const footer = modal.locator('mj-dialog-actions');
-        await expect(footer.locator('button').first()).toContainText('Apply 2 fixes and share');
-        await expect(footer.locator('button').filter({ hasText: 'Share as is' })).toBeVisible();
+        // 6. Action buttons in footer (outside scrolling body)
+        const footer = modal.locator('.dlg-foot');
+        await expect(footer.getByTestId('share-check-submit')).toContainText('Share with Northwind');
         await expect(footer.locator('button').filter({ hasText: 'Cancel' })).toBeVisible();
-        await expect(modal.locator('.mj-dialog-body')).not.toContainText('Share as is');
+        await expect(modal.locator('.dlg-body')).not.toContainText('Cancel');
 
         const screenshot = await page.screenshot({ fullPage: false, animations: 'disabled' });
         saveTestResultScreenshot('04-light.png', screenshot);
@@ -100,7 +88,7 @@ test.describe('Frame 04 — Share Check Dialog', () => {
         const html = page.locator('html');
         await expect(html).toHaveAttribute('data-theme', 'dark');
 
-        const modal = page.locator('mjc-share-check-dialog .mj-dialog-container');
+        const modal = page.locator('mjc-share-check-dialog dialog[open]');
         await expect(modal).toBeVisible();
 
         const screenshot = await page.screenshot({ fullPage: false, animations: 'disabled' });

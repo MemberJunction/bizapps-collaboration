@@ -14,7 +14,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { type BaseEntity, LogError, Metadata, RunView, type IMetadataProvider, UserInfo, WellKnownUserSource } from '@memberjunction/core';
-import { NormalizeUUID, UUIDMap, UUIDsEqual } from '@memberjunction/global';
+import { EscapeSQLString, NormalizeUUID, UUIDMap, UUIDsEqual } from '@memberjunction/global';
 import '@memberjunction/core-entities';
 import {
     MJMagicLinkInviteApplicationEntity,
@@ -37,6 +37,7 @@ import {
     magicLinkBlocksAccount,
     membershipReaches,
     refuseInvite,
+    resolveSpaceEmailDelivery,
     resolveTargetApplicationId,
     type InviteEmail,
 } from '@mj-biz-apps/collaboration-core';
@@ -358,10 +359,22 @@ export async function mintSpaceLink(input: {
         };
     }
 
+    const resolvedEmail = resolveSpaceEmailDelivery({
+        spaceConfigurations: context.spaceConfigurations ?? (context.spaceConfiguration ? [context.spaceConfiguration] : []),
+        typeConfiguration: context.typeConfiguration,
+        hostProviderName: host.communicationProvider,
+        hostFromAddress: host.fromAddress,
+    });
+    const effectiveHost: MagicLinkHost = {
+        ...host,
+        communicationProvider: resolvedEmail.providerName ?? undefined,
+        fromAddress: resolvedEmail.fromAddress ?? '',
+    };
+
     if (!host.enabled) {
         const notified = await deliverIdpSignInNotification({
             provider: input.provider,
-            host,
+            host: effectiveHost,
             system,
             userId: accountId,
             email,
@@ -396,7 +409,7 @@ export async function mintSpaceLink(input: {
         };
     }
     const delivered = await deliverLink(
-        { provider: input.provider, user: input.user, host },
+        { provider: input.provider, user: input.user, host: effectiveHost },
         system,
         email,
         targetApp,
@@ -772,14 +785,24 @@ async function trySendInAppInviteNotification(
     try {
         await NotificationEngine.Instance.Config(false, system, provider);
         const location = notification.spaceName ? `"${notification.spaceName}" in ${notification.applicationName}` : notification.applicationName;
+        const title = `You've been invited to ${notification.applicationName}`;
+        const body = `You were invited to ${location}. Sign in with your organization account at ${notification.signInUrl}.`;
         const result = await NotificationEngine.Instance.SendNotification(
             {
                 userId: notification.userId,
                 typeNameOrId: SPACE_INVITE_NOTIFICATION_TYPE,
-                title: `You've been invited to ${notification.applicationName}`,
-                message: `You were invited to ${location}. Sign in with your organization account at ${notification.signInUrl}.`,
+                title,
+                message: body,
                 resourceTypeId: SPACE_RESOURCE,
                 resourceRecordId: notification.spaceId,
+                templateData: {
+                    Title: title,
+                    Body: body,
+                    SpaceName: notification.spaceName ?? notification.applicationName,
+                    ApplicationName: notification.applicationName,
+                    SignInUrl: notification.signInUrl,
+                    RecipientEmail: notification.email,
+                },
                 forceDeliveryChannels: { inApp: true, email: false, sms: false },
             },
             system,
@@ -846,10 +869,15 @@ async function deliverLink(
             url: redemptionUrl,
             applicationName: targetApp.name,
         });
-        const sent =
-            input.host.fromAddress && input.host.sendInviteEmail
-                ? await input.host.sendInviteEmail(system, input.host.communicationProvider ?? '', draft)
-                : false;
+        let sent = false;
+        if (input.host.fromAddress && input.host.sendInviteEmail) {
+            try {
+                sent = await input.host.sendInviteEmail(system, input.host.communicationProvider ?? '', draft);
+            } catch (error) {
+                LogError(error);
+                sent = false;
+            }
+        }
         if (sent) return { ok: true, sent: true, message: 'They are seated. The sign-in link was sent to their email.' };
         if (issuer) return { ok: true, sent: false, redemptionUrl, message: 'They are seated. The email did not send.' };
         return { ok: true, sent: false, message: 'They are seated. The email did not send, and the link was not returned.' };
@@ -1060,7 +1088,7 @@ async function refreshUsers(provider: IMetadataProvider): Promise<void> {
 
 async function findUserId(provider: IMetadataProvider, email: string, user: UserInfo): Promise<{ ok: true; id: string | null } | { ok: false; message: string }> {
     const view = RunView.FromMetadataProvider(provider);
-    const normalizedEmail = email.trim().toLowerCase().replace(/'/g, "''");
+    const normalizedEmail = EscapeSQLString(email.trim().toLowerCase());
     const rows = await view.RunView<{ ID: string }>({
         EntityName: USERS,
         ExtraFilter: `LOWER(Email) = '${normalizedEmail}'`,
@@ -1286,6 +1314,11 @@ async function ensurePerson(provider: IMetadataProvider, system: UserInfo, userI
     if (!person) return;
     let loadedExisting = false;
     if (existingPersonId && typeof person.Load === 'function' && (await person.Load(existingPersonId))) {
+        if (person.LinkedUserID && !UUIDsEqual(person.LinkedUserID, userId)) {
+            throw new Error(
+                `Person ${existingPersonId} is already linked to another user and cannot be reassigned to user ${userId}.`,
+            );
+        }
         loadedExisting = true;
         person.LinkedUserID = userId;
         if (!person.Email) person.Email = email;

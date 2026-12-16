@@ -28,6 +28,11 @@ import {
     LoadCollaborationChatWritePermissionProvider,
     LoadCollaborationPromptComponentResolver,
     LoadCollaborationSpaceItemArtifactPermissionDelegate,
+    LoadCollaborationContactPrivacyOperations,
+    LoadCollaborationCalendarOperations,
+    LoadCollaborationShareCheckOperations,
+    LoadCollaborationPrioritiesOperations,
+    LoadRunScopedSpaceDigestsAction,
     LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 
@@ -61,6 +66,11 @@ LoadCollaborationDigestOperations();
 LoadCollaborationChatWritePermissionProvider();
 LoadCollaborationPromptComponentResolver();
 LoadCollaborationSpaceItemArtifactPermissionDelegate();
+LoadCollaborationContactPrivacyOperations();
+LoadCollaborationCalendarOperations();
+LoadCollaborationShareCheckOperations();
+LoadCollaborationPrioritiesOperations();
+LoadRunScopedSpaceDigestsAction();
 LoadSpaceAudienceActions();
 
 import './agents/index.js';
@@ -84,6 +94,7 @@ import './checks/adversarial-persona.checks.js';
 import './checks/cross-stack-enterprise.checks.js';
 import './checks/round2-substrate.checks.js';
 import './checks/space-note-to-artifact-doc.checks.js';
+import './checks/dual-dialect-metadata.checks.js';
 
 export * from './entity-names.js';
 export * from './wire.js';

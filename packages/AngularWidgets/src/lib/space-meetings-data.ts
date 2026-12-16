@@ -2,9 +2,11 @@ import {
     type BaseEntity,
     type IMetadataProvider,
     type IRunViewProvider,
+    LogError,
     Metadata,
     RunView,
 } from '@memberjunction/core';
+import { NormalizeUUID } from '@memberjunction/global';
 import type {
     AgendaItemDraft,
     AgendaItemModel,
@@ -27,10 +29,102 @@ import type {
     ProposedTaskModel,
     ResponseStatus,
 } from '@mj-biz-apps/tasks-ng-widgets';
+import type { CollabMeetingAgendaItem } from './space-meeting-drawer.component';
 
 export const COLLABORATION_SPACES_ENTITY_ID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB';
 export const TASKS_MEETINGS_ENTITY_ID = 'D8B37817-4EB1-414C-9273-5977AB80DB63';
 export const TASKS_MEETING_AGENDA_ITEMS_ENTITY_ID = '9C171F1D-86F9-4630-8548-1DC6163272CA';
+
+/** Short-lived in-memory cache + in-flight dedupe so Brief's Coming Up card and agenda providers reuse host-preloaded meetings with zero duplicate DB queries. */
+const SPACE_MEETINGS_CACHE_TTL_MS = 15_000;
+const spaceMeetingsCache = new Map<string, { promise: Promise<readonly SpaceMeetingCardItem[]>; expiresAt: number }>();
+
+export interface SpaceMeetingsCacheKeyOptions {
+    UserId?: string | null;
+    CanSeeTeamSide?: boolean;
+    IncludeSubSpaces?: boolean;
+}
+
+function buildSpaceMeetingsCacheKey(
+    spaceId: string,
+    options?: SpaceMeetingsCacheKeyOptions,
+): string {
+    const normalizedSpaceId = NormalizeUUID(spaceId);
+    if (!normalizedSpaceId) return '';
+    const userId = NormalizeUUID(options?.UserId);
+    const canSeeTeamSide = options?.CanSeeTeamSide === true;
+    const includeSubSpaces = options?.IncludeSubSpaces === true;
+    return `${normalizedSpaceId}:${userId || 'anon'}:${canSeeTeamSide ? 'team' : 'shared'}:${includeSubSpaces ? 'rollup' : 'direct'}`;
+}
+
+export function primeSpaceMeetingsCache(
+    spaceId: string,
+    meetingsOrPromise: readonly SpaceMeetingCardItem[] | Promise<readonly SpaceMeetingCardItem[]>,
+    options?: SpaceMeetingsCacheKeyOptions,
+): void {
+    const key = buildSpaceMeetingsCacheKey(spaceId, options);
+    if (!key) return;
+    const promise = Promise.resolve(meetingsOrPromise).catch((error: unknown) => {
+        const current = spaceMeetingsCache.get(key);
+        if (current && current.promise === promise) {
+            spaceMeetingsCache.delete(key);
+        }
+        throw error;
+    });
+    spaceMeetingsCache.set(key, { promise, expiresAt: Date.now() + SPACE_MEETINGS_CACHE_TTL_MS });
+}
+
+export function getCachedSpaceMeetings(
+    spaceId: string,
+    options?: SpaceMeetingsCacheKeyOptions,
+): Promise<readonly SpaceMeetingCardItem[]> | null {
+    const key = buildSpaceMeetingsCacheKey(spaceId, options);
+    if (!key) return null;
+    const entry = spaceMeetingsCache.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+        spaceMeetingsCache.delete(key);
+        return null;
+    }
+    return entry.promise;
+}
+
+export function invalidateSpaceMeetingsCache(spaceId?: string | null): void {
+    if (!spaceId) {
+        spaceMeetingsCache.clear();
+        return;
+    }
+    const prefix = `${NormalizeUUID(spaceId)}:`;
+    if (prefix === ':') return;
+    for (const key of spaceMeetingsCache.keys()) {
+        if (key.startsWith(prefix)) {
+            spaceMeetingsCache.delete(key);
+        }
+    }
+}
+
+export function clearSpaceMeetingsCache(): void {
+    spaceMeetingsCache.clear();
+}
+
+/**
+ * Sanitizes an external meeting join URL, allowing only `http:` and `https:` URLs and
+ * stripping ASCII control characters (`\r`, `\n`, etc.) to prevent XSS and CRLF injection.
+ */
+export function sanitizeMeetingJoinUrl(raw: string | null | undefined): string | null {
+    if (typeof raw !== 'string') return null;
+    const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (!cleaned) return null;
+    try {
+        const parsed = new URL(cleaned);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            return null;
+        }
+        return cleaned;
+    } catch {
+        return null;
+    }
+}
 
 export interface SpaceChildSummary {
     ID: string;
@@ -64,9 +158,14 @@ export interface SpaceMeetingCardItem {
     AgendaCount?: number;
     NoteCount?: number;
     AttendeeCount?: number;
+    /** Preloaded attendees from the rollup query so meeting cards show participant avatars immediately. */
+    Attendees?: readonly AttendeeModel[];
     MyAttendeeID?: string | null;
     MyResponse?: ResponseStatus | null;
     IsMine?: boolean;
+    IsStarred?: boolean;
+    HasRecording?: boolean;
+    AgendaItems?: readonly CollabMeetingAgendaItem[];
 }
 
 export interface SpaceMeetingDetailBundle {
@@ -85,12 +184,27 @@ export interface SpaceMeetingDetailBundle {
 export type SpaceMeetingsFilterMode = 'upcoming' | 'past' | 'all';
 export type SpaceMeetingsBandFilter = 'all' | 'Shared' | 'Team';
 
+export interface RawSpaceMeetingLinkRow {
+    ID: string;
+    MeetingID: string | null;
+    SeriesID: string | null;
+    RecordID: string;
+}
+
 export interface SpaceMeetingsLoadOptions {
     IncludeSubSpaces?: boolean;
     CurrentUserId?: string | null;
     CurrentPersonId?: string | null;
     CanSeeTeamSide?: boolean;
     RootSpaceName?: string | null;
+    /** Pre-resolved descendant spaces (e.g. from host's already-loaded Spaces list). Skips BFS Spaces queries. */
+    ChildSpaces?: readonly SpaceChildSummary[];
+    /** Pre-fetched Meeting Links rows for the target space(s). Skips the Meeting Links query. */
+    PreloadedMeetingLinks?: readonly RawSpaceMeetingLinkRow[];
+    /** Pre-fetched Meetings rows for the target space(s). Skips the Meetings query. */
+    PreloadedMeetings?: readonly RawSpaceMeetingRow[];
+    /** Pre-fetched Space Chats rows for the root space (used when no child spaces need separate lookup). */
+    PreloadedSpaceChats?: ReadonlyArray<{ ID: string; ConversationID: string; Subject?: string | null }>;
 }
 
 export interface SpaceMeetingsLoadResult {
@@ -168,7 +282,7 @@ export interface EditableTaskLinkEntity extends BaseEntity {
     Description: string | null;
 }
 
-interface RawMeetingRow {
+export interface RawSpaceMeetingRow {
     ID: string;
     Name: string;
     Description?: string | null;
@@ -187,6 +301,7 @@ interface RawMeetingRow {
     CancellationReason?: string | null;
     ActualStartedAt?: string | Date | null;
 }
+type RawMeetingRow = RawSpaceMeetingRow;
 
 interface RawAttendeeRow {
     ID: string;
@@ -478,7 +593,7 @@ export function toMeetingRow(
         timeZone: card.TimeZone ?? 'UTC',
         locationType: coerceLocationType(card.LocationType),
         location: card.Location ?? null,
-        joinUrl: card.VideoJoinURL ?? null,
+        joinUrl: sanitizeMeetingJoinUrl(card.VideoJoinURL),
         organizerName: card.OrganizerName ?? null,
         seriesId: card.SeriesID ?? null,
         myResponse: card.MyResponse ?? null,
@@ -576,9 +691,15 @@ export async function loadSpaceChildSpaces(
             ExtraFilter: `ParentID IN (${quoted})`,
             Fields: ['ID', 'Name', 'ParentID'],
             OrderBy: 'Name ASC',
+            // row-cap-ok: child spaces under frontier bounded by depth <= 6
+            MaxRows: 500,
             ResultType: 'simple',
         });
-        if (!res.Success || !(res.Results?.length)) {
+        if (!res.Success) {
+            LogError(`Failed to load child spaces: ${res.ErrorMessage || 'unknown error'}`);
+            break;
+        }
+        if (!(res.Results?.length)) {
             break;
         }
         const nextFrontier: string[] = [];
@@ -617,8 +738,13 @@ export async function resolveViewerPersonId(
             MaxRows: 1,
             ResultType: 'simple',
         });
-        return res.Success && res.Results?.[0]?.ID ? res.Results[0].ID : null;
-    } catch {
+        if (!res.Success) {
+            LogError(`Failed to resolve viewer person ID: ${res.ErrorMessage || 'unknown error'}`);
+            return null;
+        }
+        return res.Results?.[0]?.ID ? res.Results[0].ID : null;
+    } catch (error: unknown) {
+        LogError(`Failed to resolve viewer person ID: ${error instanceof Error ? error.message : String(error)}`);
         return null;
     }
 }
@@ -640,7 +766,13 @@ export async function loadSpaceMeetingsWithRollup(
 
     try {
         const rv = new RunView(provider ?? undefined);
-        const childSpaces = await loadSpaceChildSpaces(cleanSpaceId, provider);
+        const includeSubSpaces = options?.IncludeSubSpaces !== false;
+        const childSpaces: SpaceChildSummary[] =
+            !includeSubSpaces
+                ? []
+                : options?.ChildSpaces !== undefined
+                    ? [...options.ChildSpaces]
+                    : await loadSpaceChildSpaces(cleanSpaceId, provider);
         const spaceNameById = new Map<string, string>();
         if (options?.RootSpaceName) {
             spaceNameById.set(cleanSpaceId.toLowerCase(), options.RootSpaceName);
@@ -649,30 +781,39 @@ export async function loadSpaceMeetingsWithRollup(
             spaceNameById.set(child.ID.toLowerCase(), child.Name);
         }
 
-        const includeSubSpaces = options?.IncludeSubSpaces !== false;
         const targetSpaceIds = includeSubSpaces
             ? [cleanSpaceId, ...childSpaces.map((c) => c.ID)]
             : [cleanSpaceId];
 
-        const candidates = recordCandidatesSql(targetSpaceIds);
-        const linksRes = await rv.RunView<{
-            ID: string;
-            MeetingID: string | null;
-            SeriesID: string | null;
-            RecordID: string;
-        }>({
-            EntityName: 'MJ_BizApps_Tasks: Meeting Links',
-            ExtraFilter: `EntityID = '${COLLABORATION_SPACES_ENTITY_ID}' AND RecordID IN (${candidates})`,
-            Fields: ['ID', 'MeetingID', 'SeriesID', 'RecordID'],
-            ResultType: 'simple',
-        });
-        if (!linksRes.Success || (linksRes.Results?.length ?? 0) === 0) {
+        let linkRows: readonly RawSpaceMeetingLinkRow[];
+        if (options?.PreloadedMeetingLinks !== undefined) {
+            linkRows = options.PreloadedMeetingLinks;
+        } else {
+            const candidates = recordCandidatesSql(targetSpaceIds);
+            const linksRes = await rv.RunView<RawSpaceMeetingLinkRow>({
+                EntityName: 'MJ_BizApps_Tasks: Meeting Links',
+                ExtraFilter: `EntityID = '${COLLABORATION_SPACES_ENTITY_ID}' AND RecordID IN (${candidates})`,
+                Fields: ['ID', 'MeetingID', 'SeriesID', 'RecordID'],
+                // row-cap-ok: bounded to meeting links for one space and its direct sub-spaces
+                MaxRows: 500,
+                ResultType: 'simple',
+            });
+            if (!linksRes.Success) {
+                LogError(`Failed to load meeting links for space ${cleanSpaceId}: ${linksRes.ErrorMessage ?? 'Unknown error'}`);
+                return { Meetings: [], ChildSpaces: childSpaces };
+            }
+            if ((linksRes.Results?.length ?? 0) === 0) {
+                return { Meetings: [], ChildSpaces: childSpaces };
+            }
+            linkRows = linksRes.Results ?? [];
+        }
+        if (linkRows.length === 0) {
             return { Meetings: [], ChildSpaces: childSpaces };
         }
 
         const meetingToSpace = new Map<string, string>();
         const seriesToSpace = new Map<string, string>();
-        for (const link of linksRes.Results ?? []) {
+        for (const link of linkRows) {
             const linkedSpace = bareRecordId(link.RecordID) || cleanSpaceId;
             if (link.MeetingID?.trim()) {
                 const key = link.MeetingID.trim().toLowerCase();
@@ -699,82 +840,221 @@ export async function loadSpaceMeetingsWithRollup(
             return { Meetings: [], ChildSpaces: childSpaces };
         }
 
+        const canSeeTeam = options?.CanSeeTeamSide === true;
+        const attendeeFields = canSeeTeam
+            ? ['ID', 'MeetingID', 'PersonID', 'UserID', 'Person', 'DisplayName', 'Email', 'Role', 'ResponseStatus', 'AttendanceStatus']
+            : ['ID', 'MeetingID', 'PersonID', 'UserID', 'Person', 'DisplayName', 'Role', 'ResponseStatus', 'AttendanceStatus'];
         const spaceInSql = targetSpaceIds.map((id) => `'${escapeSqlLiteral(id)}'`).join(', ');
         const viewerUserId = (options?.CurrentUserId ?? Metadata.Provider?.CurrentUser?.ID ?? '').trim();
-        const needsViewerPersonLookup = !options?.CurrentPersonId && Boolean(viewerUserId);
+        const needsViewerPersonLookup = options?.CurrentPersonId === undefined && Boolean(viewerUserId);
+        const canReuseRootChats = options?.PreloadedSpaceChats !== undefined && targetSpaceIds.length === 1;
 
-        const rollupBatch: Array<{
+        type BatchItem = {
             EntityName: string;
             ExtraFilter?: string;
             OrderBy?: string;
             Fields?: string[];
             MaxRows?: number;
             ResultType: 'simple';
-        }> = [
-            {
-                EntityName: 'MJ_BizApps_Tasks: Meetings',
-                ExtraFilter: clauses.join(' OR '),
-                OrderBy: 'StartsAt ASC',
-                ResultType: 'simple',
-            },
-            {
-                EntityName: 'MJ_BizApps_Collaboration: Space Chats',
-                ExtraFilter: `SpaceID IN (${spaceInSql}) AND Status = 'Active' AND Subject LIKE 'meeting:%'`,
-                Fields: ['ID', 'ConversationID', 'Subject'],
-                ResultType: 'simple',
-            },
-        ];
-        if (needsViewerPersonLookup) {
-            rollupBatch.push({
-                EntityName: 'MJ_BizApps_Common: People',
-                ExtraFilter: `LinkedUserID = '${escapeSqlLiteral(viewerUserId)}'`,
-                Fields: ['ID'],
-                MaxRows: 1,
-                ResultType: 'simple',
-            });
+        };
+
+        let meetingRows: readonly RawMeetingRow[];
+        let chatRows: ReadonlyArray<{ ID: string; ConversationID: string; Subject?: string | null }> = canReuseRootChats
+            ? (options?.PreloadedSpaceChats ?? [])
+            : [];
+        let viewerPersonId: string | null = options?.CurrentPersonId ?? null;
+        let attendeesRes: { Success?: boolean; Results?: RawAttendeeRow[]; ErrorMessage?: string } = { Success: true, Results: [] };
+        let agendaRes: { Success?: boolean; Results?: Array<{ ID: string; MeetingID: string }>; ErrorMessage?: string } = { Success: true, Results: [] };
+
+        if (options?.PreloadedMeetings !== undefined) {
+            meetingRows = options.PreloadedMeetings;
+            if (meetingRows.length === 0) {
+                return { Meetings: [], ChildSpaces: childSpaces };
+            }
+            // Fast path: Meetings are already loaded — batch Attendees, Agenda Items, and any missing Chats/ViewerPerson in ONE round-trip!
+            const loadedMeetingIds = meetingRows.map((m) => m.ID);
+            const meetingInFilter = `MeetingID IN (${loadedMeetingIds.map((id) => `'${escapeSqlLiteral(id)}'`).join(', ')})`;
+            const singleBatch: BatchItem[] = [
+                {
+                    EntityName: 'MJ_BizApps_Tasks: Meeting Attendees',
+                    ExtraFilter: meetingInFilter,
+                    Fields: attendeeFields,
+                    // row-cap-ok: bounded to attendees for preloaded meetings in one space view
+                    MaxRows: 2000,
+                    ResultType: 'simple',
+                },
+                {
+                    EntityName: 'MJ_BizApps_Tasks: Meeting Agenda Items',
+                    ExtraFilter: meetingInFilter,
+                    Fields: ['ID', 'MeetingID'],
+                    // row-cap-ok: bounded to agenda item counts for preloaded meetings in one space view
+                    MaxRows: 2000,
+                    ResultType: 'simple',
+                },
+            ];
+            let chatsIdx = -1;
+            if (!canReuseRootChats) {
+                chatsIdx = singleBatch.length;
+                singleBatch.push({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                    ExtraFilter: `SpaceID IN (${spaceInSql}) AND Status = 'Active' AND Subject LIKE 'meeting:%'`,
+                    Fields: ['ID', 'ConversationID', 'Subject'],
+                    // row-cap-ok: bounded to active meeting threads in one space and its direct sub-spaces
+                    MaxRows: 500,
+                    ResultType: 'simple',
+                });
+            }
+            let viewerIdx = -1;
+            if (needsViewerPersonLookup) {
+                viewerIdx = singleBatch.length;
+                singleBatch.push({
+                    EntityName: 'MJ_BizApps_Common: People',
+                    ExtraFilter: `LinkedUserID = '${escapeSqlLiteral(viewerUserId)}'`,
+                    Fields: ['ID'],
+                    MaxRows: 1,
+                    ResultType: 'simple',
+                });
+            }
+            const batchResults = await rv.RunViews(singleBatch);
+            attendeesRes = (batchResults[0] as { Success?: boolean; Results?: RawAttendeeRow[]; ErrorMessage?: string }) ?? attendeesRes;
+            agendaRes = (batchResults[1] as { Success?: boolean; Results?: Array<{ ID: string; MeetingID: string }>; ErrorMessage?: string }) ?? agendaRes;
+            if (!attendeesRes.Success) {
+                LogError(`Failed to load meeting attendees for space ${cleanSpaceId}: ${attendeesRes.ErrorMessage ?? 'Unknown error'}`);
+            }
+            if (!agendaRes.Success) {
+                LogError(`Failed to load meeting agenda counts for space ${cleanSpaceId}: ${agendaRes.ErrorMessage ?? 'Unknown error'}`);
+            }
+            if (chatsIdx >= 0) {
+                const cRes = batchResults[chatsIdx] as { Success?: boolean; Results?: Array<{ ID: string; ConversationID: string; Subject?: string | null }>; ErrorMessage?: string } | undefined;
+                if (cRes?.Success) {
+                    chatRows = cRes.Results ?? [];
+                } else if (cRes && !cRes.Success) {
+                    LogError(`Failed to load meeting space chats for space ${cleanSpaceId}: ${cRes.ErrorMessage ?? 'Unknown error'}`);
+                }
+            }
+            if (viewerIdx >= 0) {
+                const vRes = batchResults[viewerIdx] as { Success?: boolean; Results?: Array<{ ID: string }>; ErrorMessage?: string } | undefined;
+                if (vRes?.Success && vRes.Results?.[0]?.ID) {
+                    viewerPersonId = vRes.Results[0].ID;
+                } else if (vRes && !vRes.Success) {
+                    LogError(`Failed to resolve viewer person ID for user ${viewerUserId}: ${vRes.ErrorMessage ?? 'Unknown error'}`);
+                }
+            }
+        } else {
+            const rollupBatch: BatchItem[] = [
+                {
+                    EntityName: 'MJ_BizApps_Tasks: Meetings',
+                    ExtraFilter: clauses.join(' OR '),
+                    OrderBy: 'StartsAt ASC',
+                    // row-cap-ok: bounded to meetings linked to one space and its direct sub-spaces
+                    MaxRows: 500,
+                    ResultType: 'simple',
+                },
+            ];
+            let chatsIdx = -1;
+            if (!canReuseRootChats) {
+                chatsIdx = rollupBatch.length;
+                rollupBatch.push({
+                    EntityName: 'MJ_BizApps_Collaboration: Space Chats',
+                    ExtraFilter: `SpaceID IN (${spaceInSql}) AND Status = 'Active' AND Subject LIKE 'meeting:%'`,
+                    Fields: ['ID', 'ConversationID', 'Subject'],
+                    // row-cap-ok: bounded to active meeting threads in one space and its direct sub-spaces
+                    MaxRows: 500,
+                    ResultType: 'simple',
+                });
+            }
+            let viewerIdx = -1;
+            if (needsViewerPersonLookup) {
+                viewerIdx = rollupBatch.length;
+                rollupBatch.push({
+                    EntityName: 'MJ_BizApps_Common: People',
+                    ExtraFilter: `LinkedUserID = '${escapeSqlLiteral(viewerUserId)}'`,
+                    Fields: ['ID'],
+                    MaxRows: 1,
+                    ResultType: 'simple',
+                });
+            }
+
+            const rollupResults = await rv.RunViews(rollupBatch);
+            const meetingsRes = rollupResults[0] as { Success?: boolean; Results?: RawMeetingRow[]; ErrorMessage?: string } | undefined;
+            if (chatsIdx >= 0) {
+                const cRes = rollupResults[chatsIdx] as { Success?: boolean; Results?: Array<{ ID: string; ConversationID: string; Subject?: string | null }>; ErrorMessage?: string } | undefined;
+                if (cRes?.Success) {
+                    chatRows = cRes.Results ?? [];
+                } else if (cRes && !cRes.Success) {
+                    LogError(`Failed to load meeting space chats for space ${cleanSpaceId}: ${cRes.ErrorMessage ?? 'Unknown error'}`);
+                }
+            }
+            if (viewerIdx >= 0) {
+                const vRes = rollupResults[viewerIdx] as { Success?: boolean; Results?: Array<{ ID: string }>; ErrorMessage?: string } | undefined;
+                if (vRes?.Success && vRes.Results?.[0]?.ID) {
+                    viewerPersonId = vRes.Results[0].ID;
+                } else if (vRes && !vRes.Success) {
+                    LogError(`Failed to resolve viewer person ID for user ${viewerUserId}: ${vRes.ErrorMessage ?? 'Unknown error'}`);
+                }
+            }
+
+            if (!meetingsRes?.Success) {
+                LogError(`Failed to load meetings for space ${cleanSpaceId}: ${meetingsRes?.ErrorMessage ?? 'Unknown error'}`);
+                return { Meetings: [], ChildSpaces: childSpaces };
+            }
+            if ((meetingsRes.Results?.length ?? 0) === 0) {
+                return { Meetings: [], ChildSpaces: childSpaces };
+            }
+            meetingRows = meetingsRes.Results ?? [];
+
+            const loadedMeetingIds = meetingRows.map((m) => m.ID);
+            if (loadedMeetingIds.length > 0) {
+                const meetingInFilter = `MeetingID IN (${loadedMeetingIds.map((id) => `'${escapeSqlLiteral(id)}'`).join(', ')})`;
+                const [attBatch, agBatch] = await rv.RunViews([
+                    {
+                        EntityName: 'MJ_BizApps_Tasks: Meeting Attendees',
+                        ExtraFilter: meetingInFilter,
+                        Fields: attendeeFields,
+                        // row-cap-ok: bounded to attendees for meetings in one space view
+                        MaxRows: 2000,
+                        ResultType: 'simple',
+                    },
+                    {
+                        EntityName: 'MJ_BizApps_Tasks: Meeting Agenda Items',
+                        ExtraFilter: meetingInFilter,
+                        Fields: ['ID', 'MeetingID'],
+                        // row-cap-ok: bounded to agenda item counts for meetings in one space view
+                        MaxRows: 2000,
+                        ResultType: 'simple',
+                    },
+                ]);
+                attendeesRes = (attBatch as { Success?: boolean; Results?: RawAttendeeRow[]; ErrorMessage?: string }) ?? attendeesRes;
+                agendaRes = (agBatch as { Success?: boolean; Results?: Array<{ ID: string; MeetingID: string }>; ErrorMessage?: string }) ?? agendaRes;
+                if (!attendeesRes.Success) {
+                    LogError(`Failed to load meeting attendees for space ${cleanSpaceId}: ${attendeesRes.ErrorMessage ?? 'Unknown error'}`);
+                }
+                if (!agendaRes.Success) {
+                    LogError(`Failed to load meeting agenda counts for space ${cleanSpaceId}: ${agendaRes.ErrorMessage ?? 'Unknown error'}`);
+                }
+            }
         }
-
-        const rollupResults = await rv.RunViews(rollupBatch);
-        const meetingsRes = rollupResults[0] as { Success?: boolean; Results?: RawMeetingRow[] } | undefined;
-        const chatsRes = rollupResults[1] as
-            | { Success?: boolean; Results?: Array<{ ID: string; ConversationID: string; Subject?: string | null }> }
-            | undefined;
-        const viewerPersonRes = needsViewerPersonLookup
-            ? (rollupResults[2] as { Success?: boolean; Results?: Array<{ ID: string }> } | undefined)
-            : undefined;
-        const viewerPersonId =
-            options?.CurrentPersonId ??
-            (viewerPersonRes?.Success && viewerPersonRes.Results?.[0]?.ID ? viewerPersonRes.Results[0].ID : null);
-
-        if (!meetingsRes?.Success || (meetingsRes.Results?.length ?? 0) === 0) {
-            return { Meetings: [], ChildSpaces: childSpaces };
+        const agendaCountByMeeting = new Map<string, number>();
+        if (agendaRes.Success) {
+            for (const ag of agendaRes.Results ?? []) {
+                const mKey = normalizeId(ag.MeetingID);
+                if (mKey) agendaCountByMeeting.set(mKey, (agendaCountByMeeting.get(mKey) ?? 0) + 1);
+            }
         }
-
-        const loadedMeetingIds = (meetingsRes.Results ?? []).map((m) => m.ID);
-        const attendeesRes =
-            loadedMeetingIds.length > 0
-                ? await rv.RunView<RawAttendeeRow>({
-                      EntityName: 'MJ_BizApps_Tasks: Meeting Attendees',
-                      ExtraFilter: `MeetingID IN (${loadedMeetingIds.map((id) => `'${escapeSqlLiteral(id)}'`).join(', ')})`,
-                      Fields: ['ID', 'MeetingID', 'PersonID', 'UserID', 'Role', 'ResponseStatus'],
-                      ResultType: 'simple',
-                  })
-                : { Success: true, Results: [] as RawAttendeeRow[] };
 
         const chatByMeetingId = new Map<string, { spaceChatId: string; conversationId: string }>();
-        if (chatsRes?.Success) {
-            for (const c of chatsRes.Results ?? []) {
-                const sub = (c.Subject ?? '').trim();
-                if (sub.toLowerCase().startsWith('meeting:')) {
-                    const mId = sub.slice('meeting:'.length).trim().toLowerCase();
-                    if (mId) {
-                        chatByMeetingId.set(mId, { spaceChatId: c.ID, conversationId: c.ConversationID });
-                    }
+        for (const c of chatRows) {
+            const sub = (c.Subject ?? '').trim();
+            if (sub.toLowerCase().startsWith('meeting:')) {
+                const mId = sub.slice('meeting:'.length).trim().toLowerCase();
+                if (mId) {
+                    chatByMeetingId.set(mId, { spaceChatId: c.ID, conversationId: c.ConversationID });
                 }
             }
         }
 
         const attendeeCountByMeeting = new Map<string, number>();
+        const attendeesByMeeting = new Map<string, AttendeeModel[]>();
         const myAttendeeByMeeting = new Map<
             string,
             { id: string; response: ResponseStatus; isOrganizer: boolean }
@@ -791,7 +1071,27 @@ export async function loadSpaceMeetingsWithRollup(
                     Boolean(viewerUserLower) && normalizeId(att.UserID) === viewerUserLower;
                 const matchesPerson =
                     Boolean(viewerPersonLower) && normalizeId(att.PersonID) === viewerPersonLower;
-                if (matchesUser || matchesPerson) {
+                const isMe = matchesUser || matchesPerson;
+                const displayName =
+                    att.DisplayName?.trim() ||
+                    att.Person?.trim() ||
+                    att.User?.trim() ||
+                    (canSeeTeam ? att.Email?.trim() : undefined) ||
+                    'Attendee';
+                const list = attendeesByMeeting.get(mKey) ?? [];
+                list.push({
+                    id: att.ID,
+                    personId: att.PersonID ?? null,
+                    userId: att.UserID ?? null,
+                    email: canSeeTeam ? (att.Email ?? null) : null,
+                    name: displayName,
+                    role: coerceAttendeeRole(att.Role),
+                    responseStatus: coerceResponseStatus(att.ResponseStatus),
+                    attendanceStatus: coerceAttendanceStatus(att.AttendanceStatus),
+                    isMe,
+                });
+                attendeesByMeeting.set(mKey, list);
+                if (isMe) {
                     myAttendeeByMeeting.set(mKey, {
                         id: att.ID,
                         response: coerceResponseStatus(att.ResponseStatus),
@@ -801,10 +1101,9 @@ export async function loadSpaceMeetingsWithRollup(
             }
         }
 
-        const canSeeTeam = options?.CanSeeTeamSide !== false;
         const cards: SpaceMeetingCardItem[] = [];
 
-        for (const row of meetingsRes.Results ?? []) {
+        for (const row of meetingRows) {
             const visibility: MeetingVisibility =
                 row.Visibility === 'Private' ? 'Private' : 'Standard';
             if (!canSeeTeam && visibility === 'Private') {
@@ -832,7 +1131,7 @@ export async function loadSpaceMeetingsWithRollup(
                 Status: row.Status ?? 'Scheduled',
                 LocationType: row.LocationType ?? 'Virtual',
                 Location: row.Location ?? null,
-                VideoJoinURL: row.VideoJoinURL ?? null,
+                VideoJoinURL: sanitizeMeetingJoinUrl(row.VideoJoinURL),
                 Visibility: visibility,
                 TypeName: row.Type ?? null,
                 OrganizerPersonID: row.OrganizerPersonID ?? null,
@@ -843,7 +1142,9 @@ export async function loadSpaceMeetingsWithRollup(
                 SpaceName: spaceNameById.get(ownerSpaceId.toLowerCase()) ?? null,
                 SpaceChatID: chat?.spaceChatId ?? null,
                 ConversationID: chat?.conversationId ?? null,
+                AgendaCount: agendaCountByMeeting.get(mKey) ?? 0,
                 AttendeeCount: attendeeCountByMeeting.get(mKey),
+                Attendees: attendeesByMeeting.get(mKey),
                 MyAttendeeID: myAtt?.id ?? null,
                 MyResponse: myAtt?.response ?? null,
                 IsMine: isMine,
@@ -851,7 +1152,12 @@ export async function loadSpaceMeetingsWithRollup(
         }
 
         return { Meetings: cards, ChildSpaces: childSpaces };
-    } catch {
+    } catch (error: unknown) {
+        LogError(
+            `Failed to load meetings with rollup for space ${cleanSpaceId}`,
+            undefined,
+            error instanceof Error ? error : undefined,
+        );
         return { Meetings: [], ChildSpaces: [] };
     }
 }
@@ -890,6 +1196,8 @@ export async function loadSpaceMeetingDetail(
             EntityName: 'MJ_BizApps_Tasks: Meeting Agenda Items',
             ExtraFilter: `MeetingID = '${cleanMeetingId}'`,
             OrderBy: 'Sequence ASC',
+            // row-cap-ok: bounded to agenda items for a single meeting
+            MaxRows: 500,
             ResultType: 'simple',
         },
         {
@@ -897,23 +1205,34 @@ export async function loadSpaceMeetingDetail(
             ExtraFilter: 'IsActive = 1',
             OrderBy: 'Sequence ASC',
             Fields: ['ID', 'Name', 'Code', 'DefaultDurationMinutes'],
+            // row-cap-ok: bounded lookup table of active agenda item types
+            MaxRows: 100,
             ResultType: 'simple',
         },
         {
             EntityName: 'MJ_BizApps_Tasks: Meeting Attendees',
             ExtraFilter: `MeetingID = '${cleanMeetingId}'`,
+            Fields: canSeeTeam
+                ? ['ID', 'MeetingID', 'PersonID', 'UserID', 'Person', 'DisplayName', 'Email', 'Role', 'ResponseStatus', 'AttendanceStatus']
+                : ['ID', 'MeetingID', 'PersonID', 'UserID', 'Person', 'DisplayName', 'Role', 'ResponseStatus', 'AttendanceStatus'],
+            // row-cap-ok: bounded to attendees for a single meeting
+            MaxRows: 500,
             ResultType: 'simple',
         },
         {
             EntityName: 'MJ_BizApps_Tasks: Meeting Notes',
             ExtraFilter: `MeetingID = '${cleanMeetingId}'`,
             OrderBy: '__mj_UpdatedAt DESC',
+            // row-cap-ok: bounded to notes for a single meeting
+            MaxRows: 500,
             ResultType: 'simple',
         },
         {
             EntityName: 'MJ_BizApps_Tasks: Task Links',
             ExtraFilter: `EntityID = '${TASKS_MEETINGS_ENTITY_ID}' AND RecordID IN (${recordCandidatesSql([meeting.ID])})`,
             Fields: ['ID', 'TaskID', 'EntityID', 'RecordID'],
+            // row-cap-ok: bounded to follow-up task links for a single meeting
+            MaxRows: 500,
             ResultType: 'simple',
         },
     ];
@@ -942,9 +1261,10 @@ export async function loadSpaceMeetingDetail(
     }
 
     const detailResults = await rv.RunViews(detailBatch);
-    const agendaRes = (detailResults[0] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawAgendaRow[] };
+    const agendaRes = (detailResults[0] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawAgendaRow[]; ErrorMessage?: string };
     const itemTypesRes = (detailResults[1] ?? { Success: false, Results: [] }) as {
         Success?: boolean;
+        ErrorMessage?: string;
         Results?: Array<{
             ID: string;
             Name: string;
@@ -952,17 +1272,38 @@ export async function loadSpaceMeetingDetail(
             DefaultDurationMinutes?: number | null;
         }>;
     };
-    const attendeesRes = (detailResults[2] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawAttendeeRow[] };
-    const notesRes = (detailResults[3] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawNoteRow[] };
-    const meetingTaskLinksRes = (detailResults[4] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawTaskLinkRow[] };
+    const attendeesRes = (detailResults[2] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawAttendeeRow[]; ErrorMessage?: string };
+    const notesRes = (detailResults[3] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawNoteRow[]; ErrorMessage?: string };
+    const meetingTaskLinksRes = (detailResults[4] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawTaskLinkRow[]; ErrorMessage?: string };
     const peopleRes =
         peopleIdx >= 0
-            ? ((detailResults[peopleIdx] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawPersonRow[] })
-            : { Success: true, Results: [] as RawPersonRow[] };
+            ? ((detailResults[peopleIdx] ?? { Success: false, Results: [] }) as { Success?: boolean; Results?: RawPersonRow[]; ErrorMessage?: string })
+            : { Success: true, Results: [] as RawPersonRow[], ErrorMessage: undefined };
     const viewerPersonRes =
         viewerPersonIdx >= 0
-            ? (detailResults[viewerPersonIdx] as { Success?: boolean; Results?: Array<{ ID: string }> } | undefined)
+            ? (detailResults[viewerPersonIdx] as { Success?: boolean; Results?: Array<{ ID: string }>; ErrorMessage?: string } | undefined)
             : undefined;
+    if (!agendaRes.Success) {
+        LogError(`Failed to load meeting agenda items for ${cleanMeetingId}: ${agendaRes.ErrorMessage ?? 'Unknown error'}`);
+    }
+    if (!itemTypesRes.Success) {
+        LogError(`Failed to load meeting agenda item types for ${cleanMeetingId}: ${itemTypesRes.ErrorMessage ?? 'Unknown error'}`);
+    }
+    if (!attendeesRes.Success) {
+        LogError(`Failed to load meeting attendees for ${cleanMeetingId}: ${attendeesRes.ErrorMessage ?? 'Unknown error'}`);
+    }
+    if (!notesRes.Success) {
+        LogError(`Failed to load meeting notes for ${cleanMeetingId}: ${notesRes.ErrorMessage ?? 'Unknown error'}`);
+    }
+    if (!meetingTaskLinksRes.Success) {
+        LogError(`Failed to load meeting task links for ${cleanMeetingId}: ${meetingTaskLinksRes.ErrorMessage ?? 'Unknown error'}`);
+    }
+    if (peopleIdx >= 0 && !peopleRes.Success) {
+        LogError(`Failed to load people picker options for ${cleanMeetingId}: ${peopleRes.ErrorMessage ?? 'Unknown error'}`);
+    }
+    if (viewerPersonRes && !viewerPersonRes.Success) {
+        LogError(`Failed to resolve viewer person ID for user ${viewerUserId}: ${viewerPersonRes.ErrorMessage ?? 'Unknown error'}`);
+    }
     const viewerPersonId =
         options?.CurrentPersonId ??
         (viewerPersonRes?.Success && viewerPersonRes.Results?.[0]?.ID ? viewerPersonRes.Results[0].ID : null);
@@ -1008,13 +1349,13 @@ export async function loadSpaceMeetingDetail(
                 row.DisplayName?.trim() ||
                 row.Person?.trim() ||
                 row.User?.trim() ||
-                row.Email?.trim() ||
+                (canSeeTeam ? row.Email?.trim() : undefined) ||
                 'Attendee';
             return {
                 id: row.ID,
                 personId: row.PersonID ?? null,
                 userId: row.UserID ?? null,
-                email: row.Email ?? null,
+                email: canSeeTeam ? (row.Email ?? null) : null,
                 name: displayName,
                 role: coerceAttendeeRole(row.Role),
                 responseStatus: coerceResponseStatus(row.ResponseStatus),
@@ -1028,6 +1369,7 @@ export async function loadSpaceMeetingDetail(
     const updatedMeeting: SpaceMeetingCardItem = {
         ...meeting,
         AttendeeCount: attendees.length,
+        Attendees: attendees,
         MyAttendeeID: myAtt?.id ?? meeting.MyAttendeeID ?? null,
         MyResponse: myAtt?.responseStatus ?? meeting.MyResponse ?? null,
         IsMine: myAtt?.role === 'Organizer' || meeting.IsMine,
@@ -1075,9 +1417,13 @@ export async function loadSpaceMeetingDetail(
             EntityName: 'MJ_BizApps_Tasks: Task Links',
             ExtraFilter: `EntityID = '${TASKS_MEETING_AGENDA_ITEMS_ENTITY_ID}' AND RecordID IN (${agendaCandidates})`,
             Fields: ['ID', 'TaskID', 'EntityID', 'RecordID'],
+            // row-cap-ok: bounded to task links across agenda items of a single meeting
+            MaxRows: 500,
             ResultType: 'simple',
         });
-        if (agendaLinksRes.Success) {
+        if (!agendaLinksRes.Success) {
+            LogError(`Failed to load agenda task links for ${cleanMeetingId}: ${agendaLinksRes.ErrorMessage ?? 'Unknown error'}`);
+        } else {
             for (const link of agendaLinksRes.Results ?? []) {
                 if (link.TaskID?.trim()) {
                     taskAgendaMap.set(link.TaskID.trim().toLowerCase(), bareRecordId(link.RecordID));
@@ -1094,9 +1440,13 @@ export async function loadSpaceMeetingDetail(
             ExtraFilter: `ID IN (${taskIds.map((id) => `'${escapeSqlLiteral(id)}'`).join(', ')})`,
             Fields: ['ID', 'Name', 'Status', 'Priority', 'DueAt'],
             OrderBy: 'DueAt ASC',
+            // row-cap-ok: bounded to linked follow-up tasks of a single meeting
+            MaxRows: 500,
             ResultType: 'simple',
         });
-        if (tasksRes.Success) {
+        if (!tasksRes.Success) {
+            LogError(`Failed to load follow-up tasks for ${cleanMeetingId}: ${tasksRes.ErrorMessage ?? 'Unknown error'}`);
+        } else {
             for (const t of tasksRes.Results ?? []) {
                 followUps.push({
                     id: t.ID,
@@ -1147,14 +1497,21 @@ export function buildMeetingIcsContent(meeting: SpaceMeetingCardItem): string {
         return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
     };
     const esc = (text: string): string =>
-        text.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+        text
+            .replace(/\\/g, '\\\\')
+            .replace(/\r?\n|\r/g, '\\n')
+            .replace(/,/g, '\\,')
+            .replace(/;/g, '\\;');
+
+    const safeUid = (meeting.ID ?? '').replace(/[\r\n]/g, '');
+    const safeJoinUrl = sanitizeMeetingJoinUrl(meeting.VideoJoinURL);
 
     const lines = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
         'PRODID:-//MemberJunction//Collaboration Meetings//EN',
         'BEGIN:VEVENT',
-        `UID:${meeting.ID}@memberjunction.local`,
+        `UID:${safeUid}@memberjunction.local`,
         `DTSTAMP:${fmt(new Date().toISOString())}`,
         `DTSTART:${fmt(meeting.StartsAt)}`,
         `DTEND:${fmt(meeting.EndsAt)}`,
@@ -1163,12 +1520,12 @@ export function buildMeetingIcsContent(meeting: SpaceMeetingCardItem): string {
     if (meeting.Description) {
         lines.push(`DESCRIPTION:${esc(meeting.Description)}`);
     }
-    const loc = meeting.Location || meeting.VideoJoinURL || '';
+    const loc = meeting.Location || safeJoinUrl || '';
     if (loc) {
         lines.push(`LOCATION:${esc(loc)}`);
     }
-    if (meeting.VideoJoinURL) {
-        lines.push(`URL:${meeting.VideoJoinURL}`);
+    if (safeJoinUrl) {
+        lines.push(`URL:${esc(safeJoinUrl)}`);
     }
     lines.push('END:VEVENT', 'END:VCALENDAR', '');
     return lines.join('\r\n');

@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/collaboration-ng-widgets",
   "type": "module",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "Collaboration widgets and composites for spaces, libraries, chats, and members.",
   "main": "dist/public-api.js",
   "types": "dist/public-api.d.ts",
@@ -18,8 +18,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@mj-biz-apps/collaboration-core": "7.0.0",
-    "@mj-biz-apps/collaboration-entities": "7.0.0"
+    "@mj-biz-apps/collaboration-core": "7.1.0",
+    "@mj-biz-apps/collaboration-entities": "7.1.0"
   },
   "peerDependencies": {
     "@angular/animations": "^21.2.22",
@@ -36,6 +36,7 @@
     "@memberjunction/ng-base-types": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/ng-conversations": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/ng-entity-viewer": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/ng-markdown": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/ng-shared-generic": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/ng-ui-components": ">=6.3.0-edge.4 <6.4.0",
     "@mj-biz-apps/tasks-core": ">=7.0.0 <8.0.0",
@@ -59,6 +60,7 @@
     "@memberjunction/ng-base-types": "6.3.0-edge.4",
     "@memberjunction/ng-conversations": "6.3.0-edge.4",
     "@memberjunction/ng-entity-viewer": "6.3.0-edge.4",
+    "@memberjunction/ng-markdown": "6.3.0-edge.4",
     "@memberjunction/ng-shared-generic": "6.3.0-edge.4",
     "@memberjunction/ng-ui-components": "6.3.0-edge.4",
     "@mj-biz-apps/tasks-core": "7.0.0",

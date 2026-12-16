@@ -12,11 +12,10 @@ import {
     type RunViewResult,
     type UserInfo,
 } from '@memberjunction/core';
-import type { AppContext } from '@memberjunction/server';
-import type { PubSubEngine } from 'type-graphql';
 import {
     COLLABORATION_SOURCE_RECEIPT_ENTITY,
     SpaceAgentSourceReceiptEntityServer,
+    loadSpaceAgentSourceReceiptById,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 
 // @memberjunction/server evaluates LoadConfig() on module load; provide benign non-secret
@@ -315,48 +314,64 @@ describe('SpaceAgentSourceReceipt generated GraphQL resolver (CR-2)', () => {
         Metadata.Provider = metaProvider;
         try {
             const resolver = new mjBizAppsCollaborationSpaceAgentSourceReceiptResolver();
-            const pubSub: PubSubEngine = { async publish() {} } as Partial<PubSubEngine> as PubSubEngine;
             const participant = makeUser(USER_PARTICIPANT_ID, 'Space Participant');
             const outsider = makeUser(USER_OUTSIDER_ID, 'Space Participant');
 
-            const makeCtx = (user: UserInfo): AppContext => ({
-                providers: [{ provider: metaProvider, type: 'Read-Write' }],
-                userPayload: { email: user.Email, userRecord: user },
-            } as Partial<AppContext> as AppContext);
-
-            // 1. Authorized single-record GraphQL query succeeds with PostgreSQL GUC context automatically set
-            const validGql = await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(
-                VALID_REC_ID,
-                makeCtx(participant),
-                pubSub,
+            // 0. MJ 6.3.0-edge.4 CodeGen retires generated per-entity @Query methods so direct
+            //    GraphQL reads cannot bypass SpaceAgentSourceReceiptEntityServer.InnerLoad / RunView.
+            assert.equal(
+                'mjBizAppsCollaborationSpaceAgentSourceReceipt' in resolver,
+                false,
+                'Generated resolver must not expose a raw-SQL single-record @Query bypass',
             );
-            assert.ok(validGql);
-            assert.equal(validGql.SourceTitle, 'Valid Shared Receipt');
+            assert.equal(
+                'RunmjBizAppsCollaborationSpaceAgentSourceReceiptDynamicView' in resolver,
+                false,
+                'Generated resolver must not expose a legacy per-entity DynamicView @Query',
+            );
+
+            // Install the startup PostgreSQL GUC hook just as LoadBizAppsCollaborationServer does.
+            LoadBizAppsCollaborationServer();
+
+            // 1. Authorized single-record load succeeds with PostgreSQL GUC context automatically set
+            const validLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: participant,
+                receiptId: VALID_REC_ID,
+            });
+            assert.equal(validLoaded.ok, true);
+            assert.ok(validLoaded.receipt);
+            assert.equal(validLoaded.receipt.SourceTitle, 'Valid Shared Receipt');
             assert.ok(
                 observedContextDuringSql.some((c) => c.appUser === USER_PARTICIPANT_ID && c.mjUser === USER_PARTICIPANT_ID),
-                'Resolver must establish both app.current_user_id and mj.current_user_id on PostgreSQL provider',
+                'Receipt load must establish both app.current_user_id and mj.current_user_id on PostgreSQL provider',
             );
-            assert.equal(activeAppUser, null, 'GUCs must reset cleanly after resolver completes');
+            assert.equal(activeAppUser, null, 'GUCs must reset cleanly after load completes');
             assert.equal(activeMjUser, null);
 
-            // 2. Moved item & revoked grant receipts fail closed (null) via generated single-record resolver
-            assert.equal(
-                await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(MOVED_REC_ID, makeCtx(participant), pubSub),
-                null,
-            );
-            assert.equal(
-                await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(REVOKED_REC_ID, makeCtx(participant), pubSub),
-                null,
-            );
+            // 2. Moved item & revoked grant receipts fail closed (null receipt)
+            const movedLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: participant,
+                receiptId: MOVED_REC_ID,
+            });
+            assert.equal(movedLoaded.receipt, null);
+
+            const revokedLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: participant,
+                receiptId: REVOKED_REC_ID,
+            });
+            assert.equal(revokedLoaded.receipt, null);
 
             // 3. Consecutive different-user request switches context cleanly to outsider and returns null
             observedContextDuringSql.length = 0;
-            const outsiderGql = await resolver.mjBizAppsCollaborationSpaceAgentSourceReceipt(
-                VALID_REC_ID,
-                makeCtx(outsider),
-                pubSub,
-            );
-            assert.equal(outsiderGql, null);
+            const outsiderLoaded = await loadSpaceAgentSourceReceiptById({
+                provider: metaProvider,
+                user: outsider,
+                receiptId: VALID_REC_ID,
+            });
+            assert.equal(outsiderLoaded.receipt, null);
             assert.ok(
                 observedContextDuringSql.some((c) => c.appUser === USER_OUTSIDER_ID && c.mjUser === USER_OUTSIDER_ID),
             );
