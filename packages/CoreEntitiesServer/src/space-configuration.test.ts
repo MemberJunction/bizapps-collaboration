@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import type { IMetadataProvider, IRunViewProvider, RunViewParams, RunViewResult, UserInfo } from '@memberjunction/core';
+import { WellKnownUserSource, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, type UserInfo } from '@memberjunction/core';
 import { CollaborationEngine } from '../dist/CollaborationEngine.js';
+import { ServerDriverRegistry } from '../dist/server-driver-registry.js';
 import { loadSpaceConfiguration } from '../dist/space-configuration.js';
 import { seedAppSettings } from './app-settings.test-support.ts';
 
@@ -152,5 +153,38 @@ describe('loadSpaceConfiguration', () => {
         assert.deepEqual(loaded.chain.map((row) => row.ID), [CHILD_ID]);
         assert.notEqual(loaded.configuration.Settings.Chats.WhoCanStart, 'Owners');
         assert.deepEqual(loaded.configuration.Grants.Action, []);
+    });
+
+    it('inherits parent configuration and grants for a same-org leaf passed through ServerDriverRegistry.ConfigurationFor', async () => {
+        const orgA = 'AAAAAAAA-AAAA-4AAA-8AAA-000000000001';
+        const orgB = 'AAAAAAAA-AAAA-4AAA-8AAA-000000000002';
+        const sameOrgParent: SpaceRow[] = [
+            { ID: PARENT_ID, ParentID: null, OrganizationID: orgA, SpaceTypeID: TYPE_ID, Configuration: JSON.stringify({ Chats: { WhoCanStart: 'Owners' } }) },
+        ];
+        const grants = [
+            grant({ ID: 'g-parent', TargetRecordID: ACTION_ID, SpaceID: PARENT_ID }),
+        ];
+        const provider = await world(sameOrgParent, { grants });
+        const prevGetSystem = WellKnownUserSource.Instance.GetSystemUser;
+        WellKnownUserSource.Instance.GetSystemUser = async () => system;
+        try {
+            const sameOrgCfg = await ServerDriverRegistry.Instance.ConfigurationFor(
+                { ID: CHILD_ID, ParentID: PARENT_ID, OrganizationID: orgA, SpaceTypeID: TYPE_ID, Configuration: null },
+                provider,
+            );
+            assert.deepEqual(sameOrgCfg.Chain.map((link) => link.LevelID), [null, TYPE_ID, PARENT_ID, CHILD_ID]);
+            assert.equal(sameOrgCfg.Settings.Chats.WhoCanStart, 'Owners');
+            assert.deepEqual(sameOrgCfg.Grants.Action.map((g) => g.GrantID), ['g-parent']);
+
+            const crossOrgCfg = await ServerDriverRegistry.Instance.ConfigurationFor(
+                { ID: CHILD_ID, ParentID: PARENT_ID, OrganizationID: orgB, SpaceTypeID: TYPE_ID, Configuration: null },
+                provider,
+            );
+            assert.deepEqual(crossOrgCfg.Chain.map((link) => link.LevelID), [null, TYPE_ID, CHILD_ID]);
+            assert.notEqual(crossOrgCfg.Settings.Chats.WhoCanStart, 'Owners');
+            assert.deepEqual(crossOrgCfg.Grants.Action, []);
+        } finally {
+            WellKnownUserSource.Instance.GetSystemUser = prevGetSystem;
+        }
     });
 });

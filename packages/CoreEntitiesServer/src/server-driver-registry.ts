@@ -14,7 +14,7 @@ import { loadSpaceConfiguration } from './space-configuration.js';
 import { asMetadata } from './uuid.js';
 
 /** The columns of a space the configuration loader reads off the row in hand. */
-export interface SpaceForConfiguration { ID: string; ParentID?: string | null; OrganizationID?: string | null; SpaceTypeID?: string | null; Configuration?: string | null }
+export interface SpaceForConfiguration { ID: string; ParentID?: string | null; OrganizationID: string | null; SpaceTypeID?: string | null; Configuration?: string | null }
 
 export class ServerDriverRegistry extends BaseSingleton<ServerDriverRegistry> {
     private drivers = new Map<string, BaseSpaceTypeServerDriver>();
@@ -108,7 +108,7 @@ export class ServerDriverRegistry extends BaseSingleton<ServerDriverRegistry> {
         const leaf = {
             ID: space.ID,
             ParentID: space.ParentID ?? null,
-            ...(space.OrganizationID !== undefined ? { OrganizationID: space.OrganizationID } : {}),
+            OrganizationID: space.OrganizationID ?? null,
             SpaceTypeID: space.SpaceTypeID ?? null,
             Configuration: space.Configuration ?? null,
         };

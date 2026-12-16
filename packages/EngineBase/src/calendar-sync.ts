@@ -737,7 +737,7 @@ export async function runProvisionMeetingJoinLink(
         if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
-        if ((access.isReadOnlyStatus && !access.isAdmin) || !(access.canContribute || access.isOwner || access.isAdmin)) {
+        if (access.isReadOnlyStatus || !(access.canContribute || access.isOwner || access.isAdmin)) {
             throw new RemoteOperationError(
                 'FORBIDDEN',
                 'Caller cannot provision meeting links in a read-only or non-contributable space.',

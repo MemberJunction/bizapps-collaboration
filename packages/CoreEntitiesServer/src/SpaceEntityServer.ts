@@ -575,7 +575,7 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
             }
             let previousConfiguration;
             try {
-                previousConfiguration = await ServerDriverRegistry.Instance.ConfigurationFor({ ID: this.ID, ParentID: parseUuid(String(getFieldVal<string | null>(this, 'ParentID') ?? '')) ?? null, SpaceTypeID: previousTypeId, Configuration: rawConfig ?? null }, this.ProviderToUse);
+                previousConfiguration = await ServerDriverRegistry.Instance.ConfigurationFor({ ID: this.ID, ParentID: parseUuid(String(getFieldVal<string | null>(this, 'ParentID') ?? '')) ?? null, OrganizationID: getFieldVal<string | null>(this, 'OrganizationID') ?? null, SpaceTypeID: previousTypeId, Configuration: rawConfig ?? null }, this.ProviderToUse);
             } catch (chainErr) {
                 return fail(result, 'SpaceTypeID', chainErr instanceof Error ? chainErr.message : "Space change refused: the space's configuration under its previous type could not be resolved.");
             }
@@ -756,7 +756,7 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
         // The one configuration (B16): the app, the type, the same-type run and this space as the save holds it, before it is written
         let configuration;
         try {
-            configuration = await ServerDriverRegistry.Instance.ConfigurationFor({ ID: this.ID, ParentID: parseUuid(String(getFieldVal<string | null>(this, 'ParentID') ?? '')) ?? null, SpaceTypeID: typeId, Configuration: rawConfig ?? null }, this.ProviderToUse);
+            configuration = await ServerDriverRegistry.Instance.ConfigurationFor({ ID: this.ID, ParentID: parseUuid(String(getFieldVal<string | null>(this, 'ParentID') ?? '')) ?? null, OrganizationID: getFieldVal<string | null>(this, 'OrganizationID') ?? null, SpaceTypeID: typeId, Configuration: rawConfig ?? null }, this.ProviderToUse);
         } catch (chainErr) {
             return fail(result, 'Configuration', chainErr instanceof Error ? chainErr.message : "Space change refused: the space's configuration could not be resolved.");
         }
