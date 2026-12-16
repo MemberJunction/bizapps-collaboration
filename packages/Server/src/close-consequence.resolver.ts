@@ -1,6 +1,6 @@
 import { LogError } from '@memberjunction/core';
 import { Arg, Ctx, Field, ObjectType, Query, Resolver, ResolverBase, AppContext, GetReadWriteProvider } from '@memberjunction/server';
-import { resolveCloseConsequence } from '@mj-biz-apps/collaboration-core-entities-server';
+import { CloseConsequenceRefusedError, resolveCloseConsequence } from '@mj-biz-apps/collaboration-core-entities-server';
 
 @ObjectType()
 export class CloseConsequencePayload {
@@ -37,11 +37,6 @@ export class CloseConsequencePayload {
     KeeperCanReopen?: boolean;
 }
 
-const SAFE_CLOSE_CONSEQUENCE_REFUSALS: ReadonlySet<string> = new Set([
-    'That space is not one you can read.',
-    'Only someone who may close this space can ask what closing does.',
-]);
-
 /** What closing a space would do: the status it moves to and what that allows, who keeps the space once it is hidden, and whether they can reopen it. */
 @Resolver()
 export class CloseConsequenceResolver extends ResolverBase {
@@ -67,13 +62,10 @@ export class CloseConsequenceResolver extends ResolverBase {
                 KeeperCanReopen: result.keeperCanReopen ?? undefined,
             };
         } catch (error) {
+            if (error instanceof CloseConsequenceRefusedError) {
+                return { Success: false, ErrorMessage: error.message };
+            }
             const message = error instanceof Error ? error.message : String(error);
-            if (SAFE_CLOSE_CONSEQUENCE_REFUSALS.has(message)) {
-                return { Success: false, ErrorMessage: message };
-            }
-            if (message.endsWith('is not a valid space id.')) {
-                return { Success: false, ErrorMessage: 'That is not a valid space id.' };
-            }
             LogError(`GetCloseConsequence failed: ${message}`);
             return { Success: false, ErrorMessage: 'Unable to resolve close consequences.' };
         }
