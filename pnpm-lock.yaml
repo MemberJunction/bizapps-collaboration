@@ -86,16 +86,16 @@ importers:
   packages/Angular:
     dependencies:
       '@mj-biz-apps/collaboration-core':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Core
       '@mj-biz-apps/collaboration-engine-base':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../EngineBase
       '@mj-biz-apps/collaboration-entities':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Entities
       '@mj-biz-apps/collaboration-ng-widgets':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../AngularWidgets
     devDependencies:
       '@angular/animations':
@@ -204,10 +204,10 @@ importers:
   packages/AngularWidgets:
     dependencies:
       '@mj-biz-apps/collaboration-core':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Core
       '@mj-biz-apps/collaboration-entities':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Entities
     devDependencies:
       '@angular/animations':
@@ -301,13 +301,13 @@ importers:
         specifier: '>=6.3.0-edge.4 <6.4.0'
         version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.20.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.1)
       '@mj-biz-apps/collaboration-core':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Core
       '@mj-biz-apps/collaboration-engine-base':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../EngineBase
       '@mj-biz-apps/collaboration-entities':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Entities
     devDependencies:
       '@memberjunction/actions':
@@ -368,10 +368,10 @@ importers:
   packages/EngineBase:
     dependencies:
       '@mj-biz-apps/collaboration-core':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Core
       '@mj-biz-apps/collaboration-entities':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Entities
     devDependencies:
       '@memberjunction/core':
@@ -393,7 +393,7 @@ importers:
   packages/Entities:
     dependencies:
       '@mj-biz-apps/collaboration-core':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Core
       zod:
         specifier: ^3.25.76
@@ -620,16 +620,16 @@ importers:
   packages/Server:
     dependencies:
       '@mj-biz-apps/collaboration-actions':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Actions
       '@mj-biz-apps/collaboration-core':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Core
       '@mj-biz-apps/collaboration-core-entities-server':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../CoreEntitiesServer
       '@mj-biz-apps/collaboration-entities':
-        specifier: 7.1.0
+        specifier: 7.2.0
         version: link:../Entities
       class-validator:
         specifier: ^0.14.3
