@@ -1,22 +1,8 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  EventEmitter,
-  Input,
-  OnChanges,
-  OnDestroy,
-  Output,
-  SimpleChanges,
-  ViewChild,
-} from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { MJButtonDirective, MJDialogActionsComponent, MJDialogComponent } from '@memberjunction/ng-ui-components';
-import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
-import { COLLAB_TOKENS_CSS } from './tokens';
-import { CollabTypeTileComponent } from './type-tile.component';
-import { CollabSpaceAvatarStudioComponent, type SpaceAvatarChangePayload } from './space-avatar-studio.component';
+import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
+import { UUIDsEqual } from '@memberjunction/global';
+import { CollabDialogComponent } from './dialog.component';
+import { CollabIconComponent, type CollabIconName } from './icon.component';
+import { TileIconOf, TileTintOf, type TileTint } from './ui-helpers';
 
 /** One kind of space a person may start. */
 export interface NewSpaceTypeOption {
@@ -26,6 +12,13 @@ export interface NewSpaceTypeOption {
   iconClass: string;
   color: string;
   imageUrl?: string | null;
+}
+
+/** One space the new space may go inside, for the "Inside" choice. */
+export interface NewSpaceParentOption {
+  id: string;
+  /** What the choice shows, such as "Northwind / Discovery". */
+  name: string;
 }
 
 export interface NewSpaceSubmitPayload {
@@ -40,528 +33,105 @@ export interface NewSpaceSubmitPayload {
   color?: string;
   /** Optional square avatar/logo URL or 128x128 WebP data URI. */
   imageUrl?: string | null;
+  /** The "Inside" choice when the host offered `ParentOptions`: a parent's id, or null for a top-level space. Absent otherwise. */
+  parentId?: string | null;
 }
 
 /**
- * The dialog that starts a space: pick a kind, name it, and fill in whatever details that kind keeps of its own.
+ * The dialog that starts a space: its name, its kind, where it goes, and who starts with a seat.
  *
  * A kind that keeps its own details (a space type with a subtype) has them drawn by the host and projected into the
- * `[mjcDetails]` slot, so this widget knows nothing about entities or forms. The host answers `TypeSelected` by making
- * the draft, then sets `HasDetails` and `DetailsTitle`; it holds the primary action off (`DetailsIncomplete`) until they
- * are filled in.
+ * `[mjcDetails]` slot, after the dialog's own fields, so this widget knows nothing about entities or forms. The host answers
+ * `TypeSelected` by making the draft, then sets `SelectedTypeId`, `HasDetails` and `DetailsTitle`; it holds the primary
+ * action off (`DetailsIncomplete`) until they are filled in. The first kind is chosen when the dialog opens.
  */
 @Component({
   selector: 'mjc-new-space-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, MJButtonDirective, MJDialogComponent, MJDialogActionsComponent, SharedGenericModule, CollabTypeTileComponent, CollabSpaceAvatarStudioComponent],
+  imports: [CollabDialogComponent, CollabIconComponent],
   template: `
-    <mj-dialog
-      [Visible]="true"
-      [Title]="dialogTitle"
-      [Width]="'min(600px, calc(100vw - 24px))'"
-      [MinWidth]="320"
-      [Closeable]="!IsSubmitting && !isGeneratingAvatar"
-      (Close)="onCancel()">
-      <div class="space-modal">
-        @if (showAvatarStudio) {
-          <div class="studio-overlay-view">
-            <mjc-space-avatar-studio
-              [Frameless]="true"
-              [ShowBackButton]="true"
-              BackButtonLabel="Back to space details"
-              [SpaceName]="trimmedName || selectedType?.name || 'New Space'"
-              [SpaceDescription]="description"
-              [SpaceTypeName]="selectedType?.name || ''"
-              [IconClass]="effectiveIconClass"
-              [Color]="effectiveColor"
-              [ImageUrl]="customImageUrl"
-              [Disabled]="IsSubmitting"
-              (AvatarChange)="onAvatarChanged($event)"
-              (GeneratingChange)="isGeneratingAvatar = $event"
-              (BackClicked)="closeAvatarStudio()"
-            ></mjc-space-avatar-studio>
-          </div>
-        }
-
-        <div class="space-form-view" [class.view-hidden]="showAvatarStudio" [hidden]="showAvatarStudio">
-          @if (ParentName) {
-            <p class="d-sub">A sub-space of <strong>{{ ParentName }}</strong>. Pick the kind, then give it a name. You are seated as its owner.</p>
-          } @else {
-            <p class="d-sub">Pick the kind of space, then give it a name. You are seated as its owner.</p>
-          }
-
-          <div class="d-body">
-            <div class="form-group">
-              <span class="f-label" id="new-space-kind-label">Kind of space</span>
-              @if (Types.length === 0) {
-                <p class="d-empty">There is no kind of space you can start.</p>
-              } @else {
-                <div class="kind-options" role="radiogroup" aria-labelledby="new-space-kind-label">
-                  @for (type of Types; track type.id) {
-                    <label class="kind-card" [class.selected]="type.id === SelectedTypeId">
-                      <input
-                        type="radio"
-                        name="newSpaceKind"
-                        class="sr-only"
-                        [value]="type.id"
-                        [checked]="type.id === SelectedTypeId"
-                        [disabled]="IsSubmitting"
-                        (change)="onSelectType(type.id)"
-                      />
-                      <mjc-type-tile [IconClass]="type.iconClass" [Color]="type.color" [ImageUrl]="type.imageUrl || null" Size="lg"></mjc-type-tile>
-                      <div class="kind-card-text">
-                        <div class="kind-title">{{ type.name }}</div>
-                        @if (type.description) {
-                          <div class="kind-desc">{{ type.description }}</div>
-                        }
-                      </div>
-                    </label>
-                  }
-                </div>
-              }
-            </div>
-
-            @if (SelectedTypeId) {
-              <!-- Compact Identity Row: 64x64 clickable avatar trigger + Name input -->
-              <div class="identity-row">
-                <button
-                  type="button"
-                  class="avatar-trigger-btn"
-                  [class.has-image]="!!customImageUrl"
-                  [style.--mjc-type-color]="effectiveColor"
-                  [disabled]="IsSubmitting"
-                  aria-label="Customize space avatar or logo"
-                  title="Customize space avatar or logo"
-                  (click)="openAvatarStudio()"
-                >
-                  @if (customImageUrl) {
-                    <img class="avatar-trigger-img" [src]="customImageUrl" [alt]="(trimmedName || 'Space') + ' avatar'" />
-                  } @else {
-                    <i [class]="effectiveIconClass" aria-hidden="true"></i>
-                  }
-                  <span class="avatar-trigger-badge" aria-hidden="true">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> Edit
-                  </span>
-                </button>
-
-                <div class="identity-name-col">
-                  <label class="f-label" for="new-space-name">Name</label>
-                  <input
-                    #nameInput
-                    id="new-space-name"
-                    type="text"
-                    class="f-input"
-                    maxlength="255"
-                    [(ngModel)]="name"
-                    [disabled]="IsSubmitting"
-                    placeholder="e.g. 2026 Board of Directors"
-                    (keydown.enter)="onSubmit()"
-                  />
-                  <button
-                    type="button"
-                    class="avatar-customize-link"
-                    [disabled]="IsSubmitting"
-                    (click)="openAvatarStudio()"
-                  >
-                    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-                    <span>{{ customImageUrl ? 'Change custom logo or icon' : 'Customize avatar / logo' }}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label class="f-label" for="new-space-description">Description <span class="optional">optional</span></label>
-                <textarea
-                  id="new-space-description"
-                  class="f-input f-textarea"
-                  rows="2"
-                  [(ngModel)]="description"
-                  [disabled]="IsSubmitting"
-                ></textarea>
-              </div>
-
-              @if (ParentName) {
-                <div class="form-group">
-                  <label class="f-check">
-                    <input type="checkbox" [(ngModel)]="inheritsMembership" [disabled]="IsSubmitting" />
-                    <span>
-                      <span class="fw6">Members of {{ ParentName }} receive access</span>
-                      <span class="cb-sub">Off, the sub-space starts with you alone and seats people on its own.</span>
-                    </span>
-                  </label>
-                </div>
-              }
-
-              <div class="details" [class.details-hidden]="!HasDetails">
-                @if (HasDetails) {
-                  <div class="details-title">{{ DetailsTitle || 'Details' }}</div>
-                }
-                <ng-content select="[mjcDetails]"></ng-content>
-              </div>
-            }
-
-            @if (ErrorMessage) {
-              <div class="error" role="alert">
-                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                <span>{{ ErrorMessage }}</span>
-              </div>
-            }
-          </div>
-        </div>
+    <mjc-dlg Mode="modal" Title="New space" data-testid="new-space-dialog" [Locked]="IsSubmitting" (Closed)="onCancel()" (Submitted)="onSubmit()">
+      <div class="form-field">
+        <label for="ns-n">Name</label>
+        <input
+          #nameInput
+          class="input"
+          id="ns-n"
+          required
+          autofocus
+          maxlength="255"
+          data-testid="new-space-name"
+          [value]="name"
+          [disabled]="IsSubmitting"
+          (input)="name = nameInput.value"
+        />
       </div>
-
-      <mj-dialog-actions>
-        @if (showAvatarStudio) {
-          <button
-            type="button"
-            mjButton
-            Variant="primary"
-            Size="md"
-            [disabled]="isGeneratingAvatar"
-            (click)="closeAvatarStudio()"
-          >
-            <i class="fa-solid fa-check" aria-hidden="true"></i> Done
-          </button>
-        } @else {
-          <button
-            type="button"
-            mjButton
-            Variant="primary"
-            Size="md"
-            [disabled]="!canSubmit"
-            (click)="onSubmit()"
-          >
-            @if (IsSubmitting) {
-              <mj-loading Size="small" [ShowText]="false"></mj-loading> Creating...
-            } @else {
-              <i class="fa-solid fa-plus" aria-hidden="true"></i> Create space
+      @if (Types.length === 0) {
+        <p class="t-sm muted" data-testid="new-space-no-types">There is no kind of space you can start.</p>
+      } @else {
+        <div class="cols even" style="gap:var(--mj-space-2)">
+          @for (type of Types; track type.id) {
+            <label class="opt" [attr.data-testid]="'new-space-type-' + type.id">
+              <input
+                type="radio"
+                name="ns-t"
+                [value]="type.id"
+                [checked]="isSelectedType(type.id)"
+                [disabled]="IsSubmitting"
+                (change)="onSelectType(type.id)"
+              />
+              <span [class]="'tile ' + tintOf(type) + ' sm'">
+                @if (type.imageUrl) {
+                  <img [src]="type.imageUrl" alt="" />
+                } @else {
+                  <mjc-icon [Name]="iconOf(type)" />
+                }
+              </span>
+              <span><span class="fw6 t-sm" style="display:block">{{ type.name }}</span><span class="t-xs muted">{{ type.description }}</span></span>
+            </label>
+          }
+        </div>
+      }
+      <div class="form-field">
+        <label for="ns-p">Inside</label>
+        <select #parentSelect class="select" id="ns-p" data-testid="new-space-parent" [disabled]="IsSubmitting" (change)="onSelectParent(parentSelect.value)">
+          @if (ParentOptions.length) {
+            @for (parent of ParentOptions; track parent.id) {
+              <option [value]="parent.id" [selected]="isSelectedParent(parent.id)">{{ parent.name }}</option>
             }
-          </button>
-          <button type="button" mjButton Variant="secondary" Size="md" [disabled]="IsSubmitting" (click)="onCancel()">Cancel</button>
-        }
-      </mj-dialog-actions>
-    </mj-dialog>
+            <option value="" [selected]="selectedParentId === null">Top-level space</option>
+          } @else if (ParentName) {
+            <option value="">{{ ParentName }}</option>
+          } @else {
+            <option value="">Top-level space</option>
+          }
+        </select>
+      </div>
+      <div class="col" style="gap:var(--mj-space-1-5)">
+        <span class="fw6 t-sm">Who starts with a seat?</span>
+        <label class="row t-sm" style="cursor:pointer"><input type="radio" name="ns-s" value="sealed" data-testid="new-space-seat-sealed" [checked]="seat === 'sealed'" [disabled]="IsSubmitting" (change)="seat = 'sealed'" /> Only people I add (Sealed)</label>
+        <label class="row t-sm" style="cursor:pointer"><input type="radio" name="ns-s" value="inherit" data-testid="new-space-seat-inherit" [checked]="seat === 'inherit'" [disabled]="IsSubmitting" (change)="seat = 'inherit'" /> Inherit everyone from parent space</label>
+      </div>
+      @if (HasDetails) {
+        <div class="form-field" data-testid="new-space-details">
+          <span class="fw6 t-sm">{{ DetailsTitle || 'Details' }}</span>
+          <ng-content select="[mjcDetails]" />
+        </div>
+      }
+      @if (ErrorMessage) {
+        <p class="t-sm late" role="alert" data-testid="new-space-error">{{ ErrorMessage }}</p>
+      }
+      <ng-container ngProjectAs="[dlgFoot]">
+        <button type="submit" class="btn primary sm" data-testid="new-space-create" [disabled]="!canSubmit">Create space</button>
+        <button type="button" class="btn sm" data-testid="new-space-cancel" [disabled]="IsSubmitting" (click)="onCancel()">Cancel</button>
+      </ng-container>
+    </mjc-dlg>
   `,
-  styles: [
-    COLLAB_TOKENS_CSS,
-    `
-      :host {
-        display: contents;
-      }
-
-      .view-hidden {
-        display: none;
-      }
-
-      .studio-overlay-view {
-        min-width: 0;
-        width: 100%;
-      }
-
-      .f-check {
-        display: flex;
-        gap: 10px;
-        align-items: flex-start;
-        cursor: pointer;
-      }
-      .f-check input {
-        margin-top: 3px;
-      }
-      .f-check .cb-sub {
-        display: block;
-        font-size: 12px;
-        color: var(--mj-text-secondary, #64748b);
-      }
-
-      .space-modal {
-        color: var(--mj-text-primary, #0f172a);
-        font-family: var(--mj-font-family, Inter, sans-serif);
-        font-size: 14px;
-        line-height: var(--mjc-line-height, 1.5);
-        min-width: 0;
-        overflow-x: hidden;
-      }
-
-      .d-sub {
-        margin: 0 0 14px;
-        font-size: 13px;
-        color: var(--mj-text-secondary, #64748b);
-      }
-
-      .d-empty {
-        margin: 0;
-        font-size: 13px;
-        color: var(--mj-text-secondary, #64748b);
-      }
-
-      .d-body {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        min-width: 0;
-      }
-
-      .identity-row {
-        display: flex;
-        align-items: flex-start;
-        gap: 14px;
-        min-width: 0;
-      }
-
-      .avatar-trigger-btn {
-        position: relative;
-        flex: 0 0 64px;
-        width: 64px;
-        height: 64px;
-        padding: 0;
-        border-radius: 14px;
-        border: 2px solid color-mix(in srgb, var(--mjc-type-color, var(--mj-brand-primary)) 65%, var(--mj-border-default));
-        background: var(--mjc-type-color, var(--mj-brand-primary));
-        color: var(--mj-brand-on-primary);
-        font-size: 24px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        cursor: pointer;
-        box-shadow: var(--mj-shadow-sm);
-        transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
-        margin-top: 22px;
-      }
-
-      .avatar-trigger-btn.has-image {
-        background: var(--mj-bg-surface-sunken);
-      }
-
-      .avatar-trigger-btn:hover:not(:disabled) {
-        transform: scale(1.03);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mj-brand-primary) 22%, transparent);
-      }
-
-      .avatar-trigger-btn:focus-visible {
-        outline: none;
-        box-shadow: var(--mj-focus-ring);
-      }
-
-      .avatar-trigger-btn:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-      }
-
-      .avatar-trigger-img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-      }
-
-      .avatar-trigger-badge {
-        position: absolute;
-        left: 50%;
-        bottom: 3px;
-        transform: translateX(-50%);
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        padding: 1px 6px;
-        border-radius: var(--mj-radius-full, 999px);
-        background: var(--mj-bg-overlay);
-        color: var(--mj-text-inverse);
-        font-size: 9.5px;
-        font-weight: 700;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-      }
-
-      .identity-name-col {
-        flex: 1 1 auto;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .avatar-customize-link {
-        appearance: none;
-        align-self: flex-start;
-        border: 0;
-        background: transparent;
-        padding: 2px 0;
-        color: var(--mj-brand-primary);
-        font: inherit;
-        font-size: 12px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        cursor: pointer;
-      }
-
-      .avatar-customize-link:hover:not(:disabled) {
-        text-decoration: underline;
-      }
-
-      .avatar-customize-link:focus-visible {
-        outline: none;
-        box-shadow: var(--mj-focus-ring);
-        border-radius: var(--mj-radius-sm, 4px);
-      }
-
-      .avatar-customize-link:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-
-      .form-group {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        min-width: 0;
-      }
-
-      .f-label {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--mj-text-primary, #0f172a);
-      }
-
-      .optional {
-        font-weight: 400;
-        color: var(--mj-text-muted, #94a3b8);
-        margin-left: 4px;
-      }
-
-      .f-input {
-        width: 100%;
-        box-sizing: border-box;
-        border: 1px solid var(--mj-border-default, #e2e8f0);
-        border-radius: 8px;
-        background: var(--mj-bg-surface, #ffffff);
-        padding: 10px 14px;
-        font: inherit;
-        color: var(--mj-text-primary, #0f172a);
-        transition: border-color 0.15s ease, box-shadow 0.15s ease;
-      }
-      .f-input:focus {
-        outline: none;
-        border-color: var(--mj-brand-primary, #0076b6);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mj-brand-primary, #0076b6) 15%, transparent);
-      }
-      .f-textarea {
-        resize: vertical;
-        min-height: 56px;
-      }
-
-      .kind-options {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        max-height: 220px;
-        overflow-y: auto;
-      }
-
-      .kind-card {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 14px;
-        border: 1px solid var(--mj-border-default, #e2e8f0);
-        border-radius: 8px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-        background: var(--mj-bg-surface, #ffffff);
-      }
-      .kind-card:hover {
-        background: var(--mj-bg-surface-hover, #f8fafc);
-        border-color: var(--mj-border-strong, #cbd5e1);
-      }
-      .kind-card.selected {
-        border-color: var(--mj-brand-primary, #0076b6);
-        background: color-mix(in srgb, var(--mj-brand-primary, #0076b6) 6%, transparent);
-      }
-      .kind-card:has(input:focus-visible) {
-        outline: 2px solid var(--mj-brand-primary, #0076b6);
-        outline-offset: 2px;
-      }
-
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        border: 0;
-      }
-
-      .kind-card-text {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-      .kind-title {
-        font-size: 13.5px;
-        font-weight: 600;
-      }
-      .kind-desc {
-        font-size: 12px;
-        color: var(--mj-text-secondary, #64748b);
-      }
-
-      .details {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding-top: 14px;
-        border-top: 1px solid var(--mj-border-default, #e2e8f0);
-      }
-      .details.details-hidden {
-        display: none;
-      }
-      .details-title {
-        font-size: 13px;
-        font-weight: 600;
-      }
-
-      .error {
-        display: flex;
-        gap: 8px;
-        align-items: flex-start;
-        padding: 10px 12px;
-        border-radius: 8px;
-        font-size: 13px;
-        color: var(--mj-status-error-text, #b91c1c);
-        background: var(--mj-status-error-bg, #fef2f2);
-        border: 1px solid var(--mj-status-error-border, #fecaca);
-      }
-
-      @media (max-width: 640px) {
-        .identity-row {
-          flex-direction: column;
-          align-items: stretch;
-          gap: 10px;
-        }
-
-        .avatar-trigger-btn {
-          margin-top: 0;
-        }
-
-        .avatar-customize-link {
-          min-height: 44px;
-        }
-
-        .kind-card {
-          min-height: 44px;
-          padding: 10px 12px;
-        }
-      }
-    `,
-  ],
+  // The shared sheet has no rule for a picture inside a space tile; this one fits it to the tile.
+  styles: [':host { display: contents; }', '.tile > img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }'],
 })
-export class CollabNewSpaceDialogComponent implements OnChanges, OnDestroy {
+export class CollabNewSpaceDialogComponent implements OnInit {
   /** The kinds this person may start, in the order to show. */
   @Input() public Types: readonly NewSpaceTypeOption[] = [];
   @Input() public SelectedTypeId = '';
@@ -570,128 +140,104 @@ export class CollabNewSpaceDialogComponent implements OnChanges, OnDestroy {
   @Input() public DetailsTitle = '';
   /** The details the kind requires aren't filled in yet. */
   @Input() public DetailsIncomplete = false;
-  @Input() public IsSubmitting = false;
   @Input() public ErrorMessage = '';
-  /** The parent's name when the dialog makes a sub-space; empty for a top-level space. */
+  /** The parent's name when the dialog makes a sub-space of a parent the host chose; empty for a top-level space. */
   @Input() public ParentName = '';
+  /** The spaces the new space may go inside. Empty: "Inside" shows only the host's choice (`ParentName`, or top-level). */
+  @Input() public ParentOptions: readonly NewSpaceParentOption[] = [];
+
+  /** Which of `ParentOptions` starts chosen; null chooses "Top-level space". */
+  @Input()
+  public set ParentId(value: string | null) {
+    this.selectedParentId = value;
+  }
+  public get ParentId(): string | null {
+    return this.selectedParentId;
+  }
+
+  @Input()
+  public set IsSubmitting(value: boolean) {
+    const ended = this.submitting && !value;
+    this.submitting = value;
+    // When a submit ends the controls come back on, and the name takes the focus again so a refusal is ready to fix.
+    if (ended) Promise.resolve().then(() => this.nameInputElement?.nativeElement.focus());
+  }
+  public get IsSubmitting(): boolean {
+    return this.submitting;
+  }
 
   @Output() public CancelRequested = new EventEmitter<void>();
   @Output() public TypeSelected = new EventEmitter<string>();
   @Output() public SubmitRequested = new EventEmitter<NewSpaceSubmitPayload>();
+  /** The "Inside" choice changed: a parent's id, or null for a top-level space. The host may offer other kinds under it. */
+  @Output() public ParentSelected = new EventEmitter<string | null>();
 
   @ViewChild('nameInput') private nameInputElement?: ElementRef<HTMLInputElement>;
-  private refocusTimer: ReturnType<typeof setTimeout> | undefined;
 
   public name = '';
-  public description = '';
-  /** D22: a sub-space is sealed unless its creator asks. */
-  public inheritsMembership = false;
-  public showAvatarStudio = false;
-  public isGeneratingAvatar = false;
-  public customIconClass: string | null = null;
-  public customColor: string | null = null;
-  public customImageUrl: string | null = null;
-  private hasCustomAvatar = false;
+  /** Who starts with a seat: only the people the creator adds, or everyone in the parent. */
+  public seat: 'sealed' | 'inherit' = 'sealed';
+  public selectedParentId: string | null = null;
+  private submitting = false;
 
-  public get dialogTitle(): string {
-    if (this.showAvatarStudio) {
-      return 'Customize Space Avatar';
-    }
-    return this.ParentName ? 'New sub-space' : 'New space';
-  }
-
-  public get selectedType(): NewSpaceTypeOption | undefined {
-    return this.Types.find((t) => t.id === this.SelectedTypeId);
-  }
-
-  public get effectiveIconClass(): string {
-    return this.customIconClass || this.selectedType?.iconClass || 'fa-solid fa-compass';
-  }
-
-  public get effectiveColor(): string {
-    return this.customColor || this.selectedType?.color || '#0076b6'; // hex-ok: default space brand color
-  }
-
-  public openAvatarStudio(): void {
-    if (this.IsSubmitting) return;
-    this.showAvatarStudio = true;
-  }
-
-  public closeAvatarStudio(): void {
-    if (this.isGeneratingAvatar) return;
-    this.showAvatarStudio = false;
-  }
-
-  public onAvatarChanged(payload: SpaceAvatarChangePayload): void {
-    this.hasCustomAvatar = true;
-    this.customIconClass = payload.iconClass;
-    this.customColor = payload.color;
-    this.customImageUrl = payload.imageUrl;
-  }
-
-  /**
-   * `mj-dialog` focuses the first kind when the dialog opens, keeps Tab inside and gives focus back on close. What it can't know is
-   * that a submit ended: the controls come back on, and the name field takes the focus again on the next turn, so a refusal is ready to fix.
-   */
-  public ngOnChanges(changes: SimpleChanges): void {
-    const submitting = changes['IsSubmitting'];
-    if (submitting && submitting.previousValue === true && submitting.currentValue === false) {
-      this.scheduleRefocus();
-    }
-  }
-
-  public ngOnDestroy(): void {
-    if (this.refocusTimer !== undefined) clearTimeout(this.refocusTimer);
-  }
-
-  private scheduleRefocus(): void {
-    if (this.refocusTimer !== undefined) clearTimeout(this.refocusTimer);
-    this.refocusTimer = setTimeout(() => {
-      this.refocusTimer = undefined;
-      if (!this.showAvatarStudio) {
-        this.nameInputElement?.nativeElement.focus();
-      }
-    }, 0);
+  /** The design opens with the first kind chosen. */
+  public ngOnInit(): void {
+    if (!this.SelectedTypeId && this.Types.length > 0) this.TypeSelected.emit(this.Types[0].id);
   }
 
   public get trimmedName(): string {
     return this.name.trim();
   }
 
+  /** The name is checked by the field itself (`required`) and again on submit. */
   public get canSubmit(): boolean {
-    return !!this.SelectedTypeId && !!this.trimmedName && !this.DetailsIncomplete && !this.IsSubmitting;
+    return !!this.SelectedTypeId && !this.DetailsIncomplete && !this.IsSubmitting;
+  }
+
+  private get hasParent(): boolean {
+    return this.ParentOptions.length > 0 ? this.selectedParentId !== null : !!this.ParentName;
+  }
+
+  public isSelectedType(typeId: string): boolean {
+    return !!this.SelectedTypeId && UUIDsEqual(typeId, this.SelectedTypeId);
+  }
+
+  public isSelectedParent(parentId: string): boolean {
+    return this.selectedParentId !== null && UUIDsEqual(parentId, this.selectedParentId);
+  }
+
+  public tintOf(type: NewSpaceTypeOption): TileTint {
+    return TileTintOf(type.name);
+  }
+
+  public iconOf(type: NewSpaceTypeOption): CollabIconName {
+    return TileIconOf(type.name);
   }
 
   public onSelectType(typeId: string): void {
-    if (this.IsSubmitting || typeId === this.SelectedTypeId) return;
-    if (!this.hasCustomAvatar) {
-      this.customIconClass = null;
-      this.customColor = null;
-      this.customImageUrl = null;
-    }
+    if (this.IsSubmitting || this.isSelectedType(typeId)) return;
     this.TypeSelected.emit(typeId);
   }
 
+  public onSelectParent(value: string): void {
+    if (this.ParentOptions.length === 0) return;
+    this.selectedParentId = value || null;
+    this.ParentSelected.emit(this.selectedParentId);
+  }
+
   public onCancel(): void {
-    if (!this.IsSubmitting && !this.isGeneratingAvatar) {
-      this.CancelRequested.emit();
-    }
+    if (this.IsSubmitting) return;
+    this.CancelRequested.emit();
   }
 
   public onSubmit(): void {
-    if (!this.canSubmit) return;
+    if (!this.canSubmit || !this.trimmedName) return;
     this.SubmitRequested.emit({
       typeId: this.SelectedTypeId,
       name: this.trimmedName,
-      description: this.description.trim(),
-      ...(this.ParentName ? { inheritsMembership: this.inheritsMembership } : {}),
-      ...(this.hasCustomAvatar
-        ? {
-            iconClass: this.effectiveIconClass,
-            color: this.effectiveColor,
-            imageUrl: this.customImageUrl,
-          }
-        : {}),
+      description: '',
+      ...(this.hasParent ? { inheritsMembership: this.seat === 'inherit' } : {}),
+      ...(this.ParentOptions.length > 0 ? { parentId: this.selectedParentId } : {}),
     });
   }
 }

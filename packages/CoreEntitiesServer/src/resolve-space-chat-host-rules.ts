@@ -364,6 +364,7 @@ export async function resolveSpaceChatHostRules(
     // If conversationId is specified, check conversation access
     let targetChatKind: string = 'General';
     let targetChatOwnerUserId: string | null = null;
+    let targetChatParticipantUserId: string | null = null;
     let targetChatArchived = false;
     if (conversationId) {
         const parsedConvId = parseUuid(conversationId);
@@ -381,10 +382,10 @@ export async function resolveSpaceChatHostRules(
                 allowedConversationKinds: [],
             };
         }
-        const chatCheck = await rv.RunView<{ ID: string; Kind: string; Status: string; OwnerUserID?: string | null }>({
+        const chatCheck = await rv.RunView<{ ID: string; Kind: string; Status: string; OwnerUserID?: string | null; ParticipantUserID?: string | null }>({
             EntityName: 'MJ_BizApps_Collaboration: Space Chats',
             ExtraFilter: `SpaceID = '${spaceId}' AND ConversationID = '${parsedConvId}'`,
-            Fields: ['ID', 'Kind', 'Status', 'OwnerUserID'],
+            Fields: ['ID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
             MaxRows: 1,
             ResultType: 'simple',
         }, systemUser);
@@ -418,6 +419,7 @@ export async function resolveSpaceChatHostRules(
         }
         targetChatKind = chatCheck.Results[0].Kind;
         targetChatOwnerUserId = parseUuid(chatCheck.Results[0].OwnerUserID);
+        targetChatParticipantUserId = parseUuid(chatCheck.Results[0].ParticipantUserID);
         targetChatArchived = chatCheck.Results[0].Status === 'Archived';
     }
 
@@ -426,6 +428,23 @@ export async function resolveSpaceChatHostRules(
             return {
                 ok: false,
                 message: 'Caller does not have access to this internal conversation.',
+                agentReplyMode: 'MentionOnly',
+                allowedAgentIds: [],
+                defaultAgentId: null,
+                defaultAgentName: null,
+                agentHistoryFrom: null,
+                mentionPeople: [],
+                canStartConversation: false,
+                allowedConversationKinds: [],
+            };
+        }
+    }
+
+    if (targetChatKind === 'Direct') {
+        if (callerId !== targetChatOwnerUserId && callerId !== targetChatParticipantUserId) {
+            return {
+                ok: false,
+                message: 'Caller is not a participant in this direct message.',
                 agentReplyMode: 'MentionOnly',
                 allowedAgentIds: [],
                 defaultAgentId: null,
@@ -499,6 +518,9 @@ export async function resolveSpaceChatHostRules(
     const mentionUserIds = [...reachingUserIds].filter((uid) => {
         if (targetChatKind === 'Assistant') {
             return uid === callerId;
+        }
+        if (targetChatKind === 'Direct') {
+            return uid === targetChatOwnerUserId || uid === targetChatParticipantUserId;
         }
         if (targetChatKind === 'Private') {
             return userReachMap.get(uid)?.role.canSeeTeamBand === true;
@@ -588,16 +610,17 @@ export async function resolveSpaceChatHostRules(
         callerReach?.role
     );
 
+    const isDirectChat = targetChatKind === 'Direct';
     return {
         ok: true,
-        agentReplyMode,
-        allowedAgentIds,
-        defaultAgentId,
-        defaultAgentName,
+        agentReplyMode: isDirectChat ? 'MentionOnly' : agentReplyMode,
+        allowedAgentIds: isDirectChat ? [] : allowedAgentIds,
+        defaultAgentId: isDirectChat ? null : defaultAgentId,
+        defaultAgentName: isDirectChat ? null : defaultAgentName,
         agentHistoryFrom,
         mentionPeople,
         canStartConversation: startPerms.canStartConversation,
         allowedConversationKinds: startPerms.allowedConversationKinds,
-        decisionRoutingAvailable: isDecisionRoutingAvailable(),
+        decisionRoutingAvailable: isDirectChat ? false : isDecisionRoutingAvailable(),
     };
 }

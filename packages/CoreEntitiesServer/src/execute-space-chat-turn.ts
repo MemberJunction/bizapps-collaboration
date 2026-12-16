@@ -392,6 +392,9 @@ async function runClaimedTurn(
     }
 
     const foundChat = chatCheck.Results[0];
+    if (foundChat.Kind === 'Direct') {
+        return { ok: false, message: 'The Assistant is not in direct messages.' };
+    }
     if (foundChat.Kind === 'Private' && !reach.role.canSeeTeamBand) {
         return { ok: false, message: 'Caller cannot initiate an agent turn in an internal conversation without Team visibility.' };
     }

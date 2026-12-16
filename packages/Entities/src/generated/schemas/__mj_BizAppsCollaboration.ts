@@ -410,7 +410,7 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
         * * Field Name: Subject
         * * Display Name: Subject
         * * SQL Data Type: nvarchar(500)`),
-    Kind: z.union([z.literal('Assistant'), z.literal('General'), z.literal('Private'), z.literal('Topic')]).describe(`
+    Kind: z.union([z.literal('Assistant'), z.literal('Direct'), z.literal('General'), z.literal('Private'), z.literal('Topic')]).describe(`
         * * Field Name: Kind
         * * Display Name: Kind
         * * SQL Data Type: nvarchar(50)
@@ -418,6 +418,7 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
     * * Value List Type: List
     * * Possible Values 
     *   * Assistant
+    *   * Direct
     *   * General
     *   * Private
     *   * Topic`),
@@ -451,7 +452,13 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
         * * Display Name: Owner User ID
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
-        * * Description: For an Assistant space chat (1-to-1 with an agent): the user who owns the conversation. Null on General, Private, and Topic chats.`),
+        * * Description: For an Assistant space chat (1-to-1 with an agent) or Direct space chat (1-to-1 direct message): the initiating user who owns the conversation. Null on General, Private, and Topic chats.`),
+    ParticipantUserID: z.string().nullable().describe(`
+        * * Field Name: ParticipantUserID
+        * * Display Name: Participant User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: For a Direct space chat (1-to-1 direct message): the second user participating in the direct message alongside OwnerUserID. Null on General, Private, Topic, and Assistant chats.`),
     Space: z.string().nullable().describe(`
         * * Field Name: Space
         * * Display Name: Space
@@ -463,6 +470,10 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
     OwnerUser: z.string().nullable().describe(`
         * * Field Name: OwnerUser
         * * Display Name: Owner User
+        * * SQL Data Type: nvarchar(100)`),
+    ParticipantUser: z.string().nullable().describe(`
+        * * Field Name: ParticipantUser
+        * * Display Name: Participant User
         * * SQL Data Type: nvarchar(100)`),
 });
 

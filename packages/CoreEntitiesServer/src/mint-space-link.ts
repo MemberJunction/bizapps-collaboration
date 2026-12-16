@@ -37,6 +37,7 @@ import {
     magicLinkBlocksAccount,
     membershipReaches,
     refuseInvite,
+    resolveSpaceEmailDelivery,
     resolveTargetApplicationId,
     type InviteEmail,
 } from '@mj-biz-apps/collaboration-core';
@@ -358,10 +359,22 @@ export async function mintSpaceLink(input: {
         };
     }
 
+    const resolvedEmail = resolveSpaceEmailDelivery({
+        spaceConfigurations: context.spaceConfigurations ?? (context.spaceConfiguration ? [context.spaceConfiguration] : []),
+        typeConfiguration: context.typeConfiguration,
+        hostProviderName: host.communicationProvider,
+        hostFromAddress: host.fromAddress,
+    });
+    const effectiveHost: MagicLinkHost = {
+        ...host,
+        communicationProvider: resolvedEmail.providerName ?? undefined,
+        fromAddress: resolvedEmail.fromAddress ?? '',
+    };
+
     if (!host.enabled) {
         const notified = await deliverIdpSignInNotification({
             provider: input.provider,
-            host,
+            host: effectiveHost,
             system,
             userId: accountId,
             email,
@@ -396,7 +409,7 @@ export async function mintSpaceLink(input: {
         };
     }
     const delivered = await deliverLink(
-        { provider: input.provider, user: input.user, host },
+        { provider: input.provider, user: input.user, host: effectiveHost },
         system,
         email,
         targetApp,
@@ -856,10 +869,15 @@ async function deliverLink(
             url: redemptionUrl,
             applicationName: targetApp.name,
         });
-        const sent =
-            input.host.fromAddress && input.host.sendInviteEmail
-                ? await input.host.sendInviteEmail(system, input.host.communicationProvider ?? '', draft)
-                : false;
+        let sent = false;
+        if (input.host.fromAddress && input.host.sendInviteEmail) {
+            try {
+                sent = await input.host.sendInviteEmail(system, input.host.communicationProvider ?? '', draft);
+            } catch (error) {
+                LogError(error);
+                sent = false;
+            }
+        }
         if (sent) return { ok: true, sent: true, message: 'They are seated. The sign-in link was sent to their email.' };
         if (issuer) return { ok: true, sent: false, redemptionUrl, message: 'They are seated. The email did not send.' };
         return { ok: true, sent: false, message: 'They are seated. The email did not send, and the link was not returned.' };
@@ -1296,6 +1314,11 @@ async function ensurePerson(provider: IMetadataProvider, system: UserInfo, userI
     if (!person) return;
     let loadedExisting = false;
     if (existingPersonId && typeof person.Load === 'function' && (await person.Load(existingPersonId))) {
+        if (person.LinkedUserID && !UUIDsEqual(person.LinkedUserID, userId)) {
+            throw new Error(
+                `Person ${existingPersonId} is already linked to another user and cannot be reassigned to user ${userId}.`,
+            );
+        }
         loadedExisting = true;
         person.LinkedUserID = userId;
         if (!person.Email) person.Email = email;

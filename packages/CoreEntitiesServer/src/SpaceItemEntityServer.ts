@@ -33,6 +33,7 @@ const ENTITY = 'MJ_BizApps_Collaboration: Space Items';
 const SHARE_CHECK_DOC_OPERATION_KEYS: ReadonlyArray<string> = [
     'Collaboration.CreateSpaceDoc',
     'Collaboration.UpdateSpaceDoc',
+    'Collaboration.DiscardSpaceDocDraft',
     'Collaboration.ApplyShareCheckAndPromote',
     'Collaboration.UnshareSpaceItem',
     'Collaboration.SetActiveArtifactVersionForAI',

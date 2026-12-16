@@ -1045,14 +1045,15 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     * * Value List Type: List
     * * Possible Values 
     *   * Assistant
+    *   * Direct
     *   * General
     *   * Private
     *   * Topic
     */
-    get Kind(): 'Assistant' | 'General' | 'Private' | 'Topic' {
+    get Kind(): 'Assistant' | 'Direct' | 'General' | 'Private' | 'Topic' {
         return this.Get('Kind');
     }
-    set Kind(value: 'Assistant' | 'General' | 'Private' | 'Topic') {
+    set Kind(value: 'Assistant' | 'Direct' | 'General' | 'Private' | 'Topic') {
         this.Set('Kind', value);
     }
 
@@ -1112,13 +1113,27 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     * * Display Name: Owner User ID
     * * SQL Data Type: uniqueidentifier
     * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
-    * * Description: For an Assistant space chat (1-to-1 with an agent): the user who owns the conversation. Null on General, Private, and Topic chats.
+    * * Description: For an Assistant space chat (1-to-1 with an agent) or Direct space chat (1-to-1 direct message): the initiating user who owns the conversation. Null on General, Private, and Topic chats.
     */
     get OwnerUserID(): string | null {
         return this.Get('OwnerUserID');
     }
     set OwnerUserID(value: string | null) {
         this.Set('OwnerUserID', value);
+    }
+
+    /**
+    * * Field Name: ParticipantUserID
+    * * Display Name: Participant User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: For a Direct space chat (1-to-1 direct message): the second user participating in the direct message alongside OwnerUserID. Null on General, Private, Topic, and Assistant chats.
+    */
+    get ParticipantUserID(): string | null {
+        return this.Get('ParticipantUserID');
+    }
+    set ParticipantUserID(value: string | null) {
+        this.Set('ParticipantUserID', value);
     }
 
     /**
@@ -1146,6 +1161,15 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     */
     get OwnerUser(): string | null {
         return this.Get('OwnerUser');
+    }
+
+    /**
+    * * Field Name: ParticipantUser
+    * * Display Name: Participant User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get ParticipantUser(): string | null {
+        return this.Get('ParticipantUser');
     }
 }
 

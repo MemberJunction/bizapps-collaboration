@@ -12,6 +12,9 @@ export class CreateSpaceConversationInput {
 
     @Field({ nullable: true })
     Kind?: string;
+
+    @Field({ nullable: true })
+    ParticipantUserID?: string;
 }
 
 @ObjectType()
@@ -54,14 +57,16 @@ export class CreateSpaceConversationResolver extends ResolverBase {
                 input.Kind !== 'General' &&
                 input.Kind !== 'Topic' &&
                 input.Kind !== 'Private' &&
-                input.Kind !== 'Assistant'
+                input.Kind !== 'Assistant' &&
+                input.Kind !== 'Direct'
             ) {
-                return { Success: false, ErrorMessage: 'Invalid conversation kind. Only General, Topic, Private (Internal Only), and Assistant (1-to-1) are permitted.' };
+                return { Success: false, ErrorMessage: 'Invalid conversation kind. Only General, Topic, Private (Internal Only), Assistant (1-to-1), and Direct are permitted.' };
             }
             const result = await createSpaceConversation(provider, user, {
                 SpaceID: input.SpaceID,
                 Name: input.Name,
-                Kind: input.Kind as 'General' | 'Topic' | 'Private' | 'Assistant' | undefined,
+                Kind: input.Kind as 'General' | 'Topic' | 'Private' | 'Assistant' | 'Direct' | undefined,
+                ParticipantUserID: input.ParticipantUserID,
             });
             if (result.ok === false) {
                 return { Success: false, ErrorMessage: result.message };

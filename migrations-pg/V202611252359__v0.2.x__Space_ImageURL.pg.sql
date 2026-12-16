@@ -12,7 +12,7 @@ SET standard_conforming_strings = on;
 
 -- 1. Schema changes (Space.ImageURL)
 ALTER TABLE __mj_bizappscollaboration."Space"
-    ADD COLUMN IF NOT EXISTS "ImageURL" TEXT NULL;
+    ADD COLUMN "ImageURL" TEXT NULL;
 
 COMMENT ON COLUMN __mj_bizappscollaboration."Space"."ImageURL"
     IS 'Optional square avatar/logo URL or 128x128 WebP data URI for the Space.';

@@ -206,4 +206,108 @@ describe('Priorities, OKRs & KPI Scorecard pure rules', () => {
         assert.equal(filtered.metrics[0]?.ownerName, 'Jordan Lee');
         assert.equal(filtered.metrics[0]?.dueDate, '2026-06-30');
     });
+
+    it('normalizes Agreed Outcome fields, deduplicates keyRoles case-insensitively, and strips Team evidenceFileIds for Shared viewers', () => {
+        const teamItemId = '11111111-1111-4111-8111-111111111111';
+        const sharedItemId = '22222222-2222-4222-8222-222222222222';
+        const parsed = parseSpacePrioritiesStore(JSON.stringify({
+            prioritiesOkrs: {
+                keyRoles: [
+                    { roleId: 'AD', personId: 'p-1' },
+                    { roleId: 'ad', personId: 'p-dup' },
+                    { roleId: 'poc', personId: 'p-2' },
+                ],
+                metrics: [],
+                priorities: [
+                    {
+                        id: 'out-1',
+                        title: 'Cut inventory holding cost',
+                        group: 'Savings',
+                        band: 'Shared',
+                        status: 'On track',
+                        outcomeKind: 'metric',
+                        rollupMode: 'metric',
+                        base: 0,
+                        current: 14,
+                        target: 10,
+                        unit: '%',
+                        linkedTaskIds: [teamItemId, sharedItemId],
+                        evidenceFileIds: [teamItemId, sharedItemId],
+                        checkins: [
+                            { id: 'c1', whenLabel: 'Today', by: 'Claire', status: 'On track', value: 14, note: 'Confirmed' },
+                            { id: 'C1', whenLabel: 'Today', by: 'Dup', status: 'On track', value: 9, note: 'Duplicate id' },
+                        ],
+                    },
+                ],
+            },
+        }));
+        assert.equal(parsed.keyRoles?.length, 2);
+        assert.equal(parsed.keyRoles?.[0]?.roleId, 'ad');
+        assert.equal(parsed.priorities[0]?.checkins?.length, 1);
+
+        const sharedView = filterPrioritiesAndMetricsForViewer(parsed, {
+            canSeeTeamBand: false,
+            teamTaskIds: [teamItemId],
+        });
+        assert.deepEqual(sharedView.priorities[0]?.linkedTaskIds, [sharedItemId]);
+        assert.deepEqual(sharedView.priorities[0]?.evidenceFileIds, [sharedItemId]);
+    });
+
+    it('preserves custom key contact role labels and client-side flags through normalize + serialize', () => {
+        const serialized = serializeSpacePrioritiesStore(null, {
+            metrics: [],
+            priorities: [],
+            keyRoles: [
+                { roleId: 'launch-lead', label: 'Launch Lead', personId: 'p-claire', isClientRole: false },
+                { roleId: 'client-poc', label: 'Client POC', personId: 'p-giulia', isClientRole: true },
+            ],
+        });
+        const roundTrip = parseSpacePrioritiesStore(serialized);
+        assert.deepEqual(roundTrip.keyRoles, [
+            { roleId: 'launch-lead', label: 'Launch Lead', personId: 'p-claire', isClientRole: false },
+            { roleId: 'client-poc', label: 'Client POC', personId: 'p-giulia', isClientRole: true },
+        ]);
+    });
+
+    it('normalizes and band-isolates pinnedConversationIds, customFolders, subTeams, and taskSignOffs', () => {
+        const conv1 = '574642F9-3D0E-4990-A74C-10DBD565DCA6';
+        const teamTaskId = 'EF8A87D4-07BE-4921-8134-646D9B5DEF58';
+        const sharedTaskId = 'A971B549-1060-429A-B91A-109D7BF302B4';
+        const parsed = parseSpacePrioritiesFromConfiguration(JSON.stringify({
+            prioritiesOkrs: {
+                metrics: [],
+                priorities: [],
+                pinnedConversationIds: [conv1, conv1.toLowerCase(), ''],
+                customFolders: ['Deliverables', 'deliverables', '  Contracts  '],
+                subTeams: [
+                    { id: 'g1', name: 'Power Users', memberUserIds: ['u1', 'U1'] },
+                    { id: 'G1', name: 'Duplicate', memberUserIds: ['u2'] },
+                ],
+                taskSignOffs: [
+                    { taskId: sharedTaskId, state: 'requested', byName: 'Casey Northwind', band: 'Shared' },
+                    { taskId: teamTaskId, state: 'changes', byName: 'Ada Staff', band: 'Team' },
+                ],
+            },
+        }));
+
+        assert.deepEqual(parsed.pinnedConversationIds, [conv1]);
+        assert.deepEqual(parsed.customFolders, ['Deliverables', 'Contracts']);
+        assert.equal(parsed.subTeams?.length, 1);
+        assert.deepEqual(parsed.subTeams?.[0]?.memberUserIds, ['u1']);
+        assert.equal(parsed.taskSignOffs?.length, 2);
+
+        const clientView = filterPrioritiesAndMetricsForViewer(parsed, {
+            canSeeTeamBand: false,
+            teamTaskIds: [teamTaskId],
+        });
+        assert.deepEqual(clientView.pinnedConversationIds, [conv1]);
+        assert.deepEqual(clientView.customFolders, ['Deliverables', 'Contracts']);
+        assert.equal(clientView.subTeams, undefined);
+        assert.equal(clientView.taskSignOffs?.length, 1);
+        assert.equal(clientView.taskSignOffs?.[0]?.taskId, sharedTaskId);
+
+        const staffView = filterPrioritiesAndMetricsForViewer(parsed, { canSeeTeamBand: true });
+        assert.equal(staffView.subTeams?.length, 1);
+        assert.equal(staffView.taskSignOffs?.length, 2);
+    });
 });

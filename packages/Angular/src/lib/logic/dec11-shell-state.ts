@@ -167,6 +167,8 @@ export interface QuickJumpSpaceSource {
     isSealed?: boolean;
     isClosed?: boolean;
     isStaffOnly?: boolean;
+    /** The parent space's name, when the person can see the parent. */
+    parentName?: string;
 }
 
 export interface BuildQuickJumpInput {
@@ -198,6 +200,8 @@ export function buildQuickJumpResults(input: BuildQuickJumpInput): CollabQuickJu
             category: 'space',
             title: space.name,
             subtitle: space.spaceType || space.description || undefined,
+            typeName: space.spaceType || undefined,
+            parentName: space.parentName || undefined,
             spaceId: space.id,
             spaceName: space.name,
             iconClass: space.iconClass || 'fa-solid fa-layer-group',
@@ -700,6 +704,7 @@ function mapScopeToProfile(
 export interface BuildUserProfileStateInput {
     displayName: string;
     email: string;
+    phone?: string;
     roleLabel?: string;
     privacy: ContactPrivacyPreferences;
     contactPrivacyMode?: ContactPrivacyMode | null;
@@ -719,6 +724,7 @@ export function buildUserProfileState(
         displayName: input.displayName,
         roleLabel: input.roleLabel || 'Collaboration participant',
         email: input.email,
+        phone: input.phone ?? '',
         showEmail: input.privacy.shareEmail,
         showPhone: input.privacy.sharePhone,
         hideContactOnMagicLink: input.privacy.hideContactOnMagicLink ?? true,

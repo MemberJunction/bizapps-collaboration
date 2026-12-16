@@ -44,6 +44,17 @@ export interface DeliveryPrincipalConfig {
     AllowFallbackToCaller?: false;
 }
 
+/**
+ * Per-space / per-type invite email delivery override.
+ * Provider credentials and API keys are never stored here; they remain in MJ Credentials or server environment variables.
+ */
+export interface SpaceEmailDeliveryConfig {
+    /** Name of an active MJ Communication Provider (e.g. 'SendGrid', 'Microsoft Graph', 'Gmail'), or null/empty for host default. */
+    ProviderName?: string | null;
+    /** Verified sender email address for invites sent from this space, or null/empty for host default. */
+    FromAddress?: string | null;
+}
+
 /** Declarative scoped prompt part entry that may live in SpaceType/Space configuration. */
 export interface ScopedPromptPartConfigEntry {
     ID?: string | null;
@@ -109,6 +120,8 @@ export interface CollaborationSettings {
     DataReach?: DataReachDeclaration[];
     /** Behavior switches that the type's own drivers read, keyed by app. */
     Extensions?: Record<string, Record<string, ConfigurationValue>>;
+    /** Optional invite email delivery override (provider name and From address; never secrets/API keys). */
+    EmailDelivery?: SpaceEmailDeliveryConfig;
     /** Shared-band Space priorities and KPI metrics persisted on the Space row. */
     prioritiesOkrs?: SpacePrioritiesPayload;
 }
@@ -234,6 +247,10 @@ export function validateSpaceTypeConfiguration(config: ConfigurationJsonInput): 
     if (c.DataReach !== undefined) {
         if (!Array.isArray(c.DataReach)) errors.push('DataReach must be an array of declarations.');
         else c.DataReach.forEach((d, i) => errors.push(...validateDataReachDeclaration(d, i)));
+    }
+
+    if (c.EmailDelivery !== undefined) {
+        errors.push(...validateEmailDeliveryConfig(c.EmailDelivery as RawConfigValue));
     }
 
     return { valid: errors.length === 0, errors };
@@ -370,10 +387,57 @@ const KNOWN_SETTINGS_KEYS = new Set([
     'Grants',
     'DataReach',
     'Extensions',
+    'EmailDelivery',
     PRIORITIES_OKRS_CONFIG_KEY,
 ]);
 
 const CONFIG_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Linear-time validation for a sender email address (rejects whitespace, header-injection chars, missing local/domain). */
+export function isValidEmailDeliveryAddress(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 254) return false;
+    for (let i = 0; i < trimmed.length; i++) {
+        const code = trimmed.charCodeAt(i);
+        if (code <= 0x20 || code === 0x7f) return false;
+    }
+    const at = trimmed.indexOf('@');
+    if (at <= 0 || at !== trimmed.lastIndexOf('@') || at === trimmed.length - 1) return false;
+    const domain = trimmed.slice(at + 1);
+    const dot = domain.indexOf('.');
+    if (dot <= 0 || dot === domain.length - 1 || domain.includes('..')) return false;
+    return true;
+}
+
+function validateEmailDeliveryConfig(raw: RawConfigValue): string[] {
+    const errors: string[] = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return ['EmailDelivery must be an object.'];
+    }
+    const ed = raw as RawConfigObject;
+    for (const k of Object.keys(ed)) {
+        if (k !== 'ProviderName' && k !== 'FromAddress') {
+            errors.push(`Unknown EmailDelivery key: ${k}`);
+        }
+    }
+    if (ed['ProviderName'] !== undefined && ed['ProviderName'] !== null) {
+        if (typeof ed['ProviderName'] !== 'string') {
+            errors.push('EmailDelivery.ProviderName must be a string or null.');
+        } else {
+            const p = ed['ProviderName'].trim();
+            if (p.length > 200) errors.push('EmailDelivery.ProviderName must be 200 characters or fewer.');
+            if (/[\r\n]/.test(ed['ProviderName'])) errors.push('EmailDelivery.ProviderName cannot contain line breaks.');
+        }
+    }
+    if (ed['FromAddress'] !== undefined && ed['FromAddress'] !== null) {
+        if (typeof ed['FromAddress'] !== 'string') {
+            errors.push('EmailDelivery.FromAddress must be a string or null.');
+        } else if (ed['FromAddress'].trim() && !isValidEmailDeliveryAddress(ed['FromAddress'])) {
+            errors.push('EmailDelivery.FromAddress must be a valid email address.');
+        }
+    }
+    return errors;
+}
 
 /**
  * Validates any CollaborationSettings JSON object against the shape and rules.
@@ -555,6 +619,10 @@ export function ValidateCollaborationSettings(
         if (!c['Extensions'] || typeof c['Extensions'] !== 'object' || Array.isArray(c['Extensions'])) {
             errors.push('Extensions must be an object.');
         }
+    }
+
+    if (c['EmailDelivery'] !== undefined) {
+        errors.push(...validateEmailDeliveryConfig(c['EmailDelivery']));
     }
 
     // Stage 1's keys: how grants combine per kind (D30), and what a type's participants reach (D28)
@@ -888,10 +956,14 @@ export function ResolveCollaborationSettings(
     const mergeTabs = (into: Record<string, string>, from: Record<string, string> | undefined): Record<string, string> => {
         const merged = { ...into };
         for (const [key, label] of Object.entries(from ?? {})) {
-            for (const existing of Object.keys(merged)) {
-                if (existing.toLowerCase().trim() === key.toLowerCase().trim()) delete merged[existing];
+            const normKey = key.toLowerCase().trim();
+            if (normKey === '__proto__' || normKey === 'constructor' || normKey === 'prototype') {
+                continue;
             }
-            merged[key.toLowerCase().trim()] = label;
+            for (const existing of Object.keys(merged)) {
+                if (existing.toLowerCase().trim() === normKey) delete merged[existing];
+            }
+            merged[normKey] = label;
         }
         return merged;
     };
@@ -919,21 +991,40 @@ export function ResolveCollaborationSettings(
     const sharedName = bandName('Shared');
     const bands = teamName || sharedName ? { ...(teamName ? { Team: teamName } : {}), ...(sharedName ? { Shared: sharedName } : {}) } : undefined;
 
-    const extensions: Record<string, Record<string, ConfigurationValue>> = {
-        ...(appConfig.Extensions ?? {}),
-        ...(typeConfig?.Extensions ?? {}),
-    };
-    for (const s of [...spaces].reverse()) {
-        if (s.Extensions) {
-            for (const [appName, ext] of Object.entries(s.Extensions)) {
-                if (isOverridable(`Extensions.${appName}`) || isOverridable('Extensions')) {
-                    extensions[appName] = {
-                        ...(extensions[appName] ?? {}),
-                        ...ext,
-                    };
+    const mergeExtensionLayer = (
+        into: Record<string, Record<string, ConfigurationValue>>,
+        layer: Record<string, Record<string, ConfigurationValue>> | undefined,
+        checkOverride: boolean,
+    ): void => {
+        if (!layer) return;
+        for (const [appName, ext] of Object.entries(layer)) {
+            if (appName === '__proto__' || appName === 'constructor' || appName === 'prototype') {
+                continue;
+            }
+            if (checkOverride && !isOverridable(`Extensions.${appName}`) && !isOverridable('Extensions')) {
+                continue;
+            }
+            const safeExt: Record<string, ConfigurationValue> = {};
+            if (ext && typeof ext === 'object') {
+                for (const [extKey, extVal] of Object.entries(ext)) {
+                    if (extKey === '__proto__' || extKey === 'constructor' || extKey === 'prototype') {
+                        continue;
+                    }
+                    safeExt[extKey] = extVal;
                 }
             }
+            into[appName] = {
+                ...(into[appName] ?? {}),
+                ...safeExt,
+            };
         }
+    };
+
+    const extensions: Record<string, Record<string, ConfigurationValue>> = {};
+    mergeExtensionLayer(extensions, appConfig.Extensions, false);
+    mergeExtensionLayer(extensions, typeConfig?.Extensions, false);
+    for (const s of [...spaces].reverse()) {
+        mergeExtensionLayer(extensions, s.Extensions, true);
     }
 
     return {
@@ -985,4 +1076,91 @@ export function refuseChildType(
 /** Who a type seats, as its configuration says; absent fails closed to 'StaffAndParticipants' (item 142). */
 export function typeSeatsAudience(typeConfig: CollaborationSettings | null | undefined): 'StaffOnly' | 'StaffAndParticipants' {
     return typeConfig?.Seats?.Audience === 'StaffOnly' ? 'StaffOnly' : 'StaffAndParticipants';
+}
+
+function parseConfigObject(configOrRaw: CollaborationSettings | string | null | undefined): CollaborationSettings | null {
+    if (!configOrRaw) return null;
+    if (typeof configOrRaw === 'string') {
+        const trimmed = configOrRaw.trim();
+        if (!trimmed) return null;
+        try {
+            const parsed: ConfigurationJsonInput = JSON.parse(trimmed) as ConfigurationJsonInput;
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+            return parsed as CollaborationSettings;
+        } catch {
+            return null;
+        }
+    }
+    if (typeof configOrRaw === 'object' && !Array.isArray(configOrRaw)) {
+        return configOrRaw;
+    }
+    return null;
+}
+
+/** Reads and normalizes the `EmailDelivery` section from a Space or SpaceType Configuration JSON string or object. */
+export function parseSpaceEmailDelivery(
+    configOrRaw: CollaborationSettings | string | null | undefined
+): SpaceEmailDeliveryConfig | null {
+    const parsed = parseConfigObject(configOrRaw);
+    const ed = parsed?.EmailDelivery;
+    if (!ed || typeof ed !== 'object' || Array.isArray(ed)) return null;
+    const providerName = typeof ed.ProviderName === 'string' ? ed.ProviderName.trim() : '';
+    const fromAddress = typeof ed.FromAddress === 'string' ? ed.FromAddress.trim() : '';
+    if (!providerName && !fromAddress) return null;
+    return {
+        ...(providerName ? { ProviderName: providerName } : {}),
+        ...(fromAddress ? { FromAddress: fromAddress } : {}),
+    };
+}
+
+/**
+ * Merges a space's `EmailDelivery` override into an existing `Space.Configuration` JSON string,
+ * preserving all other keys (e.g. `prioritiesOkrs`, `Chats`, `Labels`). Passing null or empty values removes `EmailDelivery`.
+ */
+export function mergeSpaceEmailDeliveryIntoConfiguration(
+    existingConfigJson: string | null | undefined,
+    next: SpaceEmailDeliveryConfig | null | undefined
+): string | null {
+    const base: RawConfigObject = { ...(parseConfigObject(existingConfigJson) as RawConfigObject | null) };
+    const providerName = typeof next?.ProviderName === 'string' ? next.ProviderName.trim() : '';
+    const fromAddress = typeof next?.FromAddress === 'string' ? next.FromAddress.trim() : '';
+    if (!providerName && !fromAddress) {
+        delete base['EmailDelivery'];
+    } else {
+        const cleaned: SpaceEmailDeliveryConfig = {};
+        if (providerName) cleaned.ProviderName = providerName;
+        if (fromAddress) cleaned.FromAddress = fromAddress;
+        base['EmailDelivery'] = cleaned;
+    }
+    return Object.keys(base).length === 0 ? null : JSON.stringify(base);
+}
+
+/**
+ * Resolves effective invite email delivery (`providerName`, `fromAddress`) independently down the chain:
+ * leaf space -> ancestor spaces -> space type -> host defaults.
+ */
+export function resolveSpaceEmailDelivery(input: {
+    spaceConfigurations?: ReadonlyArray<CollaborationSettings | string | null | undefined>;
+    typeConfiguration?: CollaborationSettings | string | null | undefined;
+    hostProviderName?: string | null;
+    hostFromAddress?: string | null;
+}): { providerName: string | null; fromAddress: string | null } {
+    const levels: Array<SpaceEmailDeliveryConfig | null> = [
+        ...(input.spaceConfigurations ?? []).map((c) => parseSpaceEmailDelivery(c)),
+        parseSpaceEmailDelivery(input.typeConfiguration),
+    ];
+    let providerName: string | null = null;
+    let fromAddress: string | null = null;
+    for (const level of levels) {
+        if (!level) continue;
+        if (!providerName && level.ProviderName) providerName = level.ProviderName;
+        if (!fromAddress && level.FromAddress) fromAddress = level.FromAddress;
+        if (providerName && fromAddress) break;
+    }
+    const hostProvider = typeof input.hostProviderName === 'string' ? input.hostProviderName.trim() || null : null;
+    const hostFrom = typeof input.hostFromAddress === 'string' ? input.hostFromAddress.trim() || null : null;
+    return {
+        providerName: providerName ?? hostProvider,
+        fromAddress: fromAddress ?? hostFrom,
+    };
 }

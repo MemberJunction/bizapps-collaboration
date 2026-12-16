@@ -5,7 +5,9 @@
  */
 
 import {
+    type BaseEntity,
     BaseRemotableOperation,
+    CompositeKey,
     type IMetadataProvider,
     type IRemoteOperationProvider,
     type RemoteOpServerContext,
@@ -15,7 +17,7 @@ import {
     type UserInfo,
     WellKnownUserSource,
 } from '@memberjunction/core';
-import { type MJUserSettingEntity, UserInfoEngine } from '@memberjunction/core-entities';
+import { type MJUserEntity, type MJUserSettingEntity, UserInfoEngine } from '@memberjunction/core-entities';
 import { MJGlobal, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
     COLLABORATION_CONTACT_PRIVACY_SETTING_KEY,
@@ -49,6 +51,8 @@ import { resolveCollaborationSpaceAccess } from './share-check.js';
 
 const SPACES_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
 const SPACE_MEMBERS_ENTITY = 'MJ_BizApps_Collaboration: Space Members';
+const USERS_ENTITY = 'MJ: Users';
+const PEOPLE_ENTITY = 'MJ_BizApps_Common: People';
 
 export const GET_CONTACT_PRIVACY_OPERATION_KEY = 'Collaboration.GetContactPrivacy';
 export const UPDATE_CONTACT_PRIVACY_OPERATION_KEY = 'Collaboration.UpdateContactPrivacy';
@@ -78,6 +82,10 @@ export interface UpdateContactPrivacyInput {
     ContactPrivacyMode?: ContactPrivacyMode;
     ApplyToAllSpaces?: boolean;
     Flush?: boolean;
+    /** Optional updated display name for the caller's own User and linked Person record. */
+    DisplayName?: string | null;
+    /** Optional updated phone number for the caller's own linked Person record. */
+    Phone?: string | null;
 }
 
 export interface UpdateContactPrivacyResult {
@@ -89,8 +97,36 @@ export interface UpdateContactPrivacyResult {
     SyncedSpaceCount?: number;
     SpaceMemberHideEmail: boolean | null;
     SpaceMemberContactPrivacyMode: ContactPrivacyMode | null;
+    UpdatedDisplayName?: string | null;
+    UpdatedPhone?: string | null;
     SavedVia: 'user-info-engine' | 'entity-save';
     ErrorMessage?: string;
+}
+
+interface SimpleOwnPersonRow {
+    ID: string;
+    LinkedUserID: string | null;
+}
+
+interface OwnPersonEntity extends BaseEntity {
+    LinkedUserID: string | null;
+    FirstName: string;
+    LastName: string;
+    Phone: string | null;
+}
+
+function splitDisplayName(raw: string): { displayName: string; firstName: string; lastName: string } | null {
+    const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 100);
+    if (!cleaned) return null;
+    const spaceIdx = cleaned.indexOf(' ');
+    if (spaceIdx === -1) {
+        return { displayName: cleaned, firstName: cleaned.slice(0, 50), lastName: '' };
+    }
+    return {
+        displayName: cleaned,
+        firstName: cleaned.slice(0, spaceIdx).slice(0, 50),
+        lastName: cleaned.slice(spaceIdx + 1).trim().slice(0, 50),
+    };
 }
 
 interface SimpleUserSettingRow {
@@ -128,6 +164,9 @@ function validateAuthenticatedCaller(
     }
     if (user.IsMagicLinkAnonymous === true) {
         return { ok: false, reason: 'Anonymous magic-link sessions cannot read or update contact privacy preferences.' };
+    }
+    if (Boolean(user.MagicLinkScope)) {
+        return { ok: false, reason: 'Magic-link scoped sessions cannot read or update contact privacy preferences.' };
     }
     const cleanId = normalizeNoticeUuid(user.ID);
     if (!cleanId) {
@@ -646,6 +685,89 @@ export async function runUpdateContactPrivacy(
         }
     }
 
+    let updatedDisplayName: string | null = null;
+    let updatedPhone: string | null = null;
+    const parsedDisplayName = typeof input.DisplayName === 'string' ? splitDisplayName(input.DisplayName) : null;
+    const hasPhoneUpdate = input.Phone !== undefined;
+    const cleanedPhone = typeof input.Phone === 'string' ? input.Phone.trim().slice(0, 50) : '';
+
+    if (parsedDisplayName || hasPhoneUpdate) {
+        const profileWriteUser = privilegedUser;
+        await ServerOperationScopeManager.Instance.RunWithAuthority(
+            {
+                operationKey: UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+                source: 'ServerEngine',
+                allowedEntities: [USERS_ENTITY, PEOPLE_ENTITY],
+                userId: auth.userId,
+            },
+            async () => {
+                if (parsedDisplayName) {
+                    const userEntity = await provider.GetEntityObject<MJUserEntity>(USERS_ENTITY, profileWriteUser);
+                    const loadedUser = await userEntity.Load(auth.userId);
+                    if (loadedUser && UUIDsEqual(userEntity.ID, auth.userId)) {
+                        const prevName = userEntity.Name;
+                        userEntity.FirstName = parsedDisplayName.firstName;
+                        userEntity.LastName = parsedDisplayName.lastName;
+                        userEntity.Name = parsedDisplayName.displayName;
+                        let userSaved = await userEntity.Save();
+                        if (!userSaved && prevName && prevName !== parsedDisplayName.displayName) {
+                            // Fall back to keeping the unique User.Name intact while still saving FirstName/LastName
+                            userEntity.Name = prevName;
+                            userSaved = await userEntity.Save();
+                        }
+                        if (!userSaved) {
+                            const msg =
+                                userEntity.LatestResult?.CompleteMessage ||
+                                userEntity.LatestResult?.Message ||
+                                'Failed to update profile name.';
+                            throw new RemoteOperationError('EXECUTION_ERROR', msg);
+                        }
+                        updatedDisplayName = parsedDisplayName.displayName;
+                    }
+                }
+
+                const personRes = await rv.RunView<SimpleOwnPersonRow>(
+                    {
+                        EntityName: PEOPLE_ENTITY,
+                        ExtraFilter: buildUuidEqualsFilter('LinkedUserID', auth.userId, dialect),
+                        Fields: ['ID', 'LinkedUserID'],
+                        ResultType: 'simple',
+                        MaxRows: 1,
+                    },
+                    privilegedUser,
+                );
+                const personRow = personRes.Success ? personRes.Results?.[0] : undefined;
+                if (personRow && personRow.LinkedUserID && UUIDsEqual(personRow.LinkedUserID, auth.userId)) {
+                    const personEntity = await provider.GetEntityObject<OwnPersonEntity>(PEOPLE_ENTITY, profileWriteUser);
+                    if (await personEntity.InnerLoad(CompositeKey.FromID(personRow.ID))) {
+                        const linked = String(personEntity.LinkedUserID ?? '');
+                        if (UUIDsEqual(linked, auth.userId)) {
+                            if (parsedDisplayName) {
+                                personEntity.FirstName = parsedDisplayName.firstName;
+                                personEntity.LastName = parsedDisplayName.lastName;
+                                updatedDisplayName = parsedDisplayName.displayName;
+                            }
+                            if (hasPhoneUpdate) {
+                                personEntity.Phone = cleanedPhone || null;
+                                updatedPhone = cleanedPhone;
+                            }
+                            const personSaved = await personEntity.Save();
+                            if (!personSaved) {
+                                const msg =
+                                    personEntity.LatestResult?.CompleteMessage ||
+                                    personEntity.LatestResult?.Message ||
+                                    'Failed to update person profile.';
+                                throw new RemoteOperationError('EXECUTION_ERROR', msg);
+                            }
+                        }
+                    }
+                } else if (hasPhoneUpdate) {
+                    updatedPhone = cleanedPhone;
+                }
+            },
+        );
+    }
+
     return {
         Success: true,
         UserID: NormalizeUUID(auth.userId),
@@ -655,6 +777,8 @@ export async function runUpdateContactPrivacy(
         SyncedSpaceCount: syncedSpaceCount,
         SpaceMemberHideEmail: spaceMemberHideEmail,
         SpaceMemberContactPrivacyMode: spaceMemberMode,
+        ...(updatedDisplayName !== null ? { UpdatedDisplayName: updatedDisplayName } : {}),
+        ...(updatedPhone !== null ? { UpdatedPhone: updatedPhone } : {}),
         SavedVia: savedVia,
     };
 }
@@ -736,7 +860,7 @@ export class UpdateContactPrivacyOperation extends BaseRemotableOperation<
         return true;
     }
 
-    public override readonly AuthorizedWriteEntities = [SPACE_MEMBERS_ENTITY] as const;
+    public override readonly AuthorizedWriteEntities = [SPACE_MEMBERS_ENTITY, USERS_ENTITY, PEOPLE_ENTITY] as const;
 
     protected override async Authorize(
         _input: UpdateContactPrivacyInput,

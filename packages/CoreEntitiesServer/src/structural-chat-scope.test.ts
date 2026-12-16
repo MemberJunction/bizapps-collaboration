@@ -152,6 +152,8 @@ describe('CS-1 dual-dialect structural chat scope migrations & TypeScript wrappe
         assert.ok(audienceQuery[0]?.fields.SQL.includes('[__mj_BizAppsCollaboration].[vwSpaceMembers]'));
         assert.equal(audienceQuery[0]?.fields.SQL.includes('[__mj].[RecordAccessGrant]'), false);
         assert.ok(audienceQuery[0]?.fields.SQL.includes('AS [Band]'));
+        assert.ok(audienceQuery[0]?.fields.SQL.includes("sc.[Kind] <> N'Direct'"));
+        assert.ok(subtreeQuery[0]?.fields.SQL.includes("sc.[Kind] <> N'Direct'"));
         assert.equal(audienceQuery[0]?.fields.SQL.includes('fnCollaborationAccess'), false);
         assert.equal(audienceQuery[0]?.fields.SQL.includes('fnCollaborationChatScope'), false);
     });

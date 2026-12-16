@@ -16,6 +16,8 @@ import {
     ApplyShareCheckAndPromoteOperation,
     CREATE_SPACE_DOC_OPERATION_KEY,
     CreateSpaceDocOperation,
+    DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY,
+    DiscardSpaceDocDraftOperation,
     invokeCollaborationUpdateSpaceDocOperation,
     LoadCollaborationShareCheckOperations,
     RegisterCollaborationShareCheckEnhancer,
@@ -24,6 +26,7 @@ import {
     RollbackSpaceDocVersionOperation,
     runApplyShareCheckAndPromote,
     runCreateSpaceDoc,
+    runDiscardSpaceDocDraft,
     runRollbackSpaceDocVersion,
     runScanSpaceItemForShareCheck,
     runSetActiveArtifactVersionForAI,
@@ -399,6 +402,9 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         expect(
             MJGlobal.Instance.ClassFactory.CreateInstance(BaseRemotableOperation, UPDATE_SPACE_DOC_OPERATION_KEY),
         ).toBeInstanceOf(UpdateSpaceDocOperation);
+        expect(
+            MJGlobal.Instance.ClassFactory.CreateInstance(BaseRemotableOperation, DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY),
+        ).toBeInstanceOf(DiscardSpaceDocDraftOperation);
     });
 
     it('enforces CanPromoteBand on Scan/Apply+Promote/Unshare, forks redacted ArtifactID so unredacted v1 cannot be reached (B-P0-3), and records audit notices', async () => {
@@ -1177,5 +1183,199 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         expect(scan.recipientSummary.externalCount).toBe(1);
         expect(scan.recipientSummary.totalCount).toBe(2);
         expect(scan.recipientSummary.label).toBe('1 team · 1 outside');
+    });
+
+    it('discards a single-version SpaceDoc draft atomically without orphan artifacts and refuses multi-version docs', async () => {
+        const { tables, provider } = createHarness();
+        const participant = makeUser(PARTICIPANT_ID);
+        const promoter = makeUser(PROMOTER_ID);
+
+        // Shared contributor creates a new draft doc
+        const created = await runCreateSpaceDoc(provider, participant, {
+            SpaceID: SPACE_ID,
+            Title: 'Scratch Draft',
+            Content: '# Scratch Draft\n\n',
+            Band: 'Shared',
+        });
+        expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === created.SpaceItemID)).toBe(true);
+        expect(tables['MJ: Artifacts'].some((r) => r['ID'] === created.ArtifactID)).toBe(true);
+        expect(tables['MJ: Artifact Versions'].some((r) => r['ArtifactID'] === created.ArtifactID)).toBe(true);
+
+        // Discarding removes SpaceItem + Artifact Version + Artifact cleanly (zero orphans)
+        const discarded = await runDiscardSpaceDocDraft(provider, participant, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: created.SpaceItemID,
+        });
+        expect(discarded.Success).toBe(true);
+        expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === created.SpaceItemID)).toBe(false);
+        expect(tables['MJ: Artifacts'].some((r) => r['ID'] === created.ArtifactID)).toBe(false);
+        expect(tables['MJ: Artifact Versions'].some((r) => r['ArtifactID'] === created.ArtifactID)).toBe(false);
+
+        // Create a second doc and save v2 -> multi-version doc MUST be refused
+        const multi = await runCreateSpaceDoc(provider, promoter, {
+            SpaceID: SPACE_ID,
+            Title: 'Established Doc',
+            Content: 'v1',
+            Band: 'Team',
+        });
+        await runUpdateSpaceDoc(provider, promoter, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: multi.SpaceItemID,
+            Content: 'v2',
+        });
+        await expect(
+            runDiscardSpaceDocDraft(provider, promoter, {
+                SpaceID: SPACE_ID,
+                SpaceItemID: multi.SpaceItemID,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+    });
+
+    it('unfiles only the SpaceItem without deleting undelegated or shared Artifacts, and surfaces delete failures instead of swallowing (B-P0-3)', async () => {
+        const { tables, provider } = createHarness();
+        const promoter = makeUser(PROMOTER_ID);
+
+        // 1. Undelegated Artifact authored by promoter: discard removes ONLY SpaceItem, preserves Artifact & Version
+        const undelegatedArtifactId = '55555555-5555-4555-8555-555555555571';
+        const undelegatedVersionId = '66666666-6666-4666-8666-666666666671';
+        const undelegatedItemId = '77777777-7777-4777-8777-777777777771';
+        tables['MJ: Artifacts'].push({
+            ID: undelegatedArtifactId,
+            Name: 'Personal Artifact',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: PROMOTER_ID,
+            DelegateEntityID: null,
+            DelegateRecordID: null,
+        });
+        tables['MJ: Artifact Versions'].push({
+            ID: undelegatedVersionId,
+            ArtifactID: undelegatedArtifactId,
+            VersionNumber: 1,
+            Name: 'Personal Artifact',
+            ContentMode: 'Text',
+            Content: 'Keep me intact',
+            UserID: PROMOTER_ID,
+        });
+        tables['MJ_BizApps_Collaboration: Space Items'].push({
+            ID: undelegatedItemId,
+            SpaceID: SPACE_ID,
+            EntityID: ARTIFACTS_ENTITY_ID,
+            RecordID: `ID|${undelegatedArtifactId}`,
+            Band: 'Team',
+            ArtifactVersionID: undelegatedVersionId,
+        });
+
+        const unfileRes = await runDiscardSpaceDocDraft(provider, promoter, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: undelegatedItemId,
+        });
+        expect(unfileRes.Success).toBe(true);
+        expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === undelegatedItemId)).toBe(false);
+        expect(tables['MJ: Artifacts'].some((r) => r['ID'] === undelegatedArtifactId)).toBe(true);
+        expect(tables['MJ: Artifact Versions'].some((r) => r['ID'] === undelegatedVersionId)).toBe(true);
+
+        // 2. Delegated to item A, ALSO referenced by item B -> discard item A preserves Artifact & Version
+        const sharedArtifactId = '55555555-5555-4555-8555-555555555572';
+        const sharedVersionId = '66666666-6666-4666-8666-666666666672';
+        const itemAId = '77777777-7777-4777-8777-777777777772';
+        const itemBId = '77777777-7777-4777-8777-777777777773';
+        tables['MJ: Artifacts'].push({
+            ID: sharedArtifactId,
+            Name: 'Cross-Space Artifact',
+            TypeID: MARKDOWN_TYPE_ID,
+            UserID: PROMOTER_ID,
+            DelegateEntityID: SPACE_ITEMS_ENTITY_ID,
+            DelegateRecordID: itemAId,
+        });
+        tables['MJ: Artifact Versions'].push({
+            ID: sharedVersionId,
+            ArtifactID: sharedArtifactId,
+            VersionNumber: 1,
+            Name: 'Cross-Space Artifact',
+            ContentMode: 'Text',
+            Content: 'Referenced by item B',
+            UserID: PROMOTER_ID,
+        });
+        tables['MJ_BizApps_Collaboration: Space Items'].push(
+            {
+                ID: itemAId,
+                SpaceID: SPACE_ID,
+                EntityID: ARTIFACTS_ENTITY_ID,
+                RecordID: `ID|${sharedArtifactId}`,
+                Band: 'Team',
+                ArtifactVersionID: sharedVersionId,
+            },
+            {
+                ID: itemBId,
+                SpaceID: SPACE_ID,
+                EntityID: ARTIFACTS_ENTITY_ID,
+                RecordID: `ID|${sharedArtifactId}`,
+                Band: 'Team',
+                ArtifactVersionID: sharedVersionId,
+            },
+        );
+        await runDiscardSpaceDocDraft(provider, promoter, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: itemAId,
+        });
+        expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === itemAId)).toBe(false);
+        expect(tables['MJ: Artifacts'].some((r) => r['ID'] === sharedArtifactId)).toBe(true);
+        expect(tables['MJ: Artifact Versions'].some((r) => r['ID'] === sharedVersionId)).toBe(true);
+
+        // 3. Referenced by MJ: Collection Artifacts -> preserves Artifact & Version
+        const collDraft = await runCreateSpaceDoc(provider, promoter, {
+            SpaceID: SPACE_ID,
+            Title: 'Collected Draft',
+            Content: 'Saved in collection',
+            Band: 'Team',
+        });
+        const collVerId = tables['MJ: Artifact Versions'].find((v) => v['ArtifactID'] === collDraft.ArtifactID)?.ID as string;
+        const origEntityByName = provider.EntityByName.bind(provider);
+        provider.EntityByName = (name: string) => {
+            if (name === 'MJ: Collection Artifacts') {
+                return { ID: '33333333-3333-4333-8333-333333333311', Name: name } as EntityInfo;
+            }
+            return origEntityByName(name);
+        };
+        tables['MJ: Collection Artifacts'] = [
+            { ID: '88888888-8888-4888-8888-888888888871', ArtifactVersionID: collVerId },
+        ];
+        await runDiscardSpaceDocDraft(provider, promoter, {
+            SpaceID: SPACE_ID,
+            SpaceItemID: collDraft.SpaceItemID,
+        });
+        expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === collDraft.SpaceItemID)).toBe(false);
+        expect(tables['MJ: Artifacts'].some((r) => r['ID'] === collDraft.ArtifactID)).toBe(true);
+
+        // 4. Delete failure on ArtifactVersion surfaces EXECUTION_ERROR instead of silently swallowing
+        tables['MJ: Collection Artifacts'] = [];
+        const errDraft = await runCreateSpaceDoc(provider, promoter, {
+            SpaceID: SPACE_ID,
+            Title: 'Failing Delete Draft',
+            Content: 'Draft',
+            Band: 'Team',
+        });
+        const origGetEntity = provider.GetEntityObject.bind(provider);
+        provider.GetEntityObject = (async <T>(entityName: string, contextUser?: UserInfo): Promise<T> => {
+            const obj = await origGetEntity(entityName, contextUser);
+            if (entityName === 'MJ: Artifact Versions') {
+                const verMock = obj as GenericMockEntity;
+                verMock.Delete = async () => {
+                    verMock.LatestResult = {
+                        CompleteMessage: 'Simulated FK lock on ArtifactVersion',
+                    };
+                    return false;
+                };
+            }
+            return obj as T;
+        }) as IMetadataProvider['GetEntityObject'];
+
+        await expect(
+            runDiscardSpaceDocDraft(provider, promoter, {
+                SpaceID: SPACE_ID,
+                SpaceItemID: errDraft.SpaceItemID,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'EXECUTION_ERROR' });
+        expect(tables['MJ_BizApps_Collaboration: Space Items'].some((r) => r['ID'] === errDraft.SpaceItemID)).toBe(true);
     });
 });

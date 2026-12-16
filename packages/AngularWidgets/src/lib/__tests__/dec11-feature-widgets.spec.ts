@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installBrowserStandIns } from './browser-stand-ins.ts';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { UserInfo } from '@memberjunction/core';
@@ -34,9 +35,7 @@ import {
   type ChatThreadMessageLike,
   type SpaceChatBranchRequest,
 } from '../space-chat.component.ts';
-import { CollabSpacePeopleComponent } from '../space-people.component.ts';
 import { SpaceMeetingsTabComponent } from '../space-meetings-tab.component.ts';
-import type { SpaceMemberModel } from '../types.ts';
 import {
   CollabSpacePrioritiesOkrsComponent,
   computePriorityRollupPercent,
@@ -69,11 +68,9 @@ import {
 } from '../chat-branch-dialog.component.ts';
 import {
   CollabChatFilesScopePanelComponent,
-  CollabChatReadonlyBarComponent,
   type CollabScopedFileItem,
 } from '../chat-files-scope-panel.component.ts';
 import {
-  CollabMeetingRailComponent,
   CollabSpaceMeetingDrawerComponent,
   type CollabMeetingAgendaToggleEvent,
   type CollabMeetingDrawerItem,
@@ -82,6 +79,7 @@ import {
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  installBrowserStandIns();
 });
 
 afterEach(() => {
@@ -571,8 +569,10 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     await fixture.whenStable();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[data-testid="ap-home-space-picker"]')?.textContent).toContain(
-      'Which space should the Assistant look in? Answers stay grounded in one space at a time so two clients never mix.',
+    const picker = host.querySelector('[data-testid="ap-home-space-picker"]');
+    expect(picker?.querySelector('.fw7')?.textContent?.trim()).toBe('Which space should the Assistant look in?');
+    expect(picker?.querySelector('p')?.textContent?.trim()).toBe(
+      'Answers stay grounded in one space at a time so two clients never mix.',
     );
 
     const selectedSpaces: CollabAssistantSpaceOption[] = [];
@@ -587,11 +587,12 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     expect(host.querySelector('[data-testid="ap-change-space-btn"]')).not.toBeNull();
   });
 
-  it('renders excluded sub-space notice, Client-safe Shared Teal banner, strips Team receipts in Client-safe mode, and emits plan/source/send events', async () => {
+  it('renders the excluded sub-space notice, strips Team receipts in Client-safe mode, and emits plan/source/send events', async () => {
     const fixture = TestBed.createComponent(CollabSpaceAssistantPanelComponent);
     fixture.componentRef.setInput('SpaceName', 'Acme Audit 2026');
     fixture.componentRef.setInput('SelectedSpaceId', 'sp-acme');
     fixture.componentRef.setInput('SubSpaceCount', 2);
+    fixture.componentRef.setInput('ScopeMode', 'sub-spaces');
     fixture.componentRef.setInput('ExcludedSubSpaceNames', ['Executive Comp']);
     fixture.componentRef.setInput('ClientLabel', 'Acme Corp');
     fixture.componentRef.setInput('IsStaff', true);
@@ -601,6 +602,7 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     await fixture.whenStable();
 
     const host = fixture.nativeElement as HTMLElement;
+    const summary = (): string => host.querySelector('[data-testid="ap-receipts-summary-m-1"] > span')?.textContent?.trim() ?? '';
     expect(host.querySelector('[data-testid="ap-only-you-badge"]')?.textContent).toContain('Only you');
     expect(host.querySelector('[data-testid="ap-excluded-subspaces-notice"]')?.textContent).toContain(
       'Executive Comp is excluded by its space settings.',
@@ -608,9 +610,7 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     expect(formatExcludedSubSpacesNotice(['HR', 'Legal'])).toBe('HR, Legal are excluded by their space settings.');
 
     // Initially Team + Shared: 2 sources (1 Shared, 1 Team)
-    expect(host.querySelector('[data-testid="ap-receipts-summary-m-1"]')?.textContent).toContain(
-      'Used 2 sources (1 Shared, 1 Team) · Inspect',
-    );
+    expect(summary()).toBe('Used 1 Shared, 1 Team sources');
     expect(host.textContent).toContain('Internal Pricing Notes.docx');
 
     // Plan first approval buttons
@@ -633,13 +633,9 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     fixture.detectChanges();
 
     expect(host.querySelector('[data-testid="ap-client-safe-chip"]')?.textContent).toContain('Client-safe');
-    expect(host.querySelector('[data-testid="ap-client-safe-banner"]')?.textContent).toContain(
-      'Client-safe mode is on. Team files are excluded so answers match what Acme Corp can see.',
-    );
+    expect(host.querySelector('.ai-sum-v')?.textContent).toContain('Acme Corp only');
     // Team receipt is strictly stripped in Client-safe mode
-    expect(host.querySelector('[data-testid="ap-receipts-summary-m-1"]')?.textContent).toContain(
-      'Used 1 source (1 Shared, 0 Team) · Inspect',
-    );
+    expect(summary()).toBe('Used 1 Shared source');
     expect(host.textContent).not.toContain('Internal Pricing Notes.docx');
 
     // Click remaining Shared source
@@ -647,13 +643,11 @@ describe('CollabSpaceAssistantPanelComponent', () => {
     expect(clickedSources).toHaveLength(1);
     expect(clickedSources[0].Id).toBe('src-shared-1');
 
-    // Enter-to-send composer
-    fixture.componentInstance.draftText = 'Summarize open findings';
-    fixture.detectChanges();
-    const textarea = host.querySelector<HTMLTextAreaElement>('[data-testid="ap-composer-input"]')!;
-    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
-    expect(sentEvents).toHaveLength(0);
-    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: false, bubbles: true }));
+    // Send carries Client-safe mode
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ap-composer-input"]')!;
+    input.value = 'Summarize open findings';
+    input.dispatchEvent(new Event('input'));
+    host.querySelector<HTMLButtonElement>('[data-testid="ap-send-btn"]')!.click();
     expect(sentEvents).toHaveLength(1);
     expect(sentEvents[0].Text).toBe('Summarize open findings');
     expect(sentEvents[0].ClientSafeMode).toBe(true);
@@ -693,8 +687,8 @@ describe('CollabSpaceAssistantPanelComponent', () => {
       await fixture.whenStable();
 
       const host = fixture.nativeElement as HTMLElement;
-      const summary = host.querySelector('[data-testid="ap-receipts-summary-m-1"]')?.textContent?.trim() ?? '';
-      expect(summary).toBe('Used 1 source · Inspect');
+      const summary = host.querySelector('[data-testid="ap-receipts-summary-m-1"] > span')?.textContent?.trim() ?? '';
+      expect(summary).toBe('Used 1 source');
       expect(summary).not.toContain('Team');
     }
   });
@@ -718,11 +712,16 @@ describe('CollabChatBranchDialogComponent', () => {
     await fixture.whenStable();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[data-testid="bd-quote-from"]')?.textContent).toContain('From Internal Audit Prep');
-    expect(host.querySelector('[data-testid="bd-team-lock-notice"]')?.textContent).toContain(
-      'Team-only messages cannot be branched into a Shared conversation.',
+    expect(host.querySelector('[data-testid="bd-quote-card"]')?.textContent).toContain('in Internal Audit Prep');
+    expect(host.querySelector('[data-testid="bd-team-locked"]')?.textContent).toContain(
+      'Team only (cannot widen a Team message to clients)',
     );
     expect(host.querySelector('[data-testid="bd-option-shared"]')).toBeNull();
+    expect(host.querySelectorAll('input[name="fk-b"]').length).toBe(1);
+
+    const message = host.querySelector<HTMLTextAreaElement>('[data-testid="bd-message-input"]')!;
+    message.value = 'Following up on margins.';
+    message.dispatchEvent(new Event('input'));
 
     const submitted: CollabChatBranchSubmitEvent[] = [];
     fixture.componentInstance.BranchSubmitted.subscribe((e) => submitted.push(e));
@@ -733,37 +732,9 @@ describe('CollabChatBranchDialogComponent', () => {
     expect(submitted).toHaveLength(1);
     expect(submitted[0].TargetBand).toBe('Team');
   });
-
-  it('allows staff to keep Shared or narrow Shared -> Team when branching a Shared message', async () => {
-    const fixture = TestBed.createComponent(CollabChatBranchDialogComponent);
-    fixture.componentRef.setInput('Visible', true);
-    fixture.componentRef.setInput('SourceMessageId', 'msg-shared-1');
-    fixture.componentRef.setInput('SourceThreadTitle', 'General');
-    fixture.componentRef.setInput('SourceMessageText', 'Can we schedule the Q4 walkthrough?');
-    fixture.componentRef.setInput('SourceBand', 'Shared');
-    fixture.componentRef.setInput('IsStaff', true);
-    fixture.componentRef.setInput('CanSeeTeamSide', true);
-    fixture.componentRef.setInput('InitialTitle', 'Walkthrough prep');
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[data-testid="bd-option-shared"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="bd-option-team"]')).not.toBeNull();
-
-    const submitted: CollabChatBranchSubmitEvent[] = [];
-    fixture.componentInstance.BranchSubmitted.subscribe((e) => submitted.push(e));
-
-    host.querySelector<HTMLButtonElement>('[data-testid="bd-option-team"]')?.click();
-    fixture.detectChanges();
-    host.querySelector<HTMLButtonElement>('[data-testid="bd-submit-btn"]')?.click();
-
-    expect(submitted).toHaveLength(1);
-    expect(submitted[0].TargetBand).toBe('Team');
-  });
 });
 
-describe('CollabChatFilesScopePanelComponent & CollabChatReadonlyBarComponent', () => {
+describe('CollabChatFilesScopePanelComponent', () => {
   const sampleFiles: CollabScopedFileItem[] = [
     { Id: 'f-1', Name: 'Engagement Letter.pdf', Kind: 'pdf', Band: 'Shared', UpdatedLabel: 'Today' },
     { Id: 'f-2', Name: 'Internal Workpaper.xlsx', Kind: 'xls', Band: 'Team', UpdatedLabel: 'Yesterday' },
@@ -779,7 +750,9 @@ describe('CollabChatFilesScopePanelComponent & CollabChatReadonlyBarComponent', 
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="fsp-title"]')?.textContent).toContain('Files in scope (1)');
-    expect(host.querySelector('[data-testid="fsp-scope-label"]')?.textContent).toContain('Shared files only');
+    expect(host.querySelector('[data-testid="fsp-scope-label"]')?.textContent).toContain(
+      'Shared files the assistant can cite here. Team files are never accessible.',
+    );
     expect(host.textContent).toContain('Engagement Letter.pdf');
     expect(host.textContent).not.toContain('Internal Workpaper.xlsx');
   });
@@ -795,7 +768,9 @@ describe('CollabChatFilesScopePanelComponent & CollabChatReadonlyBarComponent', 
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="fsp-title"]')?.textContent).toContain('Files in scope (2)');
-    expect(host.querySelector('[data-testid="fsp-scope-label"]')?.textContent).toContain('Team + Shared files');
+    expect(host.querySelector('[data-testid="fsp-scope-label"]')?.textContent).toContain(
+      'Team and Shared files the assistant can cite in this Team room.',
+    );
 
     const picked: CollabScopedFileItem[] = [];
     fixture.componentInstance.FileSelected.subscribe((f) => picked.push(f));
@@ -807,34 +782,14 @@ describe('CollabChatFilesScopePanelComponent & CollabChatReadonlyBarComponent', 
     fixture.componentRef.setInput('IsClientPreview', true);
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="fsp-title"]')?.textContent).toContain('Files in scope (1)');
-    expect(host.querySelector('[data-testid="fsp-scope-label"]')?.textContent).toContain('Shared files only');
+    expect(host.querySelector('[data-testid="fsp-scope-label"]')?.textContent).toContain(
+      'Shared files the assistant can cite here. Team files are never accessible.',
+    );
     expect(host.textContent).not.toContain('Internal Workpaper.xlsx');
-  });
-
-  it('renders CollabChatReadonlyBarComponent for preview, paused, closed, and viewer states', async () => {
-    const states: Array<'preview' | 'paused' | 'closed' | 'viewer'> = ['preview', 'paused', 'closed', 'viewer'];
-    for (const state of states) {
-      TestBed.resetTestingModule();
-      const fixture = TestBed.createComponent(CollabChatReadonlyBarComponent);
-      fixture.componentRef.setInput('State', state);
-      fixture.componentRef.setInput('SpaceName', 'Acme Audit');
-      fixture.componentRef.setInput('ActionLabel', state === 'preview' ? 'Exit preview' : '');
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const bar = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="chat-readonly-bar"]');
-      expect(bar?.getAttribute('data-state')).toBe(state);
-      if (state === 'preview') {
-        const clicked = vi.fn();
-        fixture.componentInstance.ActionClicked.subscribe(clicked);
-        (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-testid="ro-action-btn"]')?.click();
-        expect(clicked).toHaveBeenCalledOnce();
-      }
-    }
   });
 });
 
-describe('CollabMeetingRailComponent & CollabSpaceMeetingDrawerComponent', () => {
+describe('CollabSpaceMeetingDrawerComponent', () => {
   const sampleMeeting: CollabMeetingDrawerItem = {
     Id: 'mtg-1',
     Title: 'Q4 Controls Kickoff',
@@ -868,40 +823,6 @@ describe('CollabMeetingRailComponent & CollabSpaceMeetingDrawerComponent', () =>
     Agenda: [],
   };
 
-  it('renders live rail counts, integration status button, and client Ask in General bar', async () => {
-    const fixture = TestBed.createComponent(CollabMeetingRailComponent);
-    fixture.componentRef.setInput('Meetings', [sampleMeeting, teamMeeting]);
-    fixture.componentRef.setInput('IsCalendarSynced', false);
-    fixture.componentRef.setInput('IsStaff', false);
-    fixture.componentRef.setInput('CanSeeTeamSide', false);
-    fixture.componentRef.setInput('CanWrite', true);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const host = fixture.nativeElement as HTMLElement;
-    // Client sees only 1 Shared meeting (Team meeting stripped from counts)
-    expect(host.querySelector('[data-testid="mr-count-all"]')?.textContent?.trim()).toBe('1');
-    expect(host.querySelector('[data-testid="mr-count-starred"]')?.textContent?.trim()).toBe('1');
-    expect(host.querySelector('[data-testid="mr-count-upcoming"]')?.textContent?.trim()).toBe('1');
-    expect(host.querySelector('[data-testid="mr-count-past"]')?.textContent?.trim()).toBe('0');
-
-    const openIntegrations = vi.fn();
-    const askGeneral = vi.fn();
-    fixture.componentInstance.OpenIntegrations.subscribe(openIntegrations);
-    fixture.componentInstance.AskInGeneralRequested.subscribe(askGeneral);
-
-    const intBtn = host.querySelector<HTMLButtonElement>('[data-testid="mr-integrations-btn"]')!;
-    expect(intBtn.textContent).toContain('Connect Outlook / Teams');
-    intBtn.click();
-    expect(openIntegrations).toHaveBeenCalledOnce();
-
-    // Client notice bar visible and emits AskInGeneralRequested
-    const askBtn = host.querySelector<HTMLButtonElement>('[data-testid="mr-ask-in-general-btn"]')!;
-    expect(askBtn.textContent).toContain('Ask in General');
-    askBtn.click();
-    expect(askGeneral).toHaveBeenCalledOnce();
-  });
-
   it('toggles agenda items, shows Team docs to staff, and hides Team docs from clients and Client Preview', async () => {
     const fixture = TestBed.createComponent(CollabSpaceMeetingDrawerComponent);
     fixture.componentRef.setInput('Open', true);
@@ -914,8 +835,8 @@ describe('CollabMeetingRailComponent & CollabSpaceMeetingDrawerComponent', () =>
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="md-timeframe-badge"]')?.textContent?.trim()).toBe('Coming up');
-    expect(host.querySelector('[data-testid="md-location-chip"]')?.textContent).toContain('Microsoft Teams');
-    expect(host.querySelector('[data-testid="md-agenda-heading"]')?.textContent?.trim()).toBe('Agenda (2)');
+    expect(host.querySelector('[data-testid="md-where"]')?.textContent).toContain('Microsoft Teams');
+    expect(host.querySelector('[data-testid="md-agenda-heading"]')?.textContent?.trim()).toBe('Agenda (1 of 2 covered)');
     expect(host.textContent).toContain('Kickoff Deck.pptx');
     expect(host.textContent).toContain('Internal Risk Brief.pdf');
 
@@ -987,62 +908,6 @@ class TestChatAreaStub {
   public ComposerDraftConsumed = new EventEmitter<void>();
   public PendingMessageConsumed = new EventEmitter<void>();
 }
-
-describe('CollabSpacePeopleComponent contact privacy', () => {
-  it('hides opted-out email/phone and renders disabled contact buttons with tooltips while showing permitted contacts', async () => {
-    const members: SpaceMemberModel[] = [
-      {
-        id: 'm-hidden',
-        name: 'Pat Hidden',
-        email: 'secret-pat@example.test',
-        phone: '+1-555-0100',
-        hideContactEmail: true,
-        hideContactPhone: true,
-        contactPrivacyTooltip: 'Hidden on client magic-link view',
-        initials: 'PH',
-        roleName: 'Member',
-        roleCode: 'member',
-        band: 'Shared',
-        status: 'Active',
-      },
-      {
-        id: 'm-visible',
-        name: 'Chris Open',
-        email: 'chris@example.test',
-        phone: '+1-555-0200',
-        hideContactEmail: false,
-        hideContactPhone: false,
-        initials: 'CO',
-        roleName: 'Member',
-        roleCode: 'member',
-        band: 'Shared',
-        status: 'Active',
-      },
-    ];
-
-    const fixture = TestBed.createComponent(CollabSpacePeopleComponent);
-    fixture.componentRef.setInput('Members', members);
-    fixture.componentRef.setInput('CanSeeTeamSide', true);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).not.toContain('secret-pat@example.test');
-    expect(host.textContent).not.toContain('+1-555-0100');
-    expect(host.textContent).toContain('chris@example.test');
-    expect(host.textContent).toContain('+1-555-0200');
-
-    const hiddenEmailBtn = host.querySelector<HTMLButtonElement>('[data-testid="member-email-hidden-m-hidden"]')!;
-    expect(hiddenEmailBtn.disabled).toBe(true);
-    expect(hiddenEmailBtn.getAttribute('aria-disabled')).toBe('true');
-    expect(hiddenEmailBtn.getAttribute('title')).toBe('Hidden on client magic-link view');
-
-    const hiddenPhoneBtn = host.querySelector<HTMLButtonElement>('[data-testid="member-phone-hidden-m-hidden"]')!;
-    expect(hiddenPhoneBtn.disabled).toBe(true);
-    expect(hiddenPhoneBtn.getAttribute('aria-disabled')).toBe('true');
-    expect(hiddenPhoneBtn.getAttribute('title')).toBe('Hidden on client magic-link view');
-  });
-});
 
 describe('CollabSpaceChatComponent BranchFromMessage', () => {
   it('renders a per-message Branch button when editable, emits BranchFromMessage, and hides it when IsReadOnly', async () => {
@@ -1167,7 +1032,7 @@ describe('SpaceMeetingsTabComponent external rail and drawer integration', () =>
 
     // Clicking meeting opens external drawer without rendering internal drawer
     const host = fixture.nativeElement as HTMLElement;
-    const row = host.querySelector<HTMLElement>('bizapps-meeting-list .row')!;
+    const row = host.querySelector<HTMLElement>('[data-testid="meeting-card-open-mtg-upcoming"]')!;
     row.click();
     fixture.detectChanges();
     expect(drawerRequests).toHaveLength(1);
@@ -1200,5 +1065,57 @@ describe('SpaceMeetingsTabComponent external rail and drawer integration', () =>
 
     expect(drawerRequests).toHaveLength(1);
     expect(refreshSpy).toHaveBeenCalledWith(meetingNoAgenda, true);
+  });
+
+  it('renders Coming up and Past 2-column card sections, guards Team only badge, and toggles stars', async () => {
+    const fixture = TestBed.createComponent(SpaceMeetingsTabComponent);
+    const starred: Array<{ meetingId: string; starred: boolean }> = [];
+    fixture.componentInstance.StarToggled.subscribe((ev) => starred.push({ meetingId: ev.meeting.ID, starred: ev.starred }));
+
+    fixture.componentRef.setInput('SpaceId', 'sp-cards');
+    fixture.componentRef.setInput('CanSeeTeamSide', true);
+    fixture.componentRef.setInput('Meetings', [
+      {
+        ID: 'm-up-team',
+        Name: 'Internal Risk Prep',
+        StartsAt: '2099-02-01T14:00:00.000Z',
+        EndsAt: '2099-02-01T15:00:00.000Z',
+        Status: 'Scheduled',
+        LocationType: 'Virtual',
+        Visibility: 'Private',
+        OrganizerName: 'Ada',
+        HasRecording: false,
+        IsStarred: false,
+      },
+      {
+        ID: 'm-past-shared',
+        Name: 'Client Kickoff',
+        StartsAt: '2021-02-01T14:00:00.000Z',
+        EndsAt: '2021-02-01T15:00:00.000Z',
+        Status: 'Completed',
+        LocationType: 'Virtual',
+        Visibility: 'Standard',
+        OrganizerName: 'Sam',
+        HasRecording: false,
+        IsStarred: false,
+      },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="meetings-upcoming-section"]')?.textContent).toContain('Coming up (1)');
+    expect(host.querySelector('[data-testid="meetings-past-section"]')?.textContent).toContain('Past (1)');
+    expect(host.textContent).toContain('Team only');
+
+    const starBtn = host.querySelector<HTMLButtonElement>('[data-testid="meeting-star-m-past-shared"]')!;
+    starBtn.click();
+    fixture.detectChanges();
+    expect(starred).toEqual([{ meetingId: 'm-past-shared', starred: true }]);
+
+    fixture.componentRef.setInput('CanSeeTeamSide', false);
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain('Internal Risk Prep');
+    expect(host.textContent).not.toContain('Team only');
   });
 });

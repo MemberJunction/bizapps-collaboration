@@ -35,16 +35,16 @@ import { COLLAB_TOKENS_CSS } from './tokens';
   `,
   styles: [COLLAB_TOKENS_CSS, `
     :host { display: block; }
-    .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--mj-border-default, #e5e7eb); border-radius: 10px; background: var(--mj-bg-surface-card, #fff); }
-    .strip-title { font-size: 12px; font-weight: 700; color: var(--mj-text-muted, #6b7280); margin-right: 4px; }
-    .pin { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; border: 1px solid var(--mj-border-default, #e5e7eb); background: var(--mj-bg-surface-sunken, #f9fafb); padding: 4px 6px 4px 10px; max-width: 320px; }
+    .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--mj-border-default); border-radius: 10px; background: var(--mj-bg-surface-card); }
+    .strip-title { font-size: 12px; font-weight: 700; color: var(--mj-text-muted); margin-right: 4px; }
+    .pin { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; border: 1px solid var(--mj-border-default); background: var(--mj-bg-surface-sunken); padding: 4px 6px 4px 10px; max-width: 320px; }
     .pin-main { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
     .pin-text { display: flex; flex-direction: column; min-width: 0; }
-    .pin-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mj-text-primary, #111827); }
-    .pin-sub { font-size: 11px; color: var(--mj-text-muted, #6b7280); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .unpin { border: 0; background: transparent; color: var(--mj-text-muted, #6b7280); cursor: pointer; padding: 2px 4px; border-radius: 999px; }
-    .unpin:hover { color: var(--mj-status-error-text, #b91c1c); }
-    .empty { font-size: 12px; color: var(--mj-text-muted, #6b7280); padding: 6px 0; }
+    .pin-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mj-text-primary); }
+    .pin-sub { font-size: 11px; color: var(--mj-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .unpin { border: 0; background: transparent; color: var(--mj-text-muted); cursor: pointer; padding: 2px 4px; border-radius: 999px; }
+    .unpin:hover { color: var(--mj-status-error-text); }
+    .empty { font-size: 12px; color: var(--mj-text-muted); padding: 6px 0; }
     @media (max-width: 640px) {
       .pin { max-width: 100%; }
     }

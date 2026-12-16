@@ -55,6 +55,7 @@ import {
     chunkDistinctIds,
     detectAuditSqlDialect,
     extractRecordUuid,
+    quoteAuditIdentifier,
     readEverySimpleRow,
     type SqlDialect,
 } from './security-audit-types.js';
@@ -68,6 +69,9 @@ const SPACE_TYPE_STATUS_ENTITY = 'MJ_BizApps_Collaboration: Space Type Status';
 const ARTIFACTS_ENTITY = 'MJ: Artifacts';
 const ARTIFACT_VERSIONS_ENTITY = 'MJ: Artifact Versions';
 const ARTIFACT_TYPES_ENTITY = 'MJ: Artifact Types';
+const COLLECTION_ARTIFACTS_ENTITY = 'MJ: Collection Artifacts';
+const CONVERSATION_DETAIL_ARTIFACTS_ENTITY = 'MJ: Conversation Detail Artifacts';
+const RECORD_ARTIFACTS_ENTITY = 'MJ: Record Artifacts';
 
 /** Bounded ancestor traversal cap preventing cycles in malformed space hierarchies. */
 const MAX_SPACE_ANCESTOR_DEPTH = 32;
@@ -79,6 +83,7 @@ export const SET_ACTIVE_AI_VERSION_OPERATION_KEY = 'Collaboration.SetActiveArtif
 export const ROLLBACK_SPACE_DOC_VERSION_OPERATION_KEY = 'Collaboration.RollbackSpaceDocVersion';
 export const CREATE_SPACE_DOC_OPERATION_KEY = 'Collaboration.CreateSpaceDoc';
 export const UPDATE_SPACE_DOC_OPERATION_KEY = 'Collaboration.UpdateSpaceDoc';
+export const DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY = 'Collaboration.DiscardSpaceDocDraft';
 
 export interface ShareCheckAiEnhancerRequest {
     SpaceID: string;
@@ -236,6 +241,17 @@ export interface UpdateSpaceDocResult {
     ArtifactVersionID: string;
     VersionNumber: number;
     Title: string;
+}
+
+export interface DiscardSpaceDocDraftInput {
+    SpaceID: string;
+    SpaceItemID: string;
+}
+
+export interface DiscardSpaceDocDraftResult {
+    Success: boolean;
+    SpaceItemID: string;
+    ArtifactID: string;
 }
 
 interface SimpleSpaceRow {
@@ -824,8 +840,14 @@ async function tryCreateTransactionGroup(provider: IMetadataProvider): Promise<T
     return provider.CreateTransactionGroup();
 }
 
-async function safeDeleteEntity(entity: { Delete: () => Promise<boolean> }, label: string): Promise<void> {
+async function safeDeleteEntity(
+    entity: { Delete: () => Promise<boolean>; TransactionGroup?: object | null },
+    label: string,
+): Promise<void> {
     try {
+        if ('TransactionGroup' in entity) {
+            entity.TransactionGroup = null;
+        }
         await entity.Delete();
     } catch (err) {
         LogError(`Compensating cleanup failed for ${label}: ${err instanceof Error ? err.message : String(err)}`);
@@ -1602,7 +1624,11 @@ export async function runSetActiveArtifactVersionForAI(
     const rv = RunView.FromMetadataProvider(provider);
 
     const item = await loadSpaceItemRow(rv, spaceItemId, privilegedUser, dialect);
-    assertItemIsArtifact(provider, item);
+    const filesEntity = provider.EntityByName('MJ: Files');
+    const isFileBackedItem = Boolean(filesEntity && UUIDsEqual(item.EntityID, filesEntity.ID) && item.ArtifactVersionID);
+    if (!isFileBackedItem) {
+        assertItemIsArtifact(provider, item);
+    }
     const perms = await resolveSpaceDocPermissions(provider, privilegedUser, actingUser, item.SpaceID, dialect);
     if (!perms.hasReach || !perms.canContribute) {
         throw new RemoteOperationError('FORBIDDEN', 'Caller does not have write access in this space.');
@@ -1614,16 +1640,31 @@ export async function runSetActiveArtifactVersionForAI(
         throw new RemoteOperationError('FORBIDDEN', 'Space is currently read-only.');
     }
 
-    const itemArtifactId = extractRecordUuid(item.RecordID);
+    let itemArtifactId: string | null = null;
+    if (isFileBackedItem && item.ArtifactVersionID) {
+        const currentVerRes = await rv.RunView<{ ID: string; ArtifactID: string }>(
+            {
+                EntityName: ARTIFACT_VERSIONS_ENTITY,
+                ExtraFilter: buildUuidEqualsFilter('ID', item.ArtifactVersionID, dialect),
+                Fields: ['ID', 'ArtifactID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            },
+            privilegedUser,
+        );
+        itemArtifactId = currentVerRes.Success ? (currentVerRes.Results?.[0]?.ArtifactID ?? null) : null;
+    } else {
+        itemArtifactId = extractRecordUuid(item.RecordID);
+    }
     if (!itemArtifactId) {
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceItem does not reference a valid Artifact ID.');
     }
 
-    const versionRes = await rv.RunView<SimpleArtifactVersionRow>(
+    const versionRes = await rv.RunView<SimpleArtifactVersionRow & { FileID?: string | null }>(
         {
             EntityName: ARTIFACT_VERSIONS_ENTITY,
             ExtraFilter: buildUuidEqualsFilter('ID', versionId, dialect),
-            Fields: ['ID', 'ArtifactID', 'VersionNumber', 'Name', 'ContentMode', 'Content', 'UserID', '__mj_CreatedAt'],
+            Fields: ['ID', 'ArtifactID', 'VersionNumber', 'Name', 'ContentMode', 'Content', 'FileID', 'UserID', '__mj_CreatedAt'],
             ResultType: 'simple',
             MaxRows: 1,
         },
@@ -1672,6 +1713,9 @@ export async function runSetActiveArtifactVersionForAI(
                 throw new RemoteOperationError('NOT_FOUND', `SpaceItem ${item.ID} could not be loaded.`);
             }
             itemEntity.ArtifactVersionID = versionRow.ID;
+            if (isFileBackedItem && versionRow.FileID) {
+                itemEntity.RecordID = `ID|${versionRow.FileID}`;
+            }
             const saved = await itemEntity.Save();
             if (!saved) {
                 const detail = itemEntity.LatestResult?.CompleteMessage || itemEntity.LatestResult?.Message || 'Save failed';
@@ -2301,6 +2345,316 @@ export async function invokeCollaborationUpdateSpaceDocOperation(
     );
 }
 
+/**
+ * Discards an unsaved single-version MJ Doc draft filed in a Space, removing its `SpaceItem`,
+ * `MJ: Artifact Versions` v1 row, and `MJ: Artifacts` row atomically without leaving orphaned
+ * artifacts. Refuses multi-version documents and documents authored by another user unless
+ * the caller holds promote/admin authority in the space.
+ */
+export async function runDiscardSpaceDocDraft(
+    provider: IMetadataProvider,
+    actingUser: UserInfo,
+    input: DiscardSpaceDocDraftInput,
+): Promise<DiscardSpaceDocDraftResult> {
+    const auth = validateAuthenticatedCaller(actingUser);
+    if (!auth.ok) {
+        throw new RemoteOperationError('FORBIDDEN', auth.reason);
+    }
+
+    const spaceId = normalizeNoticeUuid(input?.SpaceID);
+    const spaceItemId = normalizeNoticeUuid(input?.SpaceItemID);
+    if (!spaceId || !spaceItemId) {
+        throw new RemoteOperationError('VALIDATION_ERROR', 'Valid SpaceID and SpaceItemID are required.');
+    }
+
+    const dialect = detectAuditSqlDialect(provider);
+    const privilegedUser = await resolvePrivilegedContextUser(provider, actingUser);
+    const rv = RunView.FromMetadataProvider(provider);
+
+    const item = await loadSpaceItemRow(rv, spaceItemId, privilegedUser, dialect);
+    if (!UUIDsEqual(item.SpaceID, spaceId)) {
+        throw new RemoteOperationError('NOT_FOUND', 'SpaceItem does not belong to the requested space.');
+    }
+    assertItemIsArtifact(provider, item);
+
+    const perms = await resolveSpaceDocPermissions(provider, privilegedUser, actingUser, spaceId, dialect);
+    if (!perms.hasReach || !perms.canContribute) {
+        throw new RemoteOperationError('FORBIDDEN', 'Caller does not have write access in this space.');
+    }
+    if (perms.isReadOnlyStatus && !perms.isAdmin) {
+        throw new RemoteOperationError('FORBIDDEN', 'Space is currently read-only.');
+    }
+    if (item.Band === 'Team' && !perms.canSeeTeamBand) {
+        throw new RemoteOperationError('FORBIDDEN', 'Shared-band callers cannot discard Team-band drafts.');
+    }
+
+    const artifactId = extractRecordUuid(item.RecordID);
+    if (!artifactId) {
+        throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceItem does not reference a valid Artifact ID.');
+    }
+
+    const artifactRow = await assertCallerHasFiledArtifactAccess(
+        provider,
+        rv,
+        actingUser,
+        privilegedUser,
+        item,
+        artifactId,
+        dialect,
+        'Edit',
+    );
+
+    const isCreator = Boolean(artifactRow.UserID && UUIDsEqual(artifactRow.UserID, auth.userId));
+    if (!isCreator && !perms.canPromoteBand && !perms.isAdmin) {
+        throw new RemoteOperationError('FORBIDDEN', 'Only the draft creator or a space manager can discard this draft.');
+    }
+
+    // Strict draft-only guard: refuse discarding established multi-version documents.
+    const versionsRes = await rv.RunView<{ ID: string; VersionNumber: number }>(
+        {
+            EntityName: ARTIFACT_VERSIONS_ENTITY,
+            ExtraFilter: buildUuidEqualsFilter('ArtifactID', artifactId, dialect),
+            Fields: ['ID', 'VersionNumber'],
+            ResultType: 'simple',
+            // row-cap-ok: refuses discard whenever > 1 version exists, so 2 rows is the exact probe bound
+            MaxRows: 2,
+        },
+        privilegedUser,
+    );
+    if (!versionsRes.Success) {
+        throw new RemoteOperationError(
+            'EXECUTION_ERROR',
+            versionsRes.ErrorMessage || 'Could not inspect document versions before discarding draft.',
+        );
+    }
+    const versions = versionsRes.Results ?? [];
+    if (versions.length > 1 || versions.some((v) => v.VersionNumber > 1)) {
+        throw new RemoteOperationError('FORBIDDEN', 'Only single-version unsaved drafts can be discarded.');
+    }
+
+    const itemsEntity = typeof provider.EntityByName === 'function' ? provider.EntityByName(SPACE_ITEMS_ENTITY) : undefined;
+    const isDelegatedToThisItem = Boolean(
+        itemsEntity &&
+        artifactRow.DelegateEntityID &&
+        artifactRow.DelegateRecordID &&
+        UUIDsEqual(artifactRow.DelegateEntityID, itemsEntity.ID) &&
+        UUIDsEqual(artifactRow.DelegateRecordID, item.ID),
+    );
+    let canDeleteArtifact = isDelegatedToThisItem;
+    if (canDeleteArtifact) {
+        const cleanArtifactId = normalizeNoticeUuid(artifactId)!;
+        const versionIds = versions
+            .map((v) => normalizeNoticeUuid(v.ID))
+            .filter((id): id is string => id !== null);
+        const recCol = quoteAuditIdentifier('RecordID', dialect);
+        const recordCandidates = [
+            `ID|${cleanArtifactId}`,
+            `ID|${cleanArtifactId.toUpperCase()}`,
+            cleanArtifactId,
+            cleanArtifactId.toUpperCase(),
+        ];
+        const refQueries: Array<{
+            EntityName: string;
+            ExtraFilter: string;
+            Fields: string[];
+            ResultType: 'simple';
+            MaxRows: number;
+        }> = [
+            {
+                EntityName: SPACE_ITEMS_ENTITY,
+                ExtraFilter: `${recCol} IN (${recordCandidates.map((r) => `'${r}'`).join(', ')})`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+                // row-cap-ok: checks whether > 1 SpaceItem references this artifact
+                MaxRows: 2,
+            },
+        ];
+        let versionSpaceItemIdx = -1;
+        if (versionIds.length > 0) {
+            versionSpaceItemIdx = refQueries.length;
+            refQueries.push({
+                EntityName: SPACE_ITEMS_ENTITY,
+                ExtraFilter: buildBatchedInFilter('ArtifactVersionID', versionIds, dialect),
+                Fields: ['ID'],
+                ResultType: 'simple',
+                // row-cap-ok: checks whether > 1 SpaceItem pins any version of this artifact
+                MaxRows: 2,
+            });
+        }
+        const hasEntity = (name: string): boolean =>
+            typeof provider.EntityByName === 'function' && Boolean(provider.EntityByName(name));
+        if (hasEntity(RECORD_ARTIFACTS_ENTITY)) {
+            refQueries.push({
+                EntityName: RECORD_ARTIFACTS_ENTITY,
+                ExtraFilter: buildUuidEqualsFilter('ArtifactID', cleanArtifactId, dialect),
+                Fields: ['ID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+        }
+        if (versionIds.length > 0 && hasEntity(COLLECTION_ARTIFACTS_ENTITY)) {
+            refQueries.push({
+                EntityName: COLLECTION_ARTIFACTS_ENTITY,
+                ExtraFilter: buildBatchedInFilter('ArtifactVersionID', versionIds, dialect),
+                Fields: ['ID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+        }
+        if (versionIds.length > 0 && hasEntity(CONVERSATION_DETAIL_ARTIFACTS_ENTITY)) {
+            refQueries.push({
+                EntityName: CONVERSATION_DETAIL_ARTIFACTS_ENTITY,
+                ExtraFilter: buildBatchedInFilter('ArtifactVersionID', versionIds, dialect),
+                Fields: ['ID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+        }
+
+        const refResults = await rv.RunViews(refQueries, privilegedUser);
+        for (let i = 0; i < refQueries.length; i++) {
+            const res = refResults[i];
+            if (!res?.Success) {
+                throw new RemoteOperationError(
+                    'EXECUTION_ERROR',
+                    res?.ErrorMessage || `Could not verify ${refQueries[i].EntityName} references before discarding draft.`,
+                );
+            }
+            const rows = (res.Results ?? []) as Array<{ ID: string }>;
+            if (i === 0 || i === versionSpaceItemIdx) {
+                if (rows.some((r) => !UUIDsEqual(r.ID, item.ID))) {
+                    canDeleteArtifact = false;
+                }
+            } else if (rows.length > 0) {
+                canDeleteArtifact = false;
+            }
+        }
+    }
+
+    await ServerOperationScopeManager.Instance.RunWithAuthority(
+        {
+            operationKey: DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY,
+            source: 'ServerEngine',
+            userId: auth.userId,
+            allowedEntities: canDeleteArtifact
+                ? [ARTIFACTS_ENTITY, ARTIFACT_VERSIONS_ENTITY, SPACE_ITEMS_ENTITY]
+                : [SPACE_ITEMS_ENTITY],
+        },
+        async () => {
+            const itemEntity = await provider.GetEntityObject<mjBizAppsCollaborationSpaceItemEntity>(
+                SPACE_ITEMS_ENTITY,
+                privilegedUser,
+            );
+            if (!(await itemEntity.Load(item.ID))) {
+                throw new RemoteOperationError('NOT_FOUND', 'SpaceItem no longer exists.');
+            }
+            if (!canDeleteArtifact) {
+                if (!(await itemEntity.Delete())) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        itemEntity.LatestResult?.CompleteMessage || 'Failed to delete draft SpaceItem.',
+                    );
+                }
+                return;
+            }
+
+            if (itemEntity.ArtifactVersionID) {
+                itemEntity.ArtifactVersionID = null;
+                if (!(await itemEntity.Save())) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        itemEntity.LatestResult?.CompleteMessage || 'Failed to clear draft version link.',
+                    );
+                }
+            }
+
+            const artifactEntity = await provider.GetEntityObject<MJArtifactEntity>(
+                ARTIFACTS_ENTITY,
+                privilegedUser,
+            );
+            const loadedArtifact = await artifactEntity.Load(artifactId);
+            const stillExclusivelyDelegated = Boolean(
+                loadedArtifact &&
+                itemsEntity &&
+                artifactEntity.DelegateEntityID &&
+                artifactEntity.DelegateRecordID &&
+                UUIDsEqual(artifactEntity.DelegateEntityID, itemsEntity.ID) &&
+                UUIDsEqual(artifactEntity.DelegateRecordID, item.ID),
+            );
+            if (!stillExclusivelyDelegated) {
+                if (!(await itemEntity.Delete())) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        itemEntity.LatestResult?.CompleteMessage || 'Failed to delete draft SpaceItem.',
+                    );
+                }
+                return;
+            }
+
+            if (artifactEntity.DelegateEntityID || artifactEntity.DelegateRecordID) {
+                artifactEntity.DelegateEntityID = null;
+                artifactEntity.DelegateRecordID = null;
+                if (!(await artifactEntity.Save())) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        artifactEntity.LatestResult?.CompleteMessage || 'Failed to clear draft delegation link.',
+                    );
+                }
+            }
+
+            for (const ver of versions) {
+                const verEntity = await provider.GetEntityObject<MJArtifactVersionEntity>(
+                    ARTIFACT_VERSIONS_ENTITY,
+                    privilegedUser,
+                );
+                if (await verEntity.Load(ver.ID)) {
+                    if (!(await verEntity.Delete())) {
+                        throw new RemoteOperationError(
+                            'EXECUTION_ERROR',
+                            verEntity.LatestResult?.CompleteMessage || `Failed to delete draft ArtifactVersion ${ver.ID}.`,
+                        );
+                    }
+                }
+            }
+
+            if (loadedArtifact) {
+                if (!(await artifactEntity.Delete())) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        artifactEntity.LatestResult?.CompleteMessage || `Failed to delete draft Artifact ${artifactId}.`,
+                    );
+                }
+            }
+
+            if (!(await itemEntity.Delete())) {
+                throw new RemoteOperationError(
+                    'EXECUTION_ERROR',
+                    itemEntity.LatestResult?.CompleteMessage || 'Failed to delete draft SpaceItem.',
+                );
+            }
+        },
+    );
+
+    return {
+        Success: true,
+        SpaceItemID: NormalizeUUID(item.ID),
+        ArtifactID: NormalizeUUID(artifactId),
+    };
+}
+
+export async function invokeCollaborationDiscardSpaceDocDraftOperation(
+    input: DiscardSpaceDocDraftInput,
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<DiscardSpaceDocDraftResult> {
+    return invokeCollaborationShareCheckOperation<DiscardSpaceDocDraftInput, DiscardSpaceDocDraftResult>(
+        DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY,
+        input,
+        provider,
+        user,
+    );
+}
+
 export async function invokeCollaborationShareCheckOperation<TInput, TOutput>(
     operationKey: string,
     input: TInput,
@@ -2610,6 +2964,48 @@ export class UpdateSpaceDocOperation extends BaseRemotableOperation<
     }
 }
 
+@RegisterClass(BaseRemotableOperation, DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY)
+export class DiscardSpaceDocDraftOperation extends BaseRemotableOperation<
+    DiscardSpaceDocDraftInput,
+    DiscardSpaceDocDraftResult
+> {
+    public override readonly OperationKey = DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY;
+
+    public override get DisallowMagicLinkScope(): boolean {
+        return true;
+    }
+
+    public override get GrantsServerWriteAuthority(): boolean {
+        return true;
+    }
+
+    public override readonly AuthorizedWriteEntities = [
+        ARTIFACTS_ENTITY,
+        ARTIFACT_VERSIONS_ENTITY,
+        SPACE_ITEMS_ENTITY,
+    ] as const;
+
+    protected override async Authorize(
+        _input: DiscardSpaceDocDraftInput,
+        user: UserInfo,
+    ): Promise<boolean> {
+        const auth = validateAuthenticatedCaller(user);
+        if (!auth.ok) {
+            throw new RemoteOperationError('FORBIDDEN', auth.reason);
+        }
+        return true;
+    }
+
+    protected override async InternalExecute(
+        input: DiscardSpaceDocDraftInput,
+        provider: IMetadataProvider,
+        user: UserInfo,
+        _context: RemoteOpServerContext,
+    ): Promise<DiscardSpaceDocDraftResult> {
+        return runDiscardSpaceDocDraft(provider, user, input);
+    }
+}
+
 export function LoadCollaborationShareCheckOperations(): void {
     void ScanSpaceItemForShareCheckOperation;
     void ApplyShareCheckAndPromoteOperation;
@@ -2618,4 +3014,5 @@ export function LoadCollaborationShareCheckOperations(): void {
     void RollbackSpaceDocVersionOperation;
     void CreateSpaceDocOperation;
     void UpdateSpaceDocOperation;
+    void DiscardSpaceDocDraftOperation;
 }

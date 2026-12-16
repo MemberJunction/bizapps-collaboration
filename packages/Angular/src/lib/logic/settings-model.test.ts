@@ -121,4 +121,51 @@ describe('writing the changes onto a space', () => {
         assert.equal(target.BackgroundImageURL, null);
         assert.equal(target.Description, null);
     });
+
+    it('reads, diffs, merges, and clears EmailDelivery in Space.Configuration without losing other keys', () => {
+        const existingConfig = JSON.stringify({
+            prioritiesOkrs: { metrics: [], priorities: [] },
+            EmailDelivery: { ProviderName: 'SendGrid', FromAddress: 'invites@northwind.example' },
+        });
+        const shown = buildSettingsModel(space({ Configuration: existingConfig }), yearType);
+        assert.equal(shown.emailProviderName, 'SendGrid');
+        assert.equal(shown.emailFromAddress, 'invites@northwind.example');
+        assert.deepEqual(changedSettings(shown, { ...shown }), {});
+
+        const updatedChanges = changedSettings(shown, {
+            ...shown,
+            emailProviderName: 'Microsoft Graph',
+            emailFromAddress: 'team@northwind.example',
+        });
+        assert.deepEqual(updatedChanges, {
+            EmailDelivery: { ProviderName: 'Microsoft Graph', FromAddress: 'team@northwind.example' },
+        });
+
+        const target = {
+            Name: 'a',
+            Description: 'b',
+            IconClass: 'c',
+            Color: 'd',
+            ImageURL: null,
+            BackgroundImageURL: null,
+            InheritsMembership: true,
+            AgentRetrieval: 'Included' as const,
+            Configuration: existingConfig,
+        };
+        applySettingsChanges(target, updatedChanges);
+        const parsedAfterUpdate = JSON.parse(target.Configuration!);
+        assert.deepEqual(parsedAfterUpdate.prioritiesOkrs, { metrics: [], priorities: [] });
+        assert.deepEqual(parsedAfterUpdate.EmailDelivery, { ProviderName: 'Microsoft Graph', FromAddress: 'team@northwind.example' });
+
+        // Clearing back to host default removes EmailDelivery while keeping prioritiesOkrs
+        const clearChanges = changedSettings(
+            { ...shown, emailProviderName: 'Microsoft Graph', emailFromAddress: 'team@northwind.example' },
+            { ...shown, emailProviderName: '', emailFromAddress: '' },
+        );
+        assert.deepEqual(clearChanges, { EmailDelivery: null });
+        applySettingsChanges(target, clearChanges);
+        const parsedAfterClear = JSON.parse(target.Configuration!);
+        assert.equal(parsedAfterClear.EmailDelivery, undefined);
+        assert.deepEqual(parsedAfterClear.prioritiesOkrs, { metrics: [], priorities: [] });
+    });
 });

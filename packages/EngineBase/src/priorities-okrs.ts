@@ -24,17 +24,25 @@ import {
     WellKnownUserSource,
 } from '@memberjunction/core';
 import type { MJUserSettingEntity } from '@memberjunction/core-entities';
-import { MJGlobal, NormalizeUUID, RegisterClass, UUIDSet } from '@memberjunction/global';
+import { MJGlobal, NormalizeUUID, RegisterClass, UUIDSet, UUIDsEqual } from '@memberjunction/global';
 import {
     filterPrioritiesAndMetricsForViewer,
     normalizeNoticeUuid,
+    normalizePinnedConversationIds,
+    normalizeSpaceCustomFolders,
+    normalizeSpaceKeyRoles,
     normalizeSpaceKpiMetric,
     normalizeSpacePriorityOkr,
+    normalizeSpaceSubTeams,
+    normalizeSpaceTaskSignOffs,
     parseSpacePrioritiesFromConfiguration,
     PRIORITIES_OKRS_CONFIG_KEY,
+    type SpaceKeyRoleAssignment,
     type SpaceKpiMetric,
     type SpacePrioritiesPayload,
     type SpacePriorityOkr,
+    type SpaceSubTeam,
+    type SpaceTaskSignOff,
     summarizeSharedPrioritiesAndKpis,
 } from '@mj-biz-apps/collaboration-core';
 import type {
@@ -55,6 +63,8 @@ import { resolveCollaborationSpaceAccess } from './share-check.js';
 
 const SPACES_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
 const SPACE_ITEMS_ENTITY = 'MJ_BizApps_Collaboration: Space Items';
+const SPACE_CHATS_ENTITY = 'MJ_BizApps_Collaboration: Space Chats';
+const TASKS_ENTITY = 'MJ_BizApps_Tasks: Tasks';
 
 /** Prefix for server-only System user settings storing Team-band OKRs/KPIs (`Collaboration.SpaceTeamPriorities.v1.<SPACE_ID>`). */
 export const SPACE_TEAM_PRIORITIES_SETTING_PREFIX = 'Collaboration.SpaceTeamPriorities.v1.';
@@ -85,6 +95,11 @@ export interface CollaborationSpacePriorityOkr extends SpacePriorityOkr {
 export interface CollaborationSpacePrioritiesPayload {
     metrics: CollaborationSpaceKpiMetric[];
     priorities: CollaborationSpacePriorityOkr[];
+    keyRoles?: SpaceKeyRoleAssignment[];
+    pinnedConversationIds?: string[];
+    customFolders?: string[];
+    subTeams?: SpaceSubTeam[];
+    taskSignOffs?: SpaceTaskSignOff[];
 }
 
 export interface GetSpacePrioritiesAndKpisInput {
@@ -106,6 +121,11 @@ export type SaveSpacePriorityAction =
     | 'delete-metric'
     | 'upsert-priority'
     | 'delete-priority'
+    | 'save-key-roles'
+    | 'save-pinned-conversations'
+    | 'save-custom-folders'
+    | 'save-sub-teams'
+    | 'save-task-signoff'
     | 'replace-all';
 
 export interface SaveSpacePriorityOrKpiInput {
@@ -115,6 +135,11 @@ export interface SaveSpacePriorityOrKpiInput {
     MetricID?: string;
     Priority?: CollaborationSpacePriorityOkr;
     PriorityID?: string;
+    KeyRoles?: SpaceKeyRoleAssignment[];
+    PinnedConversationIds?: string[];
+    CustomFolders?: string[];
+    SubTeams?: SpaceSubTeam[];
+    TaskSignOff?: SpaceTaskSignOff;
     Payload?: CollaborationSpacePrioritiesPayload;
     PriorityLevel?: SpacePriorityLevel;
 }
@@ -139,7 +164,21 @@ interface SimpleSpaceConfigRow {
 
 interface SimpleTeamItemRow {
     ID: string;
+    EntityID?: string;
     RecordID: string;
+    Band?: 'Shared' | 'Team';
+}
+
+interface SimpleSpaceChatRow {
+    ID: string;
+    ConversationID: string | null;
+    Kind: string | null;
+    Status: string | null;
+}
+
+interface SimpleTaskRootRow {
+    ID: string;
+    RootParentID: string | null;
 }
 
 interface SimpleUserSettingRow {
@@ -219,7 +258,12 @@ function parseConfigurationObject(raw: string | null | undefined): JsonObject {
     try {
         const parsed = JSON.parse(raw) as JsonValue;
         if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            return { ...parsed };
+            const safe: JsonObject = {};
+            for (const [key, val] of Object.entries(parsed)) {
+                if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+                safe[key] = val;
+            }
+            return safe;
         }
         return {};
     } catch {
@@ -342,6 +386,39 @@ function priorityToJsonObject(p: CollaborationSpacePriorityOkr): JsonObject {
     if (p.metricPrefix !== undefined) {
         obj.metricPrefix = p.metricPrefix;
     }
+    if (p.status !== undefined) {
+        obj.status = p.status;
+    }
+    if (p.outcomeKind !== undefined) {
+        obj.outcomeKind = p.outcomeKind;
+    }
+    if (p.ownerId !== undefined) {
+        obj.ownerId = p.ownerId;
+    }
+    if (p.base !== undefined) {
+        obj.base = p.base;
+    }
+    if (p.done !== undefined) {
+        obj.done = p.done;
+    }
+    if (p.checkins !== undefined) {
+        obj.checkins = p.checkins.map((c) => {
+            const co: JsonObject = {
+                id: c.id,
+                whenLabel: c.whenLabel,
+                by: c.by,
+                status: c.status,
+                note: c.note,
+            };
+            if (c.value !== undefined) {
+                co.value = c.value;
+            }
+            return co;
+        });
+    }
+    if (p.evidenceFileIds !== undefined) {
+        obj.evidenceFileIds = [...p.evidenceFileIds];
+    }
     return obj;
 }
 
@@ -350,6 +427,47 @@ function payloadToJsonObject(payload: CollaborationSpacePrioritiesPayload, versi
         metrics: payload.metrics.map(metricToJsonObject),
         priorities: payload.priorities.map(priorityToJsonObject),
     };
+    if (payload.keyRoles !== undefined) {
+        obj.keyRoles = payload.keyRoles.map((r) => {
+            const roleObj: JsonObject = {
+                roleId: r.roleId,
+                personId: r.personId,
+            };
+            if (r.label !== undefined) {
+                roleObj.label = r.label;
+            }
+            if (r.isClientRole !== undefined) {
+                roleObj.isClientRole = r.isClientRole;
+            }
+            return roleObj;
+        });
+    }
+    if (payload.pinnedConversationIds !== undefined) {
+        obj.pinnedConversationIds = [...payload.pinnedConversationIds];
+    }
+    if (payload.customFolders !== undefined) {
+        obj.customFolders = [...payload.customFolders];
+    }
+    if (payload.subTeams !== undefined) {
+        obj.subTeams = payload.subTeams.map((g) => ({
+            id: g.id,
+            name: g.name,
+            memberUserIds: [...g.memberUserIds],
+        }));
+    }
+    if (payload.taskSignOffs !== undefined) {
+        obj.taskSignOffs = payload.taskSignOffs.map((s) => {
+            const so: JsonObject = {
+                taskId: s.taskId,
+                state: s.state,
+                byName: s.byName,
+                band: s.band ?? 'Shared',
+            };
+            if (s.byUserId !== undefined) so.byUserId = s.byUserId;
+            if (s.updatedAtIso !== undefined) so.updatedAtIso = s.updatedAtIso;
+            return so;
+        });
+    }
     if (version !== undefined) {
         obj.version = version;
     }
@@ -363,7 +481,15 @@ function parseRawPrioritiesSection(
     if (!rawSection || typeof rawSection !== 'object' || Array.isArray(rawSection)) {
         return { payload: { metrics: [], priorities: [] }, hadOtherBand: false };
     }
-    const record = rawSection as { metrics?: JsonValue; priorities?: JsonValue };
+    const record = rawSection as {
+        metrics?: JsonValue;
+        priorities?: JsonValue;
+        keyRoles?: JsonValue;
+        pinnedConversationIds?: JsonValue;
+        customFolders?: JsonValue;
+        subTeams?: JsonValue;
+        taskSignOffs?: JsonValue;
+    };
     const metrics: CollaborationSpaceKpiMetric[] = [];
     const priorities: CollaborationSpacePriorityOkr[] = [];
     let hadOtherBand = false;
@@ -396,7 +522,40 @@ function parseRawPrioritiesSection(
             }
         }
     }
-    return { payload: { metrics, priorities }, hadOtherBand };
+    const keyRoles = Array.isArray(record.keyRoles)
+        ? normalizeSpaceKeyRoles(record.keyRoles as Array<Partial<SpaceKeyRoleAssignment>>)
+        : undefined;
+    const pinnedConversationIds = Array.isArray(record.pinnedConversationIds)
+        ? normalizePinnedConversationIds(record.pinnedConversationIds as string[])
+        : undefined;
+    const customFolders = Array.isArray(record.customFolders)
+        ? normalizeSpaceCustomFolders(record.customFolders as string[])
+        : undefined;
+    const subTeams = Array.isArray(record.subTeams)
+        ? normalizeSpaceSubTeams(record.subTeams as Array<Partial<SpaceSubTeam>>)
+        : undefined;
+    const rawSignOffs = Array.isArray(record.taskSignOffs)
+        ? normalizeSpaceTaskSignOffs(record.taskSignOffs as Array<Partial<SpaceTaskSignOff>>)
+        : undefined;
+    const taskSignOffs =
+        rawSignOffs !== undefined
+            ? requiredBand
+                ? rawSignOffs.filter((s) => (s.band ?? 'Shared') === requiredBand)
+                : rawSignOffs
+            : undefined;
+
+    return {
+        payload: {
+            metrics,
+            priorities,
+            ...(keyRoles !== undefined ? { keyRoles } : {}),
+            ...(pinnedConversationIds !== undefined ? { pinnedConversationIds } : {}),
+            ...(customFolders !== undefined ? { customFolders } : {}),
+            ...(subTeams !== undefined ? { subTeams } : {}),
+            ...(taskSignOffs !== undefined ? { taskSignOffs } : {}),
+        },
+        hadOtherBand,
+    };
 }
 
 function extractBandsFromConfiguration(rawConfig: string | null | undefined): {
@@ -411,7 +570,13 @@ function extractBandsFromConfiguration(rawConfig: string | null | undefined): {
     const coreParsed = parseSpacePrioritiesFromConfiguration(rawConfig);
 
     const sourcePayload: CollaborationSpacePrioritiesPayload =
-        parsedFromJson.payload.metrics.length > 0 || parsedFromJson.payload.priorities.length > 0
+        parsedFromJson.payload.metrics.length > 0 ||
+        parsedFromJson.payload.priorities.length > 0 ||
+        parsedFromJson.payload.keyRoles !== undefined ||
+        parsedFromJson.payload.pinnedConversationIds !== undefined ||
+        parsedFromJson.payload.customFolders !== undefined ||
+        parsedFromJson.payload.subTeams !== undefined ||
+        parsedFromJson.payload.taskSignOffs !== undefined
             ? parsedFromJson.payload
             : {
                   metrics: coreParsed.metrics.map((m) => ({ ...m })),
@@ -419,18 +584,37 @@ function extractBandsFromConfiguration(rawConfig: string | null | undefined): {
                       ...p,
                       linkedTaskIds: [...p.linkedTaskIds],
                   })),
+                  ...(coreParsed.keyRoles ? { keyRoles: coreParsed.keyRoles.map((r) => ({ ...r })) } : {}),
+                  ...(coreParsed.pinnedConversationIds ? { pinnedConversationIds: [...coreParsed.pinnedConversationIds] } : {}),
+                  ...(coreParsed.customFolders ? { customFolders: [...coreParsed.customFolders] } : {}),
+                  ...(coreParsed.subTeams ? { subTeams: coreParsed.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) } : {}),
+                  ...(coreParsed.taskSignOffs ? { taskSignOffs: coreParsed.taskSignOffs.map((s) => ({ ...s })) } : {}),
               };
+
+    const sharedSignOffs = sourcePayload.taskSignOffs?.filter((s) => (s.band ?? 'Shared') === 'Shared');
+    const legacyTeamSignOffs = sourcePayload.taskSignOffs?.filter((s) => s.band === 'Team');
 
     const sharedPayload: CollaborationSpacePrioritiesPayload = {
         metrics: sourcePayload.metrics.filter((m) => m.band === 'Shared'),
         priorities: sourcePayload.priorities.filter((p) => p.band === 'Shared'),
+        ...(sourcePayload.keyRoles !== undefined ? { keyRoles: sourcePayload.keyRoles.map((r) => ({ ...r })) } : {}),
+        ...(sourcePayload.pinnedConversationIds !== undefined ? { pinnedConversationIds: [...sourcePayload.pinnedConversationIds] } : {}),
+        ...(sourcePayload.customFolders !== undefined ? { customFolders: [...sourcePayload.customFolders] } : {}),
+        ...(sharedSignOffs && sharedSignOffs.length > 0 ? { taskSignOffs: sharedSignOffs.map((s) => ({ ...s })) } : {}),
     };
     const legacyTeamPayload: CollaborationSpacePrioritiesPayload = {
         metrics: sourcePayload.metrics.filter((m) => m.band === 'Team'),
         priorities: sourcePayload.priorities.filter((p) => p.band === 'Team'),
+        ...(sourcePayload.subTeams && sourcePayload.subTeams.length > 0
+            ? { subTeams: sourcePayload.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) }
+            : {}),
+        ...(legacyTeamSignOffs && legacyTeamSignOffs.length > 0 ? { taskSignOffs: legacyTeamSignOffs.map((s) => ({ ...s })) } : {}),
     };
     const hadLegacyTeamItems =
-        legacyTeamPayload.metrics.length > 0 || legacyTeamPayload.priorities.length > 0;
+        legacyTeamPayload.metrics.length > 0 ||
+        legacyTeamPayload.priorities.length > 0 ||
+        (legacyTeamPayload.subTeams?.length ?? 0) > 0 ||
+        (legacyTeamPayload.taskSignOffs?.length ?? 0) > 0;
 
     return { sharedPayload, legacyTeamPayload, hadLegacyTeamItems };
 }
@@ -462,25 +646,58 @@ function mergeTeamPayloadWithLegacy(
             migratedAny = true;
         }
     }
-    return { merged: { metrics, priorities }, migratedAny };
+    const subTeams = teamPayload.subTeams ? teamPayload.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) : [];
+    const subTeamIds = new Set(subTeams.map((g) => g.id.toLowerCase()));
+    for (const g of legacyTeamPayload.subTeams ?? []) {
+        if (!subTeamIds.has(g.id.toLowerCase())) {
+            subTeamIds.add(g.id.toLowerCase());
+            subTeams.push({ ...g, memberUserIds: [...g.memberUserIds] });
+            migratedAny = true;
+        }
+    }
+    const taskSignOffs = teamPayload.taskSignOffs ? teamPayload.taskSignOffs.map((s) => ({ ...s })) : [];
+    const signOffIds = new Set(taskSignOffs.map((s) => s.taskId.toLowerCase()));
+    for (const s of legacyTeamPayload.taskSignOffs ?? []) {
+        if (!signOffIds.has(s.taskId.toLowerCase())) {
+            signOffIds.add(s.taskId.toLowerCase());
+            taskSignOffs.push({ ...s });
+            migratedAny = true;
+        }
+    }
+    return {
+        merged: {
+            metrics,
+            priorities,
+            ...(teamPayload.subTeams !== undefined || subTeams.length > 0 ? { subTeams } : {}),
+            ...(teamPayload.taskSignOffs !== undefined || taskSignOffs.length > 0 ? { taskSignOffs } : {}),
+        },
+        migratedAny,
+    };
 }
 
 function stripTeamTaskIdsFromSharedPriorities(
     priorities: readonly CollaborationSpacePriorityOkr[],
     teamTaskIds: UUIDSet,
 ): CollaborationSpacePriorityOkr[] {
-    if (teamTaskIds.Size === 0) {
-        return priorities.map((p) => ({ ...p, linkedTaskIds: [...p.linkedTaskIds] }));
-    }
+    const isTeamId = (rawId: string): boolean => {
+        const extracted = extractRecordUuid(rawId);
+        if (extracted && teamTaskIds.Has(extracted)) {
+            return true;
+        }
+        return teamTaskIds.Has(rawId);
+    };
     return priorities.map((p) => ({
         ...p,
-        linkedTaskIds: p.linkedTaskIds.filter((rawId) => {
-            const extracted = extractRecordUuid(rawId);
-            if (extracted && teamTaskIds.Has(extracted)) {
-                return false;
-            }
-            return !teamTaskIds.Has(rawId);
-        }),
+        linkedTaskIds: teamTaskIds.Size === 0 ? [...p.linkedTaskIds] : p.linkedTaskIds.filter((rawId) => !isTeamId(rawId)),
+        ...(p.checkins ? { checkins: p.checkins.map((c) => ({ ...c })) } : {}),
+        ...(p.evidenceFileIds
+            ? {
+                  evidenceFileIds:
+                      teamTaskIds.Size === 0
+                          ? [...p.evidenceFileIds]
+                          : p.evidenceFileIds.filter((rawId) => !isTeamId(rawId)),
+              }
+            : {}),
     }));
 }
 
@@ -558,11 +775,14 @@ async function saveTeamPrioritiesSetting(
                 entity.UserID = teamSystemUser.ID;
                 entity.Setting = settingKey;
             }
+            const teamSignOffs = teamPayload.taskSignOffs?.filter((s) => (s.band ?? 'Shared') === 'Team');
             entity.Value = JSON.stringify(
                 payloadToJsonObject(
                     {
                         metrics: teamPayload.metrics.filter((m) => m.band === 'Team'),
                         priorities: teamPayload.priorities.filter((p) => p.band === 'Team'),
+                        ...(teamPayload.subTeams !== undefined ? { subTeams: teamPayload.subTeams } : {}),
+                        ...(teamSignOffs && teamSignOffs.length > 0 ? { taskSignOffs: teamSignOffs } : {}),
                     },
                     1,
                 ),
@@ -620,6 +840,127 @@ function stableSharedPayloadKey(payload: CollaborationSpacePrioritiesPayload): s
     return JSON.stringify(payloadToJsonObject(payload));
 }
 
+async function validatePinnedConversationsForSpace(
+    rv: RunView,
+    spaceId: string,
+    rawIds: readonly string[],
+    privilegedUser: UserInfo,
+    dialect: SqlDialect,
+): Promise<string[]> {
+    for (const rawId of rawIds) {
+        if (typeof rawId !== 'string' || !normalizeNoticeUuid(rawId)) {
+            throw new RemoteOperationError('VALIDATION_ERROR', 'PinnedConversationIds entries must be valid UUIDs.');
+        }
+    }
+    const normalizedPinned = normalizePinnedConversationIds(rawIds) ?? [];
+    if (normalizedPinned.length === 0) {
+        return normalizedPinned;
+    }
+    const chatsRes = await readEverySimpleRow<SimpleSpaceChatRow>(
+        rv,
+        {
+            EntityName: SPACE_CHATS_ENTITY,
+            ExtraFilter: buildUuidEqualsFilter('SpaceID', spaceId, dialect),
+            Fields: ['ID', 'ConversationID', 'Kind', 'Status'],
+        },
+        privilegedUser,
+    );
+    if (!chatsRes.ok) {
+        throw new RemoteOperationError(
+            'EXECUTION_ERROR',
+            `Failed to verify conversations for space ${spaceId}: ${chatsRes.error}`,
+        );
+    }
+    const allowedIds = new UUIDSet();
+    for (const chat of chatsRes.rows) {
+        if (chat.Status !== 'Active') continue;
+        if (chat.Kind !== 'General' && chat.Kind !== 'Topic') continue;
+        const convId = normalizeNoticeUuid(chat.ConversationID);
+        if (convId) allowedIds.Add(convId);
+        const chatId = normalizeNoticeUuid(chat.ID);
+        if (chatId) allowedIds.Add(chatId);
+    }
+    for (const pinnedId of normalizedPinned) {
+        if (!allowedIds.Has(pinnedId)) {
+            throw new RemoteOperationError(
+                'VALIDATION_ERROR',
+                `Pinned conversation '${pinnedId}' is not an active General or Topic conversation in this space.`,
+            );
+        }
+    }
+    return normalizedPinned;
+}
+
+async function resolveSpaceTaskFilingBand(
+    provider: IMetadataProvider,
+    rv: RunView,
+    spaceId: string,
+    rawTaskId: string,
+    privilegedUser: UserInfo,
+    dialect: SqlDialect,
+): Promise<'Shared' | 'Team' | null> {
+    const taskUuid = extractRecordUuid(rawTaskId);
+    if (!taskUuid) {
+        return null;
+    }
+    const tasksEntityId =
+        typeof provider.EntityByName === 'function' ? normalizeNoticeUuid(provider.EntityByName(TASKS_ENTITY)?.ID) : null;
+    const itemsRes = await readEverySimpleRow<SimpleTeamItemRow>(
+        rv,
+        {
+            EntityName: SPACE_ITEMS_ENTITY,
+            ExtraFilter: buildUuidEqualsFilter('SpaceID', spaceId, dialect),
+            Fields: ['ID', 'EntityID', 'RecordID', 'Band'],
+        },
+        privilegedUser,
+    );
+    if (!itemsRes.ok) {
+        throw new RemoteOperationError(
+            'EXECUTION_ERROR',
+            `Failed to verify task membership for space ${spaceId}: ${itemsRes.error}`,
+        );
+    }
+    const itemMatchBand = (targetUuid: string): 'Shared' | 'Team' | null => {
+        for (const row of itemsRes.rows) {
+            if (tasksEntityId && row.EntityID && !UUIDsEqual(row.EntityID, tasksEntityId)) {
+                continue;
+            }
+            const recordUuid = extractRecordUuid(row.RecordID);
+            if ((recordUuid && UUIDsEqual(recordUuid, targetUuid)) || UUIDsEqual(row.ID, targetUuid)) {
+                return row.Band === 'Team' ? 'Team' : 'Shared';
+            }
+        }
+        return null;
+    };
+    const directBand = itemMatchBand(taskUuid);
+    if (directBand) {
+        return directBand;
+    }
+    if (tasksEntityId) {
+        const taskRes = await rv.RunView<SimpleTaskRootRow>(
+            {
+                EntityName: TASKS_ENTITY,
+                ExtraFilter: buildUuidEqualsFilter('ID', taskUuid, dialect),
+                Fields: ['ID', 'RootParentID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            },
+            privilegedUser,
+        );
+        if (!taskRes.Success) {
+            throw new RemoteOperationError(
+                'EXECUTION_ERROR',
+                `Failed to verify task parent for space ${spaceId}: ${taskRes.ErrorMessage ?? 'unknown error'}`,
+            );
+        }
+        const rootUuid = normalizeNoticeUuid(taskRes.Results?.[0]?.RootParentID);
+        if (rootUuid) {
+            return itemMatchBand(rootUuid);
+        }
+    }
+    return null;
+}
+
 async function loadTeamTaskIdsForSpace(
     rv: RunView,
     spaceId: string,
@@ -643,6 +984,10 @@ async function loadTeamTaskIdsForSpace(
         );
     }
     for (const row of res.rows) {
+        const rowId = normalizeNoticeUuid(row.ID);
+        if (rowId) {
+            teamTaskIds.Add(rowId);
+        }
         const clean = extractRecordUuid(row.RecordID);
         if (clean) {
             teamTaskIds.Add(clean);
@@ -724,9 +1069,22 @@ export async function runGetSpacePrioritiesAndKpis(
     const effectiveTeamPayload = hadLegacyTeamItems
         ? mergeTeamPayloadWithLegacy(teamSetting.payload, legacyTeamPayload).merged
         : teamSetting.payload;
+    const combinedSignOffs = [
+        ...(sharedPayload.taskSignOffs ?? []),
+        ...(effectiveTeamPayload.taskSignOffs ?? []),
+    ];
     const mergedPayload: CollaborationSpacePrioritiesPayload = {
         metrics: [...sharedPayload.metrics, ...effectiveTeamPayload.metrics],
         priorities: [...sharedPayload.priorities, ...effectiveTeamPayload.priorities],
+        ...(sharedPayload.keyRoles !== undefined ? { keyRoles: sharedPayload.keyRoles.map((r) => ({ ...r })) } : {}),
+        ...(sharedPayload.pinnedConversationIds !== undefined
+            ? { pinnedConversationIds: [...sharedPayload.pinnedConversationIds] }
+            : {}),
+        ...(sharedPayload.customFolders !== undefined ? { customFolders: [...sharedPayload.customFolders] } : {}),
+        ...(effectiveTeamPayload.subTeams !== undefined
+            ? { subTeams: effectiveTeamPayload.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) }
+            : {}),
+        ...(combinedSignOffs.length > 0 ? { taskSignOffs: combinedSignOffs.map((s) => ({ ...s })) } : {}),
     };
 
     return {
@@ -827,6 +1185,18 @@ export async function runSaveSpacePriorityOrKpi(
         ...p,
         linkedTaskIds: [...p.linkedTaskIds],
     }));
+    let nextKeyRoles: SpaceKeyRoleAssignment[] | undefined = currentShared.keyRoles
+        ? currentShared.keyRoles.map((r) => ({ ...r }))
+        : undefined;
+    let nextPinnedConversationIds: string[] | undefined = currentShared.pinnedConversationIds
+        ? [...currentShared.pinnedConversationIds]
+        : undefined;
+    let nextCustomFolders: string[] | undefined = currentShared.customFolders
+        ? [...currentShared.customFolders]
+        : undefined;
+    const nextSharedSignOffs: SpaceTaskSignOff[] = currentShared.taskSignOffs
+        ? currentShared.taskSignOffs.map((s) => ({ ...s }))
+        : [];
 
     const initialTeamMerge = hadLegacyTeamItems
         ? mergeTeamPayloadWithLegacy(teamSetting.payload, legacyTeamPayload)
@@ -837,11 +1207,21 @@ export async function runSaveSpacePriorityOrKpi(
                       ...p,
                       linkedTaskIds: [...p.linkedTaskIds],
                   })),
+                  ...(teamSetting.payload.subTeams !== undefined
+                      ? { subTeams: teamSetting.payload.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) }
+                      : {}),
+                  ...(teamSetting.payload.taskSignOffs !== undefined
+                      ? { taskSignOffs: teamSetting.payload.taskSignOffs.map((s) => ({ ...s })) }
+                      : {}),
               },
               migratedAny: false,
           };
     const nextTeamMetrics = initialTeamMerge.merged.metrics;
     const nextTeamPriorities = initialTeamMerge.merged.priorities;
+    let nextSubTeams: SpaceSubTeam[] | undefined = initialTeamMerge.merged.subTeams;
+    const nextTeamSignOffs: SpaceTaskSignOff[] = initialTeamMerge.merged.taskSignOffs
+        ? initialTeamMerge.merged.taskSignOffs.map((s) => ({ ...s }))
+        : [];
 
     let teamChanged = initialTeamMerge.migratedAny;
     let sharedChanged = false;
@@ -1007,6 +1387,152 @@ export async function runSaveSpacePriorityOrKpi(
             }
             break;
         }
+        case 'save-key-roles': {
+            if (!canWriteShared) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Updating key contact roles requires Space Owner, Admin, or CanPromoteBand permission.',
+                );
+            }
+            if (!Array.isArray(input.KeyRoles)) {
+                throw new RemoteOperationError('VALIDATION_ERROR', 'KeyRoles array is required for save-key-roles.');
+            }
+            nextKeyRoles = normalizeSpaceKeyRoles(input.KeyRoles) ?? [];
+            sharedChanged = true;
+            break;
+        }
+        case 'save-pinned-conversations': {
+            if (!canWriteTeam) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Pinning conversations for everyone requires staff contributor permission.',
+                );
+            }
+            if (!Array.isArray(input.PinnedConversationIds)) {
+                throw new RemoteOperationError(
+                    'VALIDATION_ERROR',
+                    'PinnedConversationIds array is required for save-pinned-conversations.',
+                );
+            }
+            nextPinnedConversationIds = await validatePinnedConversationsForSpace(
+                rv,
+                spaceId,
+                input.PinnedConversationIds,
+                privilegedUser,
+                dialect,
+            );
+            sharedChanged = true;
+            break;
+        }
+        case 'save-custom-folders': {
+            if (!access.canContribute && !isSpaceManager) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Managing folders requires contributor permission in this space.',
+                );
+            }
+            if (!Array.isArray(input.CustomFolders)) {
+                throw new RemoteOperationError(
+                    'VALIDATION_ERROR',
+                    'CustomFolders array is required for save-custom-folders.',
+                );
+            }
+            nextCustomFolders = normalizeSpaceCustomFolders(input.CustomFolders) ?? [];
+            sharedChanged = true;
+            break;
+        }
+        case 'save-sub-teams': {
+            if (!canWriteTeam) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Managing sub-teams requires staff contributor permission.',
+                );
+            }
+            if (!Array.isArray(input.SubTeams)) {
+                throw new RemoteOperationError('VALIDATION_ERROR', 'SubTeams array is required for save-sub-teams.');
+            }
+            nextSubTeams = normalizeSpaceSubTeams(input.SubTeams) ?? [];
+            teamChanged = true;
+            break;
+        }
+        case 'save-task-signoff': {
+            if (!access.canContribute && !isSpaceManager) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Updating deliverable sign-off requires contributor permission in this space.',
+                );
+            }
+            const rawTaskId = typeof input.TaskSignOff?.taskId === 'string' ? input.TaskSignOff.taskId.trim() : '';
+            if (!input.TaskSignOff || !extractRecordUuid(rawTaskId)) {
+                throw new RemoteOperationError(
+                    'VALIDATION_ERROR',
+                    'TaskSignOff with a valid taskId UUID is required for save-task-signoff.',
+                );
+            }
+            const filingBand = await resolveSpaceTaskFilingBand(
+                provider,
+                rv,
+                spaceId,
+                rawTaskId,
+                privilegedUser,
+                dialect,
+            );
+            if (!filingBand) {
+                throw new RemoteOperationError(
+                    'VALIDATION_ERROR',
+                    'TaskSignOff taskId must reference a task filed in this space.',
+                );
+            }
+            const serverByName = (actingUser.FirstLast || actingUser.Name || '').trim() || 'User';
+            const normalizedList = normalizeSpaceTaskSignOffs([
+                {
+                    ...input.TaskSignOff,
+                    byUserId: auth.userId,
+                    byName: serverByName,
+                },
+            ]);
+            const signOff = normalizedList?.[0];
+            if (!signOff) {
+                throw new RemoteOperationError(
+                    'VALIDATION_ERROR',
+                    'TaskSignOff with valid taskId is required for save-task-signoff.',
+                );
+            }
+            if (filingBand === 'Team' && signOff.band !== 'Team') {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Team-band deliverable sign-offs cannot be stored in the Shared band.',
+                );
+            }
+            const key = signOff.taskId.toLowerCase();
+            if (signOff.band === 'Team') {
+                if (!canWriteTeam) {
+                    throw new RemoteOperationError('FORBIDDEN', 'Shared-band callers cannot update Team-band sign-offs.');
+                }
+                const existingIdx = nextTeamSignOffs.findIndex((s) => s.taskId.toLowerCase() === key);
+                if (existingIdx >= 0) nextTeamSignOffs[existingIdx] = signOff;
+                else nextTeamSignOffs.push(signOff);
+                const sharedIdx = nextSharedSignOffs.findIndex((s) => s.taskId.toLowerCase() === key);
+                if (sharedIdx >= 0) {
+                    nextSharedSignOffs.splice(sharedIdx, 1);
+                    sharedChanged = true;
+                }
+                teamChanged = true;
+            } else {
+                const existingIdx = nextSharedSignOffs.findIndex((s) => s.taskId.toLowerCase() === key);
+                if (existingIdx >= 0) nextSharedSignOffs[existingIdx] = signOff;
+                else nextSharedSignOffs.push(signOff);
+                if (canWriteTeam) {
+                    const teamIdx = nextTeamSignOffs.findIndex((s) => s.taskId.toLowerCase() === key);
+                    if (teamIdx >= 0) {
+                        nextTeamSignOffs.splice(teamIdx, 1);
+                        teamChanged = true;
+                    }
+                }
+                sharedChanged = true;
+            }
+            break;
+        }
         case 'replace-all': {
             if (!input.Payload || typeof input.Payload !== 'object' || Array.isArray(input.Payload)) {
                 throw new RemoteOperationError('VALIDATION_ERROR', 'Payload is required for replace-all.');
@@ -1027,16 +1553,63 @@ export async function runSaveSpacePriorityOrKpi(
                 .map((p) => normalizePriorityWithExtras(p))
                 .filter((p): p is CollaborationSpacePriorityOkr => p !== null);
 
+            const incomingKeyRoles =
+                input.Payload.keyRoles !== undefined
+                    ? normalizeSpaceKeyRoles(input.Payload.keyRoles) ?? []
+                    : currentShared.keyRoles;
+            const incomingPinnedConversationIds =
+                input.Payload.pinnedConversationIds !== undefined
+                    ? normalizePinnedConversationIds(input.Payload.pinnedConversationIds) ?? []
+                    : currentShared.pinnedConversationIds;
+            const incomingCustomFolders =
+                input.Payload.customFolders !== undefined
+                    ? normalizeSpaceCustomFolders(input.Payload.customFolders) ?? []
+                    : currentShared.customFolders;
+            const incomingAllSignOffs =
+                input.Payload.taskSignOffs !== undefined
+                    ? normalizeSpaceTaskSignOffs(input.Payload.taskSignOffs) ?? []
+                    : undefined;
+            const incomingSharedSignOffs =
+                incomingAllSignOffs !== undefined
+                    ? incomingAllSignOffs.filter((s) => (s.band ?? 'Shared') === 'Shared')
+                    : currentShared.taskSignOffs;
+            const incomingTeamSignOffs =
+                incomingAllSignOffs !== undefined
+                    ? incomingAllSignOffs.filter((s) => s.band === 'Team')
+                    : undefined;
+            const incomingSubTeams =
+                input.Payload.subTeams !== undefined
+                    ? normalizeSpaceSubTeams(input.Payload.subTeams) ?? []
+                    : undefined;
+
             const incomingSharedPayload: CollaborationSpacePrioritiesPayload = {
                 metrics: incomingMetrics.filter((m) => m.band === 'Shared'),
                 priorities: incomingPriorities.filter((p) => p.band === 'Shared'),
+                ...(incomingKeyRoles !== undefined ? { keyRoles: incomingKeyRoles } : {}),
+                ...(incomingPinnedConversationIds !== undefined
+                    ? { pinnedConversationIds: incomingPinnedConversationIds }
+                    : {}),
+                ...(incomingCustomFolders !== undefined ? { customFolders: incomingCustomFolders } : {}),
+                ...(incomingSharedSignOffs && incomingSharedSignOffs.length > 0
+                    ? { taskSignOffs: incomingSharedSignOffs }
+                    : {}),
             };
             const incomingTeamPayload: CollaborationSpacePrioritiesPayload = {
                 metrics: incomingMetrics.filter((m) => m.band === 'Team'),
                 priorities: incomingPriorities.filter((p) => p.band === 'Team'),
+                ...(incomingSubTeams !== undefined ? { subTeams: incomingSubTeams } : {}),
+                ...(incomingTeamSignOffs && incomingTeamSignOffs.length > 0
+                    ? { taskSignOffs: incomingTeamSignOffs }
+                    : {}),
             };
 
-            if (!canWriteTeam && (incomingTeamPayload.metrics.length > 0 || incomingTeamPayload.priorities.length > 0)) {
+            if (
+                !canWriteTeam &&
+                (incomingTeamPayload.metrics.length > 0 ||
+                    incomingTeamPayload.priorities.length > 0 ||
+                    (incomingTeamPayload.subTeams?.length ?? 0) > 0 ||
+                    (incomingTeamPayload.taskSignOffs?.length ?? 0) > 0)
+            ) {
                 throw new RemoteOperationError('FORBIDDEN', 'Shared-band callers cannot write Team-band priorities or KPIs.');
             }
             if (!canWriteShared && stableSharedPayloadKey(incomingSharedPayload) !== stableSharedPayloadKey(currentShared)) {
@@ -1049,11 +1622,48 @@ export async function runSaveSpacePriorityOrKpi(
             if (canWriteShared) {
                 nextSharedMetrics.splice(0, nextSharedMetrics.length, ...incomingSharedPayload.metrics);
                 nextSharedPriorities.splice(0, nextSharedPriorities.length, ...incomingSharedPayload.priorities);
+                if (input.Payload.keyRoles !== undefined) {
+                    nextKeyRoles = incomingKeyRoles;
+                }
+                if (input.Payload.pinnedConversationIds !== undefined) {
+                    const changedPinned =
+                        JSON.stringify(incomingPinnedConversationIds ?? []) !==
+                        JSON.stringify(currentShared.pinnedConversationIds ?? []);
+                    if (changedPinned) {
+                        if (!canWriteTeam) {
+                            throw new RemoteOperationError(
+                                'FORBIDDEN',
+                                'Pinning conversations for everyone requires staff contributor permission.',
+                            );
+                        }
+                        nextPinnedConversationIds = await validatePinnedConversationsForSpace(
+                            rv,
+                            spaceId,
+                            input.Payload.pinnedConversationIds,
+                            privilegedUser,
+                            dialect,
+                        );
+                    } else {
+                        nextPinnedConversationIds = incomingPinnedConversationIds;
+                    }
+                }
+                if (input.Payload.customFolders !== undefined) {
+                    nextCustomFolders = incomingCustomFolders;
+                }
+                if (incomingAllSignOffs !== undefined) {
+                    nextSharedSignOffs.splice(0, nextSharedSignOffs.length, ...(incomingSharedSignOffs ?? []));
+                }
                 sharedChanged = true;
             }
             if (canWriteTeam) {
                 nextTeamMetrics.splice(0, nextTeamMetrics.length, ...incomingTeamPayload.metrics);
                 nextTeamPriorities.splice(0, nextTeamPriorities.length, ...incomingTeamPayload.priorities);
+                if (incomingSubTeams !== undefined) {
+                    nextSubTeams = incomingSubTeams;
+                }
+                if (incomingTeamSignOffs !== undefined) {
+                    nextTeamSignOffs.splice(0, nextTeamSignOffs.length, ...incomingTeamSignOffs);
+                }
                 teamChanged = true;
             }
             break;
@@ -1073,13 +1683,25 @@ export async function runSaveSpacePriorityOrKpi(
     const sanitizedSharedPriorities = shouldSaveSpace
         ? stripTeamTaskIdsFromSharedPriorities(nextSharedPriorities, teamTaskIds)
         : nextSharedPriorities;
+    const sanitizedSharedSignOffs = shouldSaveSpace
+        ? nextSharedSignOffs.filter((s) => {
+              const extracted = extractRecordUuid(s.taskId);
+              return !(extracted && teamTaskIds.Has(extracted)) && !teamTaskIds.Has(s.taskId);
+          })
+        : nextSharedSignOffs;
     const updatedSharedPayload: CollaborationSpacePrioritiesPayload = {
         metrics: nextSharedMetrics,
         priorities: sanitizedSharedPriorities,
+        ...(nextKeyRoles !== undefined ? { keyRoles: nextKeyRoles } : {}),
+        ...(nextPinnedConversationIds !== undefined ? { pinnedConversationIds: nextPinnedConversationIds } : {}),
+        ...(nextCustomFolders !== undefined ? { customFolders: nextCustomFolders } : {}),
+        ...(sanitizedSharedSignOffs.length > 0 ? { taskSignOffs: sanitizedSharedSignOffs } : {}),
     };
     const updatedTeamPayload: CollaborationSpacePrioritiesPayload = {
         metrics: nextTeamMetrics,
         priorities: nextTeamPriorities,
+        ...(nextSubTeams !== undefined ? { subTeams: nextSubTeams } : {}),
+        ...(nextTeamSignOffs.length > 0 ? { taskSignOffs: nextTeamSignOffs } : {}),
     };
 
     const summaries = summarizeSharedPrioritiesAndKpis(updatedSharedPayload);
@@ -1168,10 +1790,29 @@ export async function runSaveSpacePriorityOrKpi(
         }
     }
 
+    const combinedResultSignOffs = [
+        ...(updatedSharedPayload.taskSignOffs ?? []),
+        ...(updatedTeamPayload.taskSignOffs ?? []),
+    ];
     const resultPayload: CollaborationSpacePrioritiesPayload = canSeeTeamBand
         ? {
               metrics: [...updatedSharedPayload.metrics, ...updatedTeamPayload.metrics],
               priorities: [...updatedSharedPayload.priorities, ...updatedTeamPayload.priorities],
+              ...(updatedSharedPayload.keyRoles !== undefined
+                  ? { keyRoles: updatedSharedPayload.keyRoles.map((r) => ({ ...r })) }
+                  : {}),
+              ...(updatedSharedPayload.pinnedConversationIds !== undefined
+                  ? { pinnedConversationIds: [...updatedSharedPayload.pinnedConversationIds] }
+                  : {}),
+              ...(updatedSharedPayload.customFolders !== undefined
+                  ? { customFolders: [...updatedSharedPayload.customFolders] }
+                  : {}),
+              ...(updatedTeamPayload.subTeams !== undefined
+                  ? { subTeams: updatedTeamPayload.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) }
+                  : {}),
+              ...(combinedResultSignOffs.length > 0
+                  ? { taskSignOffs: combinedResultSignOffs.map((s) => ({ ...s })) }
+                  : {}),
           }
         : (filterPrioritiesAndMetricsForViewer(updatedSharedPayload, {
               canSeeTeamBand: false,

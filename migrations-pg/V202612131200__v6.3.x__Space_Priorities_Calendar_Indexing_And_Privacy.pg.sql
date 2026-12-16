@@ -7,11 +7,11 @@
 -- ============================================================================
 
 -- None required: UUID defaults use the built-in gen_random_uuid() (PostgreSQL 13+).
-CREATE SCHEMA IF NOT EXISTS __mj_BizAppsCollaboration;
-SET search_path TO __mj_BizAppsCollaboration, public;
+CREATE SCHEMA IF NOT EXISTS "__mj_bizappscollaboration";
+SET search_path TO "__mj_bizappscollaboration", public;
 SET standard_conforming_strings = on;
 
-ALTER TABLE __mj_BizAppsCollaboration."Space"
+ALTER TABLE "__mj_bizappscollaboration"."Space"
   ADD COLUMN "PriorityLevel" VARCHAR(20) NOT NULL DEFAULT (
     'Normal'
   ),
@@ -43,21 +43,21 @@ ALTER TABLE __mj_BizAppsCollaboration."Space"
   OR "ContactPrivacyLevel" = 'Private')
  /* ============================================================================= */ /* Migration: V202612131200__v6.3.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql */ /* Adds Space/SpaceType/SpaceMember schema support for: */ /*   1. Priorities, Objectives / OKRs / Key Results, and KPI targets */ /*   2. Outlook / Teams / Google calendar sync bindings */ /*   3. Assistant indexing policy ('Included' / 'Self Only' / 'Excluded') defaults and overrides */ /*   4. Contact privacy levels and participant email visibility controls */ /* ============================================================================= */ /* 1. Space additions */;
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."PriorityLevel" IS 'Execution priority tier for the space (Low, Normal, High, or Critical).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."PriorityLevel" IS 'Execution priority tier for the space (Low, Normal, High, or Critical).';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."ObjectiveSummary" IS 'Summary of top-level objectives and OKRs / Key Results anchored to this space.';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."ObjectiveSummary" IS 'Summary of top-level objectives and OKRs / Key Results anchored to this space.';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."KpiTargetSummary" IS 'Summary of KPI targets and measurable outcomes tracked for this space.';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."KpiTargetSummary" IS 'Summary of KPI targets and measurable outcomes tracked for this space.';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."CalendarSyncProvider" IS 'External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."CalendarSyncProvider" IS 'External calendar sync provider binding for space meetings (None, Outlook, Teams, or Google).';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."CalendarSyncBindingID" IS 'External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled.';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."CalendarSyncBindingID" IS 'External calendar or Teams channel/calendar identifier bound to this space when CalendarSyncProvider is enabled.';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."AssistantIndexingPolicy" IS 'Assistant indexing policy governing vector/search scope: Included (included across ancestor/peer retrieval), Self Only (indexed only when querying this space directly), or Excluded (excluded from assistant indexing).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."AssistantIndexingPolicy" IS 'Assistant indexing policy governing vector/search scope: Included (included across ancestor/peer retrieval), Self Only (indexed only when querying this space directly), or Excluded (excluded from assistant indexing).';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."Space"."ContactPrivacyLevel" IS 'Contact privacy visibility policy for members in this space (Standard, Team Only, or Private).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."Space"."ContactPrivacyLevel" IS 'Contact privacy visibility policy for members in this space (Standard, Team Only, or Private).';
 
-ALTER TABLE __mj_BizAppsCollaboration."SpaceType"
+ALTER TABLE "__mj_bizappscollaboration"."SpaceType"
   ADD COLUMN "DefaultAssistantIndexingPolicy" VARCHAR(20) NOT NULL DEFAULT (
     'Included'
   ),
@@ -72,11 +72,11 @@ ALTER TABLE __mj_BizAppsCollaboration."SpaceType"
   OR "DefaultContactPrivacyLevel" = 'Private')
  /* 2. SpaceType defaults */;
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."SpaceType"."DefaultAssistantIndexingPolicy" IS 'Default AssistantIndexingPolicy applied when creating new spaces of this type (Included, Self Only, or Excluded).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."SpaceType"."DefaultAssistantIndexingPolicy" IS 'Default AssistantIndexingPolicy applied when creating new spaces of this type (Included, Self Only, or Excluded).';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."SpaceType"."DefaultContactPrivacyLevel" IS 'Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, Team Only, or Private).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."SpaceType"."DefaultContactPrivacyLevel" IS 'Default ContactPrivacyLevel applied when creating new spaces of this type (Standard, Team Only, or Private).';
 
-ALTER TABLE __mj_BizAppsCollaboration."SpaceMember"
+ALTER TABLE "__mj_bizappscollaboration"."SpaceMember"
   ADD COLUMN "ContactPrivacyMode" VARCHAR(20) NOT NULL DEFAULT (
     'Inherit'
   ),
@@ -86,9 +86,9 @@ ALTER TABLE __mj_BizAppsCollaboration."SpaceMember"
   OR "ContactPrivacyMode" = 'Private')
  /* 3. SpaceMember contact privacy overrides */;
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."SpaceMember"."ContactPrivacyMode" IS 'Member-level contact privacy override within the space (Inherit, Team Only, or Private).';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."SpaceMember"."ContactPrivacyMode" IS 'Member-level contact privacy override within the space (Inherit, Team Only, or Private).';
 
-COMMENT ON COLUMN __mj_BizAppsCollaboration."SpaceMember"."HideContactEmailFromParticipants" IS 'When 1, suppresses this member''s email and direct contact metadata from Shared-band Space Participants.';
+COMMENT ON COLUMN "__mj_bizappscollaboration"."SpaceMember"."HideContactEmailFromParticipants" IS 'When 1, suppresses this member''s email and direct contact metadata from Shared-band Space Participants.';
 
 /* Seed Hierarchy.IsHierarchy on legacy self-referencing FK MJ_BizApps_Collaboration: Spaces.ParentID */
 UPDATE "__mj"."EntityField" SET "Configuration" = '{"Hierarchy":{"IsHierarchy":true}}'

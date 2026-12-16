@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
+import { WellKnownUserSource, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import type { Band } from '@mj-biz-apps/collaboration-core';
 import { uploadSpaceFile, type SpaceFileStore, type StoredSpaceFile } from '../dist/upload-space-file.js';
 
@@ -400,6 +400,385 @@ describe('artifactTypeNameFor', () => {
         assert.equal(artifactTypeNameFor('photo', 'image/png'), 'Image');
         assert.equal(artifactTypeNameFor('readme.md', 'text/markdown'), 'Markdown Document');
         assert.equal(artifactTypeNameFor('data.bin', 'application/octet-stream'), 'Generic Binary');
+    });
+});
+
+describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
+    function existingItemHarness(opts?: {
+        itemBand?: Band;
+        callerCanSeeTeam?: boolean;
+        delegateMatchesItem?: boolean;
+        sharedByOtherItem?: boolean;
+        saveOutcome?: 'ok' | 'false' | 'throw';
+    }) {
+        const spaceId = '44444444-4444-4444-8444-444444444401';
+        const spaceTypeId = '55555555-5555-4555-8555-555555555501';
+        const itemsEntityId = '33333333-3333-4333-8333-333333333302';
+        const itemId = '77777777-7777-4777-8777-777777777701';
+        const otherItemId = '77777777-7777-4777-8777-777777777702';
+        const origArtifactId = '66666666-6666-4666-8666-666666666601';
+        const origVersionId = '88888888-8888-4888-8888-888888888801';
+        const roleId = '22222222-2222-4222-8222-222222222201';
+        const itemBand = opts?.itemBand ?? 'Team';
+        const callerCanSeeTeam = opts?.callerCanSeeTeam ?? true;
+        const delegateMatchesItem = opts?.delegateMatchesItem ?? true;
+        const saveOutcome = opts?.saveOutcome ?? 'ok';
+
+        const removedFiles: StoredSpaceFile[] = [];
+        const artifacts: Array<Record<string, unknown>> = [
+            {
+                ID: origArtifactId,
+                Name: 'Orig',
+                DelegateEntityID: delegateMatchesItem ? itemsEntityId : null,
+                DelegateRecordID: delegateMatchesItem ? itemId : null,
+            },
+        ];
+        const versions: Array<Record<string, unknown>> = [
+            { ID: origVersionId, ArtifactID: origArtifactId, VersionNumber: 1 },
+        ];
+        const spaceItems: Array<Record<string, unknown>> = [
+            {
+                ID: itemId,
+                SpaceID: spaceId,
+                EntityID: FILES,
+                RecordID: 'ID|FILE-OLD',
+                ArtifactVersionID: origVersionId,
+                Band: itemBand,
+                Folder: null,
+            },
+        ];
+        if (opts?.sharedByOtherItem) {
+            spaceItems.push({
+                ID: otherItemId,
+                SpaceID: spaceId,
+                EntityID: FILES,
+                RecordID: `ID|${origArtifactId}`,
+                ArtifactVersionID: origVersionId,
+                Band: 'Shared',
+                Folder: null,
+            });
+        }
+
+        let seq = 1;
+        const nextGuid = (prefix: string) => `${prefix}-NEW-${seq++}`;
+
+        const store: SpaceFileStore = {
+            async put() {
+                return { fileId: 'FILE-NEW-1', storagePath: 'artifacts/v2.pdf', accountId: 'ACCOUNT-1' };
+            },
+            async remove(stored) {
+                removedFiles.push(stored);
+                return true;
+            },
+        };
+
+        const runOne = (params: { EntityName: string; ExtraFilter?: string; OrderBy?: string }) => {
+            const filter = params.ExtraFilter ?? '';
+            if (params.EntityName === 'MJ: Artifact Types') {
+                return { Success: true, Results: [{ ID: 'TYPE-PDF' }] };
+            }
+            if (params.EntityName === 'MJ: Users') {
+                return { Success: true, Results: [SYSTEM] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Spaces') {
+                return {
+                    Success: true,
+                    Results: [
+                        {
+                            ID: spaceId,
+                            ParentID: null,
+                            InheritsMembership: false,
+                            OwnerID: '11111111-1111-4111-8111-111111111199',
+                            AgentRetrieval: 'Isolated',
+                            SpaceTypeID: spaceTypeId,
+                            ClosedAt: null,
+                            StatusID: null,
+                        },
+                    ],
+                };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Types') {
+                return { Success: true, Results: [{ ID: spaceTypeId, InviteApproval: 'Approve', MemberCap: null }] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                if (filter.includes('Status =') && filter.includes('<>')) {
+                    return { Success: true, Results: [{ ID: 'MEM-1' }] };
+                }
+                if (filter.includes('IN (')) {
+                    return { Success: true, Results: [] };
+                }
+                return {
+                    Success: true,
+                    Results: [
+                        {
+                            ID: 'MEM-1',
+                            SpaceID: spaceId,
+                            UserID: USER.ID,
+                            SpaceRoleTypeID: roleId,
+                            Band: callerCanSeeTeam ? 'Team' : 'Shared',
+                            Status: 'Active',
+                        },
+                    ],
+                };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Role Types') {
+                if (filter.includes('IsOwnerRole = 1')) return { Success: true, Results: [] };
+                return {
+                    Success: true,
+                    Results: [
+                        {
+                            ID: roleId,
+                            Level: 2,
+                            MaxGrantableLevel: 2,
+                            CanInvite: false,
+                            CanPromoteBand: false,
+                            CanSeeTeamBand: callerCanSeeTeam,
+                            IsOwnerRole: false,
+                            CanContribute: true,
+                        },
+                    ],
+                };
+            }
+            if (params.EntityName === 'MJ: Artifact Versions') {
+                if (filter.includes(`ID = '${origVersionId}'`)) {
+                    return { Success: true, Results: versions.filter((v) => v['ID'] === origVersionId) };
+                }
+                const matchArt = /ArtifactID\s*=\s*'([^']+)'/.exec(filter)?.[1];
+                const matching = matchArt ? versions.filter((v) => v['ArtifactID'] === matchArt) : [...versions];
+                matching.sort((a, b) => Number(b['VersionNumber'] ?? 0) - Number(a['VersionNumber'] ?? 0));
+                return { Success: true, Results: matching };
+            }
+            if (params.EntityName === 'MJ: Artifacts') {
+                const matchId = /ID\s*=\s*'([^']+)'/.exec(filter)?.[1];
+                return { Success: true, Results: matchId ? artifacts.filter((a) => a['ID'] === matchId) : artifacts };
+            }
+            if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                if (filter.includes('RecordID IN')) {
+                    return {
+                        Success: true,
+                        Results: spaceItems.filter((s) => filter.includes(String(s['RecordID']))),
+                    };
+                }
+                if (filter.includes('ArtifactVersionID IN')) {
+                    return {
+                        Success: true,
+                        Results: spaceItems.filter((s) => filter.includes(String(s['ArtifactVersionID']))),
+                    };
+                }
+                return { Success: true, Results: spaceItems };
+            }
+            return { Success: true, Results: [] };
+        };
+
+        const provider = {
+            EntityByName(name: string) {
+                if (name === 'MJ: Files') return { ID: FILES };
+                if (name === 'MJ_BizApps_Collaboration: Space Items') return { ID: itemsEntityId };
+                if (name === 'MJ: Artifacts') return { ID: '33333333-3333-4333-8333-333333333301' };
+                return undefined;
+            },
+            EntityByID() {
+                return undefined;
+            },
+            async RunView(params: { EntityName: string; ExtraFilter?: string; OrderBy?: string }) {
+                return runOne(params);
+            },
+            async RunViews(paramsList: Array<{ EntityName: string; ExtraFilter?: string; OrderBy?: string }>) {
+                return paramsList.map((p) => runOne(p));
+            },
+            async GetEntityObject(entity: string) {
+                if (entity === 'MJ_BizApps_Collaboration: Space Items') {
+                    const mockItem = {
+                        ID: '',
+                        SpaceID: '',
+                        EntityID: '',
+                        RecordID: '',
+                        ArtifactVersionID: null as string | null,
+                        Band: itemBand,
+                        Folder: null as string | null,
+                        LatestResult: { CompleteMessage: 'Item save refused' },
+                        async Load(id: string) {
+                            const found = spaceItems.find((s) => s['ID'] === id);
+                            if (!found) return false;
+                            mockItem.ID = String(found['ID'] ?? '');
+                            mockItem.SpaceID = String(found['SpaceID'] ?? '');
+                            mockItem.EntityID = String(found['EntityID'] ?? '');
+                            mockItem.RecordID = String(found['RecordID'] ?? '');
+                            mockItem.ArtifactVersionID = (found['ArtifactVersionID'] as string | null) ?? null;
+                            mockItem.Band = (found['Band'] as Band) ?? itemBand;
+                            return true;
+                        },
+                        async Save() {
+                            if (saveOutcome === 'throw') throw new Error('Simulated item Save throw');
+                            if (saveOutcome === 'false') return false;
+                            const target = spaceItems.find((s) => s['ID'] === mockItem.ID);
+                            if (target) {
+                                target['EntityID'] = mockItem.EntityID;
+                                target['RecordID'] = mockItem.RecordID;
+                                target['ArtifactVersionID'] = mockItem.ArtifactVersionID;
+                            }
+                            return true;
+                        },
+                    };
+                    return mockItem;
+                }
+                if (entity === 'MJ: Artifacts' || entity === 'MJ: Artifact Versions') {
+                    const values: Record<string, unknown> = {};
+                    const targetArr = entity === 'MJ: Artifacts' ? artifacts : versions;
+                    return {
+                        NewRecord() {},
+                        Set(k: string, v: unknown) {
+                            values[k] = v;
+                        },
+                        Get(k: string) {
+                            return values[k];
+                        },
+                        async Save() {
+                            values['ID'] = nextGuid(entity === 'MJ: Artifacts' ? 'ART' : 'VER');
+                            targetArr.push({ ...values });
+                            return true;
+                        },
+                        async InnerLoad(key: { GetValueByFieldName?: (f: string) => unknown; KeyValuePairs?: Array<{ Value: unknown }> }) {
+                            const id = key.GetValueByFieldName ? key.GetValueByFieldName('ID') : key.KeyValuePairs?.[0]?.Value;
+                            const found = targetArr.find((r) => r['ID'] === id);
+                            if (!found) return false;
+                            Object.assign(values, found);
+                            return true;
+                        },
+                        async Delete() {
+                            const idx = targetArr.findIndex((r) => r['ID'] === values['ID']);
+                            if (idx >= 0) targetArr.splice(idx, 1);
+                            return true;
+                        },
+                        LatestResult: { CompleteMessage: '' },
+                    };
+                }
+                throw new Error(`Unexpected entity ${entity}`);
+            },
+        } as unknown as IMetadataProvider;
+
+        const origGetSystemUser = WellKnownUserSource.Instance.GetSystemUser;
+        WellKnownUserSource.Instance.GetSystemUser = async () => SYSTEM;
+        return {
+            provider,
+            store,
+            spaceId,
+            itemId,
+            origArtifactId,
+            artifacts,
+            versions,
+            removedFiles,
+            restore: () => {
+                WellKnownUserSource.Instance.GetSystemUser = origGetSystemUser;
+            },
+        };
+    }
+
+    it('refuses Shared-band caller updating a Team-band SpaceItem', async () => {
+        const h = existingItemHarness({ itemBand: 'Team', callerCanSeeTeam: false });
+        try {
+            const outcome = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: h.provider,
+                store: h.store,
+                spaceId: h.spaceId,
+                folder: null,
+                fileName: 'v2.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: h.itemId,
+                gate: async () => ({ ok: true, band: 'Shared' }),
+            });
+            assert.equal(outcome.ok, false);
+            assert.match(outcome.message, /Team-band/i);
+            assert.equal(h.versions.length, 1);
+        } finally {
+            h.restore();
+        }
+    });
+
+    it('appends version 2 to exclusively delegated Artifact and forks fresh Artifact when undelegated or shared across SpaceItems', async () => {
+        const delegated = existingItemHarness({ itemBand: 'Team', callerCanSeeTeam: true, delegateMatchesItem: true });
+        try {
+            const res = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: delegated.provider,
+                store: delegated.store,
+                spaceId: delegated.spaceId,
+                folder: null,
+                fileName: 'v2.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: delegated.itemId,
+                gate: async () => ({ ok: true, band: 'Team' }),
+            });
+            assert.equal(res.ok, true);
+            assert.equal(res.versionNumber, 2);
+            assert.equal(delegated.artifacts.length, 1);
+            assert.equal(delegated.versions.length, 2);
+        } finally {
+            delegated.restore();
+        }
+
+        for (const mode of [{ delegateMatchesItem: false }, { delegateMatchesItem: true, sharedByOtherItem: true }]) {
+            const forked = existingItemHarness({ itemBand: 'Team', callerCanSeeTeam: true, ...mode });
+            try {
+                const res = await uploadSpaceFile({
+                    user: USER,
+                    storageUser: SYSTEM,
+                    provider: forked.provider,
+                    store: forked.store,
+                    spaceId: forked.spaceId,
+                    folder: null,
+                    fileName: 'forked.pdf',
+                    mimeType: 'application/pdf',
+                    content: Buffer.from('v2'),
+                    spaceItemId: forked.itemId,
+                    gate: async () => ({ ok: true, band: 'Team' }),
+                });
+                assert.equal(res.ok, true);
+                assert.equal(res.versionNumber, 1);
+                assert.equal(forked.artifacts.length, 2);
+                const newVer = forked.versions.find((v) => v['ID'] === res.artifactVersionId);
+                assert.notEqual(newVer?.['ArtifactID'], forked.origArtifactId);
+            } finally {
+                forked.restore();
+            }
+        }
+    });
+
+    it('cleans up created ArtifactVersion and forked Artifact when item.Save() returns false or throws', async () => {
+        for (const saveOutcome of ['false', 'throw'] as const) {
+            const h = existingItemHarness({
+                itemBand: 'Team',
+                callerCanSeeTeam: true,
+                delegateMatchesItem: false,
+                saveOutcome,
+            });
+            try {
+                const outcome = await uploadSpaceFile({
+                    user: USER,
+                    storageUser: SYSTEM,
+                    provider: h.provider,
+                    store: h.store,
+                    spaceId: h.spaceId,
+                    folder: null,
+                    fileName: 'rollback.pdf',
+                    mimeType: 'application/pdf',
+                    content: Buffer.from('v2'),
+                    spaceItemId: h.itemId,
+                    gate: async () => ({ ok: true, band: 'Team' }),
+                });
+                assert.equal(outcome.ok, false);
+                assert.equal(h.artifacts.length, 1, `forked Artifact cleaned up on Save=${saveOutcome}`);
+                assert.equal(h.versions.length, 1, `created ArtifactVersion cleaned up on Save=${saveOutcome}`);
+                assert.equal(h.removedFiles.length, 1, `stored file cleaned up on Save=${saveOutcome}`);
+            } finally {
+                h.restore();
+            }
+        }
     });
 });
 

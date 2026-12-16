@@ -1391,9 +1391,13 @@ export class mjBizAppsCollaborationSpaceChat_ {
     @Field(() => Boolean, {nullable: true, description: "Indicates whether this space chat conversation was archived when its space was closed so it can be restored on reopen."}) 
     ArchivedOnSpaceClose?: boolean;
         
-    @Field({nullable: true, description: "For an Assistant space chat (1-to-1 with an agent): the user who owns the conversation. Null on General, Private, and Topic chats."}) 
+    @Field({nullable: true, description: "For an Assistant space chat (1-to-1 with an agent) or Direct space chat (1-to-1 direct message): the initiating user who owns the conversation. Null on General, Private, and Topic chats."}) 
     @MaxLength(36)
     OwnerUserID?: string;
+        
+    @Field({nullable: true, description: "For a Direct space chat (1-to-1 direct message): the second user participating in the direct message alongside OwnerUserID. Null on General, Private, Topic, and Assistant chats."}) 
+    @MaxLength(36)
+    ParticipantUserID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(200)
@@ -1406,6 +1410,10 @@ export class mjBizAppsCollaborationSpaceChat_ {
     @Field({nullable: true}) 
     @MaxLength(100)
     OwnerUser?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    ParticipantUser?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -1444,6 +1452,9 @@ export class CreatemjBizAppsCollaborationSpaceChatInput {
     @Field({ nullable: true })
     OwnerUserID: string | null;
 
+    @Field({ nullable: true })
+    ParticipantUserID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -1480,6 +1491,9 @@ export class UpdatemjBizAppsCollaborationSpaceChatInput {
 
     @Field({ nullable: true })
     OwnerUserID?: string | null;
+
+    @Field({ nullable: true })
+    ParticipantUserID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

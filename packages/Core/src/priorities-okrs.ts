@@ -12,6 +12,43 @@ export const PRIORITIES_OKRS_CONFIG_KEY = 'prioritiesOkrs';
 export type SpaceScoreTone = 'ok' | 'warn' | 'danger';
 export type SpacePriorityBand = 'Shared' | 'Team';
 export type SpacePriorityRollupMode = 'tasks' | 'metric';
+export type SpaceOutcomeStatus = 'Not started' | 'On track' | 'At risk' | 'Achieved';
+export type SpaceOutcomeKind = 'metric' | 'tasks' | 'milestone';
+
+export interface SpaceOutcomeCheckin {
+    id: string;
+    whenLabel: string;
+    by: string;
+    value?: number | null;
+    status: SpaceOutcomeStatus;
+    note: string;
+}
+
+export interface SpaceKeyRoleAssignment {
+    roleId: string;
+    personId: string | null;
+    /** Custom or configured display label for this key contact's role (e.g. "Launch Lead", "Client POC"). */
+    label?: string | null;
+    /** Optional audience hint: true when the contact is from an outside organization. */
+    isClientRole?: boolean;
+}
+
+export interface SpaceSubTeam {
+    id: string;
+    name: string;
+    memberUserIds: string[];
+}
+
+export type SpaceTaskSignOffState = 'requested' | 'approved' | 'changes';
+
+export interface SpaceTaskSignOff {
+    taskId: string;
+    state: SpaceTaskSignOffState;
+    byUserId?: string | null;
+    byName: string;
+    band?: SpacePriorityBand;
+    updatedAtIso?: string;
+}
 
 export interface SpaceKpiMetric {
     id: string;
@@ -45,11 +82,23 @@ export interface SpacePriorityOkr {
     ownerName?: string;
     dueDate?: string;
     metricPrefix?: string;
+    status?: SpaceOutcomeStatus;
+    outcomeKind?: SpaceOutcomeKind;
+    ownerId?: string | null;
+    base?: number;
+    done?: boolean;
+    checkins?: SpaceOutcomeCheckin[];
+    evidenceFileIds?: string[];
 }
 
 export interface SpacePrioritiesPayload {
     metrics: SpaceKpiMetric[];
     priorities: SpacePriorityOkr[];
+    keyRoles?: SpaceKeyRoleAssignment[];
+    pinnedConversationIds?: string[];
+    customFolders?: string[];
+    subTeams?: SpaceSubTeam[];
+    taskSignOffs?: SpaceTaskSignOff[];
 }
 
 export interface LinkedTaskProgressSnapshot {
@@ -232,6 +281,205 @@ export function normalizeSpaceKpiMetric(input: Partial<SpaceKpiMetric>): SpaceKp
     return normalized;
 }
 
+function normalizeOutcomeStatus(value: string | null | undefined): SpaceOutcomeStatus | undefined {
+    if (value === 'Not started' || value === 'On track' || value === 'At risk' || value === 'Achieved') {
+        return value;
+    }
+    return undefined;
+}
+
+function normalizeOutcomeKind(value: string | null | undefined): SpaceOutcomeKind | undefined {
+    if (value === 'metric' || value === 'tasks' || value === 'milestone') {
+        return value;
+    }
+    return undefined;
+}
+
+const MAX_OUTCOME_CHECKINS = 100; // Bound per-outcome check-in history stored in Space.Configuration JSON
+const MAX_OUTCOME_EVIDENCE_FILES = 50; // Bound per-outcome linked evidence file IDs stored in Space.Configuration JSON
+const MAX_KEY_ROLE_ASSIGNMENTS = 32; // Bound per-space key engagement contact role slots
+const MAX_CHECKIN_NOTE_LENGTH = 2000; // Prevent oversized single check-in notes in JSON config
+const MAX_SHORT_LABEL_LENGTH = 200; // Bound short labels (whenLabel, by, roleId, ownerId)
+
+export function normalizeSpaceOutcomeCheckins(
+    raw: ReadonlyArray<Partial<SpaceOutcomeCheckin>> | null | undefined,
+): SpaceOutcomeCheckin[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: SpaceOutcomeCheckin[] = [];
+    const seenIds = new Set<string>();
+    for (const item of raw) {
+        if (out.length >= MAX_OUTCOME_CHECKINS) break;
+        if (!item || typeof item !== 'object') continue;
+        const id = typeof item.id === 'string' ? item.id.trim().slice(0, MAX_SHORT_LABEL_LENGTH) : '';
+        const whenLabel = typeof item.whenLabel === 'string' ? item.whenLabel.trim().slice(0, MAX_SHORT_LABEL_LENGTH) : '';
+        const by = typeof item.by === 'string' ? item.by.trim().slice(0, MAX_SHORT_LABEL_LENGTH) : '';
+        const status = normalizeOutcomeStatus(item.status) ?? 'On track';
+        const note = typeof item.note === 'string' ? item.note.trim().slice(0, MAX_CHECKIN_NOTE_LENGTH) : '';
+        if (!id && !note) continue;
+        const effectiveId = id || `ci-${out.length + 1}`;
+        const idKey = effectiveId.toLowerCase();
+        if (seenIds.has(idKey)) continue;
+        seenIds.add(idKey);
+        const entry: SpaceOutcomeCheckin = {
+            id: effectiveId,
+            whenLabel: whenLabel || 'Today',
+            by: by || 'Team member',
+            status,
+            note,
+        };
+        if (typeof item.value === 'number' && Number.isFinite(item.value)) {
+            entry.value = item.value;
+        } else if (item.value === null) {
+            entry.value = null;
+        }
+        out.push(entry);
+    }
+    return out;
+}
+
+export function normalizeSpaceKeyRoles(
+    raw: ReadonlyArray<Partial<SpaceKeyRoleAssignment>> | null | undefined,
+): SpaceKeyRoleAssignment[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: SpaceKeyRoleAssignment[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+        if (out.length >= MAX_KEY_ROLE_ASSIGNMENTS) break;
+        if (!item || typeof item !== 'object') continue;
+        const roleId = typeof item.roleId === 'string' ? item.roleId.trim().toLowerCase().slice(0, MAX_SHORT_LABEL_LENGTH) : '';
+        if (!roleId || seen.has(roleId)) continue;
+        seen.add(roleId);
+        const personId = typeof item.personId === 'string' && item.personId.trim().length > 0
+            ? item.personId.trim().slice(0, MAX_SHORT_LABEL_LENGTH)
+            : null;
+        const label = typeof item.label === 'string' && item.label.trim().length > 0
+            ? item.label.trim().slice(0, MAX_SHORT_LABEL_LENGTH)
+            : undefined;
+        const isClientRole = typeof item.isClientRole === 'boolean' ? item.isClientRole : undefined;
+        out.push({
+            roleId,
+            personId,
+            ...(label !== undefined ? { label } : {}),
+            ...(isClientRole !== undefined ? { isClientRole } : {}),
+        });
+    }
+    return out;
+}
+
+const MAX_PINNED_CONVERSATIONS = 50;
+const MAX_CUSTOM_FOLDERS = 100;
+const MAX_SUB_TEAMS = 50;
+const MAX_SUB_TEAM_MEMBERS = 200;
+const MAX_TASK_SIGNOFFS = 500;
+const MAX_FOLDER_NAME_LENGTH = 100;
+const MAX_SUB_TEAM_NAME_LENGTH = 60;
+
+export function normalizePinnedConversationIds(
+    raw: ReadonlyArray<string> | null | undefined,
+): string[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+        if (out.length >= MAX_PINNED_CONVERSATIONS) break;
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim();
+        if (!trimmed) continue;
+        const norm = normalizeNoticeUuid(trimmed) ?? trimmed.toLowerCase();
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+        out.push(trimmed);
+    }
+    return out;
+}
+
+export function normalizeSpaceCustomFolders(
+    raw: ReadonlyArray<string> | null | undefined,
+): string[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+        if (out.length >= MAX_CUSTOM_FOLDERS) break;
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(trimmed);
+    }
+    return out;
+}
+
+export function normalizeSpaceSubTeams(
+    raw: ReadonlyArray<Partial<SpaceSubTeam>> | null | undefined,
+): SpaceSubTeam[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: SpaceSubTeam[] = [];
+    const seenIds = new Set<string>();
+    for (const item of raw) {
+        if (out.length >= MAX_SUB_TEAMS) break;
+        if (!item || typeof item !== 'object') continue;
+        const id = typeof item.id === 'string' ? item.id.trim().slice(0, 80) : '';
+        const name = typeof item.name === 'string' ? item.name.trim().slice(0, MAX_SUB_TEAM_NAME_LENGTH) : '';
+        if (!id || !name) continue;
+        const idKey = id.toLowerCase();
+        if (seenIds.has(idKey)) continue;
+        seenIds.add(idKey);
+        const memberUserIds: string[] = [];
+        const seenMembers = new Set<string>();
+        for (const uid of item.memberUserIds ?? []) {
+            if (memberUserIds.length >= MAX_SUB_TEAM_MEMBERS) break;
+            if (typeof uid !== 'string') continue;
+            const cleanUid = uid.trim();
+            if (!cleanUid) continue;
+            const normUid = normalizeNoticeUuid(cleanUid) ?? cleanUid.toLowerCase();
+            if (seenMembers.has(normUid)) continue;
+            seenMembers.add(normUid);
+            memberUserIds.push(cleanUid);
+        }
+        out.push({ id, name, memberUserIds });
+    }
+    return out;
+}
+
+export function normalizeSpaceTaskSignOffs(
+    raw: ReadonlyArray<Partial<SpaceTaskSignOff>> | null | undefined,
+): SpaceTaskSignOff[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: SpaceTaskSignOff[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+        if (out.length >= MAX_TASK_SIGNOFFS) break;
+        if (!item || typeof item !== 'object') continue;
+        const taskId = typeof item.taskId === 'string' ? item.taskId.trim() : '';
+        const byName = typeof item.byName === 'string' ? item.byName.trim().slice(0, 120) : '';
+        if (!taskId || !byName) continue;
+        const key = normalizeTaskId(taskId);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const state: SpaceTaskSignOffState =
+            item.state === 'approved' || item.state === 'changes' ? item.state : 'requested';
+        const entry: SpaceTaskSignOff = {
+            taskId,
+            state,
+            byName,
+            band: normalizeBand(item.band),
+        };
+        if (typeof item.byUserId === 'string' && item.byUserId.trim().length > 0) {
+            entry.byUserId = item.byUserId.trim();
+        } else if (item.byUserId === null) {
+            entry.byUserId = null;
+        }
+        if (typeof item.updatedAtIso === 'string' && item.updatedAtIso.trim().length > 0) {
+            entry.updatedAtIso = item.updatedAtIso.trim().slice(0, 40);
+        }
+        out.push(entry);
+    }
+    return out;
+}
+
 export function normalizeSpacePriorityOkr(input: Partial<SpacePriorityOkr>): SpacePriorityOkr | null {
     const id = typeof input.id === 'string' ? input.id.trim() : '';
     const title = typeof input.title === 'string' ? input.title.trim() : '';
@@ -277,6 +525,44 @@ export function normalizeSpacePriorityOkr(input: Partial<SpacePriorityOkr>): Spa
     const metricPrefix = normalizeOptionalString(input.metricPrefix);
     if (metricPrefix !== undefined) {
         normalized.metricPrefix = metricPrefix;
+    }
+    const status = normalizeOutcomeStatus(input.status);
+    if (status !== undefined) {
+        normalized.status = status;
+    }
+    const outcomeKind = normalizeOutcomeKind(input.outcomeKind);
+    if (outcomeKind !== undefined) {
+        normalized.outcomeKind = outcomeKind;
+    }
+    if (typeof input.ownerId === 'string' && input.ownerId.trim().length > 0) {
+        normalized.ownerId = input.ownerId.trim();
+    } else if (input.ownerId === null) {
+        normalized.ownerId = null;
+    }
+    if (typeof input.base === 'number' && Number.isFinite(input.base)) {
+        normalized.base = input.base;
+    }
+    if (typeof input.done === 'boolean') {
+        normalized.done = input.done;
+    }
+    const checkins = normalizeSpaceOutcomeCheckins(input.checkins);
+    if (checkins !== undefined) {
+        normalized.checkins = checkins;
+    }
+    if (Array.isArray(input.evidenceFileIds)) {
+        const evidenceIds: string[] = [];
+        const seenEv = new Set<string>();
+        for (const rawEv of input.evidenceFileIds) {
+            if (evidenceIds.length >= MAX_OUTCOME_EVIDENCE_FILES) break;
+            if (typeof rawEv !== 'string') continue;
+            const cleanEv = rawEv.trim();
+            const key = normalizeTaskId(cleanEv);
+            if (cleanEv && key && !seenEv.has(key)) {
+                seenEv.add(key);
+                evidenceIds.push(cleanEv);
+            }
+        }
+        normalized.evidenceFileIds = evidenceIds;
     }
     return normalized;
 }
@@ -354,6 +640,12 @@ export function parseSpacePrioritiesFromConfiguration(
             const rawLinked = Array.isArray(obj['linkedTaskIds'])
                 ? obj['linkedTaskIds'].filter((item): item is string => typeof item === 'string')
                 : [];
+            const rawEvidence = Array.isArray(obj['evidenceFileIds'])
+                ? obj['evidenceFileIds'].filter((item): item is string => typeof item === 'string')
+                : undefined;
+            const rawCheckins = Array.isArray(obj['checkins'])
+                ? (obj['checkins'] as Array<Partial<SpaceOutcomeCheckin>>)
+                : undefined;
             const normalized = normalizeSpacePriorityOkr({
                 id: typeof obj['id'] === 'string' ? obj['id'] : '',
                 title: typeof obj['title'] === 'string' ? obj['title'] : '',
@@ -368,6 +660,13 @@ export function parseSpacePrioritiesFromConfiguration(
                 ownerName: typeof obj['ownerName'] === 'string' ? obj['ownerName'] : undefined,
                 dueDate: typeof obj['dueDate'] === 'string' ? obj['dueDate'] : undefined,
                 metricPrefix: typeof obj['metricPrefix'] === 'string' ? obj['metricPrefix'] : undefined,
+                status: typeof obj['status'] === 'string' ? (obj['status'] as SpaceOutcomeStatus) : undefined,
+                outcomeKind: typeof obj['outcomeKind'] === 'string' ? (obj['outcomeKind'] as SpaceOutcomeKind) : undefined,
+                ownerId: typeof obj['ownerId'] === 'string' ? obj['ownerId'] : obj['ownerId'] === null ? null : undefined,
+                base: typeof obj['base'] === 'number' ? obj['base'] : undefined,
+                done: typeof obj['done'] === 'boolean' ? obj['done'] : undefined,
+                checkins: normalizeSpaceOutcomeCheckins(rawCheckins),
+                evidenceFileIds: rawEvidence,
             });
             if (normalized) {
                 priorities.push(normalized);
@@ -375,7 +674,31 @@ export function parseSpacePrioritiesFromConfiguration(
         }
     }
 
-    return { metrics, priorities };
+    const keyRoles = Array.isArray(container['keyRoles'])
+        ? normalizeSpaceKeyRoles(container['keyRoles'] as Array<Partial<SpaceKeyRoleAssignment>>)
+        : undefined;
+    const pinnedConversationIds = Array.isArray(container['pinnedConversationIds'])
+        ? normalizePinnedConversationIds(container['pinnedConversationIds'] as string[])
+        : undefined;
+    const customFolders = Array.isArray(container['customFolders'])
+        ? normalizeSpaceCustomFolders(container['customFolders'] as string[])
+        : undefined;
+    const subTeams = Array.isArray(container['subTeams'])
+        ? normalizeSpaceSubTeams(container['subTeams'] as Array<Partial<SpaceSubTeam>>)
+        : undefined;
+    const taskSignOffs = Array.isArray(container['taskSignOffs'])
+        ? normalizeSpaceTaskSignOffs(container['taskSignOffs'] as Array<Partial<SpaceTaskSignOff>>)
+        : undefined;
+
+    return {
+        metrics,
+        priorities,
+        ...(keyRoles !== undefined ? { keyRoles } : {}),
+        ...(pinnedConversationIds !== undefined ? { pinnedConversationIds } : {}),
+        ...(customFolders !== undefined ? { customFolders } : {}),
+        ...(subTeams !== undefined ? { subTeams } : {}),
+        ...(taskSignOffs !== undefined ? { taskSignOffs } : {}),
+    };
 }
 
 /**
@@ -402,7 +725,14 @@ export function filterPrioritiesAndMetricsForViewer(
             priorities: payload.priorities.map((p) => ({
                 ...p,
                 linkedTaskIds: [...p.linkedTaskIds],
+                ...(p.checkins ? { checkins: p.checkins.map((c) => ({ ...c })) } : {}),
+                ...(p.evidenceFileIds ? { evidenceFileIds: [...p.evidenceFileIds] } : {}),
             })),
+            ...(payload.keyRoles ? { keyRoles: payload.keyRoles.map((r) => ({ ...r })) } : {}),
+            ...(payload.pinnedConversationIds ? { pinnedConversationIds: [...payload.pinnedConversationIds] } : {}),
+            ...(payload.customFolders ? { customFolders: [...payload.customFolders] } : {}),
+            ...(payload.subTeams ? { subTeams: payload.subTeams.map((g) => ({ ...g, memberUserIds: [...g.memberUserIds] })) } : {}),
+            ...(payload.taskSignOffs ? { taskSignOffs: payload.taskSignOffs.map((s) => ({ ...s })) } : {}),
         };
     }
 
@@ -418,11 +748,35 @@ export function filterPrioritiesAndMetricsForViewer(
                 const clean = normalizeTaskId(taskId);
                 return clean !== null && !teamTaskSet.has(clean);
             }),
+            ...(p.checkins ? { checkins: p.checkins.map((c) => ({ ...c })) } : {}),
+            ...(p.evidenceFileIds
+                ? {
+                      evidenceFileIds: p.evidenceFileIds.filter((fileId) => {
+                          const clean = normalizeTaskId(fileId);
+                          return clean !== null && !teamTaskSet.has(clean);
+                      }),
+                  }
+                : {}),
         }));
+
+    const sharedSignOffs = payload.taskSignOffs
+        ? payload.taskSignOffs
+              .filter((s) => {
+                  if (s.band === 'Team') return false;
+                  const clean = normalizeTaskId(s.taskId);
+                  return clean !== null && !teamTaskSet.has(clean);
+              })
+              .map((s) => ({ ...s }))
+        : undefined;
 
     return {
         metrics: sharedMetrics,
         priorities: sharedPriorities,
+        ...(payload.keyRoles ? { keyRoles: payload.keyRoles.map((r) => ({ ...r })) } : {}),
+        ...(payload.pinnedConversationIds ? { pinnedConversationIds: [...payload.pinnedConversationIds] } : {}),
+        ...(payload.customFolders ? { customFolders: [...payload.customFolders] } : {}),
+        // subTeams are strictly internal mailing groups — never exposed to Shared-only viewers.
+        ...(sharedSignOffs !== undefined ? { taskSignOffs: sharedSignOffs } : {}),
     };
 }
 
@@ -521,6 +875,39 @@ function priorityOkrToJsonObject(priority: SpacePriorityOkr): JsonObject {
     if (priority.metricPrefix !== undefined) {
         obj['metricPrefix'] = priority.metricPrefix;
     }
+    if (priority.status !== undefined) {
+        obj['status'] = priority.status;
+    }
+    if (priority.outcomeKind !== undefined) {
+        obj['outcomeKind'] = priority.outcomeKind;
+    }
+    if (priority.ownerId !== undefined) {
+        obj['ownerId'] = priority.ownerId;
+    }
+    if (priority.base !== undefined) {
+        obj['base'] = priority.base;
+    }
+    if (priority.done !== undefined) {
+        obj['done'] = priority.done;
+    }
+    if (priority.checkins !== undefined) {
+        obj['checkins'] = priority.checkins.map((c) => {
+            const co: JsonObject = {
+                id: c.id,
+                whenLabel: c.whenLabel,
+                by: c.by,
+                status: c.status,
+                note: c.note,
+            };
+            if (c.value !== undefined) {
+                co['value'] = c.value;
+            }
+            return co;
+        });
+    }
+    if (priority.evidenceFileIds !== undefined) {
+        obj['evidenceFileIds'] = [...priority.evidenceFileIds];
+    }
     return obj;
 }
 
@@ -550,10 +937,47 @@ export function serializeSpacePrioritiesStore(
         .map((p) => normalizeSpacePriorityOkr(p))
         .filter((p): p is SpacePriorityOkr => p !== null);
 
-    root[PRIORITIES_OKRS_CONFIG_KEY] = {
+    const section: JsonObject = {
         metrics: metrics.map((m) => kpiMetricToJsonObject(m)),
         priorities: priorities.map((p) => priorityOkrToJsonObject(p)),
     };
+    const keyRoles = normalizeSpaceKeyRoles(payload.keyRoles);
+    if (keyRoles !== undefined) {
+        section['keyRoles'] = keyRoles.map((r) => ({
+            roleId: r.roleId,
+            personId: r.personId,
+            ...(r.label ? { label: r.label } : {}),
+            ...(r.isClientRole !== undefined ? { isClientRole: r.isClientRole } : {}),
+        }));
+    }
+    const pinnedConversationIds = normalizePinnedConversationIds(payload.pinnedConversationIds);
+    if (pinnedConversationIds !== undefined) {
+        section['pinnedConversationIds'] = pinnedConversationIds;
+    }
+    const customFolders = normalizeSpaceCustomFolders(payload.customFolders);
+    if (customFolders !== undefined) {
+        section['customFolders'] = customFolders;
+    }
+    const subTeams = normalizeSpaceSubTeams(payload.subTeams);
+    if (subTeams !== undefined) {
+        section['subTeams'] = subTeams.map((g) => ({
+            id: g.id,
+            name: g.name,
+            memberUserIds: [...g.memberUserIds],
+        }));
+    }
+    const taskSignOffs = normalizeSpaceTaskSignOffs(payload.taskSignOffs);
+    if (taskSignOffs !== undefined) {
+        section['taskSignOffs'] = taskSignOffs.map((s) => ({
+            taskId: s.taskId,
+            state: s.state,
+            byName: s.byName,
+            band: s.band ?? 'Shared',
+            ...(s.byUserId !== undefined ? { byUserId: s.byUserId } : {}),
+            ...(s.updatedAtIso !== undefined ? { updatedAtIso: s.updatedAtIso } : {}),
+        }));
+    }
+    root[PRIORITIES_OKRS_CONFIG_KEY] = section;
     return JSON.stringify(root);
 }
 

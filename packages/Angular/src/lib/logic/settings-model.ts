@@ -1,5 +1,10 @@
 import type { SpaceSettingsModel } from '@mj-biz-apps/collaboration-ng-widgets';
 import type { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
+import {
+    mergeSpaceEmailDeliveryIntoConfiguration,
+    parseSpaceEmailDelivery,
+    type SpaceEmailDeliveryConfig,
+} from '@mj-biz-apps/collaboration-core';
 
 /** The colour a space shows in the settings colour input when neither it nor its type has one. The input needs a hex value. */
 export const DEFAULT_TYPE_COLOR = '#0076b6'; // hex-ok: the colour input's default, the one place a hex is required
@@ -16,6 +21,7 @@ export interface SettingsSpaceRow {
     BackgroundImageURL?: string | null;
     InheritsMembership?: boolean;
     AgentRetrieval?: 'Included' | 'ExcludedFromParentScope' | 'ExcludedEntirely' | null;
+    Configuration?: string | null;
     ClosedAt?: Date | string | null;
     /** The name of the space's effective status (stage 1), when the caller knows it; else Closed or Active is read from ClosedAt. */
     StatusName?: string | null;
@@ -37,6 +43,7 @@ export function buildSettingsModel(space: SettingsSpaceRow, type: SettingsTypeIn
     const status = space.StatusName || (space.ClosedAt ? 'Closed' : 'Active');
     const isTerminal = space.IsTerminal !== undefined ? space.IsTerminal : (status === 'Closed' || status === 'Archived');
     const isReadOnly = space.IsReadOnly !== undefined ? space.IsReadOnly : (isTerminal || status === 'Paused' || !!space.ClosedAt);
+    const emailDelivery = parseSpaceEmailDelivery(space.Configuration);
     return {
         id: space.ID,
         name: space.Name,
@@ -52,6 +59,8 @@ export function buildSettingsModel(space: SettingsSpaceRow, type: SettingsTypeIn
         status,
         isTerminal,
         isReadOnly,
+        emailProviderName: emailDelivery?.ProviderName || '',
+        emailFromAddress: emailDelivery?.FromAddress || '',
     };
 }
 
@@ -59,7 +68,10 @@ export function buildSettingsModel(space: SettingsSpaceRow, type: SettingsTypeIn
 export type SettingsChanges = Partial<Pick<
     mjBizAppsCollaborationSpaceEntity,
     'Name' | 'Description' | 'IconClass' | 'Color' | 'ImageURL' | 'BackgroundImageURL' | 'InheritsMembership' | 'AgentRetrieval'
->>;
+>> & {
+    /** Present only when the user changed per-space email delivery settings; null clears the override. */
+    EmailDelivery?: SpaceEmailDeliveryConfig | null;
+};
 
 export function changedSettings(baseline: SpaceSettingsModel, edited: SpaceSettingsModel): SettingsChanges {
     const changes: SettingsChanges = {};
@@ -71,11 +83,28 @@ export function changedSettings(baseline: SpaceSettingsModel, edited: SpaceSetti
     if (edited.backgroundImageUrl !== baseline.backgroundImageUrl) changes.BackgroundImageURL = edited.backgroundImageUrl || null;
     if (edited.inheritsMembership !== baseline.inheritsMembership) changes.InheritsMembership = edited.inheritsMembership;
     if (edited.agentRetrieval !== baseline.agentRetrieval) changes.AgentRetrieval = edited.agentRetrieval as mjBizAppsCollaborationSpaceEntity['AgentRetrieval'];
+    const baseProvider = (baseline.emailProviderName ?? '').trim();
+    const nextProvider = (edited.emailProviderName ?? '').trim();
+    const baseFrom = (baseline.emailFromAddress ?? '').trim();
+    const nextFrom = (edited.emailFromAddress ?? '').trim();
+    if (nextProvider !== baseProvider || nextFrom !== baseFrom) {
+        changes.EmailDelivery = nextProvider || nextFrom
+            ? {
+                ...(nextProvider ? { ProviderName: nextProvider } : {}),
+                ...(nextFrom ? { FromAddress: nextFrom } : {}),
+            }
+            : null;
+    }
     return changes;
 }
 
+/** Target shape `applySettingsChanges` writes onto (a `Space` entity or test double). */
+export type SettingsWriteTarget = Required<Omit<SettingsChanges, 'EmailDelivery'>> & {
+    Configuration?: string | null;
+};
+
 /** Writes the changes onto the space, field by field, so a field the save doesn't know about can't be silently ignored. */
-export function applySettingsChanges(target: Required<SettingsChanges>, changes: SettingsChanges): void {
+export function applySettingsChanges(target: SettingsWriteTarget, changes: SettingsChanges): void {
     if (changes.Name !== undefined) target.Name = changes.Name;
     if (changes.Description !== undefined) target.Description = changes.Description;
     if (changes.IconClass !== undefined) target.IconClass = changes.IconClass;
@@ -84,6 +113,9 @@ export function applySettingsChanges(target: Required<SettingsChanges>, changes:
     if (changes.BackgroundImageURL !== undefined) target.BackgroundImageURL = changes.BackgroundImageURL;
     if (changes.InheritsMembership !== undefined) target.InheritsMembership = changes.InheritsMembership;
     if (changes.AgentRetrieval !== undefined) target.AgentRetrieval = changes.AgentRetrieval;
+    if (changes.EmailDelivery !== undefined) {
+        target.Configuration = mergeSpaceEmailDeliveryIntoConfiguration(target.Configuration, changes.EmailDelivery);
+    }
 }
 
 /**

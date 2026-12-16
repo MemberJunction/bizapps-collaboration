@@ -15,6 +15,7 @@ import {
 import {
     normalizeArtifactOpenRequest,
     type CollabMeetingDrawerItem,
+    type CollabMeetingFilter,
     type NewSpaceMeetingDraft,
     type SpaceArtifactOpenRequest,
     type SpaceMeetingCardItem,
@@ -52,11 +53,19 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
     @Output() OpenTaskRequested = new EventEmitter<string>();
     @Output() MeetingsChanged = new EventEmitter<CollabMeetingDrawerItem[]>();
     @Output() MeetingDrawerRequested = new EventEmitter<CollabMeetingDrawerItem>();
+    @Output() AskInGeneralRequested = new EventEmitter<void>();
+    @Output() OpenIntegrationsRequested = new EventEmitter<void>();
+    @Output() FilterChanged = new EventEmitter<CollabMeetingFilter>();
+    @Output() SearchQueryChanged = new EventEmitter<string>();
 
     private componentRef: ComponentRef<unknown> | null = null;
     private currentType: Type<unknown> | null = null;
     private declaredInputs = new Set<string>();
     private outputSubs: Array<{ unsubscribe(): void }> = [];
+
+    public get Instance(): unknown {
+        return this.componentRef?.instance ?? null;
+    }
 
     constructor(@Inject(ViewContainerRef) private readonly vcr: ViewContainerRef) {}
 
@@ -173,6 +182,30 @@ export class CollabContributedTabHostDirective implements OnChanges, OnDestroy {
                     ) {
                         this.MeetingDrawerRequested.emit(item as CollabMeetingDrawerItem);
                     }
+                }),
+            );
+        }
+
+        const askEmitter = findEmitter('AskInGeneralRequested');
+        if (askEmitter) this.outputSubs.push(askEmitter.subscribe(() => this.AskInGeneralRequested.emit()));
+
+        const integrationsEmitter = findEmitter('OpenIntegrationsRequested');
+        if (integrationsEmitter) this.outputSubs.push(integrationsEmitter.subscribe(() => this.OpenIntegrationsRequested.emit()));
+
+        const filterEmitter = findEmitter('FilterChanged');
+        if (filterEmitter) {
+            this.outputSubs.push(
+                filterEmitter.subscribe((filter: unknown) => {
+                    if (typeof filter === 'string') this.FilterChanged.emit(filter as CollabMeetingFilter);
+                }),
+            );
+        }
+
+        const searchEmitter = findEmitter('SearchQueryChanged');
+        if (searchEmitter) {
+            this.outputSubs.push(
+                searchEmitter.subscribe((query: unknown) => {
+                    if (typeof query === 'string') this.SearchQueryChanged.emit(query);
                 }),
             );
         }

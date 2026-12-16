@@ -1,4 +1,4 @@
-import { BaseEntity, type FieldValueCollection, type IMetadataProvider, LogError, Metadata, RunView, type RunViewParams, type RunViewResult, ServerOperationScopeManager, type UserInfo, ValidationErrorInfo, ValidationErrorType, type ValidationResult } from '@memberjunction/core';
+import { BaseEntity, DatabaseProviderBase, type FieldValueCollection, type IMetadataProvider, LogError, Metadata, RunView, type RunViewParams, type RunViewResult, ServerOperationScopeManager, type UserInfo, ValidationErrorInfo, ValidationErrorType, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
     authorizeSpaceWrite,
@@ -29,6 +29,7 @@ import {
 } from '@mj-biz-apps/collaboration-entities';
 import { type BaseSpaceTypeServerDriver, type ChildSpaceChangeKind, type SpaceChangeKind } from './base-space-type-server-driver.js';
 import { CollaborationEngine } from './CollaborationEngine.js';
+import { CollaborationRecordAccessProjector } from './collaboration-record-access-projector.js';
 import { callerUuid, loadAncestorChain, mayAdminister, loadWriteContext, requireSystemUser } from './load-graph.js';
 import { primaryAnchorCollision } from './SpaceAnchorEntityServer.js';
 import { spaceSeatsParticipants } from './space-audience.js';
@@ -1212,6 +1213,17 @@ export class SpaceEntityServer extends mjBizAppsCollaborationSpaceEntity {
                 } catch (syncErr) {
                     LogError(`Room edit grants sync failed on space structure change: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
                 }
+                if (this.ProviderToUse instanceof DatabaseProviderBase) {
+                    try {
+                        const system = await requireSystemUser(this);
+                        await CollaborationRecordAccessProjector.Instance.ReconcileAll(
+                            system,
+                            'MJ_BizApps_Collaboration: Space Chats',
+                        );
+                    } catch (projErr) {
+                        LogError(`Direct chat RecordAccessGrant reconcile failed on space structure change for space ${this.ID}: ${projErr instanceof Error ? projErr.message : String(projErr)}`);
+                    }
+                }
             }
 
             if (structureChanged || justClosed || justReopened) {
@@ -1297,7 +1309,7 @@ function parseJsonRecord(raw: string | null | undefined): Record<string, string>
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
         const normalized: Record<string, string> = {};
         for (const [key, val] of Object.entries(parsed)) {
-            if (key === 'prioritiesOkrs') continue;
+            if (key === 'prioritiesOkrs' || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
             normalized[key] = JSON.stringify(val);
         }
         return normalized;
@@ -1315,7 +1327,7 @@ function onlyPrioritiesOkrsConfigChanged(
     const newWithoutPriorities: Record<string, string> = {};
     if (newParsed) {
         for (const [key, val] of Object.entries(newParsed)) {
-            if (key === 'prioritiesOkrs' || val === undefined) continue;
+            if (key === 'prioritiesOkrs' || val === undefined || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
             newWithoutPriorities[key] = JSON.stringify(val);
         }
     }

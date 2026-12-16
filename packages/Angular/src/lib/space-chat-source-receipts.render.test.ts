@@ -199,7 +199,7 @@ describe('Space chat source receipts & OpenApp v3 readiness (CT-2)', () => {
         expect(receiptsRegion).not.toBeNull();
 
         // Fail-closed: Team source is strictly hidden in Shared chat; only the 2 Shared sources appear in count, and only the 1 cited chip renders
-        expect(receiptsRegion?.textContent).toContain('Used 2 in-reach sources · 1 cited · Shared reach only');
+        expect(receiptsRegion?.textContent).toContain('Used 2 sources');
         expect(receiptsRegion?.textContent).not.toContain('Internal Partner Fee Margin.xlsx');
 
         // Zero raw Markdown leaks in rendered DOM text
@@ -207,33 +207,15 @@ describe('Space chat source receipts & OpenApp v3 readiness (CT-2)', () => {
         expect(receiptsRegion?.textContent).not.toContain('**');
         expect(receiptsRegion?.textContent).not.toContain('[source:');
 
-        const chips = receiptsRegion!.querySelectorAll<HTMLButtonElement>('[data-testid="answer-citation-chip"]');
-        expect(chips).toHaveLength(1);
-        expect(chips[0].tagName).toBe('BUTTON');
-        expect(chips[0].getAttribute('type')).toBe('button');
-        expect(chips[0].getAttribute('role')).toBeNull();
-        expect(chips[0].closest('[role="list"] [role="listitem"]')).not.toBeNull();
-        expect(chips[0].textContent).toContain('[1]');
-        expect(chips[0].textContent).toContain('FY2026 Audit Committee Pack.pdf');
-
-        // Click citation chip -> opens source
-        chips[0].click();
+        // Each in-reach source is one row; the Team source never appears. A row opens its source.
+        const rows = receiptsRegion!.querySelectorAll<HTMLButtonElement>('[data-testid="answer-receipt-row"]');
+        expect(rows).toHaveLength(2);
+        expect(receiptsRegion?.textContent).toContain('FY2026 Audit Committee Pack.pdf');
+        expect(receiptsRegion?.textContent).toContain('Audit Charter Review Memo.docx');
+        const citedRow = receiptsRegion!.querySelector<HTMLButtonElement>('[data-receipt-id="rcpt-shared-cited"]')!;
+        citedRow.click();
         expect(opened).toHaveLength(1);
         expect(opened[0].id).toBe('rcpt-shared-cited');
-
-        // Expand inspector drawer -> reveals supplied-but-uncited Shared source & ranking details
-        const inspectBtn = receiptsRegion!.querySelector<HTMLButtonElement>('[data-testid="receipt-inspect-toggle"]')!;
-        inspectBtn.click();
-        fixture.detectChanges();
-
-        const inspector = receiptsRegion!.querySelector('[data-testid="answer-receipt-inspector"]')!;
-        expect(inspector).not.toBeNull();
-        const rows = inspector.querySelectorAll('[data-testid="answer-receipt-row"]');
-        expect(rows).toHaveLength(2);
-        expect(inspector.textContent).toContain('Audit Charter Review Memo.docx');
-        expect(inspector.textContent).toContain('Vector match');
-        expect(inspector.textContent).toContain('Lexical match');
-        expect(inspector.textContent).not.toContain('Internal Partner Fee Margin.xlsx');
 
         // AfterAgentTurn emits AfterAgentTurnCompleted so host reloads persisted receipts
         area.AfterAgentTurn.emit({

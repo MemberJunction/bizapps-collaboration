@@ -38,11 +38,10 @@ import {
 } from '@mj-biz-apps/collaboration-core';
 import { CollaborationEngineBase } from '@mj-biz-apps/collaboration-engine-base';
 import {
-    CollabAudiencePillComponent,
+    CollabArtifactSlideoverComponent,
     CollabChatBranchDialogComponent,
     CollabChatFilesScopePanelComponent,
     CollabChatReadonlyBarComponent,
-    CollabHomeListComponent,
     CollabMeetingRailComponent,
     CollabMjDocsEditorComponent,
     CollabNewConversationDialogComponent,
@@ -54,12 +53,9 @@ import {
     CollabSpaceAssistantPanelComponent,
     CollabSpaceChatComponent,
     CollabSpaceDataComponent,
-    CollabSpaceLibraryComponent,
     CollabSpaceMeetingDrawerComponent,
     CollabSpaceNotesComponent,
     CollabSpacePeopleComponent,
-    CollabSpacePrioritiesOkrsComponent,
-    CollabSpaceRailComponent,
     CollabSpaceSettingsComponent,
     CollabSpaceSwitcherPopoverComponent,
     CollabUserProfileComponent,
@@ -70,7 +66,7 @@ import {
     type TabItem,
     type TaskItemModel,
 } from '@mj-biz-apps/collaboration-ng-widgets';
-import { ApprovalInboxComponent, MyTasksComponent, TaskEditPanelComponent } from '@mj-biz-apps/tasks-ng';
+import { TaskEditPanelComponent } from '@mj-biz-apps/tasks-ng';
 import { spaceTurnInput } from '../logic/agent-turn.js';
 import {
     BELL_ACK_PREFERENCE_KEY,
@@ -93,16 +89,18 @@ import {
     writeBellAckKeys,
     writeStandaloneModePreference,
 } from '../logic/dec11-shell-state.js';
+import {
+    mapHomeFilesForDec11,
+    mapHomeMeetingsForDec11,
+    mapHomeNeedsForDec11,
+    mapHomeTasksForDec11,
+    mapHomeWaitingForDec11,
+} from '../logic/dec11-view-mappers.js';
 import { CollaborationNoAccessComponent } from '../no-access.component.js';
 import { SpaceDetailsViewComponent } from '../space-details-view.component.js';
-import { CollabSpaceWorkWorkspaceComponent } from '../space-work-workspace.component.js';
 import { CollabContributedTabHostDirective } from '../contributed-tab-host.directive.js';
 import { CollaborationSectionResource } from '../collaboration-section.component.js';
 
-@Component({ selector: 'mjc-space-rail', standalone: true, template: '' })
-class RailStub {}
-@Component({ selector: 'mjc-audience-pill', standalone: true, template: '' })
-class AudiencePillStub {}
 @Component({ selector: 'mjc-collaboration-no-access', standalone: true, template: '' })
 class NoAccessStub {}
 
@@ -164,6 +162,16 @@ const cleanups: Array<() => void> = [];
 beforeAll(() => {
     if (!getTestBed().platform) {
         getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+        // jsdom has no modal dialog: open and close the element the way a browser does, firing `close`.
+        const dialogProto = HTMLDialogElement.prototype;
+        if (typeof dialogProto.showModal !== 'function') {
+            dialogProto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+            dialogProto.close = function (this: HTMLDialogElement) {
+                if (!this.hasAttribute('open')) return;
+                this.removeAttribute('open');
+                this.dispatchEvent(new Event('close'));
+            };
+        }
     }
 });
 
@@ -201,12 +209,8 @@ function configureSectionTestBed(): void {
     TestBed.overrideComponent(CollaborationSectionResource, {
         remove: {
             imports: [
-                CollabSpaceRailComponent,
-                CollabAudiencePillComponent,
                 CollaborationNoAccessComponent,
                 SpaceDetailsViewComponent,
-                CollabSpaceLibraryComponent,
-                CollabSpaceWorkWorkspaceComponent,
                 CollabSpaceChatComponent,
                 CollabSpacePeopleComponent,
                 CollabSpaceNotesComponent,
@@ -216,17 +220,14 @@ function configureSectionTestBed(): void {
                 CollabNewSpaceDialogComponent,
                 CollabUploadDialogComponent,
                 CollabShareCheckDialogComponent,
-                CollabHomeListComponent,
                 TaskEditPanelComponent,
                 MJReactModule,
-                MyTasksComponent,
-                ApprovalInboxComponent,
                 CollabNotificationsBellPopoverComponent,
                 CollabUserProfileComponent,
+                CollabArtifactSlideoverComponent,
                 CollabMjDocsEditorComponent,
                 CollabSpaceSwitcherPopoverComponent,
                 CollabQuickJumpDialogComponent,
-                CollabSpacePrioritiesOkrsComponent,
                 CollabSpaceAssistantPanelComponent,
                 CollabChatBranchDialogComponent,
                 CollabChatFilesScopePanelComponent,
@@ -237,7 +238,7 @@ function configureSectionTestBed(): void {
             ],
         },
         add: {
-            imports: [RailStub, AudiencePillStub, NoAccessStub],
+            imports: [NoAccessStub],
             schemas: [NO_ERRORS_SCHEMA],
         },
     });
@@ -948,6 +949,7 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         configureSectionTestBed();
         const fixture = TestBed.createComponent(CollaborationSectionResource);
         const comp = fixture.componentInstance;
+        const toastSpy = vi.spyOn(comp['toasts'], 'Show');
         comp.currentUser = currentUser;
         comp.activeSpaceId = SPACE_1_ID;
         vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
@@ -965,30 +967,45 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
             artifactId: DOC_ARTIFACT_ID,
         });
 
-        expect(comp.activeDocModel?.versions.map((v) => v.authorName)).toEqual([
-            'Jordan Reviewer',
-            'Ada Owner',
-        ]);
+        expect(comp.isArtifactSlideoverOpen).toBe(true);
+        expect(comp.activeArtifactSlideoverId).toBe(DOC_ARTIFACT_ID);
+        expect(comp.activeArtifactSlideoverTitle).toBe('Charter.md');
+        expect(comp.activeArtifactSlideoverCanEdit).toBe(true);
+        expect(comp.activeArtifactSlideoverCanShare).toBe(false);
+        expect(comp.activeArtifactSlideoverViewMode).toBe('edit');
+        expect(comp.activeArtifactSlideoverSpaceItemId).toBe(DOC_ITEM_ID);
+        expect(comp.activeArtifactSlideoverSpaceBand).toBe('Shared');
 
-        await comp.onSaveDocNewVersion({
-            docId: DOC_ITEM_ID,
-            title: 'Updated Charter.md',
-            content: '# Updated content',
-            changeNote: 'Added section 2',
+        await comp.onArtifactSlideoverVersionSaved({
+            ArtifactID: DOC_ARTIFACT_ID,
+            VersionID: VER_3_ID,
+            VersionNumber: 3,
+            UpdatedAt: new Date(),
         });
 
-        const updateCall = remoteOpCalls.find((c) => c.operationKey === 'Collaboration.UpdateSpaceDoc');
-        expect(updateCall).toBeDefined();
-        expect(updateCall?.input).toMatchObject({
+        const syncCall = remoteOpCalls.find((c) => c.operationKey === 'Collaboration.SetActiveArtifactVersionForAI');
+        expect(syncCall).toBeDefined();
+        expect(syncCall?.input).toMatchObject({
             SpaceItemID: DOC_ITEM_ID,
-            Title: 'Updated Charter.md',
-            Content: '# Updated content',
-            ChangeNote: 'Added section 2',
+            ArtifactVersionID: VER_3_ID,
         });
-        expect(comp.activeDocModel?.versions[0].versionNumber).toBe(3);
-        expect(notifySpy).toHaveBeenCalledWith('Saved v3.', 'success', 3000);
+        expect(comp.activeArtifactSlideoverVersion).toBe(3);
+        expect(toastSpy).toHaveBeenCalledWith('Saved as version 3');
 
-        // On server error, must NOT increment versions or claim "Saved"
+        // Direct onSaveDocNewVersion error handling (must NOT increment versions or claim "Saved")
+        comp.activeDocSpaceItemId = DOC_ITEM_ID;
+        comp.activeDocModel = {
+            id: DOC_ITEM_ID,
+            artifactId: DOC_ARTIFACT_ID,
+            title: 'Charter.md',
+            folder: 'Docs',
+            band: 'Shared',
+            content: '# V2',
+            lastSavedBy: 'Jordan Reviewer',
+            lastSavedWhen: 'Yesterday',
+            activeAiVersionNumber: 2,
+            versions: [{ versionNumber: 2, authorName: 'Jordan Reviewer', timestamp: 'Yesterday', changeNote: 'Edit', content: '# V2', isLatest: true }],
+        };
         updateShouldSucceed = false;
         notifySpy.mockClear();
         await comp.onSaveDocNewVersion({
@@ -997,7 +1014,7 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
             content: '# Bad',
             changeNote: 'Should not persist',
         });
-        expect(comp.activeDocModel?.versions[0].versionNumber).toBe(3);
+        expect(comp.activeDocModel?.versions[0].versionNumber).toBe(2);
         expect(notifySpy).toHaveBeenCalledWith(
             expect.stringContaining('Could not save version'),
             'error',
@@ -1425,14 +1442,14 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         expect(comp.bellNotificationItems.filter((i) => i.id.startsWith('task:')).map((i) => i.itemId)).toHaveLength(3);
         expect(comp.dataEntries.map((e) => e.grantId)).toEqual(['g-shared', 'g-team']);
         expect(comp.visibleSpaceNotes.map((n) => n.id)).toEqual(['note-shared', 'note-team', 'note-priv']);
-        const overviewBefore = fixture.debugElement.query((de) => de.name === 'mjc-space-overview');
-        const overviewBeforeInst = overviewBefore?.componentInstance as
+        const briefBefore = fixture.debugElement.query((de) => de.name === 'mjc-dec11-brief');
+        const briefBeforeInst = briefBefore?.componentInstance as
             | { NeedsYouItems?: ReadonlyArray<{ id: string }> }
             | undefined;
-        expect(overviewBeforeInst?.NeedsYouItems?.map((i) => i.id)).toEqual(['ny-1']);
-        expect((overviewBefore?.nativeElement as HTMLElement | undefined)?.textContent).toContain('Approve seat');
+        expect(briefBeforeInst?.NeedsYouItems?.map((i) => i.id)).toEqual(['ny-1']);
+        expect((briefBefore?.nativeElement as HTMLElement | undefined)?.textContent).toContain('Approve seat');
 
-        // Toggle Client Preview -> ALL 5 shell surfaces strip Team & StaffOnly items!
+        // Toggle Client Preview -> ALL shell surfaces strip Team & StaffOnly items!
         comp.toggleClientPreview();
         fixture.detectChanges();
 
@@ -1444,12 +1461,12 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         expect(comp.dataEntries.map((e) => e.grantId)).toEqual(['g-shared']);
         expect(comp.selectedDataGrantId).toBeNull();
         expect(comp.visibleSpaceNotes.map((n) => n.id)).toEqual(['note-shared']);
-        const overviewAfter = fixture.debugElement.query((de) => de.name === 'mjc-space-overview');
-        const overviewAfterInst = overviewAfter?.componentInstance as
+        const briefAfter = fixture.debugElement.query((de) => de.name === 'mjc-dec11-brief');
+        const briefAfterInst = briefAfter?.componentInstance as
             | { NeedsYouItems?: ReadonlyArray<{ id: string }> }
             | undefined;
-        expect(overviewAfterInst?.NeedsYouItems).toEqual([]);
-        expect((overviewAfter?.nativeElement as HTMLElement | undefined)?.textContent).not.toContain('Approve seat');
+        expect(briefAfterInst?.NeedsYouItems).toEqual([]);
+        expect((briefAfter?.nativeElement as HTMLElement | undefined)?.textContent).not.toContain('Approve seat');
     });
 
     it('drops stale in-flight Space Assistant replies on Client Preview toggle, space switch, and destroy; retries empty poll 0 (REQ #8, Smaller #9)', async () => {
@@ -1782,5 +1799,785 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         expect(watermarkCalls).toEqual([SPACE_1_ID]);
         expect(watermarkCalls).not.toContain(SPACE_2_ID);
         expect(watermarkCalls).not.toContain(SPACE_3_ID);
+    });
+
+    it('enforces Dec 11 Consolidated Shell layout (no outer rail, hidden .space-strip on Home/Profile, Brief/Files/Tasks/MJ Docs wiring)', async () => {
+        const ITEM_ID = '99999999-1111-4111-8111-111111111111';
+        const ARTIFACT_ID = '99999999-2222-4222-8222-222222222222';
+        const VERSION_ID = '99999999-3333-4333-8333-333333333333';
+
+        const { currentUser, remoteOpCalls } = createHarnessProvider({
+            runViewHandler: async (params) => {
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Spaces') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: SPACE_1_ID, Name: 'Northwind Deal', SpaceTypeID: TYPE_STD_ID, InheritsMembership: true }],
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
+                    return {
+                        Success: true,
+                        Results: [
+                            {
+                                ID: 'seat-1',
+                                SpaceID: SPACE_1_ID,
+                                UserID: USER_ID,
+                                SpaceRoleTypeID: ROLE_OWNER_ID,
+                                Band: 'Team',
+                                Status: 'Active',
+                                __mj_CreatedAt: '2026-12-01',
+                            },
+                        ],
+                    };
+                }
+                if (params.EntityName === 'MJ_BizApps_Collaboration: Space Items') {
+                    return {
+                        Success: true,
+                        Results: [{ ID: ITEM_ID, Band: 'Shared', Folder: 'Documents', ArtifactVersionID: VERSION_ID }],
+                    };
+                }
+                if (params.EntityName === 'MJ: Artifact Versions') {
+                    return {
+                        Success: true,
+                        Results: [
+                            {
+                                ID: VERSION_ID,
+                                ArtifactID: ARTIFACT_ID,
+                                VersionNumber: 1,
+                                Name: 'Architecture Charter.md',
+                                Content: '# Charter\n\nInitial version',
+                                Description: 'Initial draft',
+                                UserID: USER_ID,
+                                __mj_CreatedAt: '2026-12-13T12:00:00Z',
+                            },
+                        ],
+                    };
+                }
+                return { Success: true, Results: [] };
+            },
+        });
+
+        configureSectionTestBed();
+        vi.spyOn(CollaborationSectionResource.prototype, 'ngOnInit').mockImplementation(() => {});
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.isLoading = false;
+        comp.hasAccess = true;
+        comp.currentUser = currentUser;
+        comp.rawSpaces = [{ ID: SPACE_1_ID, Name: 'Northwind Deal', SpaceTypeID: TYPE_STD_ID, InheritsMembership: true }];
+        comp.spaces = [{ id: SPACE_1_ID, name: 'Northwind Deal', iconClass: 'fa-solid fa-compass', color: '', type: 'Standard', isStarred: false }];
+        comp.activeView = 'home';
+        fixture.detectChanges();
+
+        const hostEl = fixture.nativeElement as HTMLElement;
+
+        // 1. Outer shell NEVER mounts <mjc-space-rail>; Home hides .space-strip and shows <mjc-dec11-home>
+        expect(hostEl.querySelector('mjc-space-rail')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="space-strip"]')).toBeNull();
+        expect(hostEl.querySelector('mjc-dec11-home')).not.toBeNull();
+
+        // 2. Your settings opens as a drawer over the current view and closes back to it
+        comp.openUserProfile();
+        fixture.detectChanges();
+        expect(hostEl.querySelector('[data-testid="space-strip"]')).toBeNull();
+        expect(hostEl.querySelector('mjc-user-profile')).not.toBeNull();
+        expect(hostEl.querySelector('mjc-dec11-home')).not.toBeNull();
+        comp.closeUserProfile();
+        fixture.detectChanges();
+        expect(hostEl.querySelector('mjc-user-profile')).toBeNull();
+
+        // 3. Inside a Space: .space-strip renders ONE header+tabs bar, NO permanent outer rail, Brief/Files/Tasks widgets mount cleanly
+        comp.activeView = 'space';
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.activeTab = 'Overview';
+        comp.spaceTitle = 'Northwind Deal';
+        comp.spaceTypeName = 'Deal Room';
+        comp.spaceStatus = 'Active';
+        comp.libraryRows = [
+            {
+                id: ITEM_ID,
+                artifactId: ARTIFACT_ID,
+                artifactType: 'Markdown Document',
+                entityName: 'MJ: Artifacts',
+                name: 'Architecture Charter.md',
+                folder: 'Documents',
+                band: 'Shared',
+                who: 'Ada Owner',
+                when: 'Today',
+                kind: 'doc',
+            },
+        ];
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
+        comp.RefreshView();
+        fixture.detectChanges();
+
+        expect(hostEl.querySelector('mjc-space-rail')).toBeNull();
+        const stripEl = hostEl.querySelector('[data-testid="space-strip"]');
+        expect(stripEl).not.toBeNull();
+        expect(stripEl?.querySelector('[data-testid="space-tab-overview"]')?.textContent).toContain('Brief');
+        expect(stripEl?.querySelector('[data-testid="space-tab-library"]')?.textContent).toContain('Files');
+        expect(stripEl?.querySelector('[data-testid="space-tab-work"]')?.textContent).toContain('Tasks');
+        expect(stripEl?.querySelector('[data-testid="space-tab-notes"]')).toBeNull();
+        expect(hostEl.querySelector('mjc-dec11-brief')).not.toBeNull();
+
+        // 4. Space-notify bell toggle updates UserNotificationPreferences
+        await comp.onSpaceNotifyBellToggle();
+        const notifyCalls = remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.UpdateNotificationPreferences');
+        expect(notifyCalls.length).toBeGreaterThan(0);
+
+        // 5. Files widget detects MJ Doc + opens MJ Docs editor while keeping .space-strip visible with Files active
+        comp.onTabSelectRequested('Library');
+        comp.RefreshView();
+        fixture.detectChanges();
+        expect(hostEl.querySelector('mjc-dec11-files')).not.toBeNull();
+        expect(comp.dec11Files.length).toBe(1);
+        expect(comp.dec11Files[0].isMjDoc).toBe(true);
+
+        await comp.onPreviewEditRequested(comp.libraryRows[0]);
+        comp.RefreshView();
+        fixture.detectChanges();
+        expect(comp.isArtifactSlideoverOpen).toBe(true);
+        expect(comp.activeArtifactSlideoverId).toBe(ARTIFACT_ID);
+        expect(comp.activeArtifactSlideoverTitle).toBe('Architecture Charter.md');
+        expect(hostEl.querySelector('[data-testid="space-strip"]')).not.toBeNull();
+        expect(hostEl.querySelector('[data-testid="space-tab-library"]')?.getAttribute('aria-current')).toBe('page');
+        expect(hostEl.querySelector('mjc-artifact-slideover')).not.toBeNull();
+
+        // 6. Opening MJ Doc from Brief also opens the real MJ Docs slideover cleanly
+        comp.closeDocEditor();
+        comp.onTabSelectRequested('Overview');
+        fixture.detectChanges();
+        await comp.onDec11BriefOpenMjDoc({
+            id: ITEM_ID,
+            title: 'Architecture Charter.md',
+            kind: 'doc',
+            isMjDoc: true,
+            folder: 'Documents',
+            meta: 'Ada Owner · Today',
+            band: 'Shared',
+        });
+        expect(comp.isArtifactSlideoverOpen).toBe(true);
+        expect(comp.activeArtifactSlideoverId).toBe(ARTIFACT_ID);
+
+        // 7. Opening MJ Doc from Home switches into the space and opens the real MJ Docs slideover end-to-end
+        comp.onBackToSpacesRequested();
+        expect(comp.isArtifactSlideoverOpen).toBe(false);
+        vi.spyOn(comp, 'selectSpaceInternal' as never).mockImplementation((async () => {
+            comp.activeSpaceId = SPACE_1_ID;
+            comp.libraryRows = [
+                {
+                    id: ITEM_ID,
+                    artifactId: ARTIFACT_ID,
+                    artifactType: 'Markdown Document',
+                    entityName: 'MJ: Artifacts',
+                    name: 'Architecture Charter.md',
+                    folder: 'Documents',
+                    band: 'Shared',
+                    who: 'Ada Owner',
+                    when: 'Today',
+                    kind: 'doc',
+                },
+            ];
+        }) as never);
+        await comp.onDec11HomeFileOpened({
+            id: ITEM_ID,
+            spaceId: SPACE_1_ID,
+            spaceName: 'Northwind Deal',
+            title: 'Architecture Charter.md',
+            kind: 'doc',
+            isMjDoc: true,
+            folder: 'Documents',
+            meta: 'Ada Owner · Today',
+            band: 'Shared',
+            isPinned: false,
+            isMine: true,
+        });
+        expect(comp.activeView).toBe('space');
+        expect(comp.activeTab).toBe('Library');
+        expect(comp.isArtifactSlideoverOpen).toBe(true);
+        expect(comp.activeArtifactSlideoverId).toBe(ARTIFACT_ID);
+
+        // 8. Files custom folder creation + Tasks Dec 11 surface & view mode sync
+        comp.closeDocEditor();
+        vi.spyOn(comp, 'canAddHere', 'get').mockReturnValue(true);
+        vi.spyOn(comp, 'canContribute', 'get').mockReturnValue(true);
+        comp.onDec11FolderCreated('Q4 Financials');
+        expect(comp.dec11CustomFolders).toContain('Q4 Financials');
+
+        comp.onTabSelectRequested('Work');
+        comp['changeDetector'].markForCheck();
+        comp.RefreshView();
+        fixture.detectChanges();
+        expect(hostEl.querySelector('mjc-dec11-tasks')).not.toBeNull();
+        comp.onDec11TasksViewModeChanged('board');
+        expect(comp.dec11TasksViewMode).toBe('board');
+        expect(comp.workViewMode).toBe('kanban');
+        comp.onDec11TasksViewModeChanged('priorities');
+        expect(comp.dec11TasksViewMode).toBe('priorities');
+        expect(comp.workSubMode).toBe('priorities');
+    });
+
+    it('enforces client/preview isolation for Home spaces, overview cards, sealed child spaces, bulk Share Check, and Assistant plan adjust', async () => {
+        const SEALED_CHILD_ID = 'B91F85C7-7341-49D6-933E-C5432E8657C2';
+        const ITEM_CLEAN_ID = '500B0C94-12A0-4FCF-B7ED-D76CC01DA82A';
+        const ITEM_FLAGGED_ID = 'A6CA5F9D-34CE-4A47-BBC3-052993014C11';
+        const ARTIFACT_CLEAN_ID = 'B407FA56-9AFF-4C6C-8858-122793BD6141';
+
+        const { currentUser, remoteOpCalls } = createHarnessProvider({
+            routeOpHandler: async (operationKey, input) => {
+                if (operationKey === 'Collaboration.ScanSpaceItemForShareCheck') {
+                    const spaceItemId = (input as { SpaceItemID?: string }).SpaceItemID ?? '';
+                    const isFlagged = spaceItemId.toUpperCase() === ITEM_FLAGGED_ID;
+                    return {
+                        Success: true,
+                        Output: {
+                            findings: isFlagged
+                                ? [{ id: 'f-1', category: 'internal-pricing', label: 'Internal margin', quote: 'margin 42%', severity: 'high' }]
+                                : [],
+                            scannerMode: 'deterministic',
+                            recipientSummary: { label: 'Northwind (2 outside people)' },
+                        },
+                    };
+                }
+                if (operationKey === 'Collaboration.ApplyShareCheckAndPromote') {
+                    return {
+                        Success: true,
+                        Output: { Success: true, RedactionsApplied: 0 },
+                    };
+                }
+                return { Success: true, Output: {} };
+            },
+        });
+
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.activeView = 'home';
+
+        comp.rawSpaces = [
+            { ID: SPACE_1_ID, Name: 'Client Deal', SpaceTypeID: TYPE_STD_ID, InheritsMembership: true },
+            { ID: SPACE_2_ID, Name: 'Internal Staff Room', SpaceTypeID: TYPE_STAFF_ID, InheritsMembership: true },
+            {
+                ID: SEALED_CHILD_ID,
+                Name: 'Sealed Pricing Sub-space',
+                ParentID: SPACE_1_ID,
+                SpaceTypeID: TYPE_STD_ID,
+                InheritsMembership: false,
+            },
+        ];
+        comp.spaces = [
+            { id: SPACE_1_ID, name: 'Client Deal', level: 0, iconClass: 'fa-solid fa-compass', color: 'var(--mj-brand-primary)', isStarred: false, unread: false, isLocked: true },
+            { id: SPACE_2_ID, name: 'Internal Staff Room', level: 0, iconClass: 'fa-solid fa-lock', color: 'var(--mj-brand-primary)', isStarred: false, unread: false, isLocked: false },
+            { id: SEALED_CHILD_ID, name: 'Sealed Pricing Sub-space', level: 1, iconClass: 'fa-solid fa-lock', color: 'var(--mj-brand-primary)', isStarred: false, unread: false, isLocked: false },
+        ];
+        comp['spaceTypeMap'].set(TYPE_STD_ID, { name: 'Deal Room', icon: 'fa-solid fa-compass', color: 'var(--mj-brand-primary)', hasSharedBand: true } as never);
+        comp['spaceTypeMap'].set(TYPE_STAFF_ID, { name: 'Internal', icon: 'fa-solid fa-lock', color: 'var(--mj-brand-primary)', hasSharedBand: false } as never);
+        vi.spyOn(CollaborationEngineBase.Instance, 'SpaceTypeById').mockImplementation((id) =>
+            id === TYPE_STAFF_ID
+                ? ({ ID: TYPE_STAFF_ID, Name: 'Internal', Configuration: JSON.stringify({ Seats: { Audience: 'StaffOnly' } }) } as never)
+                : ({ ID: TYPE_STD_ID, Name: 'Deal Room', Configuration: JSON.stringify({ Seats: { Audience: 'Mixed' } }) } as never),
+        );
+        comp.spaceNotices = [
+            {
+                ID: 'n-team',
+                SpaceID: SPACE_1_ID,
+                Band: 'Team',
+                EventKind: 'chat',
+                Title: 'Team internal note',
+                Body: 'Confidential',
+                IsUnread: true,
+                CreatedAt: new Date().toISOString(),
+            } as never,
+        ];
+        comp.homeInvitations = [{ SpaceID: SPACE_1_ID, MemberID: 'm-1' } as never];
+
+        // 1. Real external client MUST NOT leak staff-only spaces, Team notices, or pending invitations on Home
+        const canSeeSpy = vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(false);
+        const adminSpy = vi.spyOn(comp, 'mayAdministerSpaces', 'get').mockReturnValue(false);
+        const homeSpacesClient = comp.dec11HomeSpaces;
+        expect(homeSpacesClient.map((s) => s.id)).not.toContain(SPACE_2_ID);
+        expect(homeSpacesClient.find((s) => s.id === SPACE_1_ID)?.unreadCount).toBe(0);
+        expect(homeSpacesClient.find((s) => s.id === SPACE_1_ID)?.needsCount).toBe(0);
+        // Closed root space (isLocked: true) is NOT sealed; only child with InheritsMembership === false is sealed
+        expect(homeSpacesClient.find((s) => s.id === SPACE_1_ID)?.isSealed).toBe(false);
+        expect(homeSpacesClient.find((s) => s.id === SEALED_CHILD_ID)?.isSealed).toBe(true);
+        // Header isSpaceSealed MUST agree with tree/switcher isSealed (root spaces are never sealed)
+        comp.activeSpaceId = SPACE_1_ID;
+        expect(comp.isSpaceSealed).toBe(false);
+        comp.activeSpaceId = SEALED_CHILD_ID;
+        expect(comp.isSpaceSealed).toBe(true);
+        comp.activeSpaceId = '';
+
+        // 2. Staff in Client Preview MUST exclude sealed child spaces across Home, Switcher, Quick Jump, and Assistant
+        canSeeSpy.mockReturnValue(true);
+        adminSpy.mockReturnValue(true);
+        comp.isClientPreview = true;
+        expect(comp.dec11HomeSpaces.map((s) => s.id)).toEqual([SPACE_1_ID]);
+        expect(comp.switcherSpaces.map((s) => s.id)).toEqual([SPACE_1_ID]);
+        expect(comp.switcherSpaces[0].isSealed).toBe(false);
+        expect(comp.quickJumpResults.filter((r) => r.category === 'space').map((r) => r.spaceId)).toEqual([SPACE_1_ID]);
+        expect(comp.assistantSpaceOptions.map((o) => o.Id)).toEqual([SPACE_1_ID]);
+
+        // 3. Contributed overview cards MUST filter Team-side cards out in Client Preview
+        comp.overviewContributedCards = [
+            { key: 'shared-card', title: 'Shared Card', side: 'Shared', component: NoAccessStub } as never,
+            { key: 'team-card', title: 'Internal Margin Card', side: 'Team', component: NoAccessStub } as never,
+        ];
+        expect(comp.visibleOverviewContributedCards.map((c) => c.key)).toEqual(['shared-card']);
+        comp.isClientPreview = false;
+        expect(comp.visibleOverviewContributedCards.map((c) => c.key)).toEqual(['shared-card', 'team-card']);
+
+        // 4. Assistant is enabled on Home when active spaces exist, and Plan Adjust does NOT auto-send
+        expect(comp.isAssistantDisabled).toBe(false);
+        const sendSpy = vi.spyOn(comp, 'onAssistantMessageSent').mockResolvedValue();
+        comp.assistantMessages = [{ Id: 'plan-1', Role: 'assistant', Text: 'Plan', PlanStatus: 'pending', PlanSteps: [{ Id: 's1', Title: 'Step 1' }] }];
+        comp.onAssistantPlanAdjusted('plan-1');
+        expect(comp.assistantMessages[0].PlanStatus).toBe('adjusted');
+        expect(sendSpy).not.toHaveBeenCalled();
+
+        // 5. Bulk Share runs Share Check scan on every item, skips flagged items, and promotes clean artifact via RPC
+        vi.spyOn(comp, 'canShareItems', 'get').mockReturnValue(true);
+        comp.libraryRows = [
+            {
+                id: ITEM_CLEAN_ID,
+                artifactId: ARTIFACT_CLEAN_ID,
+                name: 'Clean Spec.md',
+                folder: 'General',
+                band: 'Team',
+                who: 'Ada Owner',
+                when: 'Today',
+                kind: 'doc',
+            },
+            {
+                id: ITEM_FLAGGED_ID,
+                artifactId: ARTIFACT_CLEAN_ID,
+                name: 'Internal Margin.md',
+                folder: 'General',
+                band: 'Team',
+                who: 'Ada Owner',
+                when: 'Today',
+                kind: 'doc',
+            },
+        ];
+        await comp.onDec11BulkShare([ITEM_CLEAN_ID, ITEM_FLAGGED_ID]);
+        const scanCalls = remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.ScanSpaceItemForShareCheck');
+        const applyCalls = remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.ApplyShareCheckAndPromote');
+        expect(scanCalls).toHaveLength(2);
+        expect(applyCalls).toHaveLength(1);
+        expect((applyCalls[0].input as { SpaceItemID: string }).SpaceItemID).toBe(ITEM_CLEAN_ID);
+    });
+
+    it('wires pinned conversations, inline chat message edit, sub-teams, custom folders, task sign-off, and file version switching end-to-end', async () => {
+        const CONV_ID = '574642F9-3D0E-4990-A74C-10DBD565DCA6';
+        const MSG_ID = 'EF8A87D4-07BE-4921-8134-646D9B5DEF58';
+        const TASK_ID = 'A971B549-1060-429A-B91A-109D7BF302B4';
+        const ITEM_ID = '1C4D6A01-5A1B-4F10-A340-EAC14718933E';
+        const VER_1_ID = 'A898E1EF-817D-4C94-BE3A-D638C3EEEC5B';
+        const VER_2_ID = 'B4671EC0-21FA-4573-ABC0-1C971D3A89EE';
+
+        let savedMsgText = '';
+        let savedTaskStatus = '';
+        let currentPayload: Record<string, unknown> = { metrics: [], priorities: [] };
+
+        const { currentUser, remoteOpCalls } = createHarnessProvider({
+            entityFactory: (entityName) => {
+                let id = '';
+                const rec: Record<string, unknown> = {
+                    get ID() { return id; },
+                    set ID(v: string) { id = v; },
+                    UserID: USER_ID,
+                    Message: 'Original text',
+                    Status: 'Open',
+                    NewRecord() { id = VER_2_ID; },
+                    Load: async (loadId: string) => { id = loadId; return true; },
+                    Save: async () => {
+                        if (entityName === 'MJ: Conversation Details') savedMsgText = String(rec['Message'] ?? '');
+                        if (entityName === 'MJ_BizApps_Tasks: Tasks') savedTaskStatus = String(rec['Status'] ?? '');
+                        return true;
+                    },
+                };
+                return rec as never;
+            },
+            routeOpHandler: async (operationKey, input) => {
+                if (operationKey === 'Collaboration.SaveSpacePriorityOrKpi') {
+                    const req = input as {
+                        Action: string;
+                        PinnedConversationIds?: string[];
+                        CustomFolders?: string[];
+                        SubTeams?: Array<{ id: string; name: string; memberUserIds: string[] }>;
+                        TaskSignOff?: { taskId: string; state: 'requested' | 'approved' | 'changes'; byName: string; band?: 'Shared' | 'Team' };
+                    };
+                    if (req.Action === 'save-pinned-conversations') currentPayload = { ...currentPayload, pinnedConversationIds: req.PinnedConversationIds };
+                    if (req.Action === 'save-custom-folders') currentPayload = { ...currentPayload, customFolders: req.CustomFolders };
+                    if (req.Action === 'save-sub-teams') currentPayload = { ...currentPayload, subTeams: req.SubTeams };
+                    if (req.Action === 'save-task-signoff' && req.TaskSignOff) {
+                        currentPayload = { ...currentPayload, taskSignOffs: [req.TaskSignOff] };
+                    }
+                    return { Success: true, Output: { Success: true, Payload: currentPayload } };
+                }
+                if (operationKey === 'Collaboration.SetActiveArtifactVersionForAI') {
+                    return { Success: true, Output: { Success: true } };
+                }
+                return { Success: true, Output: {} };
+            },
+        });
+
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.activeConversationId = CONV_ID;
+        vi.spyOn(comp, 'canSeeTeamSide', 'get').mockReturnValue(true);
+        vi.spyOn(comp, 'canContribute', 'get').mockReturnValue(true);
+        vi.spyOn(comp, 'canAddHere', 'get').mockReturnValue(true);
+
+        // 1. Pinned conversations
+        comp.spaceConversations = [{ id: CONV_ID, name: 'Carrier Scorecard', kind: 'Topic', band: 'Shared' }];
+        expect(comp.isActiveConversationPinned).toBe(false);
+        await comp.onPinConversationRequested({ conversationId: CONV_ID, pinned: true });
+        expect(comp.isActiveConversationPinned).toBe(true);
+        expect(comp.visibleSpaceConversations[0].isPinned).toBe(true);
+
+        // 2. Inline Chat message edit persists via MJ: Conversation Details
+        await comp.onChatMessageEditRequested({ messageId: MSG_ID, text: 'Updated message body' });
+        expect(savedMsgText).toBe('Updated message body');
+
+        // 3. People Sub-teams persist & hide in Client Preview
+        comp.spaceMembers = [
+            { id: 'm1', userId: USER_ID, name: 'Ada Owner', email: 'ada@acme.com', initials: 'AO', band: 'Team', roleCode: 'owner', roleName: 'Owner', status: 'Active' },
+        ];
+        await comp.onSpaceSubTeamSaved({ id: null, name: 'Power Users', memberUserIds: [USER_ID] });
+        expect(comp.dec11SpaceSubTeams).toHaveLength(1);
+        expect(comp.dec11SpaceSubTeams[0].name).toBe('Power Users');
+        expect(comp.dec11MeetingAudienceGroups[0].MemberCount).toBe(1);
+        comp.isClientPreview = true;
+        expect(comp.dec11SpaceSubTeams).toEqual([]);
+        comp.isClientPreview = false;
+
+        // 4. Persistent custom folders
+        comp.onDec11FolderCreated('Steering Pack');
+        await new Promise((r) => setTimeout(r, 0));
+        expect(comp.dec11CustomFolders).toContain('Steering Pack');
+        expect(
+            remoteOpCalls.some(
+                (c) =>
+                    c.operationKey === 'Collaboration.SaveSpacePriorityOrKpi' &&
+                    (c.input as { Action?: string }).Action === 'save-custom-folders',
+            ),
+        ).toBe(true);
+
+        // 5. Deliverable sign-off workflow + Assigned by attribution
+        comp.spaceTasks = [
+            { id: TASK_ID, name: 'Phase 2 Proposal', status: 'Open', priority: 'High', band: 'Shared', assigneeName: 'Ada Owner', assignedByName: 'Claire Lead', kindLabel: 'Deliverable' },
+        ];
+        comp.drawerTaskId = TASK_ID;
+        expect(comp.dec11Tasks[0].assignedByName).toBe('Claire Lead');
+        await comp.onTaskDrawerSignedOff({ TaskId: TASK_ID, Comment: 'Signed off and approved.' });
+        expect(comp.dec11DrawerTask?.SignOff?.State).toBe('approved');
+        expect(savedTaskStatus).toBe('Completed');
+
+        // 6. File version-in-use switching via Collaboration.SetActiveArtifactVersionForAI
+        await comp.onPreviewVersionInUseChanged(
+            {
+                id: ITEM_ID,
+                name: 'Diagnostic.pdf',
+                folder: 'Deliverables',
+                band: 'Shared',
+                who: 'Ada Owner',
+                when: 'Today',
+                kind: 'pdf',
+                versions: [
+                    { id: VER_2_ID, number: 2, by: 'Ada Owner', when: 'Today' },
+                    { id: VER_1_ID, number: 1, by: 'Ada Owner', when: 'Yesterday' },
+                ],
+            },
+            1,
+        );
+        const versionCalls = remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.SetActiveArtifactVersionForAI');
+        expect(versionCalls).toHaveLength(1);
+        expect((versionCalls[0].input as { ArtifactVersionID: string }).ArtifactVersionID).toBe(VER_1_ID);
+    });
+
+    it('creates sub-tasks directly with ParentID set instead of filing as a root Space Item first', async () => {
+        const SPACE_ID = '11111111-1111-4111-8111-111111111111';
+        const PARENT_ID = '22222222-2222-4222-8222-222222222222';
+        const TYPE_ID = '33333333-3333-4333-8333-333333333333';
+        const PERSON_ID = '44444444-4444-4444-8444-444444444444';
+        const SUBTASK_ID = '55555555-5555-4555-8555-555555555555';
+
+        const comp = Object.create(CollaborationSectionResource.prototype) as CollaborationSectionResource;
+        const createRootSpy = vi.fn().mockResolvedValue('should-not-be-called');
+        const loadSpaceTasksSpy = vi.fn().mockResolvedValue(undefined);
+        const assignOwnerSpy = vi.fn().mockResolvedValue(undefined);
+        const savedTasks: Array<Record<string, unknown>> = [];
+
+        Object.assign(comp as unknown as Record<string, unknown>, {
+            activeSpaceId: SPACE_ID,
+            rawSpaces: [],
+            currentPersonId: PERSON_ID,
+            currentUser: { ID: '66666666-6666-4666-8666-666666666666' },
+            spaceTasks: [{ id: PARENT_ID, name: 'Parent Task', status: 'Open', priority: 'Medium', band: 'Shared' }],
+            spaceWorkWidgetTasks: [{ ID: PARENT_ID, DueAt: '2026-12-20T00:00:00Z' }],
+            cachedTaskRowsForSpace: { taskItemMap: new Map(), tasks: [{ ID: PARENT_ID, TypeID: TYPE_ID, DueAt: '2026-12-20T00:00:00Z' }] },
+            onCreateTask: createRootSpy,
+            loadSpaceTasks: loadSpaceTasksSpy,
+            assignTaskOwner: assignOwnerSpy,
+            currentSelection: () => () => true,
+            RefreshView: vi.fn(),
+        });
+        vi.spyOn(comp, 'effectiveCanContribute', 'get').mockReturnValue(true);
+        vi.spyOn(comp, 'ProviderToUse', 'get').mockReturnValue({
+            GetEntityObject: vi.fn(async (entityName: string) => {
+                expect(entityName).toBe('MJ_BizApps_Tasks: Tasks');
+                const rec: Record<string, unknown> = {
+                    ID: '',
+                    NewRecord: vi.fn(),
+                    Save: vi.fn(async () => {
+                        rec['ID'] = SUBTASK_ID;
+                        savedTasks.push({ ...rec });
+                        return true;
+                    }),
+                };
+                return rec;
+            }),
+        } as never);
+
+        await comp.onTaskDrawerSubTaskAdded({
+            ParentTaskId: PARENT_ID,
+            Title: 'Draft executive summary',
+            DueDate: '',
+            Owner: { Id: PERSON_ID, Name: 'Ada Owner' },
+        });
+
+        expect(createRootSpy).not.toHaveBeenCalled();
+        expect(savedTasks).toHaveLength(1);
+        expect(savedTasks[0]).toMatchObject({
+            Name: 'Draft executive summary',
+            ParentID: PARENT_ID,
+            TypeID: TYPE_ID,
+            Status: 'Open',
+            Priority: 'Medium',
+            CreatedByPersonID: PERSON_ID,
+        });
+        expect(savedTasks[0]['DueAt']).toBeInstanceOf(Date);
+        expect(assignOwnerSpy).toHaveBeenCalledWith(SUBTASK_ID, PERSON_ID);
+        expect(loadSpaceTasksSpy).toHaveBeenCalledWith(SPACE_ID, expect.any(Function));
+    });
+
+    it('fails closed in mapHomeTasksForDec11, parses YYYY-MM-DD at local midnight, and strips Team/sealed leaks across Home mappers', () => {
+        const SP_ACTIVE = '11111111-1111-4111-8111-111111111111';
+        const SP_READONLY = '22222222-2222-4222-8222-222222222222';
+        const SP_SEALED = '33333333-3333-4333-8333-333333333333';
+        const TEAM_TASK_ID = '44444444-4444-4444-8444-444444444444';
+        const SHARED_TASK_ID = '55555555-5555-4555-8555-555555555555';
+
+        const spacesById = new Map<string, { ID: string; Name: string; ClosedAt?: string | null; SpaceTypeID: string }>([
+            [SP_ACTIVE.toLowerCase(), { ID: SP_ACTIVE, Name: 'Active Space', SpaceTypeID: TYPE_STD_ID }],
+            [SP_READONLY.toLowerCase(), { ID: SP_READONLY, Name: 'Readonly Space', SpaceTypeID: TYPE_STD_ID }],
+            [SP_SEALED.toLowerCase(), { ID: SP_SEALED, Name: 'Sealed Space', SpaceTypeID: TYPE_STD_ID }],
+        ]);
+
+        // 1. Empty canWriteSpaceIds fails CLOSED (canToggle: false for all)
+        const emptyWritable = mapHomeTasksForDec11({
+            homeTasks: [
+                { TaskID: SHARED_TASK_ID, Name: 'Shared Task', Status: 'Open', Priority: 'High', DueAt: '2026-12-20', SpaceID: SP_ACTIVE, SpaceName: 'Active Space' } as never,
+            ],
+            activeSpaceTasks: [
+                { id: 't-active', name: 'Active Space Task', status: 'Open', band: 'Shared', dueDate: '2026-12-20', assigneeName: 'Pat' } as never,
+            ],
+            activeSpaceId: SP_ACTIVE,
+            activeSpaceName: 'Active Space',
+            spacesById,
+            staffOnlySpaceIds: new Set(),
+            allowTeamContent: true,
+            canWriteSpaceIds: new Set(),
+        });
+        expect(emptyWritable.every((t) => t.canToggle === false)).toBe(true);
+        // YYYY-MM-DD formatted consistently with local midnight ("Dec 20", never UTC-shifted "Dec 19")
+        expect(emptyWritable[0].dueLabel).toBe('Dec 20');
+        expect(emptyWritable[1].dueLabel).toBe('Dec 20');
+
+        // 2. Non-empty canWriteSpaceIds grants toggle ONLY on writable spaces & hides sealed/team tasks when !allowTeamContent
+        const filtered = mapHomeTasksForDec11({
+            homeTasks: [
+                { TaskID: SHARED_TASK_ID, Name: 'Writable Task', Status: 'Open', Priority: 'Medium', DueAt: '2026-12-20', SpaceID: SP_ACTIVE, SpaceName: 'Active Space' } as never,
+                { TaskID: TEAM_TASK_ID, Name: 'Team Secret Task', Status: 'Open', Priority: 'High', DueAt: '2026-12-20', SpaceID: SP_ACTIVE, SpaceName: 'Active Space' } as never,
+                { TaskID: '66666666-6666-4666-8666-666666666666', Name: 'Sealed Task', Status: 'Open', Priority: 'Low', SpaceID: SP_SEALED, SpaceName: 'Sealed Space' } as never,
+                { TaskID: '77777777-7777-4777-8777-777777777777', Name: 'Readonly Task', Status: 'Open', Priority: 'Low', SpaceID: SP_READONLY, SpaceName: 'Readonly Space' } as never,
+            ],
+            activeSpaceTasks: [],
+            activeSpaceId: SP_ACTIVE,
+            activeSpaceName: 'Active Space',
+            spacesById,
+            staffOnlySpaceIds: new Set(),
+            sealedChildSpaceIds: new Set([SP_SEALED]),
+            teamTaskIds: new Set([TEAM_TASK_ID]),
+            allowTeamContent: false,
+            canWriteSpaceIds: new Set([SP_ACTIVE]),
+        });
+        expect(filtered.map((t) => ({ id: t.id, canToggle: t.canToggle }))).toEqual([
+            { id: SHARED_TASK_ID, canToggle: true },
+            { id: '77777777-7777-4777-8777-777777777777', canToggle: false },
+        ]);
+
+        // 3. mapHomeWaitingForDec11 ignores Team priorities' linkedTaskIds when !allowTeamContent
+        const waiting = mapHomeWaitingForDec11({
+            spaceTasks: [
+                { id: SHARED_TASK_ID, name: 'General Task Linked To Team Priority', status: 'Open', band: 'Shared', assigneeName: 'Client User' } as never,
+            ],
+            activeSpaceId: SP_ACTIVE,
+            activeSpaceName: 'Active Space',
+            prioritiesPayload: {
+                priorities: [
+                    { id: 'pri-team', title: 'Internal Goal', band: 'Team', linkedTaskIds: [SHARED_TASK_ID] } as never,
+                ],
+                metrics: [],
+                subTeams: [],
+                keyRoles: [],
+                customFolders: [],
+            } as unknown as SpacePrioritiesPayload,
+            allowTeamContent: false,
+        });
+        expect(waiting).toEqual([]);
+
+        // 4. mapHomeNeedsForDec11, mapHomeMeetingsForDec11, and mapHomeFilesForDec11 strip sealed child spaces & Team tasks
+        const needs = mapHomeNeedsForDec11({
+            overviewNeedsYou: [],
+            activeSpaceId: SP_ACTIVE,
+            activeSpaceName: 'Active Space',
+            homeInvitations: [],
+            homeTasks: [
+                { TaskID: TEAM_TASK_ID, Name: 'Team Urgent', Status: 'Open', Priority: 'Urgent', SpaceID: SP_ACTIVE, SpaceName: 'Active Space' } as never,
+                { TaskID: '88888888-8888-4888-8888-888888888888', Name: 'Sealed Urgent', Status: 'Open', Priority: 'Urgent', SpaceID: SP_SEALED, SpaceName: 'Sealed' } as never,
+            ],
+            notices: [],
+            spacesById,
+            staffOnlySpaceIds: new Set(),
+            sealedChildSpaceIds: new Set([SP_SEALED]),
+            teamTaskIds: new Set([TEAM_TASK_ID]),
+            allowTeamContent: false,
+        });
+        expect(needs).toEqual([]);
+
+        const meetings = mapHomeMeetingsForDec11({
+            agendaItems: [
+                { id: 'm1', spaceId: SP_SEALED, title: 'Sealed Meeting', date: new Date() } as never,
+                { id: 'm2', spaceId: SP_ACTIVE, title: 'Public Meeting', date: new Date() } as never,
+            ],
+            spacesById,
+            staffOnlySpaceIds: new Set(),
+            sealedChildSpaceIds: new Set([SP_SEALED]),
+            allowTeamContent: false,
+        });
+        expect(meetings.map((m) => m.id)).toEqual(['m2']);
+
+        const files = mapHomeFilesForDec11({
+            crossSpaceFiles: [
+                { row: { id: 'f-sealed', name: 'Sealed.pdf', kind: 'pdf', band: 'Shared', who: 'A', when: 'Today', folder: 'General' } as never, spaceId: SP_SEALED, spaceName: 'Sealed', isMine: false, isPinned: false },
+                { row: { id: 'f-shared', name: 'Shared.pdf', kind: 'pdf', band: 'Shared', who: 'A', when: 'Today', folder: 'General' } as never, spaceId: SP_ACTIVE, spaceName: 'Active', isMine: false, isPinned: false },
+            ],
+            activeSpaceRows: [],
+            activeSpaceId: SP_ACTIVE,
+            activeSpaceName: 'Active Space',
+            pins: [],
+            currentUserName: null,
+            staffOnlySpaceIds: new Set(),
+            sealedChildSpaceIds: new Set([SP_SEALED]),
+            allowTeamContent: false,
+        });
+        expect(files.map((f) => f.id)).toEqual(['f-shared']);
+    });
+
+    it('enforces F-P1-1 closed-space canContribute, F-P0-3 onDec11HomeTaskToggled guard, F-P1-2 assistantClientSafeMode snapshot + bell preview guard, F-P1-3 loadSpacePriorities retry, and F-P0-4 profile/slideover Team isolation', async () => {
+        let prioritiesAttempt = 0;
+        const { currentUser, remoteOpCalls } = createHarnessProvider({
+            routeOpHandler: async (operationKey) => {
+                if (operationKey === 'Collaboration.GetSpacePrioritiesAndKpis') {
+                    prioritiesAttempt += 1;
+                    if (prioritiesAttempt === 1) {
+                        throw new Error('transient network error');
+                    }
+                    return {
+                        Success: true,
+                        Output: {
+                            Success: true,
+                            Payload: { priorities: [], metrics: [], subTeams: [], keyRoles: [], customFolders: [] },
+                        },
+                    };
+                }
+                return { Success: true, Output: { Success: true } };
+            },
+        });
+
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_1_ID;
+        comp.rawSpaces = [
+            { ID: SPACE_1_ID, Name: 'Closed Deal', SpaceTypeID: TYPE_STD_ID, ClosedAt: '2026-12-01T00:00:00Z' } as never,
+            { ID: '99999999-9999-4999-8999-999999999999', Name: 'Sealed Child', SpaceTypeID: TYPE_STD_ID, ParentID: SPACE_1_ID, InheritsMembership: false } as never,
+            { ID: SPACE_2_ID, Name: 'Internal Room', SpaceTypeID: TYPE_STAFF_ID } as never,
+        ];
+        vi.spyOn(CollaborationEngineBase.Instance, 'SpaceTypeById').mockImplementation((id) =>
+            id === TYPE_STAFF_ID
+                ? ({ ID: TYPE_STAFF_ID, Name: 'Internal', Configuration: JSON.stringify({ Seats: { Audience: 'StaffOnly' } }) } as never)
+                : ({ ID: TYPE_STD_ID, Name: 'Deal', Configuration: JSON.stringify({ Seats: { Audience: 'Mixed' } }) } as never),
+        );
+
+        // F-P1-1: closed space fails canContribute even with contributor seat
+        (comp as unknown as Record<string, unknown>)['callerSeat'] = { role: { canContribute: true, canSeeTeamBand: true } };
+        expect(comp.isSpaceClosed).toBe(true);
+        expect(comp.canContribute).toBe(false);
+
+        // F-P0-3: onDec11HomeTaskToggled refuses closed space & Client Preview even if task is in homeOpenTaskList
+        const HOME_TASK_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+        (comp as unknown as Record<string, unknown>)['homeOpenTaskList'] = [
+            { TaskID: HOME_TASK_ID, Name: 'Home Closed Task', Status: 'Open', SpaceID: SPACE_1_ID, SpaceName: 'Closed Deal' },
+        ];
+        const getEntitySpy = vi.spyOn(comp.ProviderToUse, 'GetEntityObject');
+        await comp.onDec11HomeTaskToggled(HOME_TASK_ID);
+        expect(getEntitySpy).not.toHaveBeenCalled();
+
+        // F-P1-2: assistantClientSafeMode snapshot & restore across Client Preview toggle
+        comp.assistantClientSafeMode = false;
+        comp.toggleClientPreview();
+        expect(comp.isClientPreview).toBe(true);
+        expect(comp.assistantClientSafeMode).toBe(true);
+        comp.exitClientPreview();
+        expect(comp.isClientPreview).toBe(false);
+        expect(comp.assistantClientSafeMode).toBe(false);
+
+        // F-P1-2: onBellMarkAllRead is a no-op in Client Preview
+        comp.spaceNotices = [
+            { ID: 'n-1', SpaceID: SPACE_1_ID, Band: 'Shared', EventKind: 'chat', Title: 'Unread', Body: '', IsUnread: true, CreatedAt: new Date().toISOString() } as never,
+        ];
+        comp.isClientPreview = true;
+        await comp.onBellMarkAllRead();
+        expect(comp.spaceNotices[0].IsUnread).toBe(true);
+        comp.isClientPreview = false;
+
+        // F-P0-4: profileSpaceNotifyOptions excludes staff-only & sealed child spaces for clients/preview
+        (comp as unknown as Record<string, unknown>)['callerSeat'] = { role: { canContribute: true, canSeeTeamBand: false } };
+        expect(comp.profileSpaceNotifyOptions.map((o) => o.spaceId)).toEqual([SPACE_1_ID]);
+
+        // F-P0-4: openArtifactSlideover refuses Team band when !effectiveCanSeeTeamSide (even outside Client Preview)
+        comp.isClientPreview = false;
+        comp.isArtifactSlideoverOpen = false;
+        comp.openArtifactSlideover({ artifactId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', spaceBand: 'Team', title: 'Secret' });
+        expect(comp.isArtifactSlideoverOpen).toBe(false);
+
+        // F-P1-3: loadSpacePriorities does not mark space loaded on rejection, allowing retry
+        comp.setWorkSubMode('priorities');
+        await new Promise((r) => setTimeout(r, 10));
+        expect((comp as unknown as Record<string, unknown>)['loadedPrioritiesForSpace']).toBeNull();
+
+        comp.setWorkSubMode('priorities');
+        await new Promise((r) => setTimeout(r, 10));
+        expect((comp as unknown as Record<string, unknown>)['loadedPrioritiesForSpace']).toBe(SPACE_1_ID);
+        expect(remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.GetSpacePrioritiesAndKpis')).toHaveLength(2);
     });
 });

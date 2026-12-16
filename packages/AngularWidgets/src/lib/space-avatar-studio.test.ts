@@ -12,11 +12,8 @@ import {
   SPACE_AVATAR_REFINE_PNG_SIZE,
   SPACE_AVATAR_STYLE_PRESETS,
 } from './space-avatar-studio.component';
-import { CollabNewSpaceDialogComponent, type NewSpaceTypeOption } from './new-space-dialog.component';
-import { CollabSpaceSettingsComponent } from './space-settings.component';
 import { CollabTypeTileComponent } from './type-tile.component';
 import { CollabSpaceLibraryComponent } from './space-library.component';
-import type { SpaceSettingsModel } from './types';
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -244,118 +241,6 @@ describe('Space Avatar Studio helpers', () => {
     } finally {
       vi.stubGlobal('Image', OriginalImage);
     }
-  });
-});
-
-describe('CollabNewSpaceDialogComponent full-dialog Avatar Studio overlay', () => {
-  const types: NewSpaceTypeOption[] = [
-    { id: 't-board', name: 'Board', description: 'A governing body', iconClass: 'fa-solid fa-landmark', color: '#0076b6' },
-  ];
-
-  it('opens the full-dialog Space Avatar Studio overlay from the 64x64 avatar trigger and returns via Done or Back', async () => {
-    const fixture = TestBed.createComponent(CollabNewSpaceDialogComponent);
-    fixture.componentRef.setInput('Types', types);
-    fixture.componentRef.setInput('SelectedTypeId', 't-board');
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('mjc-space-avatar-studio')).toBeNull();
-    expect(host.querySelector('mj-dialog-actions')?.textContent).toContain('Create space');
-
-    // Click the 64x64 clickable avatar trigger next to Name
-    const trigger = host.querySelector<HTMLButtonElement>('.avatar-trigger-btn');
-    expect(trigger).not.toBeNull();
-    trigger!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    // Full-dialog studio overlay replaces form view & dialog footer swaps to Done
-    expect(fixture.componentInstance.showAvatarStudio).toBe(true);
-    expect(fixture.componentInstance.dialogTitle).toBe('Customize Space Avatar');
-    expect(host.querySelector('mjc-space-avatar-studio')).not.toBeNull();
-    expect(host.querySelector<HTMLElement>('.space-form-view')?.hidden).toBe(true);
-    const actionsText = host.querySelector('mj-dialog-actions')?.textContent ?? '';
-    expect(actionsText).toContain('Done');
-    expect(actionsText).not.toContain('Create space');
-
-    // Clicking Done returns to the space form
-    const doneBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('mj-dialog-actions button')).find((b) =>
-      b.textContent?.includes('Done'),
-    );
-    expect(doneBtn).toBeDefined();
-    doneBtn!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(fixture.componentInstance.showAvatarStudio).toBe(false);
-    expect(host.querySelector('mjc-space-avatar-studio')).toBeNull();
-    expect(host.querySelector<HTMLElement>('.space-form-view')?.hidden).toBe(false);
-    expect(host.querySelector('mj-dialog-actions')?.textContent).toContain('Create space');
-
-    // Re-open via Customize avatar / logo link, then close via Back to space details
-    const customizeLink = host.querySelector<HTMLButtonElement>('.avatar-customize-link');
-    expect(customizeLink).not.toBeNull();
-    customizeLink!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const backBtn = host.querySelector<HTMLButtonElement>('.studio-back-btn');
-    expect(backBtn?.textContent).toContain('Back to space details');
-    backBtn!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(fixture.componentInstance.showAvatarStudio).toBe(false);
-    expect(host.querySelector('mjc-space-avatar-studio')).toBeNull();
-  });
-});
-
-describe('CollabSpaceSettingsComponent Avatar Studio dialog overlay', () => {
-  const sampleSettings: SpaceSettingsModel = {
-    id: 's1',
-    name: 'Northwind',
-    description: 'Executive workspace',
-    spaceType: 'Workspace',
-    spaceTypeId: 't1',
-    iconClass: 'fa-solid fa-briefcase',
-    color: '#0076b6', // hex-ok: test fixture color
-    backgroundImageUrl: '',
-    inheritsMembership: true,
-    agentRetrieval: 'Included',
-    status: 'Active',
-  };
-
-  it('opens Space Avatar Studio inside a full mj-dialog overlay and closes via Done', async () => {
-    const fixture = TestBed.createComponent(CollabSpaceSettingsComponent);
-    fixture.componentRef.setInput('Settings', sampleSettings);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('mj-dialog')).toBeNull();
-
-    const openBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-      b.textContent?.includes('Customize Icon / Logo'),
-    );
-    expect(openBtn).toBeDefined();
-    openBtn!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(fixture.componentInstance.showAvatarStudio).toBe(true);
-    expect(host.querySelector('mj-dialog mjc-space-avatar-studio')).not.toBeNull();
-
-    const doneBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('mj-dialog-actions button')).find((b) =>
-      b.textContent?.includes('Done'),
-    );
-    expect(doneBtn).toBeDefined();
-    doneBtn!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(fixture.componentInstance.showAvatarStudio).toBe(false);
-    expect(host.querySelector('mj-dialog')).toBeNull();
   });
 });
 

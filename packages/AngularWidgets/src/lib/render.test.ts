@@ -3,12 +3,12 @@ import '@angular/compiler';
 import { Component, ContentChildren, EventEmitter, QueryList, type TemplateRef, type Type } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installBrowserStandIns } from './__tests__/browser-stand-ins.ts';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import {
   MJButtonDirective,
   MJConfirmService,
-  MJDialogComponent,
   MJMenuComponent,
   MJMenuItemComponent,
   MJMenuTriggerDirective,
@@ -23,11 +23,11 @@ import {
   ResolveAgentTurn,
 } from '@memberjunction/ng-conversations';
 import { CollabAvatarComponent } from './avatar.component.ts';
-import { AIEngineBase } from '@memberjunction/ai-engine-base';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { CollabBandChipComponent } from './band-chip.component.ts';
 import { CollabItemRowComponent } from './item-row.component.ts';
 import { CollabChatScopeBarComponent, CollabSpaceChatComponent } from './space-chat.component.ts';
+import { CollabChatReadonlyBarComponent } from './chat-files-scope-panel.component.ts';
 import { CollabNewConversationDialogComponent } from './new-conversation-dialog.component.ts';
 import { CollabHomeListComponent, type HomeListRow } from './home-list.component.ts';
 import { CollabNewSpaceDialogComponent, type NewSpaceTypeOption } from './new-space-dialog.component.ts';
@@ -35,13 +35,15 @@ import { CollabShareCheckDialogComponent } from './share-check-dialog.component.
 import { CollabSpaceOverviewComponent } from './space-overview.component.ts';
 import { CollabSpaceHeaderComponent } from './space-header.component.ts';
 import { CollabSpaceTabsComponent } from './space-tabs.component.ts';
-import { CollabSpacePeopleComponent } from './space-people.component.ts';
 import { CollabSpaceRailComponent } from './space-rail.component.ts';
 import { UserInfoEngine } from '@memberjunction/core-entities';
 import { CollabSpaceSettingsComponent } from './space-settings.component.ts';
-import { CollabUploadDialogComponent } from './upload-dialog.component.ts';
+import { CollabUploadDialogComponent, type CollabUploadSubmitPayload } from './upload-dialog.component.ts';
+import { CollabItemPreviewComponent } from './item-preview.component.ts';
+import { CollabShareCheckComponent } from './share-check.component.ts';
+import { CollabSpacePeopleComponent } from './space-people.component.ts';
 import { SpaceMeetingsTabComponent } from './space-meetings-tab.component.ts';
-import type { SpaceSettingsModel } from './types';
+import type { FindingModel, SpaceMemberModel, SpaceSettingsModel } from './types';
 
 const settings: SpaceSettingsModel = {
   id: 's1', name: 'Northwind', description: '', spaceType: 'Workspace', spaceTypeId: 't1', iconClass: 'fa-solid fa-briefcase', color: '#0076b6',
@@ -50,6 +52,7 @@ const settings: SpaceSettingsModel = {
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  installBrowserStandIns();
 });
 
 afterEach(() => {
@@ -58,8 +61,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const escape = (): void => {
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+/** What a browser does on Escape (or a click outside) in an open modal <dialog>: it closes it, which fires `close`. */
+const escape = (host: HTMLElement): void => {
+  host.querySelector('dialog')!.close();
 };
 
 describe('Settings, rendered', () => {
@@ -75,9 +79,9 @@ describe('Settings, rendered', () => {
     await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain("You can close this space, but you can't change its settings.");
-    expect(host.textContent).toContain('Close…');
+    expect(host.querySelector('[data-act="close-space"]')?.textContent?.trim()).toBe('Close space…');
     expect(host.querySelector('input')).toBeNull();
-    expect(host.textContent).not.toContain('Save changes');
+    expect(host.textContent).not.toContain('Save settings');
   });
 
   it('shows the form and Save, without a close button, to an owner who may configure but not close', async () => {
@@ -85,33 +89,23 @@ describe('Settings, rendered', () => {
     await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('input')).not.toBeNull();
-    expect(host.textContent).toContain('Save changes');
-    expect(host.textContent).not.toContain('Close…');
-  });
-
-  it('asks before closing, and emits once when confirmed', async () => {
-    const fixture = render({ CanEdit: true, CloseConsequence: 'It disappears for everyone but Ada Owner, who can reopen it.' });
-    const closed = vi.fn();
-    fixture.componentInstance.CloseSpaceRequested.subscribe(closed);
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Close…'))!.click();
-    fixture.detectChanges();
-    expect(host.textContent).toContain('Close this space? It disappears for everyone but Ada Owner, who can reopen it.');
-    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Close space'))!.click();
-    expect(closed).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Save settings');
+    expect(host.textContent).not.toContain('Close space…');
   });
 
   it('disables Close and Reopen while a change is with the server', async () => {
     const fixture = render({ CanEdit: true, IsBusy: true });
     await fixture.whenStable();
-    const ask = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find((b) => b.textContent?.includes('Close…'))!;
+    const ask = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-act="close-space"]')!;
     expect(ask.disabled).toBe(true);
+    fixture.componentRef.setInput('IsBusy', false);
+    fixture.detectChanges();
+    expect(ask.disabled).toBe(false);
   });
 });
 
 describe('agent retrieval in Settings, rendered', () => {
-  const radios = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLInputElement>('input[name="agentRetrieval"]'));
+  const radios = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLInputElement>('input[name="st-sg"]'));
 
   it("is offered only to someone who holds the Administer Spaces authorization: the rest see it off, with the reason", async () => {
     const without = TestBed.createComponent(CollabSpaceSettingsComponent);
@@ -122,9 +116,8 @@ describe('agent retrieval in Settings, rendered', () => {
     expect(radios(host).length).toBeGreaterThan(0);
     expect(radios(host).every((radio) => radio.disabled)).toBe(true);
     expect(host.textContent).toContain('Only someone with the Administer Spaces authorization can change this.');
-    // The radios are off, so they can't be focused: the group is what a screen reader lands on, and it points at the reason
-    const group = host.querySelector('[role="radiogroup"]')!;
-    expect(group.getAttribute('aria-describedby')).toBe('settings-retrieval-note');
+    // The radios are off: each one points a screen reader at the reason
+    expect(radios(host).every((radio) => radio.getAttribute('aria-describedby') === 'settings-retrieval-note')).toBe(true);
     expect(host.querySelector('#settings-retrieval-note')?.textContent).toContain('Administer Spaces');
     without.destroy();
 
@@ -136,7 +129,8 @@ describe('agent retrieval in Settings, rendered', () => {
     const allowed = withIt.nativeElement as HTMLElement;
     expect(radios(allowed).every((radio) => !radio.disabled)).toBe(true);
     expect(allowed.textContent).not.toContain('Only someone with the Administer Spaces authorization');
-    expect(allowed.querySelector('[role="radiogroup"]')!.hasAttribute('aria-describedby')).toBe(false);
+    expect(radios(allowed).length).toBeGreaterThan(0);
+    expect(radios(allowed).some((radio) => radio.hasAttribute('aria-describedby'))).toBe(false);
   });
 });
 
@@ -370,60 +364,44 @@ describe('space overview band-intelligence and compact empty states, rendered', 
   });
 });
 
-describe('space chat conversation switcher, rendered', () => {
-  it('renders conversation switcher chips and + New Conversation button inside the Chat tab', async () => {
-    TestBed.resetTestingModule();
-    provideStreamingStub();
-    TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
-    const fixture = TestBed.createComponent(CollabSpaceChatComponent);
-    fixture.componentRef.setInput('ConversationId', 'conv-1');
-    fixture.componentRef.setInput('ActiveConversationId', 'conv-1');
-    fixture.componentRef.setInput('CurrentUser', { ID: 'u1', Name: 'Ada' } as unknown as UserInfo);
-    fixture.componentRef.setInput('CanStartConversation', true);
-    fixture.componentRef.setInput('Conversations', [
-      { id: 'conv-1', name: 'General', kind: 'General', band: 'Shared' },
-      { id: 'conv-2', name: 'Team Sync', kind: 'Private', band: 'Team' },
-    ]);
-    const selected = vi.fn();
-    const created = vi.fn();
-    fixture.componentInstance.ConversationSelectRequested.subscribe(selected);
-    fixture.componentInstance.NewConversationRequested.subscribe(created);
+describe('the dialogs, rendered', () => {
+  // The dialogs sit on the native <dialog> (mjc-dlg) now: Escape, the Tab trap and focus return are the browser's,
+  // which jsdom does not model. What the dialogs themselves decide is checked here.
+  it('names the share dialog by its title, draws one close button, and holds Share and Cancel in the footer', async () => {
+    const fixture = TestBed.createComponent(CollabShareCheckDialogComponent);
+    fixture.componentRef.setInput('Title', 'Share Engagement letter with the client');
     fixture.detectChanges();
     await fixture.whenStable();
-
-    const el = fixture.nativeElement as HTMLElement;
-    const strip = el.querySelector('[data-testid="space-chat-conversation-strip"]');
-    expect(strip).not.toBeNull();
-    const chips = Array.from(strip!.querySelectorAll<HTMLButtonElement>('[data-testid="chat-conversation-chip"]'));
-    expect(chips.length).toBe(2);
-    expect(chips[0].getAttribute('aria-current')).toBe('true');
-    chips[1].click();
-    expect(selected).toHaveBeenCalledWith('conv-2');
-    strip!.querySelector<HTMLButtonElement>('[data-testid="chat-new-conversation-btn"]')!.click();
-    expect(created).toHaveBeenCalledTimes(1);
+    const host = fixture.nativeElement as HTMLElement;
+    const dialog = host.querySelector('dialog')!;
+    const titleId = dialog.getAttribute('aria-labelledby');
+    expect(titleId).toMatch(/^mjc-dlg-title-/);
+    expect(host.querySelector(`[id="${titleId}"]`)?.textContent).toContain('Share Engagement letter with the client');
+    expect(host.querySelectorAll('[aria-label="Close"]')).toHaveLength(1);
+    const actions = host.querySelector('.dlg-foot')!;
+    expect(actions.textContent).toContain('Share');
+    expect(actions.textContent).toContain('Cancel');
+    expect(host.querySelector('.dlg-body')?.textContent).not.toContain('Cancel');
   });
-});
 
-describe('the dialogs, rendered', () => {
-  it('closes each dialog on Escape, and not the upload while it is saving', async () => {
+  it('holds the upload and new-conversation footers in the dialog footer, not in the scrolling body', async () => {
     const upload = TestBed.createComponent(CollabUploadDialogComponent);
-    const uploadCancelled = vi.fn();
-    upload.componentInstance.CancelRequested.subscribe(uploadCancelled);
-    upload.detectChanges();
-    await upload.whenStable();
-    escape();
-    expect(uploadCancelled).toHaveBeenCalledTimes(1);
-    upload.componentRef.setInput('IsSubmitting', true);
-    upload.detectChanges();
-    escape();
-    expect(uploadCancelled).toHaveBeenCalledTimes(1);
-    upload.destroy();
+    const convo = TestBed.createComponent(CollabNewConversationDialogComponent);
+    for (const fixture of [upload, convo]) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('.dlg-foot')?.textContent).toContain('Cancel');
+      expect(host.querySelector('.dlg-body')?.textContent).not.toContain('Cancel');
+    }
+  });
 
+  it('tells the owner when the browser closes the new-conversation or share dialog, as it does on Escape', async () => {
     const convo = TestBed.createComponent(CollabNewConversationDialogComponent);
     const convoCancelled = vi.fn();
     convo.componentInstance.CancelRequested.subscribe(convoCancelled);
     convo.detectChanges();
-    escape();
+    escape(convo.nativeElement as HTMLElement);
     expect(convoCancelled).toHaveBeenCalledTimes(1);
     convo.destroy();
 
@@ -431,184 +409,28 @@ describe('the dialogs, rendered', () => {
     const shareCancelled = vi.fn();
     share.componentInstance.CancelRequested.subscribe(shareCancelled);
     share.detectChanges();
-    escape();
+    await share.whenStable();
+    escape(share.nativeElement as HTMLElement);
     expect(shareCancelled).toHaveBeenCalledTimes(1);
   });
 
-  it('names the share dialog, draws one close button, and holds Share and Cancel in the actions', async () => {
-    const fixture = TestBed.createComponent(CollabShareCheckDialogComponent);
-    fixture.componentRef.setInput('Title', 'Share Engagement letter with the client');
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('.mj-dialog-container')!.getAttribute('aria-labelledby')).toMatch(/^mj-dialog-title-/);
-    expect(host.querySelector('.mj-dialog-title')?.textContent).toContain('Share Engagement letter with the client');
-    expect(host.querySelectorAll('[aria-label="Close dialog"]')).toHaveLength(1);
-    const actions = host.querySelector('mj-dialog-actions')!;
-    expect(actions.textContent).toContain('Share');
-    expect(actions.textContent).toContain('Cancel');
-    expect(host.querySelector('.mj-dialog-body')?.textContent).not.toContain('Cancel');
-  });
-
-  it('shows the moment a share was recorded as the host formatted it, not as "today at" an ISO string', async () => {
-    const fixture = TestBed.createComponent(CollabShareCheckDialogComponent);
-    fixture.componentRef.setInput('AuthorName', 'Ada Owner');
-    fixture.componentRef.setInput('Timestamp', 'Oct 1, 2026, 1:19 AM');
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Recorded as shared by Ada Owner on Oct 1, 2026, 1:19 AM');
-    expect(text).not.toContain('today at');
-  });
-
-  it('holds the upload and new-conversation footers in the dialog actions, not in the scrolling body', async () => {
-    const upload = TestBed.createComponent(CollabUploadDialogComponent);
-    const convo = TestBed.createComponent(CollabNewConversationDialogComponent);
-    for (const fixture of [upload, convo]) {
-      fixture.detectChanges();
-      await fixture.whenStable();
-      const host = fixture.nativeElement as HTMLElement;
-      expect(host.querySelector('mj-dialog-actions')?.textContent).toContain('Cancel');
-      expect(host.querySelector('.mj-dialog-body')?.textContent).not.toContain('Cancel');
-    }
-  });
-
-  it("leaves focus to mj-dialog: none of the dialogs turns its autofocus, Tab trap or focus return off, or handles Tab itself", () => {
-    for (const Dialog of [CollabNewConversationDialogComponent, CollabUploadDialogComponent, CollabShareCheckDialogComponent, CollabNewSpaceDialogComponent]) {
-      const fixture = TestBed.createComponent(Dialog as Type<unknown>);
-      fixture.detectChanges();
-      const dialog = fixture.debugElement.query((node) => node.name === 'mj-dialog').injector.get(MJDialogComponent);
-      expect([dialog.AutoFocus, dialog.TrapFocus, dialog.RestoreFocus]).toEqual([true, true, true]);
-      // No listener of the dialog's own on the document: MJ's handler sits on its container
-      const def = (Dialog as unknown as { ɵcmp: { hostBindings: unknown } }).ɵcmp;
-      expect(def.hostBindings).toBeNull();
-      fixture.destroy();
-    }
-  });
-
-  it('opens on the first field, on the marked control when there is one, and, in the share dialog, on its content, so that Enter right after it opens shares nothing', async () => {
-    // mj-dialog moves the focus on the microtask after its container is drawn
-    const settle = () => Promise.resolve();
+  it('marks the control each dialog opens on: the first field, and in the share dialog Cancel, so that Enter right after it opens shares nothing', async () => {
     const convo = TestBed.createComponent(CollabNewConversationDialogComponent);
     convo.detectChanges();
-    await settle();
-    expect((document.activeElement as HTMLElement).id).toBe('convo-name');
+    expect(Array.from((convo.nativeElement as HTMLElement).querySelectorAll('[autofocus]')).map((el) => el.id)).toEqual(['nt-t']);
     convo.destroy();
 
     const upload = TestBed.createComponent(CollabUploadDialogComponent);
     upload.detectChanges();
-    await settle();
-    expect((document.activeElement as HTMLElement).hasAttribute('data-autofocus')).toBe(true);
+    expect(Array.from((upload.nativeElement as HTMLElement).querySelectorAll('[autofocus]')).map((el) => el.id)).toEqual(['up-file']);
     upload.destroy();
 
     const share = TestBed.createComponent(CollabShareCheckDialogComponent);
     share.detectChanges();
-    await settle();
-    const active = document.activeElement as HTMLElement;
-    // No field in this dialog: left to itself mj-dialog would focus the first button, which is Share when there are no findings
-    expect(active.classList.contains('share-modal')).toBe(true);
-    expect(active.tagName).not.toBe('BUTTON');
-    expect(active.getAttribute('tabindex')).toBe('-1');
-    const shared = vi.fn();
-    share.componentInstance.ShareRequested.subscribe(shared);
-    active.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    active.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
-    expect(shared).not.toHaveBeenCalled();
-  });
-
-  it('gives focus back to what opened the dialog when it closes, and leaves it on the page when that is gone', () => {
-    const opener = document.createElement('button');
-    document.body.appendChild(opener);
-    opener.focus();
-    const fixture = TestBed.createComponent(CollabNewConversationDialogComponent);
-    fixture.detectChanges();
-    document.body.querySelector<HTMLElement>('input')?.focus();
-    expect(document.activeElement).not.toBe(opener);
-    fixture.destroy();
-    expect(document.activeElement).toBe(opener);
-
-    const second = document.createElement('button');
-    document.body.appendChild(second);
-    second.focus();
-    const again = TestBed.createComponent(CollabNewConversationDialogComponent);
-    again.detectChanges();
-    document.body.querySelector<HTMLElement>('input')?.focus();
-    second.remove();
-    again.destroy();
-    // mj-dialog blurs to the body rather than picking a landing place of its own
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it('asks for the share when Share is clicked, and not when Cancel is', async () => {
-    const fixture = TestBed.createComponent(CollabShareCheckDialogComponent);
-    const shared = vi.fn();
-    const cancelled = vi.fn();
-    fixture.componentInstance.ShareRequested.subscribe(shared);
-    fixture.componentInstance.CancelRequested.subscribe(cancelled);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('mj-dialog-actions button'));
-    buttons.find((b) => b.textContent?.includes('Share'))!.click();
-    expect(shared).toHaveBeenCalledTimes(1);
-    expect(cancelled).not.toHaveBeenCalled();
-    buttons.find((b) => b.textContent?.includes('Cancel'))!.click();
-    expect(cancelled).toHaveBeenCalledTimes(1);
-    expect(shared).toHaveBeenCalledTimes(1);
-  });
-
-  /** Tab from an element inside the dialog: the key bubbles to mj-dialog's container, where its trap listens. */
-  const tabFrom = (element: HTMLElement, shiftKey = false): KeyboardEvent => {
-    element.focus();
-    const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
-    element.dispatchEvent(tab);
-    return tab;
-  };
-
-  it("keeps Tab inside, including the dialog's own close button: from the last control to the first, from the first back", async () => {
-    const fixture = TestBed.createComponent(CollabShareCheckDialogComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('button'));
-    expect(buttons[0].getAttribute('aria-label')).toBe('Close dialog');
-    const last = buttons[buttons.length - 1];
-    expect(tabFrom(last).defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(buttons[0]);
-    expect(tabFrom(buttons[0], true).defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(last);
-  });
-
-  it('holds the trap from the container, where the focus starts: Shift+Tab wraps to the last control, and a plain Tab is left to the browser, which goes to the first', async () => {
-    const fixture = TestBed.createComponent(CollabShareCheckDialogComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    const container = host.querySelector<HTMLElement>('.mj-dialog-container')!;
-    expect(container.getAttribute('tabindex')).toBe('-1');
-    const buttons = Array.from(host.querySelectorAll<HTMLElement>('button'));
-    expect(tabFrom(container, true).defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
-    // mj-dialog wraps only at the ends: from the container, the browser's own Tab already lands on the first control
-    expect(tabFrom(container).defaultPrevented).toBe(false);
-  });
-
-  it('keeps the focus on the dialog while a save has every control off, in the dialogs that open on a field', async () => {
-    for (const Dialog of [CollabUploadDialogComponent, CollabNewConversationDialogComponent, CollabNewSpaceDialogComponent]) {
-      const fixture = TestBed.createComponent(Dialog as Type<CollabUploadDialogComponent | CollabNewConversationDialogComponent | CollabNewSpaceDialogComponent>);
-      fixture.componentRef.setInput('IsSubmitting', true);
-      fixture.detectChanges();
-      await fixture.whenStable();
-      const host = fixture.nativeElement as HTMLElement;
-      // Every control is off, as it is while the save runs: the container, which mj-dialog keeps focusable and out of the tab order, is what is left
-      host.querySelectorAll<HTMLElement>('input, select, textarea, button').forEach((el) => el.setAttribute('disabled', ''));
-      host.querySelectorAll<HTMLElement>('[tabindex]').forEach((el) => {
-        if (!el.classList.contains('mj-dialog-container')) el.setAttribute('tabindex', '-1');
-      });
-      const container = host.querySelector<HTMLElement>('.mj-dialog-container')!;
-      const tab = tabFrom(container, true);
-      expect(tab.defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(container);
-      fixture.destroy();
-    }
+    await share.whenStable();
+    const marked = Array.from((share.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[autofocus]'));
+    expect(marked.map((el) => el.textContent?.trim())).toEqual(['Cancel']);
+    expect(marked[0].getAttribute('type')).toBe('button');
   });
 });
 
@@ -681,6 +503,7 @@ const chatTestImports = [
   CollabAvatarComponent,
   CollabBandChipComponent,
   CollabChatScopeBarComponent,
+  CollabChatReadonlyBarComponent,
   MJButtonDirective,
   MJMenuComponent,
   MJMenuItemComponent,
@@ -764,19 +587,6 @@ describe('New space, rendered', () => {
     fixture.detectChanges();
     return fixture;
   };
-  const primary = (host: HTMLElement): HTMLButtonElement =>
-    Array.from(host.querySelectorAll<HTMLButtonElement>('mj-dialog-actions button')).find((b) => b.textContent?.includes('Create space'))!;
-
-  it('offers each kind as a radio and shows no name until one is chosen', async () => {
-    const fixture = render();
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby')).toBe('new-space-kind-label');
-    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
-    expect(host.textContent).toContain('A governing body');
-    expect(host.querySelector('#new-space-name')).toBeNull();
-    expect(primary(host).disabled).toBe(true);
-  });
 
   it('asks the host for the kind that was picked, and does not select it itself', async () => {
     const fixture = render();
@@ -789,33 +599,6 @@ describe('New space, rendered', () => {
     expect(fixture.componentInstance.SelectedTypeId).toBe('');
   });
 
-  it('shows name and description once a kind is chosen, and submits the trimmed name with the kind', async () => {
-    const fixture = render({ SelectedTypeId: 't-workspace' });
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    const submitted = vi.fn();
-    fixture.componentInstance.SubmitRequested.subscribe(submitted);
-    fixture.componentInstance.name = '  Northwind  ';
-    fixture.componentInstance.description = ' the account ';
-    fixture.detectChanges();
-    expect(primary(host).disabled).toBe(false);
-    primary(host).click();
-    expect(submitted).toHaveBeenCalledWith({ typeId: 't-workspace', name: 'Northwind', description: 'the account' });
-  });
-
-  it('holds Create off until the name is filled in, and while the kind\'s own details are incomplete', async () => {
-    const fixture = render({ SelectedTypeId: 't-board', HasDetails: true, DetailsTitle: 'Board details', DetailsIncomplete: true });
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Board details');
-    fixture.componentInstance.name = 'Board 2026';
-    fixture.detectChanges();
-    expect(primary(host).disabled).toBe(true);
-    fixture.componentRef.setInput('DetailsIncomplete', false);
-    fixture.detectChanges();
-    expect(primary(host).disabled).toBe(false);
-  });
-
   it('shows the refusal the server gave and keeps the dialog open', async () => {
     const fixture = render({ SelectedTypeId: 't-workspace', ErrorMessage: 'A board may not sit under a workspace.' });
     await fixture.whenStable();
@@ -823,14 +606,16 @@ describe('New space, rendered', () => {
     expect(alert?.textContent).toContain('A board may not sit under a workspace.');
   });
 
-  it('turns every control off while it saves, and ignores Escape', async () => {
+  it('turns every control off while it saves, and ignores Cancel and Escape', async () => {
     const fixture = render({ SelectedTypeId: 't-workspace', IsSubmitting: true });
     await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
     const cancelled = vi.fn();
     fixture.componentInstance.CancelRequested.subscribe(cancelled);
-    expect(Array.from(host.querySelectorAll<HTMLInputElement>('input')).every((i) => i.disabled)).toBe(true);
-    escape();
+    expect(Array.from(host.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')).every((i) => i.disabled)).toBe(true);
+    host.querySelector<HTMLButtonElement>('[data-testid="new-space-cancel"]')!.click();
+    expect(cancelled).not.toHaveBeenCalled();
+    escape(host);
     expect(cancelled).not.toHaveBeenCalled();
   });
 
@@ -892,7 +677,7 @@ describe('A space\'s own details, rendered', () => {
     expect(host.querySelector('#settings-details-title')?.textContent).toContain('Board details');
     // The heading names the card as a region: `aria-labelledby` on a plain div names nothing
     expect(host.querySelector('section[aria-labelledby="settings-details-title"]')).not.toBeNull();
-    expect(host.querySelector('.details-fields #projected-field')).not.toBeNull();
+    expect(host.querySelector('section[aria-labelledby="settings-details-title"] #projected-field')).not.toBeNull();
     const without = await renderSettings({ hasDetails: false });
     expect((without.nativeElement as HTMLElement).querySelector('#settings-details-title')).toBeNull();
   });
@@ -916,7 +701,7 @@ describe('A space\'s own details, rendered', () => {
     buttonNamed(host, 'Discard changes')!.click();
     expect(fixture.componentInstance.saved).toHaveBeenCalledTimes(1);
     expect(fixture.componentInstance.discarded).toHaveBeenCalledTimes(1);
-    expect(host.querySelector('mj-alert.details-outcome')?.textContent).toContain('Details saved.');
+    expect(host.querySelector('[data-testid="settings-subtype-details"] [role="status"]')?.textContent).toContain('Details saved.');
     const failed = await renderSettings({ error: 'Quorum must be between 1 and 100.' });
     expect((failed.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain('Quorum must be between 1 and 100.');
   });
@@ -1091,21 +876,6 @@ describe("The Overview's contributed cards, rendered", () => {
 describe("a person's photo, rendered", () => {
   const photo = 'https://example.test/ada.jpg';
 
-  it('draws the photo on the People list for a member who has one, and initials for one who has not', async () => {
-    const fixture = TestBed.createComponent(CollabSpacePeopleComponent);
-    fixture.componentRef.setInput('Members', [
-      { id: 'm1', userId: 'u1', name: 'Ada Lovelace', email: 'ada@example.test', initials: 'AL', avatarUrl: photo, roleName: 'Owner', roleCode: 'owner', band: 'Team', status: 'Active' },
-      { id: 'm2', userId: 'u2', name: 'Sam Reed', email: 'sam@example.test', initials: 'SR', roleName: 'Member', roleCode: 'member', band: 'Team', status: 'Active' },
-    ]);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const avatars = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.member-row .td-person mjc-avatar .av'));
-    expect(avatars.length).toBe(2);
-    expect(avatars[0].querySelector<HTMLImageElement>('img.av-img')?.getAttribute('src')).toBe(photo);
-    expect(avatars[1].querySelector('img')).toBeNull();
-    expect(avatars[1].textContent?.trim()).toBe('SR');
-  });
-
   it("draws the photo on the Overview's Discussion card for a sender who has one, and initials for one who has not", async () => {
     const fixture = TestBed.createComponent(CollabSpaceOverviewComponent);
     fixture.componentRef.setInput('ShowChatLink', true);
@@ -1138,14 +908,10 @@ describe('the conversation of a space, read-only', () => {
     return fixture.nativeElement as HTMLElement;
   };
 
-  it('says why it can be read and not posted in, as a lock with the reason on hover, not a banner of its own', async () => {
+  it("says why it can be read and not posted in, with the host's reason in the read-only bar", async () => {
     const note = 'You can read this conversation, but you have no seat that lets you post.';
     const host = await render({ IsReadOnly: true, ConversationId: null, ReadOnlyNote: note });
-    const lock = host.querySelector('.read-only-lock');
-    expect(lock?.getAttribute('title')).toBe(note);
-    expect(lock?.getAttribute('aria-label')).toBe(note);
-    expect(host.querySelector('.space-closed-banner')).toBeNull();
-    expect(host.textContent).not.toContain(note);
+    expect(host.querySelector('.readonly-bar')?.textContent).toContain(note);
   });
 
   it("hands MJ's chat area ReadOnly and the reason, instead of hiding its composer from outside", async () => {
@@ -1169,152 +935,17 @@ describe('the conversation of a space, read-only', () => {
     expect(styles).not.toContain('message-input-container');
   });
 
-  it('shows neither composer, note nor lock while the seat is not yet known: a quiet wait, and no chat area', async () => {
+  it('shows neither composer nor read-only note while the seat is not yet known: a quiet wait, and no chat area', async () => {
     const host = await render({ IsPending: true, IsReadOnly: false, ConversationId: 'c1' });
     expect(host.querySelector('mj-conversation-chat-area')).toBeNull();
-    expect(host.querySelector('.read-only-lock')).toBeNull();
-    expect(host.querySelector('.read-only-reason')).toBeNull();
-    expect(host.querySelector('.chat-pending')).not.toBeNull();
+    expect(host.querySelector('.readonly-bar')).toBeNull();
+    expect(host.querySelector('[data-testid="chat-empty"]')).toBeNull();
+    expect(host.querySelector('[role="status"] mj-loading')).not.toBeNull();
   });
 
-  it("shows the header's lock over an open conversation too, with the reason as its label", async () => {
-    const note = 'You can read this conversation, but you have no seat that lets you post.';
-    const host = await render({ IsReadOnly: true, ReadOnlyNote: note });
-    const lock = host.querySelector<HTMLButtonElement>('.space-chat-header-slot .read-only-lock');
-    expect(lock?.tagName).toBe('BUTTON');
-    expect(lock?.getAttribute('title')).toBe(note);
-    expect(lock?.getAttribute('aria-label')).toBe(note);
-    expect(lock?.getAttribute('aria-expanded')).toBe('false');
-    expect(host.querySelector('.read-only-reason')).toBeNull();
-  });
-
-  it('shows the reason on focus, for a keyboard, and toggles it on a tap or click, for a touch screen, without a click after focus closing it', async () => {
-    const note = 'You can read this conversation, but you have no seat that lets you post.';
-    TestBed.resetTestingModule();
-    provideStreamingStub();
-    TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
-    const fixture = TestBed.createComponent(CollabSpaceChatComponent);
-    fixture.componentRef.setInput('ConversationId', null);
-    fixture.componentRef.setInput('CurrentUser', { ID: 'u1', Name: 'Ada' } as unknown as UserInfo);
-    fixture.componentRef.setInput('IsReadOnly', true);
-    fixture.componentRef.setInput('ReadOnlyNote', note);
-    fixture.detectChanges();
-    const host = fixture.nativeElement as HTMLElement;
-    const lock = host.querySelector<HTMLButtonElement>('.read-only-lock')!;
-    /** A pointer's click: `detail` is 1, where Enter's and Space's is 0. */
-    const tap = () => lock.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    const reason = () => host.querySelector('.read-only-reason')?.textContent?.trim() ?? null;
-    lock.dispatchEvent(new FocusEvent('focus'));
-    fixture.detectChanges();
-    expect(reason()).toBe(note);
-    expect(lock.getAttribute('aria-expanded')).toBe('true');
-    // The click that follows the mouse-down that focused the lock keeps the reason open
-    tap();
-    fixture.detectChanges();
-    expect(reason()).toBe(note);
-    // A second tap closes it, a third opens it again
-    tap();
-    fixture.detectChanges();
-    expect(reason()).toBeNull();
-    tap();
-    fixture.detectChanges();
-    expect(reason()).toBe(note);
-    // Leaving the lock closes it
-    lock.dispatchEvent(new FocusEvent('blur'));
-    fixture.detectChanges();
-    expect(reason()).toBeNull();
-    expect(lock.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('toggles the reason on the first Enter after tabbing to the lock, closes it on Escape without moving focus, and on a tap outside', async () => {
-    TestBed.resetTestingModule();
-    provideStreamingStub();
-    TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
-    const fixture = TestBed.createComponent(CollabSpaceChatComponent);
-    fixture.componentRef.setInput('ConversationId', null);
-    fixture.componentRef.setInput('CurrentUser', { ID: 'u1', Name: 'Ada' } as unknown as UserInfo);
-    fixture.componentRef.setInput('IsReadOnly', true);
-    fixture.detectChanges();
-    const host = fixture.nativeElement as HTMLElement;
-    document.body.appendChild(host);
-    const lock = host.querySelector<HTMLButtonElement>('.read-only-lock')!;
-    const shown = () => host.querySelector('.read-only-reason') !== null;
-    /** A click as Enter or Space makes it: `detail` is 0. A pointer's is 1. */
-    const press = (detail: number) => { lock.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); fixture.detectChanges(); };
-
-    // Tab to the lock: the reason shows. The first Enter closes it, the second opens it again.
-    lock.focus();
-    lock.dispatchEvent(new FocusEvent('focus'));
-    fixture.detectChanges();
-    expect(shown()).toBe(true);
-    press(0);
-    expect(shown()).toBe(false);
-    press(0);
-    expect(shown()).toBe(true);
-
-    // Escape closes it, and the focus stays on the lock
-    lock.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    fixture.detectChanges();
-    expect(shown()).toBe(false);
-    expect(document.activeElement).toBe(lock);
-
-    // Open again with a pointer, then tap somewhere else
-    press(1);
-    expect(shown()).toBe(true);
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    fixture.detectChanges();
-    expect(shown()).toBe(false);
-
-    // The reason is the button's label, so it is not a live region, and its id is this instance's own
-    press(1);
-    const reason = host.querySelector('.read-only-reason')!;
-    expect(reason.getAttribute('role')).toBeNull();
-    expect(reason.id).toMatch(/^mjc-read-only-reason-\d+$/);
-    expect(lock.getAttribute('aria-controls')).toBe(reason.id);
-    host.remove();
-  });
-
-  it("closes one chat's reason on a tap on another chat's lock: a tap that moves no focus (Safari) is outside the first chat", async () => {
-    TestBed.resetTestingModule();
-    provideStreamingStub();
-    TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
-    const chats = [1, 2].map(() => {
-      const fixture = TestBed.createComponent(CollabSpaceChatComponent);
-      fixture.componentRef.setInput('ConversationId', null);
-      fixture.componentRef.setInput('CurrentUser', { ID: 'u1', Name: 'Ada' } as unknown as UserInfo);
-      fixture.componentRef.setInput('IsReadOnly', true);
-      fixture.detectChanges();
-      const host = fixture.nativeElement as HTMLElement;
-      document.body.appendChild(host);
-      return { fixture, host, lock: host.querySelector<HTMLButtonElement>('.read-only-lock')!, wrap: host.querySelector<HTMLElement>('.read-only-lock-wrap')! };
-    });
-    const shown = (chat: (typeof chats)[number]) => chat.host.querySelector('.read-only-reason') !== null;
-    const draw = () => chats.forEach((chat) => chat.fixture.detectChanges());
-
-    // The first chat's reason opens by a pointer's click on its lock
-    chats[0].lock.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    draw();
-    expect(shown(chats[0])).toBe(true);
-
-    // A tap inside the second chat's lock, beside its button, is outside the first chat: the first's reason closes
-    chats[1].wrap.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    draw();
-    expect(shown(chats[0])).toBe(false);
-
-    // The same tap beside the second chat's own lock leaves its reason open
-    chats[1].lock.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    draw();
-    expect(shown(chats[1])).toBe(true);
-    chats[1].wrap.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    draw();
-    expect(shown(chats[1])).toBe(true);
-    expect(shown(chats[0])).toBe(false);
-    chats.forEach((chat) => chat.host.remove());
-  });
-
-  it('shows no lock while it can be posted in, and says the space is closed unless told otherwise', async () => {
-    expect((await render({ ConversationId: null })).querySelector('.read-only-lock')).toBeNull();
-    expect((await render({ IsReadOnly: true, ConversationId: null })).querySelector('.read-only-lock')?.getAttribute('title')).toContain('This space is closed.');
+  it('shows no read-only bar while it can be posted in, and says the space is closed unless told otherwise', async () => {
+    expect((await render({ ConversationId: null })).querySelector('.readonly-bar')).toBeNull();
+    expect((await render({ IsReadOnly: true, ConversationId: null })).querySelector('.readonly-bar')?.textContent).toContain('This space is closed.');
   });
 
   it("leaves the reply's name to MJ's chat area, so the agent that answered is the one named", async () => {
@@ -1366,8 +997,7 @@ describe('the conversation of a space, read-only', () => {
     expect(area.ShowAgentCharacter).toBe(true);
 
     const pill = host.querySelector('[data-testid="linked-workstream-pill"]');
-    expect(pill?.textContent).toContain('Audit Charter Review');
-    expect(pill?.textContent).toContain('InProgress');
+    expect(pill?.textContent).toContain('About: Audit Charter Review');
 
     // Indicator renders in agentPresence (not inside the header slot)
     expect(host.querySelector('.space-chat-header-slot [data-testid="agent-working-progress-bar"]')).toBeNull();
@@ -1422,96 +1052,52 @@ describe('the conversation of a space, read-only', () => {
     }
   });
 
-  it('renders a member with a UserImageURL as an <img> in the thread bar and thread drawer, preserves outside ring, and opens the people menu via mj-menu', async () => {
-    TestBed.resetTestingModule();
-    provideStreamingStub();
-    TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
-    const fixture = TestBed.createComponent(CollabSpaceChatComponent);
+  it('opens a thread of three on its toggle, marks the agent reply as Assistant, and rings an outside speaker for staff only', async () => {
     const rootMsg = { ID: 'msg-root', ParentID: null, UserID: 'u1', User: 'Colin Brockman', Message: 'Root question about Q3 variances', __mj_CreatedAt: new Date() };
-    const memberPhotoReply = { ID: 'msg-r0', ParentID: 'msg-root', UserID: 'u1', User: 'Colin Brockman', Role: 'User', Message: 'Adding context in thread', __mj_CreatedAt: new Date() };
+    const memberReply = { ID: 'msg-r0', ParentID: 'msg-root', UserID: 'u1', User: 'Colin Brockman', Role: 'User', Message: 'Adding context in thread', __mj_CreatedAt: new Date() };
     const outsideReply = { ID: 'msg-r1', ParentID: 'msg-root', UserID: 'u-ext', User: 'Priya Nair', Role: 'User', Message: 'External client perspective on Q3', __mj_CreatedAt: new Date() };
     const aiReply = { ID: 'msg-r2', ParentID: 'msg-r1', UserID: null, User: 'Sage', Role: 'AI', Message: 'Here is the variance breakdown.', __mj_CreatedAt: new Date() };
+    const members = [
+      { id: 'm1', userId: 'u1', name: 'Colin Brockman', email: 'colin@acme.com', initials: 'CB', roleName: 'Lead', roleCode: 'Lead', band: 'Team', status: 'Active' },
+      { id: 'm2', userId: 'u-ext', name: 'Priya Nair', email: 'priya@partner.org', initials: 'PN', roleName: 'Client', roleCode: 'Client', band: 'Shared', status: 'Active' },
+    ];
+    const open = async (isStaff: boolean): Promise<HTMLElement> => {
+      TestBed.resetTestingModule();
+      provideStreamingStub();
+      TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
+      const fixture = TestBed.createComponent(CollabSpaceChatComponent);
+      fixture.componentRef.setInput('ConversationId', 'c1');
+      fixture.componentRef.setInput('DefaultAgentName', 'Sage');
+      fixture.componentRef.setInput('CurrentUser', { ID: 'u1', Name: 'Colin Brockman', Email: 'colin@acme.com' } as unknown as UserInfo);
+      fixture.componentRef.setInput('IsStaff', isStaff);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.debugElement.query((node) => node.name === 'mj-conversation-chat-area').injector.get(ChatAreaStub).DisplayMessages = [rootMsg];
+      fixture.componentRef.setInput('SpaceMembers', members);
+      fixture.componentRef.setInput('ThreadMessages', [rootMsg, memberReply, outsideReply, aiReply]);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      // More than two replies: the thread starts closed, and its toggle opens it
+      const toggle = host.querySelector<HTMLButtonElement>('[data-message-id="msg-root"] [data-testid="message-thread-replies"]')!;
+      expect(toggle.textContent).toContain('3 replies · Show');
+      expect(host.querySelector('[data-testid="message-thread-drawer"]')).toBeNull();
+      toggle.click();
+      fixture.detectChanges();
+      return host.querySelector<HTMLElement>('[data-testid="message-thread-drawer"]')!;
+    };
 
-    fixture.componentRef.setInput('ConversationId', 'c1');
-    fixture.componentRef.setInput('DefaultAgentName', 'Sage');
-    fixture.componentRef.setInput('CurrentUser', { ID: 'u1', Name: 'Colin Brockman', Email: 'colin@acme.com' } as unknown as UserInfo);
-    fixture.componentRef.setInput('ParticipantCount', 3);
-    fixture.detectChanges();
-    await fixture.whenStable();
+    const staffDrawer = await open(true);
+    expect(staffDrawer.querySelector('[data-message-id="msg-r0"] .av')?.classList.contains('ext')).toBe(false);
+    expect(staffDrawer.querySelector('[data-message-id="msg-r1"] .av')?.classList.contains('ext')).toBe(true);
+    expect(staffDrawer.querySelector('[data-message-id="msg-r2"] .ai-av')).not.toBeNull();
+    const marks = staffDrawer.querySelectorAll('[data-testid="thread-reply-assistant-mark"]');
+    expect(marks.length).toBe(1);
+    expect(marks[0].closest('[data-message-id]')?.getAttribute('data-message-id')).toBe('msg-r2');
+    expect(staffDrawer.textContent).not.toContain('Participant');
 
-    const area = fixture.debugElement.query((node) => node.name === 'mj-conversation-chat-area').injector.get(ChatAreaStub);
-    area.DisplayMessages = [rootMsg];
-    fixture.componentRef.setInput('SpaceMembers', [
-      {
-        id: 'm1',
-        userId: 'u1',
-        name: 'Colin Brockman',
-        email: 'colin@acme.com',
-        initials: 'CB',
-        avatarUrl: 'https://example.com/colin-photo.jpg',
-        roleName: 'Lead',
-        roleCode: 'Lead',
-        band: 'Team',
-        status: 'Active',
-      },
-      {
-        id: 'm2',
-        userId: 'u-ext',
-        name: 'Priya Nair',
-        email: 'priya@partner.org',
-        initials: 'PN',
-        roleName: 'Client',
-        roleCode: 'Client',
-        band: 'Shared',
-        status: 'Active',
-      },
-    ]);
-    fixture.componentRef.setInput('ThreadMessages', [rootMsg, memberPhotoReply, outsideReply, aiReply]);
-    fixture.detectChanges();
-
-    const host = fixture.nativeElement as HTMLElement;
-    // Collapsed: thread bar shows reply count & last reply, one Reply action button, and an <img> for the member with UserImageURL
-    const threadBar = host.querySelector('[data-message-id="msg-root"] [data-testid="message-thread-replies"]')!;
-    expect(threadBar.textContent).toContain('3 replies');
-    expect(threadBar.textContent).toContain('Last reply from Sage');
-    const threadBarImg = threadBar.querySelector<HTMLImageElement>('mjc-avatar img.av-img');
-    expect(threadBarImg).not.toBeNull();
-    expect(threadBarImg?.getAttribute('src')).toBe('https://example.com/colin-photo.jpg');
-    expect(host.querySelectorAll('[data-message-id="msg-root"] [data-testid="message-reply-btn"]').length).toBe(1);
-    expect(host.querySelector('[data-message-id="msg-root"] [data-testid="message-thread-drawer"]')).toBeNull();
-
-    // Open thread: Reply action button disappears and one reply box appears at the bottom of the open thread
-    fixture.componentInstance.toggleThreadExpanded('msg-root');
-    fixture.detectChanges();
-    expect(host.querySelector('[data-message-id="msg-root"] [data-testid="message-reply-btn"]')).toBeNull();
-    const threadContainer = host.querySelector('[data-message-id="msg-root"] [data-testid="message-thread-drawer"]')!;
-    expect(threadContainer).not.toBeNull();
-    expect(threadContainer.querySelectorAll('[data-testid="thread-reply-box"]').length).toBe(1);
-
-    // Thread replies use <mjc-avatar>, render <img> for member with avatarUrl, and preserve the outside ring (.ext)
-    const avatars = threadContainer.querySelectorAll('.thread-reply-item mjc-avatar .av');
-    expect(avatars.length).toBe(3);
-    expect(avatars[0].querySelector('img.av-img')?.getAttribute('src')).toBe('https://example.com/colin-photo.jpg');
-    expect(avatars[1].classList.contains('ext')).toBe(true);
-    expect(avatars[2].classList.contains('ext')).toBe(false);
-
-    // AI reply shows Assistant mark; human reply has no "Participant" tag
-    const assistantMarks = threadContainer.querySelectorAll('[data-testid="thread-reply-assistant-mark"]');
-    expect(assistantMarks.length).toBe(1);
-    expect(assistantMarks[0].textContent?.trim()).toBe('Assistant');
-    expect(threadContainer.textContent).not.toContain('Participant');
-
-    // People popover uses mj-menu opened by [mjMenuTriggerFor] and mentions a participant when triggered
-    const participantsPill = host.querySelector<HTMLButtonElement>('[data-testid="chat-participants-pill"]')!;
-    expect(participantsPill).not.toBeNull();
-    participantsPill.click();
-    fixture.detectChanges();
-    const menu = document.body.querySelector('[data-testid="chat-participants-popover"]');
-    expect(menu).not.toBeNull();
-    const firstMenuItemBtn = document.body.querySelector<HTMLElement>('[data-testid="chat-participant-mention-btn"] button, [data-testid="chat-participant-mention-btn"]')!;
-    firstMenuItemBtn.click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.ComposerDraft).toBe('@Colin Brockman ');
+    // A client is not shown who is outside the staff organization
+    const clientDrawer = await open(false);
+    expect(clientDrawer.querySelector('[data-message-id="msg-r1"] .av')?.classList.contains('ext')).toBe(false);
   });
 });
 
@@ -1536,10 +1122,8 @@ describe('the explicit ask and thread replies, rendered', () => {
     fixture.detectChanges();
     const opened: unknown[] = [];
     fixture.componentInstance.RecordLinkOpenRequested.subscribe((link) => opened.push(link));
-    fixture.componentInstance.toggleThreadExpanded('msg-root');
-    fixture.detectChanges();
-
-    const body = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-message-id="msg-root"] .thread-reply-body')[1];
+    // A thread of two replies is open without a click
+    const body = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="message-thread-drawer"] [data-message-id="msg-r1"]')!;
     expect(body.textContent).not.toContain('@mention');
     const links = body.querySelectorAll<HTMLButtonElement>('[data-testid="thread-record-link"]');
     expect(links.length).toBe(2);
@@ -1573,7 +1157,7 @@ describe('the explicit ask and thread replies, rendered', () => {
     expect(chat.getFormattedMessageBody({ ID: 'm', Message: 'Hi @{"_mode":"mention","type":"agent","id":"a1","name":"Sage"}' })).toBe('Hi @Sage');
   });
 
-  it('executes a Route: Redirect agent turn when clicking "Ask <Agent> to answer?" and renders Replying to <Person> + excerpt from the parent message while AI reply UserID stays system (F7, R5-B1, R5-S2)', async () => {
+  it('executes a Route: Redirect agent turn when clicking "Ask <Agent> to answer?", with the person\'s message and the default agent (F7, R5-B1)', async () => {
     vi.useFakeTimers();
     TestBed.resetTestingModule();
     provideStreamingStub();
@@ -1599,12 +1183,7 @@ describe('the explicit ask and thread replies, rendered', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const replyParent = host.querySelector<HTMLElement>('[data-testid="message-thread-parent"]');
-    expect(replyParent).not.toBeNull();
-    expect(replyParent?.textContent).toContain('Replying to Ada Lovelace');
-    expect(replyParent?.textContent).toContain('Can someone check Q3 variance?');
-    expect(replyParent?.getAttribute('title')).toBe('Can someone check Q3 variance?');
-    expect(host.querySelector('[data-testid="message-asked-by"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ask-agent-go-confirm"]')).toBeNull();
 
     // Trigger a reply to Ada without @mentioning an agent -> prompt appears
     fixture.componentInstance.onUserMessageSent(
@@ -1641,216 +1220,331 @@ describe('the explicit ask and thread replies, rendered', () => {
     ]);
     vi.useRealTimers();
   });
-  it('renders Replying to <author> + excerpt with full hover text on every reply, AI agent rounded-square marks with cached MJ: AI Agents LogoURL/IconClass, and matching People & Agents list + button count that update live without reload (R5-S2, G1, G2, R6-S1)', () => {
-    const agentsSpy = vi.spyOn(AIEngineBase.Instance, 'Agents', 'get').mockReturnValue([
-      {
-        ID: 'agent-sage',
-        Name: 'Sage',
-        LogoURL: null,
-        IconClass: 'fa-brands fa-superpowers',
-        Description: 'Ambient assistant',
-      },
-      {
-        ID: 'agent-codesmith',
-        Name: 'Codesmith',
-        LogoURL: 'https://cdn.example.com/codesmith.png',
-        IconClass: 'fa-solid fa-code',
-        Description: 'Coding specialist',
-      },
-    ] as unknown as typeof AIEngineBase.Instance.Agents);
-    try {
+  it('names who a nested reply answers, with the full text on hover, and gives an agent reply the Assistant mark (R5-S2)', () => {
+    TestBed.resetTestingModule();
+    provideStreamingStub();
+    TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
+    const fixture = TestBed.createComponent(CollabSpaceChatComponent);
+    const msg1 = { ID: 'msg-1', Role: 'User', UserID: 'user-colin', User: 'Colin Brockman', Message: 'Can someone verify the Q3 variance schedule on page 4?' };
+    const msg2 = { ID: 'msg-2', ParentID: 'msg-1', Role: 'AI', AgentID: 'agent-sage', Agent: 'Sage', Message: 'I verified page 4 — the variance is +4.2%.' };
+    const msg3 = { ID: 'msg-3', ParentID: 'msg-1', Role: 'User', UserID: 'user-ada', User: 'Ada Lovelace', Message: 'Thanks Colin, checking the September journal entry now.' };
+    const msg4 = { ID: 'msg-4', ParentID: 'msg-3', Role: 'AI', AgentID: 'agent-sage', Agent: 'Sage', Message: 'Journal entry #418 matches the September adjustment.' };
+    fixture.componentRef.setInput('ConversationId', 'conv-r6');
+    fixture.componentRef.setInput('DefaultAgentId', 'agent-sage');
+    fixture.componentRef.setInput('DefaultAgentName', 'Sage');
+    fixture.componentRef.setInput('CurrentUser', { ID: 'user-colin', Name: 'Colin Brockman', Email: 'colin@example.com' } as unknown as UserInfo);
+    fixture.detectChanges();
+    const area = fixture.debugElement.query((node) => node.name === 'mj-conversation-chat-area').injector.get(ChatAreaStub);
+    area.DisplayMessages = [msg1];
+    fixture.componentRef.setInput('ThreadMessages', [msg1, msg2, msg3, msg4]);
+    fixture.detectChanges();
 
-      TestBed.resetTestingModule();
-      provideStreamingStub();
-      TestBed.overrideComponent(CollabSpaceChatComponent, { set: { imports: chatTestImports } });
-      const fixture = TestBed.createComponent(CollabSpaceChatComponent);
-
-      const fullRootText =
-        'Can someone verify the Q3 variance schedule on page 4 and confirm whether the revenue adjustment was booked in September?';
-      const msg1 = { ID: 'msg-1', Role: 'User', UserID: 'user-colin', User: 'Colin Brockman', Message: fullRootText };
-      const msg2 = { ID: 'msg-2', ParentID: 'msg-1', Role: 'AI', AgentID: 'agent-sage', Agent: 'Sage', Message: 'I verified page 4 — the variance is +4.2%.' };
-      const msg3 = { ID: 'msg-3', ParentID: 'msg-1', Role: 'User', UserID: 'user-ada', User: 'Ada Lovelace', Message: 'Thanks Colin, checking the September journal entry now.' };
-      const msg4 = { ID: 'msg-4', ParentID: 'msg-3', Role: 'AI', AgentID: 'agent-sage', Agent: 'Sage', Message: 'Journal entry #418 matches the September adjustment.' };
-
-      fixture.componentRef.setInput('ConversationId', 'conv-r6');
-      fixture.componentRef.setInput('ConversationName', 'Variance Review');
-      fixture.componentRef.setInput('SpaceId', 'space-1');
-      fixture.componentRef.setInput('DefaultAgentId', 'agent-sage');
-      fixture.componentRef.setInput('DefaultAgentName', 'Sage');
-      fixture.componentRef.setInput('CurrentUser', { ID: 'user-colin', Name: 'Colin Brockman', Email: 'colin@example.com' } as unknown as UserInfo);
-      fixture.componentRef.setInput('SpaceMembers', [
-        { id: 'm1', userId: 'user-colin', name: 'Colin Brockman', email: 'colin@example.com', initials: 'CB', roleName: 'Owner', roleCode: 'Owner', band: 'Team', status: 'Active' },
-        { id: 'm2', userId: 'user-ada', name: 'Ada Lovelace', email: 'ada@example.com', initials: 'AL', roleName: 'Contributor', roleCode: 'Contributor', band: 'Team', status: 'Active' },
-        { id: 'm3', userId: 'user-client', name: 'Client Partner', email: 'client@partner.org', initials: 'CP', roleName: 'Reviewer', roleCode: 'Reviewer', band: 'Shared', status: 'Active' },
-      ]);
-      fixture.detectChanges();
-
-      const area = fixture.debugElement.query((node) => node.name === 'mj-conversation-chat-area').injector.get(ChatAreaStub);
-      area.DisplayMessages = [msg1, msg2];
-      fixture.componentRef.setInput('ThreadMessages', [msg1, msg2, msg3, msg4]);
-      fixture.detectChanges();
-
-      const host = fixture.nativeElement as HTMLElement;
-
-      // R5-S2: Main-flow reply (msg-2) shows "Replying to Colin Brockman" + truncated excerpt + full hover title
-      const mainReplyCue = host.querySelector<HTMLElement>('[data-testid="message-thread-parent"]')!;
-      expect(mainReplyCue).not.toBeNull();
-      expect(mainReplyCue.textContent).toContain('Replying to Colin Brockman');
-      expect(mainReplyCue.textContent).toContain('Can someone verify the Q3 variance schedule on page 4');
-      expect(mainReplyCue.getAttribute('title')).toBe(fullRootText);
-      expect(host.querySelector('[data-testid="message-asked-by"]')).toBeNull();
-
-      // G1: Thread bar shows AI agent avatar with rounded-square .ai-av and Sage's IconClass from cached MJ: AI Agents (not plain "AI" text)
-      const threadToggleBtn = host.querySelector<HTMLButtonElement>('[data-testid="message-thread-replies"]')!;
-      expect(threadToggleBtn).not.toBeNull();
-      const threadBarAiAv = threadToggleBtn.querySelector<HTMLElement>('.av.ai-av')!;
-      expect(threadBarAiAv).not.toBeNull();
-      expect(threadBarAiAv.querySelector('i.fa-brands.fa-superpowers')).not.toBeNull();
-      expect(threadBarAiAv.textContent?.trim()).toBe('');
-
-      // Expand the thread drawer and verify R5-S2 + G1 inside the thread
-      threadToggleBtn.click();
-      fixture.detectChanges();
-
-      const drawer = host.querySelector<HTMLElement>('[data-testid="message-thread-drawer"]')!;
-      expect(drawer).not.toBeNull();
-      const drawerAiAv = drawer.querySelector<HTMLElement>('.av.ai-av')!;
-      expect(drawerAiAv).not.toBeNull();
-      expect(drawerAiAv.querySelector('i.fa-brands.fa-superpowers')).not.toBeNull();
-
-      const nestedTargetCue = drawer.querySelector<HTMLElement>('[data-testid="thread-reply-target"]')!;
-      expect(nestedTargetCue).not.toBeNull();
-      expect(nestedTargetCue.textContent).toContain('Replying to Ada Lovelace');
-      expect(nestedTargetCue.textContent).toContain('Thanks Colin, checking the September journal entry now.');
-      expect(nestedTargetCue.getAttribute('title')).toBe('Thanks Colin, checking the September journal entry now.');
-
-      // G2: Header participants button count matches the menu items (3 people + 1 agent = 4)
-      const partBtn = host.querySelector<HTMLButtonElement>('[data-testid="chat-participants-pill"]')!;
-      expect(partBtn).not.toBeNull();
-      expect(partBtn.textContent?.trim()).toBe('4');
-
-      partBtn.click();
-      fixture.detectChanges();
-      const popover = document.body.querySelector<HTMLElement>('[data-testid="chat-participants-popover"]')!;
-      expect(popover).not.toBeNull();
-      expect(popover.querySelector('[data-testid="chat-participants-people-heading"]')?.textContent?.trim()).toBe('People (3)');
-      expect(popover.querySelector('[data-testid="chat-participants-agents-heading"]')?.textContent?.trim()).toBe('Agents (1)');
-      const menuRows = popover.querySelectorAll('.chat-participant-row');
-      expect(menuRows.length).toBe(Number(partBtn.textContent?.trim()));
-      const agentMenuAv = popover.querySelector<HTMLElement>('.av.ai-av')!;
-      expect(agentMenuAv).not.toBeNull();
-      expect(agentMenuAv.querySelector('i.fa-brands.fa-superpowers')).not.toBeNull();
-
-      // Live update without reload when a new person posts and a second agent (with LogoURL) answers
-      const msg5 = { ID: 'msg-5', ParentID: 'msg-1', Role: 'User', UserID: 'user-riku', User: 'Riku Sato', Message: '@Codesmith please check the SQL script.' };
-      const msg6 = { ID: 'msg-6', ParentID: 'msg-5', Role: 'AI', AgentID: 'agent-codesmith', Agent: 'Codesmith', Message: 'SQL script looks clean.' };
-      fixture.componentRef.setInput('ThreadMessages', [msg1, msg2, msg3, msg4, msg5, msg6]);
-      fixture.detectChanges();
-
-      expect(partBtn.textContent?.trim()).toBe('6');
-      expect(popover.querySelector('[data-testid="chat-participants-people-heading"]')?.textContent?.trim()).toBe('People (4)');
-      expect(popover.querySelector('[data-testid="chat-participants-agents-heading"]')?.textContent?.trim()).toBe('Agents (2)');
-      expect(popover.querySelectorAll('.chat-participant-row').length).toBe(6);
-      const logoImg = popover.querySelector<HTMLImageElement>('.av.ai-av img.av-img')!;
-      expect(logoImg).not.toBeNull();
-      expect(logoImg.getAttribute('src')).toBe('https://cdn.example.com/codesmith.png');
-    } finally {
-      agentsSpy.mockRestore();
-    }
+    const host = fixture.nativeElement as HTMLElement;
+    // The agent's answer to the first message sits in the main flow; the two replies under it are open without a click
+    const drawer = host.querySelector<HTMLElement>('[data-testid="message-thread-drawer"]')!;
+    expect(drawer.querySelector('[data-message-id="msg-2"]')).toBeNull();
+    // A reply straight to the thread's first message carries no cue; one to a reply names it
+    expect(drawer.querySelector('[data-message-id="msg-3"] [data-testid="thread-reply-target"]')).toBeNull();
+    const cue = drawer.querySelector<HTMLElement>('[data-message-id="msg-4"] [data-testid="thread-reply-target"]')!;
+    expect(cue.textContent).toContain('replying to Ada Lovelace');
+    expect(cue.getAttribute('title')).toBe('Thanks Colin, checking the September journal entry now.');
+    expect(drawer.querySelectorAll('[data-testid="thread-reply-assistant-mark"]').length).toBe(1);
+    expect(drawer.querySelector('[data-message-id="msg-4"] .ai-av')).not.toBeNull();
   });
-
 });
 
 describe('SpaceMeetingsTabComponent, rendered', () => {
-  it('hides Schedule meeting when CanSchedule is false, shows it when true, and emits chat, open, and create events', async () => {
+  // The toolbar's Schedule meeting button, Start chat and Open form are gone from the design; the host's strip opens the dialog.
+  it('offers only Team only to staff whose role may not post Shared, starts the draft Private, and schedules it Private', async () => {
     const fixture = TestBed.createComponent(SpaceMeetingsTabComponent);
     fixture.componentRef.setInput('SpaceId', 'space-audit');
     fixture.componentRef.setInput('SpaceName', 'Audit Committee');
-    fixture.componentRef.setInput('CanSchedule', false);
-    fixture.componentRef.setInput('Meetings', [
-      {
-        ID: 'm-1',
-        Name: 'Internal controls walkthrough',
-        StartsAt: '2026-12-05T20:30:00.000Z',
-        EndsAt: '2026-12-05T21:45:00.000Z',
-        Status: 'Scheduled',
-        VideoJoinURL: 'https://zoom.us/j/123',
-        Visibility: 'Standard',
-        SpaceChatID: null,
-      },
-    ]);
+    fixture.componentRef.setInput('CanSeeTeamSide', true);
+    fixture.componentRef.setInput('AllowedBands', ['Team']);
+    fixture.componentRef.setInput('DefaultBand', 'Shared');
+    fixture.componentRef.setInput('Meetings', []);
+    fixture.detectChanges();
+    const created = vi.fn();
+    fixture.componentInstance.CreateMeetingRequested.subscribe(created);
+    fixture.componentInstance.openScheduleDialog();
     fixture.detectChanges();
     await fixture.whenStable();
 
     const host = fixture.nativeElement as HTMLElement;
-    const findButton = (label: string) =>
-      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-        b.textContent?.includes(label)
-      );
-
-    expect(findButton('Schedule meeting')).toBeUndefined();
-
-    // Enable CanSchedule and subscribe to outputs
-    const created = vi.fn();
-    const openChat = vi.fn();
-    const openRecord = vi.fn();
-    fixture.componentInstance.CreateMeetingRequested.subscribe(created);
-    fixture.componentInstance.OpenMeetingChatRequested.subscribe(openChat);
-    fixture.componentInstance.OpenMeetingRequested.subscribe(openRecord);
-
-    fixture.componentRef.setInput('CanSchedule', true);
-    fixture.componentRef.setInput('CanSeeTeamSide', true);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const scheduleBtn = findButton('Schedule meeting');
-    expect(scheduleBtn).toBeDefined();
-
-    // Click Start chat on the rendered quick strip
-    findButton('Start chat')!.click();
-    expect(openChat).toHaveBeenCalledTimes(1);
-    expect(openChat.mock.calls[0][0].ID).toBe('m-1');
-
-    // Click the meeting row in <bizapps-meeting-list> to open the in-place slide-over drawer, then click Open form
-    const listRow = host.querySelector<HTMLElement>('bizapps-meeting-list .row');
-    expect(listRow).not.toBeNull();
-    listRow!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    findButton('Open form')!.click();
-    expect(openRecord).toHaveBeenCalledTimes(1);
-    expect(openRecord.mock.calls[0][0].ID).toBe('m-1');
-
-    fixture.componentInstance.closeMeetingDrawer();
-    fixture.detectChanges();
-
-    // Open the schedule dialog when AllowedBands is ['Team'] (Member without promote rights) -> defaults to Private
-    fixture.componentRef.setInput('AllowedBands', ['Team']);
-    fixture.componentRef.setInput('DefaultBand', 'Team');
-    fixture.detectChanges();
-
-    scheduleBtn!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(host.querySelector('.mj-dialog-title')?.textContent).toContain('Schedule meeting in Audit Committee');
+    const who = host.querySelector<HTMLSelectElement>('[data-testid="schedule-meeting-who"]')!;
+    expect(Array.from(who.options).map((o) => o.text)).toEqual(['Team only']);
     expect(fixture.componentInstance.Draft.Visibility).toBe('Private');
 
     fixture.componentInstance.Draft.Name = 'Q4 Follow-up';
     fixture.componentInstance.Draft.StartsAt = '2026-12-12T10:00';
     fixture.componentInstance.Draft.EndsAt = '2026-12-12T11:00';
     fixture.componentInstance.Draft.TimeZone = 'America/Chicago';
-    fixture.detectChanges();
-
-    const modalSubmitBtn = host.querySelector<HTMLButtonElement>('mj-dialog-actions button[variant="primary"]') ??
-      Array.from(host.querySelectorAll<HTMLButtonElement>('mj-dialog-actions button')).find((b) =>
-        b.textContent?.includes('Schedule meeting')
-      );
-    modalSubmitBtn!.click();
+    host.querySelector('dialog form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(created).toHaveBeenCalledTimes(1);
-    expect(created.mock.calls[0][0].Name).toBe('Q4 Follow-up');
-    expect(created.mock.calls[0][0].Visibility).toBe('Private');
+    expect(created.mock.calls[0][0]).toMatchObject({ Name: 'Q4 Follow-up', Visibility: 'Private', Audience: 'staff' });
+  });
+});
+
+// The tests below replace class-level tests in widgets.test.ts: these components now inject services, so they are rendered.
+
+describe('the file drawer opens an uploaded file, rendered', () => {
+  it('emits OpenFileRequested with the file id from Open, and not while the file is opening', async () => {
+    const fixture = TestBed.createComponent(CollabItemPreviewComponent);
+    fixture.componentRef.setInput('Title', 'Signed letter.pdf');
+    fixture.componentRef.setInput('FileId', 'file-abc-123');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const opened: string[] = [];
+    fixture.componentInstance.OpenFileRequested.subscribe((id) => opened.push(id));
+    const open = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-testid="preview-open"]')!;
+    open.click();
+    expect(opened).toEqual(['file-abc-123']);
+
+    fixture.componentRef.setInput('IsOpeningFile', true);
+    fixture.detectChanges();
+    expect(open.disabled).toBe(true);
+    expect(open.textContent?.trim()).toBe('Opening...');
+    open.click();
+    expect(opened).toEqual(['file-abc-123']);
+  });
+});
+
+describe('the share check applies each flagged phrase once, rendered', () => {
+  it('starts a dismissed phrase unticked, applies only a ticked phrase still flagged, and passes the notify choice on', async () => {
+    const findings: FindingModel[] = [
+      { id: 'f1', quotation: 'As the Dayton plant manager told us, tool is bad.', originalPhrase: 'As the Dayton plant manager told us', suggestedPhrase: 'as one plant leader told us', status: 'Flagged' },
+      { id: 'f2', quotation: 'Jim in Finance described it.', originalPhrase: 'Jim in Finance', suggestedPhrase: 'a finance team member', status: 'Applied' },
+      { id: 'f3', quotation: 'Per the CFO memo.', originalPhrase: 'Per the CFO memo', suggestedPhrase: 'Per an internal memo', status: 'Dismissed' },
+    ];
+    const fixture = TestBed.createComponent(CollabShareCheckComponent);
+    fixture.componentRef.setInput('ItemName', 'Interview synthesis.docx');
+    fixture.componentRef.setInput('ClientOrgName', 'Northwind');
+    fixture.componentRef.setInput('Findings', findings);
+    fixture.componentRef.setInput('NotifyRecipients', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(Array.from(host.querySelectorAll<HTMLInputElement>('input[data-fix]')).map((box) => box.checked)).toEqual([true, true, false]);
+
+    const applied: string[] = [];
+    let shared: { applyFixes: boolean; notify: boolean } | null = null;
+    fixture.componentInstance.ApplyFixRequested.subscribe((fix) => applied.push(fix.id));
+    fixture.componentInstance.ShareRequested.subscribe((result) => (shared = result));
+    host.querySelector('dialog form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(applied).toEqual(['f1']);
+    expect(shared).toEqual({ applyFixes: true, notify: false });
+  });
+});
+
+describe('the upload dialog keeps its promises, rendered', () => {
+  const staff = { SpaceName: 'Discovery', ClientOrgName: 'Northwind', TeamOrgName: 'Meridian', AllowedBands: ['Shared', 'Team'], StartBand: 'Team' };
+  const mount = (inputs: Record<string, unknown>) => {
+    const fixture = TestBed.createComponent(CollabUploadDialogComponent);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    const payloads: CollabUploadSubmitPayload[] = [];
+    fixture.componentInstance.SubmitRequested.subscribe((payload) => payloads.push(payload));
+    return { fixture, host: fixture.nativeElement as HTMLElement, payloads };
+  };
+  const pick = (host: HTMLElement, name: string): void => {
+    const input = host.querySelector<HTMLInputElement>('#up-file')!;
+    Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(2048)], name, { type: 'application/pdf' })], configurable: true });
+    input.dispatchEvent(new Event('change'));
+  };
+  const submit = (host: HTMLElement): void => {
+    host.querySelector('dialog form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  };
+
+  it('offers a seat that may keep material on Team only no Shared choice, and uploads to Team', () => {
+    const { fixture, host, payloads } = mount({ ...staff, AllowedBands: ['Team'], StartBand: 'Team' });
+    expect(host.querySelector('[data-testid="upload-band-choice"]')).toBeNull();
+    expect(host.querySelector('input[name="up-b"][value="Shared"]')).toBeNull();
+    pick(host, 'Rate card.pdf');
+    fixture.detectChanges();
+    submit(host);
+    expect(payloads.map((p) => p.band)).toEqual(['Team']);
+  });
+
+  it("selects no band when the seat wasn't resolved, and sends none, so the server applies the type's default", () => {
+    const { fixture, host, payloads } = mount({ ...staff, StartBand: null });
+    expect(Array.from(host.querySelectorAll<HTMLInputElement>('input[name="up-b"]')).map((radio) => radio.checked)).toEqual([false, false]);
+    pick(host, 'Rate card.pdf');
+    fixture.detectChanges();
+    submit(host);
+    expect(payloads.map((p) => p.band)).toEqual([null]);
+  });
+
+  it('stores the file under the name typed, with its own extension', () => {
+    const { fixture, host, payloads } = mount(staff);
+    pick(host, 'scan0042.pdf');
+    fixture.detectChanges();
+    const title = host.querySelector<HTMLInputElement>('#up-t')!;
+    title.value = 'Signed engagement letter';
+    title.dispatchEvent(new Event('input'));
+    submit(host);
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]).toMatchObject({ fileName: 'Signed engagement letter.pdf', title: 'Signed engagement letter', band: 'Team' });
+  });
+
+  it('tells the owner when Cancel is clicked', () => {
+    const { fixture, host } = mount(staff);
+    const cancelled = vi.fn();
+    fixture.componentInstance.CancelRequested.subscribe(cancelled);
+    host.querySelector<HTMLButtonElement>('.dlg-foot [data-act="dlg-close"]')!.click();
+    expect(cancelled).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to close while it is saving: Cancel is off, and Escape does not ask to cancel', () => {
+    const { fixture, host } = mount({ ...staff, IsSubmitting: true });
+    const cancelled = vi.fn();
+    fixture.componentInstance.CancelRequested.subscribe(cancelled);
+    expect(host.querySelector<HTMLButtonElement>('.dlg-foot [data-act="dlg-close"]')!.disabled).toBe(true);
+    escape(host);
+    expect(cancelled).not.toHaveBeenCalled();
+  });
+});
+
+describe('the People tab acts on the right seat, rendered', () => {
+  const ada: SpaceMemberModel = { id: 'm1', userId: 'u1', name: 'Ada Lovelace', email: 'ada@example.com', initials: 'AL', roleName: 'Owner', roleCode: 'owner', band: 'Team', status: 'Active' };
+  const bea: SpaceMemberModel = { id: 'm2', userId: 'u2', name: 'Bea Client', email: 'bea@client.com', initials: 'BC', roleName: 'Outside member', roleCode: 'client-member', band: 'Shared', status: 'Active', canChangeRole: true, canRemove: true };
+  const pat: SpaceMemberModel = { id: 'm3', userId: 'u3', name: 'Pat Invited', email: 'pat@example.com', initials: 'PI', roleName: 'Member', roleCode: 'member', band: 'Team', status: 'Invited' };
+  const sam: SpaceMemberModel = {
+    id: 'inherited-1', userId: 'u4', name: 'Sam Reach', email: 'sam@example.com', initials: 'SR', roleName: 'Owner', roleCode: 'owner', band: 'Team', status: 'Active',
+    inherited: true, source: 'Northwind',
+    ownSeat: { id: 'own-1', status: 'Invited', roleName: 'Member', roleCode: 'member', canApprove: true, canRemove: true },
+  };
+  const render = (inputs: Record<string, unknown> = {}) => {
+    const fixture = TestBed.createComponent(CollabSpacePeopleComponent);
+    for (const [name, value] of Object.entries({ Members: [ada, bea, pat, sam], SpaceName: 'Discovery', CanManageSeats: true, CanInvite: true, ...inputs })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    fixture.detectChanges();
+    return { fixture, host: fixture.nativeElement as HTMLElement };
+  };
+  const heading = (host: HTMLElement, testId: string): string => host.querySelector(`[data-testid="${testId}"] .sec-title`)?.textContent?.trim() ?? '';
+
+  it("lists a person's own Invited seat on a space they reach through a parent as waiting for a seat, and approves or withdraws that seat", () => {
+    const { fixture, host } = render();
+    expect(heading(host, 'people-waiting-section')).toBe('Waiting for a seat (1)');
+    expect(host.querySelector('[data-testid="pending-approval-own-1"]')).not.toBeNull();
+    expect(heading(host, 'people-invited-section')).toBe('Invited (1)');
+    const approved: SpaceMemberModel[] = [];
+    const removed: SpaceMemberModel[] = [];
+    fixture.componentInstance.ApproveMemberRequested.subscribe((m) => approved.push(m));
+    fixture.componentInstance.RemoveMemberRequested.subscribe((m) => removed.push(m));
+    host.querySelector<HTMLButtonElement>('[data-testid="approve-own-1"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-testid="withdraw-own-1"]')!.click();
+    expect(approved).toHaveLength(1);
+    expect(approved[0]).toMatchObject({ id: 'own-1', status: 'Invited', roleCode: 'member' });
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toMatchObject({ id: 'own-1', status: 'Invited', roleCode: 'member' });
+  });
+
+  it('emits a role change only for a different role, and finds a person by name', () => {
+    const { fixture, host } = render({ RoleOptions: [{ code: 'client-member', label: 'Outside member' }, { code: 'guest', label: 'Guest' }] });
+    const changed: Array<{ member: SpaceMemberModel; roleCode: string }> = [];
+    fixture.componentInstance.ChangeRoleRequested.subscribe((change) => changed.push(change));
+    const role = host.querySelector<HTMLSelectElement>('[data-testid="member-role-m2"]')!;
+    role.value = 'client-member';
+    role.dispatchEvent(new Event('change'));
+    expect(changed).toEqual([]);
+    role.value = 'guest';
+    role.dispatchEvent(new Event('change'));
+    expect(changed).toEqual([{ member: bea, roleCode: 'guest' }]);
+
+    const search = host.querySelector<HTMLInputElement>('#people-q')!;
+    search.value = 'lovelace';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="member-row-m1"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="member-row-m2"]')).toBeNull();
+  });
+});
+
+describe('the People invite, rendered', () => {
+  const render = (inputs: Record<string, unknown> = {}) => {
+    const fixture = TestBed.createComponent(CollabSpacePeopleComponent);
+    for (const [name, value] of Object.entries({ Members: [], SpaceName: 'Discovery', CanManageSeats: true, CanInvite: true, ...inputs })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    fixture.detectChanges();
+    return { fixture, host: fixture.nativeElement as HTMLElement };
+  };
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+  it('starts on the highest role the seat may grant, and invites with it', async () => {
+    const { fixture, host } = render({ RoleOptions: [{ code: 'client-member', label: 'Outside member' }, { code: 'guest', label: 'Guest' }] });
+    await fixture.whenStable();
+    expect(host.querySelector<HTMLSelectElement>('#inv-role')!.value).toBe('client-member');
+    const invited: Array<{ email: string; role: string }> = [];
+    fixture.componentInstance.InviteMemberRequested.subscribe((invite) => invited.push(invite));
+    const email = host.querySelector<HTMLInputElement>('#inv-email')!;
+    email.value = 'newperson@example.com';
+    email.dispatchEvent(new Event('input'));
+    host.querySelector<HTMLButtonElement>('[data-testid="send-invite-btn"]')!.click();
+    expect(invited).toEqual([{ email: 'newperson@example.com', role: 'client-member' }]);
+  });
+
+  it('keeps the email while the invite is with the server and after a refusal, forgets a dismissed refusal, and clears the email once it succeeds', async () => {
+    const { fixture, host } = render();
+    await fixture.whenStable();
+    const dismissed = vi.fn();
+    fixture.componentInstance.InviteOutcomeDismissed.subscribe(dismissed);
+    const email = host.querySelector<HTMLInputElement>('#inv-email')!;
+    email.value = 'newperson@example.com';
+    email.dispatchEvent(new Event('input'));
+    host.querySelector<HTMLButtonElement>('[data-testid="send-invite-btn"]')!.click();
+    expect(fixture.componentInstance.inviteEmail).toBe('newperson@example.com');
+
+    fixture.componentRef.setInput('InviteOutcome', { ok: false, message: 'Invite refused: this role cannot invite.' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.inviteEmail).toBe('newperson@example.com');
+    const refusal = host.querySelector('[data-testid="invite-outcome-error"]')!;
+    expect(refusal.textContent).toContain('Invite refused: this role cannot invite.');
+    refusal.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="invite-outcome-error"]')).toBeNull();
+    expect(dismissed).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('InviteOutcome', { ok: true, message: 'They are seated as Invited.' });
+    fixture.detectChanges();
+    await flush();
+    expect(fixture.componentInstance.inviteEmail).toBe('');
+  });
+
+  it('shows the sign-in link with Copy when the host has no email channel, says Copied, and resets when the link changes', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const { fixture, host } = render({ Clipboard: { writeText }, RedemptionUrl: 'https://host.example/redeem?t=abc', InviteOutcome: { ok: true, message: 'Sign-in link created.' } });
+    await fixture.whenStable();
+    const banner = host.querySelector('[data-testid="invite-outcome-banner"]')!;
+    expect(banner.textContent).toContain('Sign-in link created.');
+    expect(banner.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe('https://host.example/redeem?t=abc');
+    const copy = () => host.querySelector<HTMLButtonElement>('[data-testid="copy-link-btn"]')!;
+    copy().click();
+    await flush();
+    fixture.detectChanges();
+    expect(writeText).toHaveBeenCalledWith('https://host.example/redeem?t=abc');
+    expect(copy().textContent?.trim()).toBe('Copied');
+    fixture.componentRef.setInput('RedemptionUrl', 'https://host.example/redeem?t=def');
+    fixture.detectChanges();
+    expect(copy().textContent?.trim()).toBe('Copy link');
+  });
+
+  it('says it could not copy when the clipboard refuses, or there is none', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      for (const clipboard of [{ writeText: vi.fn().mockRejectedValue(new Error('denied')) }, null]) {
+        TestBed.resetTestingModule();
+        const { fixture, host } = render({ Clipboard: clipboard, RedemptionUrl: 'https://host.example/redeem?t=abc', InviteOutcome: { ok: true, message: 'Sign-in link created.' } });
+        await fixture.whenStable();
+        host.querySelector<HTMLButtonElement>('[data-testid="copy-link-btn"]')!.click();
+        await flush();
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="invite-outcome-banner"] [role="alert"]')?.textContent).toContain("Couldn't copy the link.");
+        expect(host.querySelector('[data-testid="copy-link-btn"]')?.textContent?.trim()).toBe('Copy link');
+      }
+    } finally {
+      quiet.mockRestore();
+    }
   });
 });

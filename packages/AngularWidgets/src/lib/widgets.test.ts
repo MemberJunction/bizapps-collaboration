@@ -18,11 +18,8 @@ import { CollabItemPreviewComponent } from './item-preview.component.ts';
 import { CollabShareCheckComponent } from './share-check.component.ts';
 import { CollabSpaceOverviewComponent } from './space-overview.component.ts';
 import { CollabSpaceLibraryComponent } from './space-library.component.ts';
-import { CollabShareCheckDialogComponent } from './share-check-dialog.component.ts';
-import { CollabUploadDialogComponent, CollabUploadSubmitPayload } from './upload-dialog.component.ts';
 import { CollabSpaceWorkComponent } from './space-work.component.ts';
 import { CollabSpaceChatComponent } from './space-chat.component.ts';
-import { CollabSpacePeopleComponent } from './space-people.component.ts';
 import { CollabSpaceSettingsComponent } from './space-settings.component.ts';
 import { CollabNewConversationDialogComponent, NewConversationSubmitPayload } from './new-conversation-dialog.component.ts';
 import {
@@ -35,11 +32,9 @@ import { SimpleChange, ElementRef } from '@angular/core';
 import { filterLibraryRows } from './library-filter.ts';
 import { taskPriorityClass, taskPriorityLabel, taskStatusClass, taskStatusLabel } from './task-status.ts';
 import {
-  FindingModel,
   LibraryRowModel,
   RailSpaceNode,
   TaskItemModel,
-  SpaceMemberModel,
   SpaceSettingsModel,
 } from './types.ts';
 
@@ -553,121 +548,9 @@ describe('CollabItemPreviewComponent', () => {
     expect(shared).toBe(true);
   });
 
-  it('parses paragraphs with <mark> tags into marked and unmarked segments', () => {
-    const comp = new CollabItemPreviewComponent();
-    const paragraph = 'Hello <mark>world</mark> test';
-    const segments = comp.parseParagraph(paragraph);
-    expect(segments).toEqual([
-      { text: 'Hello ', isMarked: false },
-      { text: 'world', isMarked: true },
-      { text: ' test', isMarked: false },
-    ]);
-  });
-
-  it('parses recent use text with <b> tags into bold and non-bold parts', () => {
-    const comp = new CollabItemPreviewComponent();
-    const text = 'Saved by <b>Meridian team</b> for review';
-    const parts = comp.parseRecentUseText(text);
-    expect(parts).toEqual([
-      { text: 'Saved by ', isBold: false },
-      { text: 'Meridian team', isBold: true },
-      { text: ' for review', isBold: false },
-    ]);
-  });
-
-  it('emits OpenFileRequested with FileId when clicked and not opening', () => {
-    const comp = new CollabItemPreviewComponent();
-    comp.FileId = 'file-abc-123';
-    comp.IsOpeningFile = false;
-    let emitted: string | null = null;
-    comp.OpenFileRequested.subscribe(id => {
-      emitted = id;
-    });
-
-    comp.onOpenFile();
-    expect(emitted).toBe('file-abc-123');
-  });
-
-  it('does NOT emit OpenFileRequested when IsOpeningFile is true', () => {
-    const comp = new CollabItemPreviewComponent();
-    comp.FileId = 'file-abc-123';
-    comp.IsOpeningFile = true;
-    let emitted: string | null = null;
-    comp.OpenFileRequested.subscribe(id => {
-      emitted = id;
-    });
-
-    comp.onOpenFile();
-    expect(emitted).toBeNull();
-  });
 });
 
 describe('CollabShareCheckComponent', () => {
-  it('calculates pending count, formats quotation, and applies fix', () => {
-    const comp = new CollabShareCheckComponent();
-    const fix1: FindingModel = {
-      id: 'f1',
-      quotation: 'As the Dayton plant manager told us, tool is bad.',
-      originalPhrase: 'As the Dayton plant manager told us',
-      suggestedPhrase: 'as one plant leader told us',
-      status: 'Flagged',
-    };
-    const fix2: FindingModel = {
-      id: 'f2',
-      quotation: 'Jim in Finance described it.',
-      originalPhrase: 'Jim in Finance',
-      suggestedPhrase: 'a finance team member',
-      status: 'Flagged',
-    };
-
-    comp.Findings = [fix1, fix2];
-    expect(comp.pendingCount).toBe(2);
-    expect(comp.primaryButtonText).toBe('Apply 2 fixes and share');
-
-    const parts1 = comp.getQuotationParts(fix1);
-    expect(parts1.marked).toBe('As the Dayton plant manager told us');
-
-    let appliedFinding: FindingModel | null = null;
-    comp.ApplyFixRequested.subscribe(f => {
-      appliedFinding = f;
-    });
-
-    comp.onApplyFix(fix1);
-    expect(appliedFinding).toBe(fix1);
-    // Widget emits event without mutating finding directly
-    fix1.status = 'Applied';
-    expect(comp.pendingCount).toBe(1);
-
-    const partsApplied = comp.getQuotationParts(fix1);
-    expect(partsApplied.marked).toBe('as one plant leader told us');
-  });
-
-  it('emits ShareRequested with applyFixes true on onApplyAndShare', () => {
-    const comp = new CollabShareCheckComponent();
-    comp.NotifyRecipients = true;
-
-    let result: { applyFixes: boolean; notify: boolean } | null = null;
-    comp.ShareRequested.subscribe(r => {
-      result = r;
-    });
-
-    comp.onApplyAndShare();
-    expect(result).toEqual({ applyFixes: true, notify: true });
-  });
-
-  it('emits ShareRequested with applyFixes false on onShareAsIs', () => {
-    const comp = new CollabShareCheckComponent();
-    comp.NotifyRecipients = false;
-
-    let result: { applyFixes: boolean; notify: boolean } | null = null;
-    comp.ShareRequested.subscribe(r => {
-      result = r;
-    });
-
-    comp.onShareAsIs();
-    expect(result).toEqual({ applyFixes: false, notify: false });
-  });
-
   it('emits CancelRequested on cancel', () => {
     const comp = new CollabShareCheckComponent();
     let cancelled = false;
@@ -785,147 +668,6 @@ describe('CollabSpaceLibraryComponent', () => {
 
     comp.onCloseDrawer();
     expect(comp.ShowDrawer).toBe(false);
-  });
-});
-
-describe('CollabShareCheckDialogComponent', () => {
-  it('emits CancelRequested on onCancel', () => {
-    const comp = new CollabShareCheckDialogComponent();
-    let cancelled = false;
-    comp.CancelRequested.subscribe(() => {
-      cancelled = true;
-    });
-
-    comp.onCancel();
-    expect(cancelled).toBe(true);
-  });
-
-  it('emits ShareRequested on onShareRequested', () => {
-    const comp = new CollabShareCheckDialogComponent();
-    let payload: { applyFixes: boolean; notify: boolean } | null = null;
-    comp.ShareRequested.subscribe(p => {
-      payload = p;
-    });
-
-    comp.onShareRequested({ applyFixes: true, notify: true });
-    expect(payload).toEqual({ applyFixes: true, notify: true });
-  });
-});
-
-describe('CollabUploadDialogComponent', () => {
-  it('switches between upload and link modes and updates detection', () => {
-    const comp = new CollabUploadDialogComponent();
-    expect(comp.activeMode).toBe('upload');
-
-    comp.setMode('link');
-    expect(comp.activeMode).toBe('link');
-
-    // Detect Google Docs link
-    comp.linkUrl = 'https://docs.google.com/document/d/12345/edit';
-    comp.onUrlChange(comp.linkUrl);
-    expect(comp.detectedKind).toBe('doc');
-    expect(comp.detectedService?.label).toBe('Google Docs');
-
-    // Detect Google Sheets link
-    comp.linkUrl = 'https://docs.google.com/spreadsheets/d/12345/edit';
-    comp.onUrlChange(comp.linkUrl);
-    expect(comp.detectedKind).toBe('xls');
-    expect(comp.detectedService?.label).toBe('Google Sheets');
-
-    // Detect Microsoft 365 link
-    comp.linkUrl = 'https://contoso.sharepoint.com/:x:/r/budget.xlsx';
-    comp.onUrlChange(comp.linkUrl);
-    expect(comp.detectedKind).toBe('xls');
-    expect(comp.detectedService?.label).toBe('Microsoft 365');
-  });
-
-  it('validates submission readiness and emits SubmitRequested payload for link mode', () => {
-    const comp = new CollabUploadDialogComponent();
-    comp.setMode('link');
-    comp.linkUrl = 'https://docs.google.com/document/d/999/edit';
-    comp.docTitle = 'Project Proposal';
-    comp.docFolder = 'Deliverables';
-    comp.selectedBand = 'Shared';
-
-    expect(comp.canSubmit).toBe(true);
-
-    let submitted: CollabUploadSubmitPayload | null = null;
-    comp.SubmitRequested.subscribe(p => {
-      submitted = p;
-    });
-
-    comp.onSubmit();
-    expect(submitted).toEqual({
-      mode: 'link',
-      title: 'Project Proposal',
-      band: 'Shared',
-      folder: 'Deliverables',
-      kind: 'doc',
-      fileName: undefined,
-      fileSize: undefined,
-      fileType: undefined,
-      file: undefined,
-      url: 'https://docs.google.com/document/d/999/edit',
-    });
-  });
-
-  describe('the band it starts on and offers', () => {
-    function submitted(comp: CollabUploadDialogComponent): CollabUploadSubmitPayload | null {
-      comp.setMode('link');
-      comp.linkUrl = 'https://docs.google.com/document/d/999/edit';
-      comp.docTitle = 'Plan';
-      let payload: CollabUploadSubmitPayload | null = null;
-      comp.SubmitRequested.subscribe(p => {
-        payload = p;
-      });
-      comp.onSubmit();
-      return payload;
-    }
-
-    it("starts on the band the space type's default gives this seat, and sends it", () => {
-      // Ada in Discovery, a Team-default space, where she may choose either band
-      const ada = new CollabUploadDialogComponent();
-      ada.AllowedBands = ['Shared', 'Team'];
-      ada.StartBand = 'Team';
-      expect(ada.selectedBand).toBe('Team');
-      expect(submitted(ada)?.band).toBe('Team');
-    });
-
-    it('offers a seat that can only keep material on Team just that band', () => {
-      // Sam, a Member in Discovery
-      const sam = new CollabUploadDialogComponent();
-      sam.AllowedBands = ['Team'];
-      sam.StartBand = 'Team';
-      expect(sam.IsBandAllowed('Team')).toBe(true);
-      expect(sam.IsBandAllowed('Shared')).toBe(false);
-      expect(submitted(sam)?.band).toBe('Team');
-    });
-
-    it('offers a client just Shared', () => {
-      const client = new CollabUploadDialogComponent();
-      client.AllowedBands = ['Shared'];
-      client.StartBand = 'Shared';
-      expect(client.IsBandAllowed('Team')).toBe(false);
-      expect(submitted(client)?.band).toBe('Shared');
-    });
-
-    it("sends no band when the seat wasn't resolved and nothing was chosen, so the server applies the type's default", () => {
-      const unknown = new CollabUploadDialogComponent();
-      unknown.StartBand = null;
-      expect(unknown.selectedBand).toBeNull();
-      expect(submitted(unknown)?.band).toBeNull();
-    });
-  });
-
-  it('emits CancelRequested on backdrop click or cancel button', () => {
-    const comp = new CollabUploadDialogComponent();
-    let cancelled = false;
-    comp.CancelRequested.subscribe(() => {
-      cancelled = true;
-    });
-
-    comp.onCancel();
-    expect(cancelled).toBe(true);
   });
 });
 
@@ -1147,53 +889,6 @@ describe('the share dialog says when nothing was reviewed', () => {
   });
 });
 
-describe('the People tab acts on seats and shows the invite the way the seat may make it', () => {
-  const pat: SpaceMemberModel = { id: 'm9', userId: 'u9', name: 'Pat Invited', email: 'pat@example.com', initials: 'PI', roleName: 'Guest', roleCode: 'guest', band: 'Shared', status: 'Invited', canApprove: true, canRemove: true, canChangeRole: false };
-
-  it('starts the invite form on the highest role the seat may grant', () => {
-    const comp = new CollabSpacePeopleComponent();
-    comp.RoleOptions = [{ code: 'client-member', label: 'Outside member' }, { code: 'guest', label: 'Guest' }];
-    expect(comp.inviteRole).toBe('client-member');
-    expect(comp.RoleOptions.map((o) => o.code)).toEqual(['client-member', 'guest']);
-  });
-
-  it('asks before it approves, then emits once confirmed, and not at all when cancelled', () => {
-    const comp = new CollabSpacePeopleComponent();
-    comp.Members = [pat];
-    const approved = vi.fn();
-    comp.ApproveMemberRequested.subscribe(approved);
-    comp.Ask(pat, 'approve');
-    expect(comp.PendingQuestion(pat)).toBe('Approve Pat Invited?');
-    expect(approved).not.toHaveBeenCalled();
-    comp.ConfirmPending();
-    expect(approved).toHaveBeenCalledWith(pat);
-    comp.Ask(pat, 'remove');
-    comp.Pending = null;
-    comp.ConfirmPending();
-    expect(approved).toHaveBeenCalledTimes(1);
-  });
-
-  it('emits a role change only for a different role, once confirmed', () => {
-    const comp = new CollabSpacePeopleComponent();
-    comp.Members = [pat];
-    const changed = vi.fn();
-    comp.ChangeRoleRequested.subscribe(changed);
-    comp.AskRole(pat, 'guest');
-    expect(comp.Pending).toBeNull();
-    comp.AskRole(pat, 'client-member');
-    comp.ConfirmPending();
-    expect(changed).toHaveBeenCalledWith({ member: pat, roleCode: 'client-member' });
-  });
-
-  it('keeps the sign-in link for the banner when the host has no email channel', () => {
-    const comp = new CollabSpacePeopleComponent();
-    comp.RedemptionUrl = 'https://host.example/redeem?t=abc';
-    comp.InviteOutcome = { ok: true, message: 'Sign-in link created.' };
-    expect(comp.RedemptionUrl).toBe('https://host.example/redeem?t=abc');
-    expect(comp.InviteOutcome?.ok).toBe(true);
-  });
-});
-
 describe('the rail: Jump to a space and the new-space button', () => {
   const nodes: RailSpaceNode[] = [
     { id: 's1', name: 'Northwind relationship', color: '', iconClass: '', level: 0, hasChildren: true, isExpanded: true },
@@ -1226,83 +921,6 @@ describe('the rail: Jump to a space and the new-space button', () => {
 
   it('does not offer the new-space button until a host provides the dialog', () => {
     expect(new CollabSpaceRailComponent().CanCreateSpace).toBe(false);
-  });
-});
-
-describe('the upload dialog keeps its promises', () => {
-  const fileOf = (name: string, size: number): File => ({ name, size, type: 'application/pdf' } as File);
-
-  it('refuses a 12 MB file with a readable message, before reading it', () => {
-    const dialog = new CollabUploadDialogComponent();
-    dialog.onFileSelected({ target: { files: [fileOf('big.pdf', 12 * 1024 * 1024)] } } as unknown as Event);
-    expect(dialog.selectedFile).toBeNull();
-    expect(dialog.fileError).toBe('That file is 12 MB. Files can be up to 10 MB.');
-  });
-
-  it('takes a file within the limit, and stores it under the name typed with its own extension', () => {
-    const dialog = new CollabUploadDialogComponent();
-    const submitted = vi.fn();
-    dialog.SubmitRequested.subscribe(submitted);
-    dialog.onFileSelected({ target: { files: [fileOf('scan0042.pdf', 2 * 1024 * 1024)] } } as unknown as Event);
-    dialog.docTitle = 'Signed engagement letter';
-    dialog.onSubmit();
-    expect(dialog.fileError).toBe('');
-    expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ fileName: 'Signed engagement letter.pdf', title: 'Signed engagement letter' }));
-  });
-
-  it('refuses to close while it is saving, whichever way mj-dialog asks (its close button, backdrop and Escape all end in Close)', () => {
-    const dialog = new CollabUploadDialogComponent();
-    const cancelled = vi.fn();
-    dialog.CancelRequested.subscribe(cancelled);
-    dialog.IsSubmitting = true;
-    dialog.onCancel();
-    expect(cancelled).not.toHaveBeenCalled();
-    dialog.IsSubmitting = false;
-    dialog.onCancel();
-    expect(cancelled).toHaveBeenCalledTimes(1);
-  });
-
-  it('closes the share dialog when it is cancelled', () => {
-    const dialog = new CollabShareCheckDialogComponent();
-    const cancelled = vi.fn();
-    dialog.CancelRequested.subscribe(cancelled);
-    dialog.onCancel();
-    expect(cancelled).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('Copy link says how it went', () => {
-  const invited = () => {
-    const people = new CollabSpacePeopleComponent();
-    people.RedemptionUrl = 'https://host.example/redeem?t=abc';
-    return people;
-  };
-
-  it('says Copied when the clipboard takes the link, and resets when the link changes', async () => {
-    const people = invited();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    people.Clipboard = { writeText };
-    await people.CopyLink();
-    expect(writeText).toHaveBeenCalledWith('https://host.example/redeem?t=abc');
-    expect(people.LinkStatus()).toBe('copied');
-    people.RedemptionUrl = 'https://host.example/redeem?t=def';
-    expect(people.LinkStatus()).toBe('idle');
-  });
-
-  it('says it could not copy when the clipboard refuses, or there is none', async () => {
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      const refused = invited();
-      refused.Clipboard = { writeText: vi.fn().mockRejectedValue(new Error('denied')) };
-      await refused.CopyLink();
-      expect(refused.LinkStatus()).toBe('failed');
-      const none = invited();
-      none.Clipboard = null;
-      await none.CopyLink();
-      expect(none.LinkStatus()).toBe('failed');
-    } finally {
-      quiet.mockRestore();
-    }
   });
 });
 
@@ -1349,44 +967,21 @@ describe('CollabSpaceChatComponent', () => {
 });
 
 describe('CollabNewConversationDialogComponent', () => {
-  it('initializes with default values and trims input names', () => {
-    const comp = new CollabNewConversationDialogComponent();
-    expect(comp.name).toBe('');
-    expect(comp.kind).toBe('General');
-    expect(comp.IsSubmitting).toBe(false);
-    expect(comp.AllowedKinds).toEqual(['General', 'Topic', 'Assistant']);
-    expect(comp.canShowPrivate).toBe(false);
-    expect(comp.canShowAssistant).toBe(true);
-
-    comp.name = '   Weekly Sync   ';
-    expect(comp.trimmedName).toBe('Weekly Sync');
-  });
-
-  it('emits SubmitRequested for 1-to-1 Assistant conversation kind', () => {
-    const comp = new CollabNewConversationDialogComponent();
-    comp.name = '  audit-prep-assistant  ';
-    comp.kind = 'Assistant';
-    let submitted: NewConversationSubmitPayload | null = null;
-    comp.SubmitRequested.subscribe(payload => {
-      submitted = payload;
-    });
-    comp.onSubmit();
-    expect(submitted).toEqual({
-      name: 'audit-prep-assistant',
-      kind: 'Assistant',
-    });
-  });
-
   it('allows Private kind only when explicitly permitted in AllowedKinds', () => {
     const comp = new CollabNewConversationDialogComponent();
     comp.AllowedKinds = ['General', 'Topic', 'Private'];
     expect(comp.canShowPrivate).toBe(true);
   });
 
-  it('emits SubmitRequested with cleaned name and selected kind', () => {
+  it('emits SubmitRequested with the trimmed topic and message, as a Shared topic when the seat may not choose Team', () => {
     const comp = new CollabNewConversationDialogComponent();
     comp.name = '  Sprint Planning  ';
-    comp.kind = 'Topic';
+    comp.firstMessage = '  Kicking off.  ';
+    // A client has no Team choice: an audience set to Team anyway still goes to everyone
+    comp.IsStaff = false;
+    comp.HasOutsideMembers = true;
+    comp.AllowedKinds = ['General', 'Topic', 'Private'];
+    comp.setAudience('Team');
 
     let submitted: NewConversationSubmitPayload | null = null;
     comp.SubmitRequested.subscribe(payload => {
@@ -1397,6 +992,8 @@ describe('CollabNewConversationDialogComponent', () => {
     expect(submitted).toEqual({
       name: 'Sprint Planning',
       kind: 'Topic',
+      firstMessage: 'Kicking off.',
+      audience: 'Shared',
     });
   });
 
@@ -1446,7 +1043,8 @@ describe('CollabNewConversationDialogComponent', () => {
       vi.useFakeTimers();
       const comp = new CollabNewConversationDialogComponent();
       const focused = withNameInput(comp);
-      comp.ngOnChanges({ IsSubmitting: new SimpleChange(true, false, false) });
+      comp.IsSubmitting = true;
+      comp.IsSubmitting = false;
       expect(focused()).toBe(0);
       vi.runAllTimers();
       expect(focused()).toBe(1);
@@ -1456,7 +1054,7 @@ describe('CollabNewConversationDialogComponent', () => {
       vi.useFakeTimers();
       const comp = new CollabNewConversationDialogComponent();
       const focused = withNameInput(comp);
-      comp.ngOnChanges({ IsSubmitting: new SimpleChange(false, true, false) });
+      comp.IsSubmitting = true;
       vi.runAllTimers();
       expect(focused()).toBe(0);
     });
@@ -1465,155 +1063,11 @@ describe('CollabNewConversationDialogComponent', () => {
       vi.useFakeTimers();
       const comp = new CollabNewConversationDialogComponent();
       const focused = withNameInput(comp);
-      comp.ngOnChanges({ IsSubmitting: new SimpleChange(true, false, false) });
+      comp.IsSubmitting = true;
+      comp.IsSubmitting = false;
       comp.ngOnDestroy();
       vi.runAllTimers();
       expect(focused()).toBe(0);
-    });
-  });
-});
-
-describe('CollabSpacePeopleComponent', () => {
-  const sampleMembers: SpaceMemberModel[] = [
-    { id: 'm1', userId: 'u1', name: 'Ada Lovelace', email: 'ada@example.com', initials: 'AL', roleName: 'Owner', roleCode: 'owner', band: 'Team', status: 'Active' },
-    { id: 'm2', userId: 'u2', name: 'Bea Client', email: 'bea@client.com', initials: 'BC', roleName: 'Outside Member', roleCode: 'client-member', band: 'Shared', status: 'Active' },
-    { id: 'm3', userId: 'u3', name: 'Pat Invited', email: 'pat@example.com', initials: 'PI', roleName: 'Member', roleCode: 'member', band: 'Team', status: 'Invited' },
-  ];
-
-  describe("a person's own pending seat on a space they reach through a parent", () => {
-    const withOwnSeat: SpaceMemberModel = {
-      id: 'inherited-1', userId: 'u4', name: 'Sam Reach', email: 'sam@example.com', initials: 'SR', roleName: 'Owner', roleCode: 'owner', band: 'Team', status: 'Active',
-      inherited: true, source: 'Northwind',
-      ownSeat: { id: 'own-1', status: 'Invited', roleName: 'Member', roleCode: 'member', canApprove: true, canRemove: true },
-    };
-
-    it("counts the own Invited seat in Awaiting Approval, beside the listed Invited seats", () => {
-      const comp = new CollabSpacePeopleComponent();
-      comp.Members = [...sampleMembers, withOwnSeat];
-      expect(comp.InvitedCount).toBe(2);
-    });
-
-    it('asks to withdraw an Invited seat, not to remove a person, and emits the own seat on confirm', () => {
-      const comp = new CollabSpacePeopleComponent();
-      comp.Members = [withOwnSeat];
-      const removed = vi.fn();
-      comp.RemoveMemberRequested.subscribe(removed);
-      comp.Ask(comp.OwnSeatOf(withOwnSeat), 'remove');
-      expect(comp.PendingQuestion(comp.OwnSeatOf(withOwnSeat))).toBe("Withdraw Sam Reach's seat?");
-      comp.ConfirmPending();
-      expect(removed).toHaveBeenCalledTimes(1);
-      expect(removed.mock.calls[0][0]).toMatchObject({ id: 'own-1', status: 'Invited', roleCode: 'member' });
-    });
-
-    it('asks to approve, and emits the own seat on confirm', () => {
-      const comp = new CollabSpacePeopleComponent();
-      comp.Members = [withOwnSeat];
-      const approved = vi.fn();
-      comp.ApproveMemberRequested.subscribe(approved);
-      comp.Ask(comp.OwnSeatOf(withOwnSeat), 'approve');
-      expect(comp.PendingQuestion(comp.OwnSeatOf(withOwnSeat))).toBe('Approve Sam Reach?');
-      comp.ConfirmPending();
-      expect(approved.mock.calls[0][0]).toMatchObject({ id: 'own-1' });
-    });
-
-    it('still asks to remove a seated person', () => {
-      const comp = new CollabSpacePeopleComponent();
-      comp.Ask(sampleMembers[1], 'remove');
-      expect(comp.PendingQuestion(sampleMembers[1])).toBe('Remove Bea Client?');
-    });
-  });
-
-  it('calculates roster counts and filters by audience and search query', () => {
-    const comp = new CollabSpacePeopleComponent();
-    comp.Members = sampleMembers;
-
-    // Pat is Invited: still a row in the list, but not counted
-    expect(comp.FilteredMembers.map(m => m.name)).toContain('Pat Invited');
-    expect(comp.TotalMembers).toBe(2);
-    expect(comp.TeamCount).toBe(1);
-    expect(comp.OutsideCount).toBe(1);
-    expect(comp.InvitedCount).toBe(1);
-
-    comp.audienceFilter = 'Shared';
-    expect(comp.FilteredMembers.length).toBe(1);
-    expect(comp.FilteredMembers[0].name).toBe('Bea Client');
-
-    comp.audienceFilter = 'all';
-    comp.SearchQuery = 'lovelace';
-    expect(comp.FilteredMembers.length).toBe(1);
-    expect(comp.FilteredMembers[0].name).toBe('Ada Lovelace');
-  });
-
-  describe('inviting a person', () => {
-    function withForm(): { comp: CollabSpacePeopleComponent; invited: Array<{ email: string; role: string }> } {
-      const comp = new CollabSpacePeopleComponent();
-      const invited: Array<{ email: string; role: string }> = [];
-      comp.InviteMemberRequested.subscribe(i => invited.push(i));
-      comp.isInviting = true;
-      comp.inviteEmail = 'newperson@example.com';
-      comp.inviteRole = 'client-member';
-      return { comp, invited };
-    }
-
-    it('emits the email and the role, and leaves the form as it is until the server answers', () => {
-      const { comp, invited } = withForm();
-      comp.submitInvite();
-      expect(invited).toEqual([{ email: 'newperson@example.com', role: 'client-member' }]);
-      expect(comp.inviteEmail).toBe('newperson@example.com');
-      expect(comp.isInviting).toBe(true);
-    });
-
-    it('clears and closes the form when the invite succeeded, and shows what the server said', () => {
-      const { comp } = withForm();
-      comp.submitInvite();
-      comp.InviteOutcome = { ok: true, message: 'They are seated as Invited. The sign-in link waits until an owner approves them.' };
-      expect(comp.inviteEmail).toBe('');
-      expect(comp.isInviting).toBe(false);
-      expect(comp.InviteOutcome?.message).toContain('waits until an owner approves');
-    });
-
-    it('keeps the form open, with the email, when the invite was refused', () => {
-      const { comp } = withForm();
-      comp.submitInvite();
-      comp.InviteOutcome = { ok: false, message: 'Invite refused: this role cannot invite.' };
-      expect(comp.inviteEmail).toBe('newperson@example.com');
-      expect(comp.isInviting).toBe(true);
-      expect(comp.InviteOutcome?.ok).toBe(false);
-    });
-
-    it("forgets a refusal when the form is cancelled or reopened, so it doesn't greet the next invite", () => {
-      const { comp } = withForm();
-      comp.InviteOutcome = { ok: false, message: 'Invite refused: this role cannot invite.' };
-      const dismissed = vi.fn();
-      comp.InviteOutcomeDismissed.subscribe(dismissed);
-      comp.CancelInvite();
-      expect(comp.InviteOutcome).toBeNull();
-      expect(dismissed).toHaveBeenCalledTimes(1);
-      comp.isInviting = true;
-      comp.InviteOutcome = { ok: false, message: 'Invite refused again.' };
-      comp.ToggleInviteForm(); // closes
-      comp.ToggleInviteForm(); // reopens, clean
-      expect(comp.isInviting).toBe(true);
-      expect(comp.InviteOutcome).toBeNull();
-    });
-
-    it('keeps a success message until it is dismissed, outside the form that closed', () => {
-      const { comp } = withForm();
-      comp.InviteOutcome = { ok: true, message: 'They are seated.' };
-      expect(comp.isInviting).toBe(false);
-      expect(comp.InviteOutcome?.message).toBe('They are seated.');
-      const dismissed = vi.fn();
-      comp.InviteOutcomeDismissed.subscribe(dismissed);
-      comp.DismissInviteOutcome();
-      expect(comp.InviteOutcome).toBeNull();
-      expect(dismissed).toHaveBeenCalledTimes(1);
-    });
-
-    it('sends nothing for a blank email', () => {
-      const { comp, invited } = withForm();
-      comp.inviteEmail = '   ';
-      comp.submitInvite();
-      expect(invited).toEqual([]);
     });
   });
 });
@@ -1838,65 +1292,6 @@ describe('CollabChatScopeBarComponent sources-in-scope chips', async () => {
 describe('Workstream actionable item linking & MJ PR #6176 multi-party chat UI', async () => {
   const { CollabNewConversationDialogComponent } = await import('./new-conversation-dialog.component.ts');
   const { CollabSpaceChatComponent } = await import('./space-chat.component.ts');
-
-  it('links a Topic / Workstream conversation to an existing task, a new task, or a document in CollabNewConversationDialogComponent', () => {
-    const dialog = new CollabNewConversationDialogComponent();
-    dialog.Tasks = [
-      { id: 'task-1', name: 'Q3 Financial Audit Review', status: 'InProgress', priority: 'High' },
-      { id: 'task-2', name: 'Draft Board Resolution', status: 'Open', priority: 'Normal' },
-    ];
-    dialog.Files = [
-      { id: 'file-1', title: 'Audit Scope Charter.pdf', kind: 'pdf' },
-    ];
-    dialog.kind = 'Topic';
-
-    // Selecting 'task' mode auto-selects the first task and populates the conversation name when blank
-    dialog.setLinkMode('task');
-    expect(dialog.selectedTaskId).toBe('task-1');
-    expect(dialog.name).toBe('Q3 Financial Audit Review');
-
-    const submitted: unknown[] = [];
-    dialog.SubmitRequested.subscribe((p) => submitted.push(p));
-    dialog.onSubmit();
-    expect(submitted[0]).toEqual({
-      name: 'Q3 Financial Audit Review',
-      kind: 'Topic',
-      linkedAction: {
-        mode: 'task',
-        targetId: 'task-1',
-        targetTitle: 'Q3 Financial Audit Review',
-      },
-    });
-
-    // Creating a new linked task right from the workstream dialog
-    dialog.name = 'Tax Compliance Workstream';
-    dialog.setLinkMode('new-task');
-    dialog.newTaskTitle = 'Complete Q3 Tax Filing';
-    dialog.newTaskPriority = 'High';
-    dialog.onSubmit();
-    expect(submitted[1]).toEqual({
-      name: 'Tax Compliance Workstream',
-      kind: 'Topic',
-      linkedAction: {
-        mode: 'new-task',
-        newTaskTitle: 'Complete Q3 Tax Filing',
-        newTaskPriority: 'High',
-      },
-    });
-
-    // Linking to a document
-    dialog.setLinkMode('file');
-    dialog.onSubmit();
-    expect(submitted[2]).toEqual({
-      name: 'Tax Compliance Workstream',
-      kind: 'Topic',
-      linkedAction: {
-        mode: 'file',
-        targetId: 'file-1',
-        targetTitle: 'Audit Scope Charter.pdf',
-      },
-    });
-  });
 
   it('handles PR #6176 thread replies, live agent progress bar, and "Ask if an agent should go" prompt in CollabSpaceChatComponent', async () => {
     vi.useFakeTimers();

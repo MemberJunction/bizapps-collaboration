@@ -1007,4 +1007,44 @@ describe('Record Access Slice 5 — Collaboration Tier-2 Projector & Contract Ve
         const pgDropAccessIdx = pgMigration.indexOf('DROP FUNCTION IF EXISTS __mj_bizappscollaboration."fnCollaborationAccess"');
         assert.ok(pgHelperRewriteIdx > 0 && pgDropAccessIdx > pgHelperRewriteIdx, 'PG helper functions must be rewritten before dropping fnCollaborationAccess');
     });
+
+    it('projects User Tier-0 grants strictly for OwnerUserID and ParticipantUserID on Direct chats', () => {
+        const directGrants = ComputeSpaceChatProjectedGrants(
+            {
+                ID: '99999999-9999-4999-8999-999999999901',
+                SpaceID: SPACE_A_ID,
+                ConversationID: '99999999-9999-4999-8999-999999999902',
+                Kind: 'Direct',
+                Status: 'Active',
+                OwnerUserID: OWNER_USER_ID,
+                ParticipantUserID: AUTHOR_USER_ID,
+            },
+            { SpaceID: SPACE_A_ID, Visible: true, ReadOnly: false },
+        );
+        assert.equal(directGrants.length, 2, 'Direct chat must emit 1 target on SpaceChat + 1 target on Conversation');
+        const allSpecs = directGrants.flatMap((t) => t.Grants);
+        assert.equal(allSpecs.length, 4, 'Direct chat must emit 2 User grants on SpaceChat + 2 User grants on Conversation');
+        assert.ok(allSpecs.every((g) => g.PrincipalType === 'User' && g.MaxVisibilityTier === 0 && !g.InheritUpHierarchy));
+        const principals = new Set(allSpecs.map((g) => NormalizeUUID(g.PrincipalID)));
+        assert.deepEqual([...principals].sort(), [NormalizeUUID(OWNER_USER_ID), NormalizeUUID(AUTHOR_USER_ID)].sort());
+    });
+
+    it('excludes removed space members from Direct chat User Tier-0 grants when activeSpaceMemberUserIds is supplied', () => {
+        const directGrants = ComputeSpaceChatProjectedGrants(
+            {
+                ID: '99999999-9999-4999-8999-999999999903',
+                SpaceID: SPACE_A_ID,
+                ConversationID: '99999999-9999-4999-8999-999999999904',
+                Kind: 'Direct',
+                Status: 'Active',
+                OwnerUserID: OWNER_USER_ID,
+                ParticipantUserID: AUTHOR_USER_ID,
+            },
+            { SpaceID: SPACE_A_ID, Visible: true, ReadOnly: false },
+            new Set([NormalizeUUID(OWNER_USER_ID)]), // AUTHOR_USER_ID was removed from the space
+        );
+        assert.equal(directGrants.length, 2);
+        const principals = new Set(directGrants.flatMap((t) => t.Grants).map((g) => NormalizeUUID(g.PrincipalID)));
+        assert.deepEqual([...principals], [NormalizeUUID(OWNER_USER_ID)]);
+    });
 });

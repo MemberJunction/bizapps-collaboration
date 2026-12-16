@@ -13,6 +13,8 @@ import {
     CollaborationPersonaSecurityVerifier,
     CREATE_SPACE_DOC_OPERATION_KEY,
     CreateSpaceDocOperation,
+    DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY,
+    DiscardSpaceDocDraftOperation,
     GET_CALENDAR_CONNECTION_OPERATION_KEY,
     GET_CONTACT_PRIVACY_OPERATION_KEY,
     GET_SPACE_PRIORITIES_OPERATION_KEY,
@@ -172,6 +174,7 @@ describe('Server bootstrap security audit registration', () => {
             [ROLLBACK_SPACE_DOC_VERSION_OPERATION_KEY, RollbackSpaceDocVersionOperation],
             [CREATE_SPACE_DOC_OPERATION_KEY, CreateSpaceDocOperation],
             [UPDATE_SPACE_DOC_OPERATION_KEY, UpdateSpaceDocOperation],
+            [DISCARD_SPACE_DOC_DRAFT_OPERATION_KEY, DiscardSpaceDocDraftOperation],
             [GET_SPACE_PRIORITIES_OPERATION_KEY, GetSpacePrioritiesAndKpisOperation],
             [SAVE_SPACE_PRIORITY_OPERATION_KEY, SaveSpacePriorityOrKpiOperation],
         ] as const;

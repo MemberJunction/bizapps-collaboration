@@ -73,6 +73,7 @@ interface SpaceChatRow {
     Kind: string;
     Status: string;
     OwnerUserID?: string | null;
+    ParticipantUserID?: string | null;
 }
 
 interface SpaceChainDbRow {
@@ -223,7 +224,7 @@ export class CollaborationChatWritePermissionProvider extends BaseSingleton<Coll
         const chatRes = await rv.RunView<SpaceChatRow>({
             EntityName: SPACE_CHATS_ENTITY,
             ExtraFilter: `ConversationID = '${conversationId}'`,
-            Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID'],
+            Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
             MaxRows: 1,
             ResultType: 'simple',
         }, system);
@@ -473,6 +474,7 @@ export class CollaborationChatWritePermissionProvider extends BaseSingleton<Coll
             kind: chatRow.Kind,
             status: chatRow.Status,
             ownerUserId: chatRow.OwnerUserID ?? null,
+            participantUserId: chatRow.ParticipantUserID ?? null,
         };
 
         return evaluateSpaceChatWriteRules({

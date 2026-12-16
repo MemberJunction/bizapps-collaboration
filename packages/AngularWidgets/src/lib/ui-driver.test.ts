@@ -416,7 +416,7 @@ describe('UI Driver & Extensibility Contributions', () => {
                 'Board-Only Meeting',
                 'Future Wildcard Meeting',
             ]);
-            expect(loadSpaceMeetingCardsMock).toHaveBeenCalledWith('sp-1', mockProvider);
+            expect(loadSpaceMeetingCardsMock).toHaveBeenCalledWith('sp-1', mockProvider, false, 'u-1');
         });
     });
 });

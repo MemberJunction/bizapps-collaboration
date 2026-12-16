@@ -1,13 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import {
-  MJButtonDirective,
-  MJDialogActionsComponent,
-  MJDialogComponent,
-} from '@memberjunction/ng-ui-components';
-import { CollabBandChipComponent } from './band-chip.component';
-import { COLLAB_TOKENS_CSS } from './tokens';
+import { CollabDialogComponent } from './dialog.component';
 import type { SpaceBand } from './types';
 
 export interface CollabChatBranchSubmitEvent {
@@ -16,6 +8,8 @@ export interface CollabChatBranchSubmitEvent {
   SourceBand: SpaceBand;
   Title: string;
   TargetBand: SpaceBand;
+  /** The opening message the person wrote for the follow-up, to post as its first message. */
+  OpeningMessage?: string;
 }
 
 /**
@@ -48,300 +42,36 @@ export function resolveEffectiveBranchBand(
 }
 
 /**
- * Dec 11 Follow up / Branch conversation modal.
- * Quotes the source message in a sunken surface card and strictly forbids Team -> Shared widening.
+ * The "Start a follow-up conversation" dialog: quotes the message it starts from, takes a topic and an opening message,
+ * and asks who can read it. A Team message never widens to Shared; a Shared one narrows to Team only for staff.
  */
 @Component({
   selector: 'mjc-chat-branch-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    CommonModule,
-    FormsModule,
-    CollabBandChipComponent,
-    MJButtonDirective,
-    MJDialogComponent,
-    MJDialogActionsComponent,
-  ],
+  imports: [CollabDialogComponent],
   template: `
     @if (Visible) {
-      <mj-dialog
-        [Visible]="true"
-        Title="Follow up in new conversation"
-        [Width]="520"
-        [Closeable]="!IsSubmitting"
-        (Close)="onCancel()"
-      >
-        <div class="mjc-branch-dialog" data-testid="chat-branch-dialog">
-          <!-- Quoted Source Message (sunken surface, no thick left border) -->
-          <div class="bd-quote-card" data-testid="bd-quote-card">
-            <div class="bd-quote-head">
-              <span class="bd-quote-from" data-testid="bd-quote-from">
-                <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
-                <span>From {{ SourceThreadTitle || 'General' }}</span>
-              </span>
-              <mjc-band-chip [Band]="SourceBand" Size="sm" />
-            </div>
-            @if (SourceAuthorName) {
-              <div class="bd-quote-author">{{ SourceAuthorName }}</div>
+      <mjc-dlg Mode="modal" Title="Start a follow-up conversation" (Closed)="onCancel()" (Submitted)="onSubmit()">
+        <div class="quote-box" data-testid="bd-quote-card"><strong data-testid="bd-quote-from">{{ SourceAuthorName }}</strong> in {{ threadTitle }}<div style="margin-top:var(--mj-space-1)" data-testid="bd-quote-body">"{{ SourceMessageText }}"</div></div>
+        <div class="form-field"><label for="fk-t">Topic</label><input class="input" id="fk-t" required autofocus data-testid="bd-title-input" [value]="titleDraft" [disabled]="IsSubmitting" (input)="onTitleInput($event)"></div>
+        <div class="form-field"><label for="fk-m">Your opening message</label><textarea class="textarea" id="fk-m" required placeholder="Continue the discussion here…" data-testid="bd-message-input" [value]="messageDraft" [disabled]="IsSubmitting" (input)="onMessageInput($event)"></textarea></div>
+        <div class="col" style="gap:var(--mj-space-1-5)" data-testid="bd-band-options"><span class="fw6 t-sm">Who can read it?</span>
+          @if (isLockedToTeam) {
+            <label class="row t-sm" style="cursor:pointer" data-testid="bd-team-locked"><input type="radio" name="fk-b" value="Team" checked> {{ HasOutsideMembers ? teamOnlyLabel + ' (cannot widen a Team message to clients)' : 'Everyone in this space' }}</label>
+          } @else {
+            <label class="row t-sm" style="cursor:pointer"><input type="radio" name="fk-b" value="Shared" data-testid="bd-option-shared" [checked]="effectiveTargetBand === 'Shared'" (change)="selectBand('Shared')"> Everyone in this space (same as now)</label>
+            @if (canNarrowToTeam && HasOutsideMembers) {
+              <label class="row t-sm" style="cursor:pointer"><input type="radio" name="fk-b" value="Team" data-testid="bd-option-team" [checked]="effectiveTargetBand === 'Team'" (change)="selectBand('Team')"> {{ teamOnlyLabel }} (narrow audience)</label>
             }
-            <p class="bd-quote-body" data-testid="bd-quote-body">{{ SourceMessageText }}</p>
-          </div>
-
-          <!-- New Conversation Title -->
-          <div class="bd-field">
-            <label class="bd-label" for="bd-branch-title">Follow-up title *</label>
-            <input
-              id="bd-branch-title"
-              type="text"
-              class="mj-input"
-              data-testid="bd-title-input"
-              [(ngModel)]="titleDraft"
-              [disabled]="IsSubmitting"
-              placeholder="e.g. Follow up on Q3 audit evidence"
-              (keydown.enter)="onSubmit()"
-            />
-          </div>
-
-          <!-- Audience Band Selector -->
-          <div class="bd-field">
-            <span class="bd-label" id="bd-audience-label">Who can see this follow-up</span>
-
-            @if (isLockedToTeam) {
-              <div class="bd-locked-band" data-testid="bd-team-locked">
-                <div class="bd-locked-row">
-                  <mjc-band-chip Band="Team" Label="Team only" Size="md" />
-                  <span class="bd-locked-tag">
-                    <i class="fa-solid fa-lock" aria-hidden="true"></i>
-                    Locked to Team
-                  </span>
-                </div>
-                <p class="bd-locked-notice" role="status" data-testid="bd-team-lock-notice">
-                  Team-only messages cannot be branched into a Shared conversation.
-                </p>
-              </div>
-            } @else {
-              <div class="bd-band-options" role="radiogroup" aria-labelledby="bd-audience-label" data-testid="bd-band-options">
-                <button
-                  type="button"
-                  role="radio"
-                  class="bd-band-card"
-                  data-testid="bd-option-shared"
-                  [class.selected]="effectiveTargetBand === 'Shared'"
-                  [attr.aria-checked]="effectiveTargetBand === 'Shared'"
-                  [disabled]="IsSubmitting"
-                  (click)="selectBand('Shared')"
-                >
-                  <div class="bd-band-card-head">
-                    <mjc-band-chip Band="Shared" Label="Shared" Size="sm" />
-                    <span class="bd-band-card-title">Keep Shared</span>
-                  </div>
-                  <span class="bd-band-card-desc">
-                    Everyone in this space can see and join this follow-up.
-                  </span>
-                </button>
-
-                @if (canNarrowToTeam) {
-                  <button
-                    type="button"
-                    role="radio"
-                    class="bd-band-card"
-                    data-testid="bd-option-team"
-                    [class.selected]="effectiveTargetBand === 'Team'"
-                    [attr.aria-checked]="effectiveTargetBand === 'Team'"
-                    [disabled]="IsSubmitting"
-                    (click)="selectBand('Team')"
-                  >
-                    <div class="bd-band-card-head">
-                      <mjc-band-chip Band="Team" Label="Team only" Size="sm" />
-                      <span class="bd-band-card-title">Narrow to Team only</span>
-                    </div>
-                    <span class="bd-band-card-desc">
-                      Keep this follow-up internal to staff and hide it from outside members.
-                    </span>
-                  </button>
-                }
-              </div>
-            }
-          </div>
+          }
         </div>
-
-        <mj-dialog-actions>
-          <button
-            type="button"
-            mjButton
-            Variant="primary"
-            Size="md"
-            data-testid="bd-submit-btn"
-            [disabled]="!canSubmit"
-            (click)="onSubmit()"
-          >
-            {{ IsSubmitting ? 'Creating…' : 'Start follow-up' }}
-          </button>
-          <button
-            type="button"
-            mjButton
-            Variant="secondary"
-            Size="md"
-            data-testid="bd-cancel-btn"
-            [disabled]="IsSubmitting"
-            (click)="onCancel()"
-          >
-            Cancel
-          </button>
-        </mj-dialog-actions>
-      </mj-dialog>
+        <p class="t-xs muted">A clickable link to this follow-up conversation will appear on the original message in {{ threadTitle }}.</p>
+        <ng-container ngProjectAs="[dlgFoot]"><button type="submit" class="btn primary sm" data-testid="bd-submit-btn" [disabled]="IsSubmitting">Start follow-up</button><button type="button" class="btn sm" data-testid="bd-cancel-btn" (click)="onCancel()">Cancel</button></ng-container>
+      </mjc-dlg>
     }
   `,
-  styles: [
-    COLLAB_TOKENS_CSS,
-    `
-      :host {
-        display: block;
-        font-family: var(--mj-font-family);
-        color: var(--mj-text-primary);
-      }
-
-      .mjc-branch-dialog {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-4);
-      }
-
-      .bd-quote-card {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-1-5);
-        padding: var(--mj-space-3);
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface-sunken);
-      }
-
-      .bd-quote-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--mj-space-2);
-      }
-
-      .bd-quote-from {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1-5);
-        font-size: var(--mj-text-xs);
-        font-weight: var(--mj-font-semibold);
-        color: var(--mj-text-secondary);
-      }
-
-      .bd-quote-author {
-        font-size: var(--mj-text-xs);
-        font-weight: var(--mj-font-semibold);
-        color: var(--mj-text-primary);
-      }
-
-      .bd-quote-body {
-        margin: 0;
-        font-size: var(--mj-text-sm);
-        line-height: var(--mj-leading-normal);
-        color: var(--mj-text-secondary);
-        white-space: pre-wrap;
-      }
-
-      .bd-field {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-1-5);
-      }
-
-      .bd-label {
-        font-size: var(--mj-text-xs);
-        font-weight: var(--mj-font-semibold);
-        color: var(--mj-text-secondary);
-      }
-
-      .bd-locked-band {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mj-space-2);
-        padding: var(--mj-space-3);
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mjc-team-border);
-        background: var(--mjc-team-bg);
-      }
-
-      .bd-locked-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--mj-space-2);
-      }
-
-      .bd-locked-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--mj-space-1);
-        font-size: var(--mj-text-xs);
-        font-weight: var(--mj-font-semibold);
-        color: var(--mj-text-secondary);
-      }
-
-      .bd-locked-notice {
-        margin: 0;
-        font-size: var(--mj-text-xs);
-        line-height: var(--mj-leading-normal);
-        color: var(--mj-text-secondary);
-      }
-
-      .bd-band-options {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: var(--mj-space-2-5);
-      }
-
-      .bd-band-card {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: var(--mj-space-1-5);
-        padding: var(--mj-space-3);
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-primary);
-        text-align: left;
-        cursor: pointer;
-        transition: border-color var(--mj-transition-fast), background-color var(--mj-transition-fast);
-      }
-
-      .bd-band-card:hover:not(:disabled) {
-        border-color: var(--mj-border-strong);
-        background: var(--mj-bg-surface-hover);
-      }
-
-      .bd-band-card.selected {
-        border-color: var(--mj-brand-primary);
-        background: color-mix(in srgb, var(--mj-brand-primary) 7%, var(--mj-bg-surface));
-      }
-
-      .bd-band-card-head {
-        display: flex;
-        align-items: center;
-        gap: var(--mj-space-2);
-      }
-
-      .bd-band-card-title {
-        font-size: var(--mj-text-xs);
-        font-weight: var(--mj-font-semibold);
-      }
-
-      .bd-band-card-desc {
-        font-size: var(--mj-text-xs);
-        color: var(--mj-text-secondary);
-        line-height: var(--mj-leading-normal);
-      }
-    `,
-  ],
+  styles: [':host { display: contents; }'],
 })
 export class CollabChatBranchDialogComponent {
   @Input() public Visible = true;
@@ -353,6 +83,10 @@ export class CollabChatBranchDialogComponent {
   @Input() public CanSeeTeamSide = true;
   @Input() public IsClientPreview = false;
   @Input() public IsSubmitting = false;
+  /** The staff organization's name, for "<name> team only". */
+  @Input() public StaffOrgName = '';
+  /** Whether the space has people outside the staff organization. Without them a Team audience is everyone, so it isn't offered. */
+  @Input() public HasOutsideMembers = true;
 
   @Input()
   public set SourceBand(val: SpaceBand) {
@@ -364,21 +98,39 @@ export class CollabChatBranchDialogComponent {
   }
   private _sourceBand: SpaceBand = 'Shared';
 
+  /** The topic to start with; empty means "Follow-up: <conversation>". */
   @Input()
   public set InitialTitle(val: string) {
     this._initialTitle = val ?? '';
-    this.titleDraft = this._initialTitle;
+    this._titleDraft = this._initialTitle;
+    this.titleEdited = this._initialTitle.length > 0;
   }
   public get InitialTitle(): string {
     return this._initialTitle;
   }
   private _initialTitle = '';
+  private titleEdited = false;
 
   @Output() public BranchSubmitted = new EventEmitter<CollabChatBranchSubmitEvent>();
   @Output() public Cancelled = new EventEmitter<void>();
 
-  public titleDraft = '';
   public selectedBand: SpaceBand = 'Shared';
+  public messageDraft = '';
+  private _titleDraft = '';
+
+  /** The topic as typed, or "Follow-up: <conversation>" until the person or the host sets one. */
+  public get titleDraft(): string {
+    return this.titleEdited ? this._titleDraft : `Follow-up: ${this.threadTitle}`;
+  }
+
+  public get threadTitle(): string {
+    return this.SourceThreadTitle.trim() || 'General';
+  }
+
+  public get teamOnlyLabel(): string {
+    const org = this.StaffOrgName.trim();
+    return org ? `${org} team only` : 'Team only';
+  }
 
   public get canSeeTeam(): boolean {
     return this.IsStaff && this.CanSeeTeamSide && !this.IsClientPreview;
@@ -397,7 +149,16 @@ export class CollabChatBranchDialogComponent {
   }
 
   public get canSubmit(): boolean {
-    return !this.IsSubmitting && this.titleDraft.trim().length > 0;
+    return !this.IsSubmitting && this.titleDraft.trim().length > 0 && this.messageDraft.trim().length > 0;
+  }
+
+  public onTitleInput(event: Event): void {
+    this._titleDraft = (event.target as HTMLInputElement).value;
+    this.titleEdited = true;
+  }
+
+  public onMessageInput(event: Event): void {
+    this.messageDraft = (event.target as HTMLTextAreaElement).value;
   }
 
   public selectBand(band: SpaceBand): void {
@@ -415,6 +176,7 @@ export class CollabChatBranchDialogComponent {
       SourceBand: this._sourceBand,
       Title: this.titleDraft.trim(),
       TargetBand: targetBand,
+      OpeningMessage: this.messageDraft.trim(),
     });
   }
 

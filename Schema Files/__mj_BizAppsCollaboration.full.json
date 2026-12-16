@@ -518,7 +518,15 @@
                 },         
                 {
                     "Name": "\bOwnerUserID\b", 
-                    "Description": "\bFor\b \ban\b \bAssistant\b \bspace\b \bchat\b (\b1\b-\bto\b-\b1\b \bwith\b \ban\b \bagent\b): \bthe\b \buser\b \bwho\b \bowns\b \bthe\b \bconversation\b. \bNull\b \bon\b \bGeneral\b, \bPrivate\b, \band\b \bTopic\b \bchats\b.",  
+                    "Description": "\bFor\b \ban\b \bAssistant\b \bspace\b \bchat\b (\b1\b-\bto\b-\b1\b \bwith\b \ban\b \bagent\b) \bor\b \bDirect\b \bspace\b \bchat\b (\b1\b-\bto\b-\b1\b \bdirect\b \bmessage\b): \bthe\b \binitiating\b \buser\b \bwho\b \bowns\b \bthe\b \bconversation\b. \bNull\b \bon\b \bGeneral\b, \bPrivate\b, \band\b \bTopic\b \bchats\b.",  
+                    "Type": "\buniqueidentifier\b",
+                "RelatedEntity": "\bMJ\b: \bUsers\b",
+                "RelatedEntityFieldName": "\bID\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bParticipantUserID\b", 
+                    "Description": "\bFor\b \ba\b \bDirect\b \bspace\b \bchat\b (\b1\b-\bto\b-\b1\b \bdirect\b \bmessage\b): \bthe\b \bsecond\b \buser\b \bparticipating\b \bin\b \bthe\b \bdirect\b \bmessage\b \balongside\b \bOwnerUserID\b. \bNull\b \bon\b \bGeneral\b, \bPrivate\b, \bTopic\b, \band\b \bAssistant\b \bchats\b.",  
                     "Type": "\buniqueidentifier\b",
                 "RelatedEntity": "\bMJ\b: \bUsers\b",
                 "RelatedEntityFieldName": "\bID\b",
@@ -538,6 +546,12 @@
                 },         
                 {
                     "Name": "\bOwnerUser\b", 
+                    "Description": "",  
+                    "Type": "\bnvarchar\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bParticipantUser\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",
                     "AllowsNull": true 

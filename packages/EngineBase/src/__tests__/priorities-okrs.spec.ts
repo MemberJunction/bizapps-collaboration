@@ -936,4 +936,229 @@ describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
             JSON.parse(String(failSpaceHarness.tables[USER_SETTINGS_ENTITY][0].Value)),
         ).toEqual(JSON.parse(String(teamValBeforeFail)));
     });
+
+    it('persists save-key-roles under canWriteShared, strips Team evidenceFileIds, and preserves keyRoles on Team-only replace-all', async () => {
+        const teamFileSpaceItemId = '88888888-8888-4888-8888-888888888881';
+        const teamFileArtifactId = '88888888-8888-4888-8888-888888888882';
+        const sharedFileArtifactId = '88888888-8888-4888-8888-888888888883';
+        const { provider, tables } = createHarness();
+        tables['MJ_BizApps_Collaboration: Space Items'].push({
+            ID: teamFileSpaceItemId,
+            SpaceID: SPACE_ID,
+            Band: 'Team',
+            RecordID: `ID|${teamFileArtifactId}`,
+        });
+
+        // 1. save-key-roles persists under staff with canWriteShared and refuses client
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, makeUser(CLIENT_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'save-key-roles',
+                KeyRoles: [{ roleId: 'ad', personId: STAFF_ID }],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        const savedRoles = await runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'save-key-roles',
+            KeyRoles: [
+                { roleId: 'ad', personId: STAFF_ID },
+                { roleId: 'poc', personId: CLIENT_ID },
+            ],
+        });
+        expect(savedRoles.Payload.keyRoles).toEqual([
+            { roleId: 'ad', personId: STAFF_ID },
+            { roleId: 'poc', personId: CLIENT_ID },
+        ]);
+
+        // 2. Team SpaceItem.ID and Artifact.ID are stripped from Shared evidenceFileIds before persisting
+        const savedPri = await runSaveSpacePriorityOrKpi(provider, makeUser(STAFF_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-priority',
+            Priority: {
+                id: 'pri-evidence',
+                title: 'Shared outcome with evidence',
+                group: 'Delivery',
+                band: 'Shared',
+                rollupMode: 'tasks',
+                current: 1,
+                target: 2,
+                unit: 'tasks',
+                linkedTaskIds: [],
+                evidenceFileIds: [teamFileSpaceItemId, teamFileArtifactId, sharedFileArtifactId],
+            },
+        });
+        const persisted = savedPri.Payload.priorities.find((p) => p.id === 'pri-evidence');
+        expect(persisted?.evidenceFileIds).toEqual([sharedFileArtifactId]);
+    });
+
+    it('preserves subTeams, Team taskSignOffs, and keyRoles label/isClientRole; validates pinned conversations & task sign-off identity; allows Team-only replace-all (B-P1-1)', async () => {
+        const systemUser = makeUser(SYSTEM_USER_ID);
+        const convGeneralId = '99999991-9999-4999-8999-999999999901';
+        const convPrivateId = '99999991-9999-4999-8999-999999999902';
+        const convOtherSpaceId = '99999991-9999-4999-8999-999999999999';
+        const { provider, tables } = createHarness();
+        const mutableTables = tables as Record<string, Array<Record<string, string | boolean | null | undefined>>>;
+        mutableTables['MJ_BizApps_Collaboration: Space Chats'] = [
+            {
+                ID: '99999992-9999-4999-8999-999999999901',
+                SpaceID: SPACE_ID,
+                ConversationID: convGeneralId,
+                Kind: 'General',
+                Status: 'Active',
+            },
+            {
+                ID: '99999992-9999-4999-8999-999999999902',
+                SpaceID: SPACE_ID,
+                ConversationID: convPrivateId,
+                Kind: 'Private',
+                Status: 'Active',
+            },
+            {
+                ID: '99999992-9999-4999-8999-999999999999',
+                SpaceID: '44444444-4444-4444-8444-444444444499',
+                ConversationID: convOtherSpaceId,
+                Kind: 'General',
+                Status: 'Active',
+            },
+        ];
+
+        const actingStaff = makeUser(STAFF_ID);
+        actingStaff.FirstLast = 'Staff Lead';
+
+        // 1. keyRoles preserves label & isClientRole
+        const rolesSaved = await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-key-roles',
+            KeyRoles: [{ roleId: 'client-sponsor', personId: CLIENT_ID, label: 'Executive Sponsor', isClientRole: true }],
+        });
+        expect(rolesSaved.Payload.keyRoles).toEqual([
+            { roleId: 'client-sponsor', personId: CLIENT_ID, label: 'Executive Sponsor', isClientRole: true },
+        ]);
+
+        // 2. save-pinned-conversations requires canWriteTeam and validates active General/Topic in spaceId
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, makeUser(CLIENT_ID), {
+                SpaceID: SPACE_ID,
+                Action: 'save-pinned-conversations',
+                PinnedConversationIds: [convGeneralId],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'save-pinned-conversations',
+                PinnedConversationIds: [convPrivateId],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'save-pinned-conversations',
+                PinnedConversationIds: [convOtherSpaceId],
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        const pinnedRes = await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-pinned-conversations',
+            PinnedConversationIds: [convGeneralId],
+        });
+        expect(pinnedRes.Payload.pinnedConversationIds).toEqual([convGeneralId]);
+
+        // 3. save-task-signoff binds server-side identity and rejects foreign taskId
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'save-task-signoff',
+                TaskSignOff: {
+                    taskId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+                    state: 'approved',
+                    byName: 'Spoofed Name',
+                    byUserId: OUTSIDER_ID,
+                    band: 'Shared',
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'VALIDATION_ERROR' });
+
+        const sharedSignOffRes = await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-task-signoff',
+            TaskSignOff: {
+                taskId: TASK_SHARED_ID,
+                state: 'approved',
+                byName: 'Spoofed Name',
+                byUserId: OUTSIDER_ID,
+                band: 'Shared',
+            },
+        });
+        expect(sharedSignOffRes.Payload.taskSignOffs?.find((s) => s.taskId === TASK_SHARED_ID)).toMatchObject({
+            byUserId: STAFF_ID.toLowerCase(),
+            byName: 'Staff Lead',
+            band: 'Shared',
+        });
+
+        // 4. save-sub-teams + Team save-task-signoff MUST survive subsequent Team upsert-metric
+        await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-sub-teams',
+            SubTeams: [{ id: 'st-tax', name: 'Tax Desk', memberUserIds: [STAFF_ID, TEAM_CONTRIBUTOR_ID] }],
+        });
+        await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-task-signoff',
+            TaskSignOff: {
+                taskId: TASK_TEAM_ID,
+                state: 'requested',
+                byName: 'Spoofed',
+                byUserId: OUTSIDER_ID,
+                band: 'Team',
+            },
+        });
+        const afterTeamMetric = await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'upsert-metric',
+            Metric: {
+                id: 'kpi-team-after',
+                title: 'Team Metric After SubTeam',
+                group: 'Internal',
+                current: 1,
+                target: 2,
+                prefix: '',
+                suffix: '',
+                band: 'Team',
+                updatedAtIso: '2026-12-15T12:00:00.000Z',
+            },
+        });
+        expect(afterTeamMetric.Payload.subTeams).toEqual([
+            { id: 'st-tax', name: 'Tax Desk', memberUserIds: [STAFF_ID, TEAM_CONTRIBUTOR_ID] },
+        ]);
+        expect(afterTeamMetric.Payload.taskSignOffs?.find((s) => s.taskId === TASK_TEAM_ID)).toMatchObject({
+            byUserId: STAFF_ID.toLowerCase(),
+            byName: 'Staff Lead',
+            band: 'Team',
+        });
+
+        // 5. Add customFolders to Shared and verify Team-only contributor replace-all does NOT falsely fail
+        await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-custom-folders',
+            CustomFolders: ['Tax', 'Audit'],
+        });
+        const beforeTeamContributorReplace = await runGetSpacePrioritiesAndKpis(provider, actingStaff, { SpaceID: SPACE_ID });
+        const teamReplaceResult = await runSaveSpacePriorityOrKpi(provider, makeUser(TEAM_CONTRIBUTOR_ID), {
+            SpaceID: SPACE_ID,
+            Action: 'replace-all',
+            Payload: beforeTeamContributorReplace.Payload,
+        });
+        expect(teamReplaceResult.Success).toBe(true);
+        expect(teamReplaceResult.Payload.pinnedConversationIds).toEqual([convGeneralId]);
+        expect(teamReplaceResult.Payload.customFolders).toEqual(['Tax', 'Audit']);
+        expect(teamReplaceResult.Payload.subTeams).toEqual([
+            { id: 'st-tax', name: 'Tax Desk', memberUserIds: [STAFF_ID, TEAM_CONTRIBUTOR_ID] },
+        ]);
+        void systemUser;
+    });
 });

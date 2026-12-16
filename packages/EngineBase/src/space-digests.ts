@@ -281,6 +281,7 @@ interface SimpleSpaceChatRow {
     Kind: string;
     Status: string;
     OwnerUserID?: string | null;
+    ParticipantUserID?: string | null;
 }
 
 interface SimpleSpaceNoteRow {
@@ -855,7 +856,7 @@ async function batchVerifyTargetReferences(
         const sid = normalizeNoticeUuid(row.SpaceID);
         if (!id || !sid) return;
         const kind: DigestTargetChatSnapshot['Kind'] =
-            row.Kind === 'Assistant' || row.Kind === 'Private' || row.Kind === 'Topic' ? row.Kind : 'General';
+            row.Kind === 'Assistant' || row.Kind === 'Direct' || row.Kind === 'Private' || row.Kind === 'Topic' ? row.Kind : 'General';
         const status: DigestTargetChatSnapshot['Status'] = row.Status === 'Archived' ? 'Archived' : 'Active';
         const snap: DigestTargetChatSnapshot = {
             ID: id,
@@ -864,6 +865,7 @@ async function batchVerifyTargetReferences(
             Kind: kind,
             Status: status,
             OwnerUserID: normalizeNoticeUuid(row.OwnerUserID),
+            ParticipantUserID: normalizeNoticeUuid(row.ParticipantUserID),
         };
         spaceChatsById.set(id, snap);
         if (snap.ConversationID) {
@@ -877,7 +879,7 @@ async function batchVerifyTargetReferences(
             {
                 EntityName: SPACE_CHATS_ENTITY,
                 ExtraFilter: buildBatchedInFilter('ID', batch, dialect),
-                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID'],
+                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
             },
             readUser,
         );
@@ -894,7 +896,7 @@ async function batchVerifyTargetReferences(
             {
                 EntityName: SPACE_CHATS_ENTITY,
                 ExtraFilter: buildBatchedInFilter('ConversationID', batch, dialect),
-                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID'],
+                Fields: ['ID', 'SpaceID', 'ConversationID', 'Kind', 'Status', 'OwnerUserID', 'ParticipantUserID'],
             },
             readUser,
         );

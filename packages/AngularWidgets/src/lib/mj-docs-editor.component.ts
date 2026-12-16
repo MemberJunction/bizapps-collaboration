@@ -11,8 +11,9 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MJButtonDirective, MJDropdownComponent } from '@memberjunction/ng-ui-components';
-import { COLLAB_TOKENS_CSS } from './tokens';
+import { CollabDialogComponent } from './dialog.component';
+import { CollabIconComponent } from './icon.component';
+import { AvatarTintOf, InitialsOf } from './ui-helpers';
 
 /** One immutable version snapshot of an MJ Docs artifact. */
 export interface CollabMjDocVersion {
@@ -57,11 +58,6 @@ export interface CollabMjDocInlineSegment {
   bold?: boolean;
   italic?: boolean;
   code?: boolean;
-}
-
-interface VersionOption {
-  value: number;
-  label: string;
 }
 
 interface ReadOnlyBlock {
@@ -152,775 +148,109 @@ export function parseMjDocInlineSegments(text: string): CollabMjDocInlineSegment
   return segments;
 }
 
+/**
+ * The document editor, as a wide modal: the title, a formatting toolbar (Bold, Italic, Heading, List) over the page, a note
+ * for the version history, and who can open it. Saving makes the next version. The page is the document's Markdown, edited
+ * as text; the toolbar wraps the selection in Markdown. Someone who may not edit sees the document rendered, read-only.
+ * Render it while the editor is open.
+ */
 @Component({
   selector: 'mjc-mj-docs-editor',
   standalone: true,
-  imports: [NgTemplateOutlet, FormsModule, MJButtonDirective, MJDropdownComponent],
+  imports: [NgTemplateOutlet, FormsModule, CollabDialogComponent, CollabIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (Document) {
-      <div class="docs-shell" data-testid="mj-docs-editor">
-        <!-- Top Bar -->
-        <header class="docs-topbar">
-          <div class="topbar-left">
-            <button
-              type="button"
-              mjButton
-              Variant="flat"
-              Size="sm"
-              data-testid="docs-back-btn"
-              (click)="CloseRequested.emit()"
-            >
-              <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-              <span>Files</span>
-            </button>
-
-            <span class="brand-chip" data-testid="docs-brand-chip">
-              <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
-              <span>MJ Docs</span>
-            </span>
-
-            <span
-              class="vis-chip"
-              [class.team]="Document.band === 'Team'"
-              [class.shared]="Document.band === 'Shared'"
-              data-testid="docs-visibility-chip"
-            >
-              <i [class]="Document.band === 'Team' ? 'fa-solid fa-lock' : 'fa-solid fa-users'" aria-hidden="true"></i>
-              <span>{{ VisibilityLabel }}</span>
-            </span>
-
-            @if (Document.folder) {
-              <span class="folder-label" data-testid="docs-folder-label">
-                <i class="fa-regular fa-folder" aria-hidden="true"></i>
-                <span>{{ Document.folder }}</span>
-              </span>
-            }
-          </div>
-
-          <div class="topbar-right">
-            <div class="ai-version-picker">
-              <span class="picker-label" id="mjc-ai-ver-label">AI active version</span>
-              <div class="picker-dropdown">
-                <mj-dropdown
-                  AriaLabelledBy="mjc-ai-ver-label"
-                  data-testid="docs-ai-version-dropdown"
-                  [Data]="VersionOptions"
-                  TextField="label"
-                  ValueField="value"
-                  [ValuePrimitive]="true"
-                  [Disabled]="!IsEditable"
-                  [ngModel]="Document.activeAiVersionNumber"
-                  (ngModelChange)="OnActiveAiVersionSelected($event)"
-                />
-              </div>
-            </div>
-
-            @if (ShowStaffShareButton) {
-              @if (Document.band === 'Team') {
-                <button
-                  type="button"
-                  mjButton
-                  Variant="outline"
-                  Size="sm"
-                  data-testid="docs-share-btn"
-                  (click)="ShareRequested.emit()"
-                >
-                  <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                  <span>Share…</span>
-                </button>
-              } @else {
-                <button
-                  type="button"
-                  mjButton
-                  Variant="outline"
-                  Size="sm"
-                  data-testid="docs-unshare-btn"
-                  (click)="UnshareRequested.emit()"
-                >
-                  <i class="fa-solid fa-lock" aria-hidden="true"></i>
-                  <span>Unshare…</span>
-                </button>
-              }
-            }
-
-            <button
-              type="button"
-              mjButton
-              Variant="primary"
-              Size="sm"
-              data-testid="docs-save-btn"
-              [Disabled]="!IsEditable || IsSaving"
-              (click)="OnSaveNewVersion()"
-            >
-              <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
-              <span>{{ IsSaving ? 'Saving…' : 'Save new version' }}</span>
-            </button>
-          </div>
-        </header>
-
-        <!-- Formatting Toolbar (only when editable) -->
+    @if (Document; as doc) {
+      <mjc-dlg #dlg Mode="modal" [Wide]="true" [Locked]="IsSaving" [Title]="IsNew ? 'New document' : doc.title" (Closed)="CloseRequested.emit()" (Submitted)="OnSaveNewVersion()" data-testid="mj-docs-editor">
+        <ng-container ngProjectAs="[dlgMark]"><span class="ftype ft-doc sm">DOC</span></ng-container>
         @if (IsEditable) {
-          <div class="format-bar" role="toolbar" aria-label="Document formatting" data-testid="docs-format-toolbar">
-            <div class="format-actions">
-              <button
-                type="button"
-                class="fmt-btn"
-                data-testid="fmt-h2"
-                aria-label="Heading 2"
-                (click)="ApplyFormat('h2')"
-              >
-                H2
-              </button>
-              <button
-                type="button"
-                class="fmt-btn strong"
-                data-testid="fmt-bold"
-                aria-label="Bold"
-                (click)="ApplyFormat('bold')"
-              >
-                B
-              </button>
-              <button
-                type="button"
-                class="fmt-btn italic"
-                data-testid="fmt-italic"
-                aria-label="Italic"
-                (click)="ApplyFormat('italic')"
-              >
-                I
-              </button>
-              <button
-                type="button"
-                class="fmt-btn"
-                data-testid="fmt-list"
-                aria-label="Bulleted list"
-                (click)="ApplyFormat('list')"
-              >
-                • List
-              </button>
-              <button
-                type="button"
-                class="fmt-btn"
-                data-testid="fmt-quote"
-                aria-label="Quote"
-                (click)="ApplyFormat('quote')"
-              >
-                “ Quote
-              </button>
-            </div>
-            <span class="artifact-caption">Native MJ Artifact · edits stay inside Collaboration</span>
+          <div class="row" style="flex-wrap:wrap;gap:var(--mj-space-1-5) var(--mj-space-3-5);justify-content:space-between">
+            <span class="row t-sm muted" role="status" id="ed-state" data-testid="docs-state">
+              @if (IsDirty) {<mjc-icon Name="edit" /><span>Unsaved changes</span>} @else {<mjc-icon Name="check" /><span>{{ IsNew ? 'Not saved yet' : 'Version ' + LatestVersionNumber + ' · no changes' }}</span>}
+            </span>
+            @if (AlsoEditingName) {
+              <span class="row t-sm muted" data-testid="docs-also-editing"><span class="av {{ alsoEditingTint }} xs {{ AlsoEditingIsOutside ? 'ext' : '' }}" aria-hidden="true">{{ alsoEditingInitials }}</span><span>{{ AlsoEditingName }} is also editing</span></span>
+            }
           </div>
+          <div class="form-field"><label for="ed-t">Title</label><input class="input" id="ed-t" required maxlength="120" [(ngModel)]="DraftTitle" data-testid="docs-title-input"></div>
         }
-
-        <!-- Body Split: Canvas + Right Version History Rail -->
-        <div class="docs-workspace">
-          <main class="canvas-pane">
-            <div class="canvas-sheet">
-              @if (IsEditable) {
-                <input
-                  type="text"
-                  class="doc-title-input"
-                  aria-label="Document title"
-                  data-testid="docs-title-input"
-                  [(ngModel)]="DraftTitle"
-                  placeholder="Untitled document"
-                />
-              } @else {
-                <h1 class="doc-title-readonly" data-testid="docs-title-readonly">{{ DraftTitle }}</h1>
+        <div class="ed-wrap">
+          @if (IsEditable) {
+            <div class="ed-tools" role="toolbar" aria-label="Formatting" data-testid="docs-format-toolbar">
+              <button type="button" class="btn ghost sm" data-act="ed-cmd" (mousedown)="$event.preventDefault()" aria-label="Bold" title="Bold" (click)="ApplyFormat('bold')" data-testid="fmt-bold"><strong>B</strong></button>
+              <button type="button" class="btn ghost sm" data-act="ed-cmd" (mousedown)="$event.preventDefault()" aria-label="Italic" title="Italic" (click)="ApplyFormat('italic')" data-testid="fmt-italic"><em>I</em></button>
+              <button type="button" class="btn ghost sm" data-act="ed-cmd" (mousedown)="$event.preventDefault()" aria-label="Heading" title="Heading" (click)="ApplyFormat('h2')" data-testid="fmt-h2"><span>Heading</span></button>
+              <button type="button" class="btn ghost sm" data-act="ed-cmd" (mousedown)="$event.preventDefault()" aria-label="Bulleted list" title="Bulleted list" (click)="ApplyFormat('list')" data-testid="fmt-list"><span>List</span></button>
+            </div>
+            <textarea #bodyTextarea class="ed-page" id="ed-b" aria-label="Document contents" [(ngModel)]="DraftContent" data-testid="docs-body-editor"></textarea>
+          } @else {
+            <ng-template #inlineRuns let-segments="segments">
+              @for (seg of segments; track $index) {
+                @if (seg.code) {
+                  <code>{{ seg.text }}</code>
+                } @else if (seg.bold && seg.italic) {
+                  <strong><em>{{ seg.text }}</em></strong>
+                } @else if (seg.bold) {
+                  <strong>{{ seg.text }}</strong>
+                } @else if (seg.italic) {
+                  <em>{{ seg.text }}</em>
+                } @else {
+                  {{ seg.text }}
+                }
               }
-
-              <div class="doc-meta-line" data-testid="docs-meta-line">
-                Last saved by {{ Document.lastSavedBy }} · {{ Document.lastSavedWhen }} · Active version for Space Assistant: v{{ Document.activeAiVersionNumber }}
-              </div>
-
-              @if (IsEditable) {
-                <div class="change-note-row">
-                  <label class="sr-only" for="mjc-doc-change-note">Version change note</label>
-                  <input
-                    id="mjc-doc-change-note"
-                    type="text"
-                    class="mj-input change-note-input"
-                    data-testid="docs-change-note-input"
-                    [(ngModel)]="DraftChangeNote"
-                    placeholder="Optional note for this version (e.g. Updated audit scope section)…"
-                  />
-                </div>
-                <label class="sr-only" for="mjc-doc-body-editor">Document body</label>
-                <textarea
-                  #bodyTextarea
-                  id="mjc-doc-body-editor"
-                  class="doc-body-textarea"
-                  data-testid="docs-body-editor"
-                  [(ngModel)]="DraftContent"
-                  rows="16"
-                  placeholder="Start writing your MJ Doc…"
-                ></textarea>
-              } @else {
-                <ng-template #inlineRuns let-segments="segments">
-                  @for (seg of segments; track $index) {
-                    @if (seg.code) {
-                      <code class="ro-code">{{ seg.text }}</code>
-                    } @else if (seg.bold && seg.italic) {
-                      <strong><em>{{ seg.text }}</em></strong>
-                    } @else if (seg.bold) {
-                      <strong>{{ seg.text }}</strong>
-                    } @else if (seg.italic) {
-                      <em>{{ seg.text }}</em>
-                    } @else {
-                      {{ seg.text }}
-                    }
+            </ng-template>
+            <div class="ed-page" id="ed-b" role="document" aria-label="Document contents" data-testid="docs-body-readonly">
+              @for (block of ReadOnlyBlocks; track $index) {
+                @switch (block.kind) {
+                  @case ('h1') {
+                    <h1><ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" /></h1>
                   }
-                </ng-template>
-                <article class="doc-readonly-body" data-testid="docs-body-readonly">
-                  @for (block of ReadOnlyBlocks; track $index) {
-                    @switch (block.kind) {
-                      @case ('h1') {
-                        <h1 class="ro-h1">
-                          <ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" />
-                        </h1>
-                      }
-                      @case ('h2') {
-                        <h2 class="ro-h2">
-                          <ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" />
-                        </h2>
-                      }
-                      @case ('h3') {
-                        <h3 class="ro-h3">
-                          <ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" />
-                        </h3>
-                      }
-                      @case ('quote') {
-                        <blockquote class="ro-quote">
-                          <ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" />
-                        </blockquote>
-                      }
-                      @case ('list') {
-                        <ul class="ro-list">
-                          @for (itemSegs of block.itemSegments || []; track $index) {
-                            <li>
-                              <ng-container *ngTemplateOutlet="inlineRuns; context: { segments: itemSegs }" />
-                            </li>
-                          }
-                        </ul>
-                      }
-                      @default {
-                        <p class="ro-p">
-                          <ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" />
-                        </p>
-                      }
-                    }
+                  @case ('h2') {
+                    <h2><ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" /></h2>
                   }
-                </article>
+                  @case ('h3') {
+                    <h3><ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" /></h3>
+                  }
+                  @case ('quote') {
+                    <blockquote><ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" /></blockquote>
+                  }
+                  @case ('list') {
+                    <ul>
+                      @for (itemSegs of block.itemSegments || []; track $index) {
+                        <li><ng-container *ngTemplateOutlet="inlineRuns; context: { segments: itemSegs }" /></li>
+                      }
+                    </ul>
+                  }
+                  @default {
+                    <p><ng-container *ngTemplateOutlet="inlineRuns; context: { segments: block.segments }" /></p>
+                  }
+                }
               }
             </div>
-          </main>
-
-          <aside class="version-rail" aria-label="Version history" data-testid="docs-version-rail">
-            <div class="rail-header">
-              <span class="rail-title">Version history</span>
-              <span class="rail-count">{{ Document.versions.length }}</span>
-            </div>
-
-            <div class="version-list">
-              @for (ver of SortedVersions; track ver.versionNumber) {
-                <div
-                  class="version-card"
-                  [class.ai-active]="ver.versionNumber === Document.activeAiVersionNumber"
-                  [attr.data-testid]="'version-card-' + ver.versionNumber"
-                >
-                  <div class="ver-top">
-                    <span class="ver-num">
-                      v{{ ver.versionNumber }}
-                      @if (IsLatestVersion(ver)) {
-                        <span class="ver-latest">· Latest</span>
-                      }
-                    </span>
-                    <span class="ver-time">{{ ver.timestamp }}</span>
-                  </div>
-
-                  <div class="ver-author">{{ ver.authorName }}</div>
-                  @if (ver.changeNote) {
-                    <div class="ver-note">{{ ver.changeNote }}</div>
-                  }
-
-                  @if (ver.versionNumber === Document.activeAiVersionNumber) {
-                    <div class="ai-scope-badge" [attr.data-testid]="'version-ai-active-' + ver.versionNumber">
-                      <i class="fa-solid fa-sparkles" aria-hidden="true"></i>
-                      <span>Active in AI scope</span>
-                    </div>
-                  }
-
-                  <div class="ver-actions">
-                    @if (ver.versionNumber !== Document.activeAiVersionNumber && IsEditable) {
-                      <button
-                        type="button"
-                        mjButton
-                        Variant="outline"
-                        Size="sm"
-                        [attr.data-testid]="'use-for-ai-' + ver.versionNumber"
-                        (click)="OnActiveAiVersionSelected(ver.versionNumber)"
-                      >
-                        Use for AI
-                      </button>
-                    }
-                    @if (!IsLatestVersion(ver) && IsEditable) {
-                      <button
-                        type="button"
-                        mjButton
-                        Variant="flat"
-                        Size="sm"
-                        [attr.data-testid]="'rollback-' + ver.versionNumber"
-                        (click)="OnRollback(ver.versionNumber)"
-                      >
-                        Roll back
-                      </button>
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-          </aside>
+          }
         </div>
-      </div>
+        @if (IsEditable && !IsNew) {
+          <div class="form-field"><label for="ed-n">What changed (optional)</label><input class="input" id="ed-n" placeholder="A note for the version history" [(ngModel)]="DraftChangeNote" data-testid="docs-change-note-input"></div>
+        }
+        <p class="t-xs muted row" data-testid="docs-audience">@if (IsTeamOnlyInMixedSpace) {<mjc-icon Name="lock" />} @else {<mjc-icon Name="eye" />}<span>{{ AudienceText }}</span></p>
+        <ng-container ngProjectAs="[dlgFoot]">
+          @if (IsEditable) {
+            <button type="submit" class="btn primary sm" [disabled]="IsSaving" [attr.aria-busy]="IsSaving" data-testid="docs-save-btn">{{ IsNew ? 'Save document' : 'Save as version ' + (LatestVersionNumber + 1) }}</button>
+            @if (IsNew) {
+              <button type="button" class="btn sm" data-act="ed-discard" [disabled]="IsSaving" (click)="DiscardRequested.emit()" data-testid="docs-discard-btn">Discard</button>
+            } @else {
+              <button type="button" class="btn sm" data-act="dlg-close" [disabled]="IsSaving" (click)="dlg.Close()" data-testid="docs-close-btn">Close without saving</button>
+            }
+          } @else {
+            <button type="button" class="btn sm" data-act="dlg-close" (click)="dlg.Close()" data-testid="docs-close-btn">Close</button>
+          }
+        </ng-container>
+      </mjc-dlg>
     }
   `,
-  styles: [
-    COLLAB_TOKENS_CSS,
-    `
-      :host {
-        display: block;
-        color: var(--mj-text-primary);
-        font-family: var(--mj-font-family);
-        line-height: var(--mjc-line-height);
-      }
-
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-      }
-
-      .docs-shell {
-        display: flex;
-        flex-direction: column;
-        min-height: 100%;
-        background: var(--mj-bg-page);
-      }
-
-      .docs-topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding: 10px 18px;
-        background: var(--mj-bg-surface);
-        border-bottom: 1px solid var(--mj-border-default);
-      }
-
-      .topbar-left,
-      .topbar-right {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-
-      .brand-chip,
-      .vis-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 24px;
-        padding: 0 10px;
-        border-radius: var(--mj-radius-full);
-        font-size: 12px;
-        font-weight: 700;
-        border: 1px solid var(--mj-border-default);
-        white-space: nowrap;
-      }
-
-      .brand-chip {
-        background: color-mix(in srgb, var(--mj-brand-primary) 12%, transparent);
-        border-color: color-mix(in srgb, var(--mj-brand-primary) 30%, transparent);
-        color: var(--mj-brand-primary);
-      }
-
-      .vis-chip.team {
-        background: var(--mjc-team-bg);
-        border-color: var(--mjc-team-border);
-        color: var(--mjc-team-strong);
-      }
-
-      .vis-chip.shared {
-        background: var(--mjc-shared-bg);
-        border-color: var(--mjc-shared-border);
-        color: var(--mjc-shared-strong);
-      }
-
-      .folder-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 12.5px;
-        color: var(--mj-text-muted);
-        font-weight: 500;
-      }
-
-      .ai-version-picker {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .picker-label {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--mj-text-secondary);
-        white-space: nowrap;
-      }
-
-      .picker-dropdown {
-        min-width: 132px;
-      }
-
-      .format-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding: 8px 18px;
-        background: var(--mj-bg-surface-card);
-        border-bottom: 1px solid var(--mj-border-subtle);
-      }
-
-      .format-actions {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .fmt-btn {
-        height: 28px;
-        padding: 0 10px;
-        border-radius: var(--mj-radius-sm);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        color: var(--mj-text-primary);
-        font-family: inherit;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background-color 0.12s ease, border-color 0.12s ease;
-      }
-
-      .fmt-btn:hover {
-        background: var(--mj-bg-surface-hover);
-        border-color: var(--mj-border-strong);
-      }
-
-      .fmt-btn.strong {
-        font-weight: 800;
-      }
-
-      .fmt-btn.italic {
-        font-style: italic;
-      }
-
-      .artifact-caption {
-        font-size: 12px;
-        color: var(--mj-text-muted);
-      }
-
-      .docs-workspace {
-        display: flex;
-        flex: 1;
-        min-height: 0;
-      }
-
-      .canvas-pane {
-        flex: 1;
-        min-width: 0;
-        padding: 24px 28px 40px;
-        overflow-y: auto;
-      }
-
-      .canvas-sheet {
-        max-width: 820px;
-        margin: 0 auto;
-        padding: 28px 32px;
-        background: var(--mj-bg-surface);
-        border: 1px solid var(--mj-border-default);
-        border-radius: var(--mj-radius-lg);
-        box-shadow: var(--mj-shadow-sm);
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-      }
-
-      .doc-title-input {
-        width: 100%;
-        border: 0;
-        border-bottom: 1px solid transparent;
-        background: transparent;
-        padding: 4px 0;
-        font-family: inherit;
-        font-size: 26px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: var(--mj-text-primary);
-        outline: none;
-        box-sizing: border-box;
-      }
-
-      .doc-title-input:focus {
-        border-bottom-color: var(--mj-border-focus);
-      }
-
-      .doc-title-readonly {
-        margin: 0;
-        font-size: 26px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: var(--mj-text-primary);
-      }
-
-      .doc-meta-line {
-        font-size: 12.5px;
-        color: var(--mj-text-muted);
-        padding-bottom: 10px;
-        border-bottom: 1px solid var(--mj-border-subtle);
-      }
-
-      .change-note-row {
-        display: flex;
-      }
-
-      .change-note-input {
-        width: 100%;
-        font-size: 12.5px;
-      }
-
-      .doc-body-textarea {
-        width: 100%;
-        min-height: 360px;
-        padding: 14px 16px;
-        border: 1px solid var(--mj-border-default);
-        border-radius: var(--mj-radius-md);
-        background: var(--mj-bg-surface-card);
-        color: var(--mj-text-primary);
-        font-family: var(--mj-font-family);
-        font-size: 14.5px;
-        line-height: 1.65;
-        resize: vertical;
-        box-sizing: border-box;
-      }
-
-      .doc-body-textarea:focus {
-        outline: none;
-        border-color: var(--mj-border-focus);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mj-brand-primary) 15%, transparent);
-      }
-
-      .doc-readonly-body {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        font-size: 14.5px;
-        line-height: 1.65;
-        color: var(--mj-text-primary);
-      }
-
-      .ro-h1 {
-        margin: 10px 0 4px;
-        font-size: 22px;
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-
-      .ro-h2 {
-        margin: 8px 0 2px;
-        font-size: 18px;
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-
-      .ro-h3 {
-        margin: 6px 0 2px;
-        font-size: 15.5px;
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-
-      .ro-code {
-        padding: 1px 5px;
-        border-radius: var(--mj-radius-sm);
-        background: var(--mj-bg-surface-sunken);
-        border: 1px solid var(--mj-border-subtle);
-        font-family: var(--mj-font-family-mono);
-        font-size: 0.9em;
-      }
-
-      .ro-p {
-        margin: 0;
-      }
-
-      .ro-quote {
-        margin: 4px 0;
-        padding: 12px 16px;
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mj-border-subtle);
-        background: var(--mjc-surface-quote);
-        color: var(--mj-text-secondary);
-        font-style: italic;
-      }
-
-      .ro-list {
-        margin: 0;
-        padding-left: 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-
-      .version-rail {
-        width: 290px;
-        flex: none;
-        border-left: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface);
-        padding: 16px 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        overflow-y: auto;
-        box-sizing: border-box;
-      }
-
-      .rail-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .rail-title {
-        font-size: 13.5px;
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-
-      .rail-count {
-        font-size: 11.5px;
-        font-weight: 700;
-        color: var(--mj-text-muted);
-        background: var(--mj-bg-surface-sunken);
-        padding: 2px 8px;
-        border-radius: var(--mj-radius-full);
-      }
-
-      .version-list {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .version-card {
-        padding: 11px 12px;
-        border-radius: var(--mj-radius-md);
-        border: 1px solid var(--mj-border-default);
-        background: var(--mj-bg-surface-card);
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .version-card.ai-active {
-        border-color: var(--mjc-ok-border);
-        background: var(--mjc-ok-bg);
-      }
-
-      .ver-top {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .ver-num {
-        font-size: 13px;
-        font-weight: 700;
-        color: var(--mj-text-primary);
-      }
-
-      .ver-latest {
-        font-weight: 600;
-        color: var(--mj-brand-primary);
-      }
-
-      .ver-time {
-        font-size: 11px;
-        color: var(--mj-text-muted);
-      }
-
-      .ver-author {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--mj-text-secondary);
-      }
-
-      .ver-note {
-        font-size: 12px;
-        color: var(--mj-text-secondary);
-      }
-
-      .ai-scope-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        align-self: flex-start;
-        padding: 2px 8px;
-        border-radius: var(--mj-radius-full);
-        background: var(--mj-bg-surface);
-        border: 1px solid var(--mjc-ok-border);
-        color: var(--mj-status-success-text);
-        font-size: 11px;
-        font-weight: 700;
-      }
-
-      .ver-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        margin-top: 2px;
-      }
-
-      @media (max-width: 960px) {
-        .docs-workspace {
-          flex-direction: column;
-        }
-        .canvas-pane {
-          padding: 16px;
-        }
-        .canvas-sheet {
-          padding: 20px;
-        }
-        .version-rail {
-          width: 100%;
-          border-left: 0;
-          border-top: 1px solid var(--mj-border-default);
-        }
-      }
-    `,
-  ],
+  // The page is a textarea wearing the design's .ed-page; these two lines take off the textarea's own frame and grip,
+  // which the shared sheet (written for a contenteditable page) does not.
+  styles: [':host { display: contents; }', 'textarea.ed-page { border: 0; resize: none; }'],
 })
 export class CollabMjDocsEditorComponent {
   private readonly cdr = inject(ChangeDetectorRef);
@@ -973,6 +303,16 @@ export class CollabMjDocsEditorComponent {
   @Input() public IsClientPreview = false;
   @Input() public CanShare = true;
   @Input() public IsSaving = false;
+  /** A document just made and not saved yet: the editor offers Save document and Discard. */
+  @Input() public IsNew = false;
+  /** The space's name, for "Everyone in {space} can open this." */
+  @Input() public SpaceName = '';
+  /** The firm's name, for "Meridian team only." */
+  @Input() public TeamOrgName = '';
+  /** Someone else editing the document at the same time; empty when nobody is. */
+  @Input() public AlsoEditingName = '';
+  /** That person is outside the firm. */
+  @Input() public AlsoEditingIsOutside = false;
 
   @Output() public CloseRequested = new EventEmitter<void>();
   @Output() public ActiveAiVersionChanged = new EventEmitter<number>();
@@ -980,43 +320,41 @@ export class CollabMjDocsEditorComponent {
   @Output() public UnshareRequested = new EventEmitter<void>();
   @Output() public SaveNewVersion = new EventEmitter<CollabMjDocSaveEvent>();
   @Output() public RollbackRequested = new EventEmitter<number>();
+  /** Discard on a new document: the owner removes the draft. */
+  @Output() public DiscardRequested = new EventEmitter<void>();
 
   public get IsEditable(): boolean {
     return this.CanEdit && !this.IsClientPreview;
   }
 
-  public get ShowStaffShareButton(): boolean {
-    return this.CanShare && !this.IsClientPreview;
-  }
-
-  public get VisibilityLabel(): string {
-    if (!this.documentModel) {
-      return '';
-    }
-    if (this.documentModel.band === 'Team') {
-      return 'Team only';
-    }
-    const org = this.documentModel.clientOrgName?.trim();
-    return org ? `Shared with ${org}` : 'Shared with Client';
-  }
-
-  public get SortedVersions(): CollabMjDocVersion[] {
-    if (!this.documentModel) {
-      return [];
-    }
-    return [...this.documentModel.versions].sort((a, b) => b.versionNumber - a.versionNumber);
+  public get IsDirty(): boolean {
+    const doc = this.documentModel;
+    return !!doc && (this.DraftContent !== doc.content || this.DraftTitle !== doc.title);
   }
 
   public get LatestVersionNumber(): number {
-    const versions = this.SortedVersions;
-    return versions.length > 0 ? versions[0].versionNumber : 0;
+    return (this.documentModel?.versions ?? []).reduce((max, v) => Math.max(max, v.versionNumber), 0);
   }
 
-  public get VersionOptions(): VersionOption[] {
-    return this.SortedVersions.map((ver) => ({
-      value: ver.versionNumber,
-      label: this.IsLatestVersion(ver) ? `v${ver.versionNumber} · Latest` : `v${ver.versionNumber}`,
-    }));
+  /** Team only in a space with a client: the client can't see it until it is shared. */
+  public get IsTeamOnlyInMixedSpace(): boolean {
+    return this.documentModel?.band === 'Team' && !!this.documentModel.clientOrgName?.trim();
+  }
+
+  public get AudienceText(): string {
+    if (this.IsTeamOnlyInMixedSpace) {
+      const team = this.TeamOrgName.trim();
+      return `${team ? `${team} team only` : 'Team only'}. ${this.documentModel?.clientOrgName?.trim()} cannot see this until you share it.`;
+    }
+    return `Everyone in ${this.SpaceName.trim() || 'this space'} can open this.`;
+  }
+
+  public get alsoEditingInitials(): string {
+    return InitialsOf(this.AlsoEditingName);
+  }
+
+  public get alsoEditingTint(): string {
+    return AvatarTintOf(this.AlsoEditingName);
   }
 
   public get ReadOnlyBlocks(): ReadOnlyBlock[] {
@@ -1056,13 +394,6 @@ export class CollabMjDocsEditorComponent {
     }
     flushList();
     return blocks;
-  }
-
-  public IsLatestVersion(version: CollabMjDocVersion): boolean {
-    if (version.isLatest !== undefined) {
-      return version.isLatest;
-    }
-    return version.versionNumber === this.LatestVersionNumber;
   }
 
   public ApplyFormat(command: CollabMjDocFormatCommand): void {

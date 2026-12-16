@@ -30,12 +30,12 @@ export interface SettingsAccess {
  * with Close, and an owner who may configure but not close sees the form without the close button.
  */
 export function settingsAccess(rights: SettingsRights): SettingsAccess {
-    // A closed or paused space is read-only for everyone (stage 1): the form is not edited; and a terminal status offers no way back
-    const isReadOnly = rights.isClosed || !!rights.isPaused;
-    const terminal = isReadOnly && !!rights.isTerminal;
-    const canChangeLifecycle = isReadOnly ? rights.canReopen && !terminal : rights.canClose;
+    // A closed or paused space is read-only for everyone — even an owner who can configure — while paused still allows Reopen.
+    const isLifecycleStopped = rights.isClosed || !!rights.isPaused;
+    const terminal = rights.isClosed && !!rights.isTerminal;
+    const canChangeLifecycle = isLifecycleStopped ? rights.canReopen && !terminal : rights.canClose;
     const showTab = rights.canConfigure || canChangeLifecycle;
-    const canEdit = rights.canConfigure && !isReadOnly;
+    const canEdit = rights.canConfigure && !isLifecycleStopped;
     const readOnlyNote = !showTab || canEdit
         ? ''
         : terminal

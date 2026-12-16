@@ -87,9 +87,10 @@ export interface DigestTargetChatSnapshot {
     ID: string;
     SpaceID: string;
     ConversationID?: string | null;
-    Kind: 'Assistant' | 'General' | 'Private' | 'Topic';
+    Kind: 'Assistant' | 'Direct' | 'General' | 'Private' | 'Topic';
     Status: 'Active' | 'Archived';
     OwnerUserID?: string | null;
+    ParticipantUserID?: string | null;
 }
 
 export interface DigestTargetNoteSnapshot {
@@ -463,6 +464,13 @@ function resolveDigestCandidateVerification(
         if (chat.Kind === 'Assistant' && normalizeNoticeUuid(chat.OwnerUserID) !== recipientId) {
             return 'TargetChatRestricted';
         }
+        if (
+            chat.Kind === 'Direct' &&
+            normalizeNoticeUuid(chat.OwnerUserID) !== recipientId &&
+            normalizeNoticeUuid(chat.ParticipantUserID) !== recipientId
+        ) {
+            return 'TargetChatRestricted';
+        }
     } else if (candidateConversationId && snapshot?.SpaceChatsByConversationId) {
         const chat = snapshot.SpaceChatsByConversationId.get(candidateConversationId);
         if (!chat) {
@@ -475,6 +483,13 @@ function resolveDigestCandidateVerification(
             return 'TargetChatRestricted';
         }
         if (chat.Kind === 'Assistant' && normalizeNoticeUuid(chat.OwnerUserID) !== recipientId) {
+            return 'TargetChatRestricted';
+        }
+        if (
+            chat.Kind === 'Direct' &&
+            normalizeNoticeUuid(chat.OwnerUserID) !== recipientId &&
+            normalizeNoticeUuid(chat.ParticipantUserID) !== recipientId
+        ) {
             return 'TargetChatRestricted';
         }
     }

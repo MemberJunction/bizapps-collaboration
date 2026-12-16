@@ -1,3 +1,4 @@
+import { LogError } from '@memberjunction/core';
 import { Arg, Ctx, Field, InputType, Mutation, ObjectType, Resolver, ResolverBase, AppContext, GetReadWriteProvider } from '@memberjunction/server';
 import { type Band } from '@mj-biz-apps/collaboration-core';
 import { configuredUploadMaxBytes } from './upload-limit.js';
@@ -26,6 +27,14 @@ export class UploadSpaceFileInput {
     /** Shared or Team: the band the person chose. Left out, the space type's default applies. */
     @Field({ nullable: true })
     Band?: string;
+
+    /** When set, uploads a new file version onto this existing SpaceItem instead of creating a new library row. */
+    @Field({ nullable: true })
+    SpaceItemID?: string;
+
+    /** Optional change note stored on the new artifact version. */
+    @Field({ nullable: true })
+    VersionNote?: string;
 }
 
 @ObjectType()
@@ -38,6 +47,9 @@ export class UploadSpaceFilePayload {
 
     @Field({ nullable: true })
     FileID?: string;
+
+    @Field({ nullable: true })
+    VersionNumber?: number;
 
     @Field({ nullable: true })
     ErrorMessage?: string;
@@ -73,7 +85,9 @@ export class UploadSpaceFileResolver extends ResolverBase {
         try {
             storageAccountId = (await loadSpaceConfiguration(provider, input.SpaceID)).configuration.Settings.StorageAccountID ?? undefined;
         } catch (error) {
-            return { Success: false, ErrorMessage: error instanceof Error ? error.message : 'Upload refused: the space\'s settings could not be resolved.' };
+            const message = error instanceof Error ? error.message : String(error);
+            LogError(`UploadSpaceFile settings lookup failed: ${message}`);
+            return { Success: false, ErrorMessage: "Upload refused: the space's settings could not be resolved." };
         }
         const outcome = await uploadSpaceFile({
             user,
@@ -86,12 +100,14 @@ export class UploadSpaceFileResolver extends ResolverBase {
             mimeType: input.MimeType,
             content: new Uint8Array(Buffer.from(input.Base64Data ?? '', 'base64')),
             maxBytes,
+            spaceItemId: input.SpaceItemID ?? null,
+            versionNote: input.VersionNote ?? null,
             gate: () => decideUploadBand(provider, user, input.SpaceID, chosenBand),
         });
         if ('message' in outcome) {
             return { Success: false, ErrorMessage: outcome.message };
         }
-        return { Success: true, ItemID: outcome.itemId, FileID: outcome.fileId };
+        return { Success: true, ItemID: outcome.itemId, FileID: outcome.fileId, VersionNumber: outcome.versionNumber };
     }
 }
 

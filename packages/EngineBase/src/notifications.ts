@@ -295,6 +295,9 @@ function validateAuthenticatedMemberCaller(
     if (user.IsMagicLinkAnonymous === true) {
         return { ok: false, reason: 'Anonymous magic-link sessions cannot access or route collaboration notifications.' };
     }
+    if (Boolean(user.MagicLinkScope)) {
+        return { ok: false, reason: 'Magic-link scoped sessions cannot access or route collaboration notifications.' };
+    }
     const cleanId = normalizeNoticeUuid(user.ID);
     if (!cleanId) {
         return { ok: false, reason: 'Authenticated user context does not carry a valid user ID.' };

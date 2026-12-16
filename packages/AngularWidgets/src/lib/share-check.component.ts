@@ -1,565 +1,65 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import type { FindingModel, FileKind, RecipientPersonModel } from './types';
-import { MJAlertComponent, MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { CollabAvatarComponent } from './avatar.component';
-import { CollabBandChipComponent } from './band-chip.component';
-import { CollabFileIconComponent } from './file-icon.component';
-import { COLLAB_TOKENS_CSS } from './tokens';
+import { CollabDialogComponent } from './dialog.component';
+import { CollabIconComponent } from './icon.component';
 
+/**
+ * The Share check: what moves to Shared, the phrases the check flagged with the wording that replaces each one, and what
+ * sharing does. Every flagged phrase starts ticked; Share applies the ticked ones and shares. Framed (the default), it is its
+ * own modal; unframed, it renders the body only, for a host that supplies the frame.
+ */
 @Component({
   selector: 'mjc-share-check',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    CollabAvatarComponent,
-    CollabBandChipComponent,
-    CollabFileIconComponent,
-    MJAlertComponent, MJButtonDirective,
-  ],
+  imports: [NgTemplateOutlet, CollabDialogComponent, CollabIconComponent],
   template: `
-    <div class="m-h" [class.mj-dialog-titlebar]="Framed">
-      <span class="m-ic">
-        <i class="fa-solid fa-share-from-square"></i>
-      </span>
-      <div class="grow">
-        @if (Framed) {
-          <div class="fw7 title">{{ Title }}</div>
-        }
-        <div class="row gap6 fs13 secondary subtitle">
-          <mjc-file-icon [Kind]="Kind" Size="sm" />
-          <b class="item-name">{{ ItemName }}</b>
-          <span class="muted">moves from</span>
-          <mjc-band-chip Band="Team" Label="Team" />
-          <i class="fa-solid fa-arrow-right-long muted fs12"></i>
-          <mjc-band-chip Band="Shared" Label="Shared" />
+    <ng-template #body>
+      <p><strong>{{ ItemName }}</strong> moves from Team only to Shared.</p>
+      @if (Findings.length > 0) {
+        <div class="card warn-card pad" style="padding:var(--mj-space-3) var(--mj-space-3-5)" data-testid="share-check-flagged">
+          <p class="fw7 t-sm row"><mjc-icon Name="warn" /><span>Assistant found {{ Findings.length }} {{ Findings.length === 1 ? 'phrase' : 'phrases' }} to fix first</span></p>
+          <p class="t-sm secondary" style="margin-top:var(--mj-space-1)">{{ ReviewSub || 'Review each change before sharing.' }}</p>
         </div>
-      </div>
-      @if (Framed) {
-        <button mjButton Variant="icon" class="icon-btn-ghost close-btn" (click)="onCancel()" AriaLabel="Close dialog">
-          <i class="fa-solid fa-xmark muted"></i>
-        </button>
-      }
-    </div>
-
-    <div class="m-b">
-      <div class="m-sec">
-        <div class="row">
-          <span class="fw7 fs13">{{ AudienceHeader }}</span>
-          <span class="fs12 muted audience-sub">{{ AudienceStaffSub }}</span>
-        </div>
-        <div class="pgrid">
-          @for (p of Recipients; track p.id || p.name) {
-            @if (p.isMore) {
-              <div class="pp more">
-                <mjc-avatar [Initials]="'+' + (p.moreCount || 2)" Size="sm" ColorClass="c7" [IsOutside]="true" />
-                <div class="grow">
-                  <div class="fw6 fs12-5">{{ p.name }}</div>
-                  <div class="fs11 muted">{{ p.role }}</div>
-                </div>
-              </div>
-            } @else {
-              <div class="pp">
-                <mjc-avatar [Avatar]="p.avatar" Size="sm" />
-                <div class="grow">
-                  <div class="fw6 fs12-5 ellipsis">{{ p.name }}</div>
-                  <div class="fs11 muted ellipsis">{{ p.role }}</div>
-                </div>
-              </div>
-            }
-          }
-        </div>
-      </div>
-
-      @if (Findings && Findings.length > 0) {
-        <div class="review">
-          <div class="row gap10">
-            <span class="ai-av md">
-              <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
-                <path d="M12 2.5c.4 3.9 1.5 6.2 3.1 7.6 1.4 1.3 3.5 2 6.4 2.4-2.9.4-5 1.1-6.4 2.4-1.6 1.4-2.7 3.7-3.1 7.6-.4-3.9-1.5-6.2-3.1-7.6-1.4-1.3-3.5-2-6.4-2.4 2.9-.4 5-1.1 6.4-2.4 1.6-1.4 2.7-3.7 3.1-7.6z"/>
-                <path d="M19 1.8c.15 1.3.5 2 1.05 2.5.5.45 1.2.7 2.2.85-1 .15-1.7.4-2.2.85-.55.5-.9 1.2-1.05 2.5-.15-1.3-.5-2-1.05-2.5-.5-.45-1.2-.7-2.2-.85 1-.15 1.7-.4 2.2-.85.55-.5.9-1.2 1.05-2.5z" opacity=".8"/>
-              </svg>
-            </span>
-            <div class="grow">
-              <div class="fw7 fs14">{{ ReviewHeader }}</div>
-              <div class="fs12-5 secondary">{{ ReviewSub }}</div>
-            </div>
-            <span class="chip warn">
-              <i class="fa-solid fa-triangle-exclamation"></i>
-              <span>{{ pendingCount }} to review</span>
-            </span>
-          </div>
-
-          @for (fix of Findings; track fix.id) {
-            @let parts = getQuotationParts(fix);
-            <div class="fix">
-              <div class="fix-q">{{ parts.before }}<mark class="marked-phrase" [class.applied]="fix.status === 'Applied'">{{ parts.marked }}</mark>{{ parts.after }}</div>
-              <div class="fix-a">
-                <span class="muted fs12">Suggest</span>
-                <span class="sugg">{{ fix.suggestedPhrase }}</span>
-                @if (fix.status === 'Applied') {
-                  <span class="applied-badge">
-                    <i class="fa-solid fa-check"></i>
-                    <span>Applied</span>
-                  </span>
-                } @else {
-                  <button type="button" mjButton Variant="secondary" Size="sm" class="apply-btn" (click)="onApplyFix(fix)">
-                    <i class="fa-solid fa-check"></i>
-                    <span>Apply</span>
-                  </button>
-                }
-              </div>
+        <div class="col" style="gap:var(--mj-space-2-5)">
+          @for (fix of Findings; track fix.id; let i = $index) {
+            <div>
+              <label class="row t-sm fw6" style="cursor:pointer"><input type="checkbox" data-fix [checked]="IsFixChecked(fix)" (change)="onFixToggled(fix, $event)"> Phrase {{ i + 1 }}: apply anonymized wording</label>
+              <div class="fix-box"><div><span class="t-xs muted" style="display:block">Says now</span><del>{{ fix.originalPhrase }}</del></div><div><span class="t-xs muted" style="display:block">Becomes</span><ins>{{ fix.suggestedPhrase }}</ins></div></div>
             </div>
           }
         </div>
+      } @else if (ReviewCompleted) {
+        <p class="row t-sm" data-testid="share-check-clear"><mjc-icon Name="check" /><span>{{ ReviewSub || 'No internal-only language flagged in this file.' }}</span></p>
       } @else {
-        @if (ReviewCompleted) {
-          <mj-alert class="no-findings" Variant="success" Message="No policy findings" />
-        } @else {
-          <mj-alert class="no-findings" Variant="info" Message="Not reviewed. No policy check has run on this item." />
-        }
+        <p class="row t-sm" data-testid="share-check-pending"><mjc-icon Name="info" /><span>{{ ReviewSub || 'Not reviewed. No policy check has run on this item.' }}</span></p>
       }
-
-      <div class="m-sec">
-        <div class="effects">
-          <div class="eff">
-            <i class="fa-solid fa-bell"></i>
-            <span>Everyone who can see this space is told it was shared.</span>
-          </div>
-          <div class="eff">
-            <i class="fa-solid fa-wand-magic-sparkles"></i>
-            <span>{{ AgentName || 'The Assistant' }} can quote it in this space's chats.</span>
-          </div>
-          <div class="eff">
-            <i class="fa-solid fa-signature"></i>
-            <span>Recorded as shared by <b>{{ AuthorName }}</b> on {{ formattedTimestamp }}. A sent notification can’t be recalled.</span>
-          </div>
-        </div>
-      </div>
-    </div>
+      <ul style="list-style:disc;padding-left:var(--mj-space-5);font-size:var(--mj-text-sm);line-height:1.65" class="secondary">
+        <li><strong>{{ RecipientCount }} {{ ClientOrgName }} people</strong> will be able to open this file.</li>
+        <li>{{ AgentName || 'Space Assistant' }} may cite it in shared conversations.</li>
+        <li>Recorded in the audit log under {{ AuthorName }}.</li>
+      </ul>
+    </ng-template>
 
     @if (Framed) {
-    <div class="m-f mj-dialog-actions">
-      @if (Findings && Findings.length > 0) {
-        <button type="button" mjButton Variant="primary" (click)="onApplyAndShare()">
-          <i class="fa-solid fa-check"></i>
-          <span>{{ primaryButtonText }}</span>
-        </button>
-        <button type="button" mjButton Variant="secondary" (click)="onShareAsIs()">Share as is</button>
-      } @else {
-        <button type="button" mjButton Variant="primary" (click)="onShareAsIs()">
-          <i class="fa-solid fa-share"></i>
-          <span>Share</span>
-        </button>
-      }
-      <button type="button" mjButton Variant="flat" class="cancel-btn" (click)="onCancel()">Cancel</button>
-    </div>
+      <mjc-dlg #dlg Mode="modal" [Title]="dialogTitle" (Closed)="onCancel()" (Submitted)="onShare()" data-testid="share-check-dialog">
+        <ng-container *ngTemplateOutlet="body" />
+        <ng-container ngProjectAs="[dlgFoot]">
+          <button type="submit" class="btn shared-cta sm" data-testid="share-check-submit">{{ dialogTitle }}</button>
+          <button type="button" class="btn sm" data-act="dlg-close" autofocus (click)="dlg.Close()">Cancel</button>
+        </ng-container>
+      </mjc-dlg>
+    } @else {
+      <ng-container *ngTemplateOutlet="body" />
     }
   `,
-  styles: [COLLAB_TOKENS_CSS, `
-    :host {
-      display: flex;
-      flex-direction: column;
-      max-height: 100%;
-      min-height: 0;
-      box-sizing: border-box;
-      color: var(--mj-text-primary);
-      font-family: var(--mj-font-family, Inter, sans-serif);
-      font-size: 14px;
-      line-height: var(--mjc-line-height);
-    }
-
-    .m-h {
-      display: flex;
-      align-items: flex-start;
-      gap: 14px;
-      padding: 20px 22px 16px;
-      border-bottom: 1px solid var(--mj-border-default);
-      flex: none;
-    }
-
-    .m-ic {
-      width: 40px;
-      height: 40px;
-      border-radius: 11px;
-      display: grid;
-      place-items: center;
-      background: var(--mjc-shared-strong);
-      color: var(--mjc-on-strong);
-      font-size: 16px;
-      flex: none;
-    }
-
-    .title {
-      font-size: 18px;
-    }
-
-    .subtitle {
-      margin-top: 3px;
-    }
-
-    .item-name {
-      font-weight: 600;
-      color: var(--mj-text-primary);
-    }
-
-    .close-btn {
-      background: transparent;
-      border: 0;
-      cursor: pointer;
-      font-size: 16px;
-      line-height: 1;
-      padding: 4px;
-    }
-
-    .m-b {
-      padding: 16px 22px 6px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      overflow-y: auto;
-      flex: 1 1 auto;
-      min-height: 0;
-    }
-
-    .audience-sub {
-      margin-left: auto;
-    }
-
-    .pgrid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .pp {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      padding: 8px 10px;
-      border: 1px solid var(--mjc-shared-border);
-      background: var(--mjc-shared-bg);
-      border-radius: 10px;
-      min-width: 0;
-
-      &.more {
-        background: var(--mj-bg-surface);
-        border-style: dashed;
-      }
-    }
-
-
-    .review {
-      border: 1px solid color-mix(in srgb, var(--mj-status-warning) 40%, transparent);
-      background: linear-gradient(180deg, var(--mj-status-warning-bg), var(--mj-bg-surface));
-      border-radius: 12px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .fix {
-      background: var(--mj-bg-surface);
-      border: 1px solid var(--mj-border-default);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-
-    .fix-q {
-      font-size: 13px;
-      color: var(--mj-text-secondary);
-      font-family: Georgia, 'DejaVu Serif', serif;
-
-      .marked-phrase {
-        background: color-mix(in srgb, var(--mj-status-warning) 35%, transparent);
-        color: var(--mj-text-primary);
-        border-radius: 3px;
-        padding: 0 2px;
-        text-decoration: line-through;
-        text-decoration-color: color-mix(in srgb, var(--mj-status-error, #ef4444) 70%, transparent);
-
-        &.applied {
-          text-decoration: none;
-          background: var(--mj-status-success-bg);
-          color: var(--mj-status-success-text);
-        }
-      }
-    }
-
-    .fix-a {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 8px;
-    }
-
-    .sugg {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--mj-status-success-text);
-      background: var(--mj-status-success-bg);
-      border: 1px solid color-mix(in srgb, var(--mj-status-success) 35%, transparent);
-      padding: 2px 8px;
-      border-radius: 6px;
-    }
-
-    .apply-btn {
-      margin-left: auto;
-      min-height: 32px;
-      height: 33.5px;
-      padding: 0 12px;
-      border-radius: var(--mj-radius-sm);
-      border: 1px solid var(--mj-border-default);
-      background: var(--mj-bg-surface-sunken);
-      color: var(--mj-text-primary);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-
-      i {
-        font-size: 13px;
-      }
-
-      &:hover {
-        background: var(--mj-bg-surface-hover);
-      }
-    }
-
-    .applied-badge {
-      margin-left: auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--mj-status-success-text);
-    }
-
-    .effects {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      margin-top: 8px;
-    }
-
-    .eff {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 12.5px;
-      color: var(--mj-text-secondary);
-
-      > i {
-        width: 34px;
-        text-align: center;
-        color: var(--mj-text-muted);
-      }
-
-      b {
-        color: var(--mj-text-primary);
-        font-weight: 600;
-      }
-    }
-
-    .switch {
-      position: relative;
-      width: 44px;
-      height: 24px;
-      margin: 10px 4px;
-      border-radius: var(--mj-radius-full);
-      background: var(--mj-border-strong);
-      flex: none;
-      cursor: pointer;
-
-      &::after {
-        content: '';
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 20px;
-        height: 20px;
-        border-radius: var(--mj-radius-full);
-        background: var(--mj-bg-surface);
-        box-shadow: var(--mj-shadow-sm);
-        transition: left 0.15s ease;
-      }
-
-      &.on {
-        background: var(--mj-brand-primary);
-
-        &::after {
-          left: 22px;
-        }
-      }
-    }
-
-    .m-f {
-      display: flex;
-      gap: 10px;
-      padding: 14px 22px 16px;
-      border-top: 1px solid var(--mj-border-default);
-      background: var(--mj-bg-surface-card);
-      margin-top: 6px;
-      flex: none;
-    }
-
-    .cancel-btn {
-      margin-left: auto;
-    }
-
-    .row {
-      display: flex;
-      align-items: center;
-    }
-
-    .gap6 { gap: 6px; }
-    .gap8 { gap: 8px; }
-    .gap10 { gap: 10px; }
-
-    .grow {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .ai-av.md {
-      width: 32px;
-      height: 32px;
-      font-size: 14px;
-      border-radius: 9px;
-      display: inline-grid;
-      place-items: center;
-      background: linear-gradient(135deg, var(--mjc-ai-from), var(--mjc-ai-to));
-      color: var(--mj-text-inverse);
-      flex: none;
-    }
-
-    .chip.warn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 99px;
-      background: var(--mj-status-warning-bg);
-      color: var(--mj-status-warning-text);
-      border: 1px solid color-mix(in srgb, var(--mj-status-warning) 30%, transparent);
-
-      i { font-size: 11px; }
-    }
-
-    .ellipsis {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .fw5 { font-weight: 500; }
-    .fw6 { font-weight: 600; }
-    .fw7 { font-weight: 700; }
-    .fs11 { font-size: 11px; }
-    .fs12 { font-size: 12px; }
-    .fs12-5 { font-size: 12.5px; }
-    .fs13 { font-size: 13px; }
-    .fs14 { font-size: 14px; }
-    .muted { color: var(--mj-text-muted); }
-    .secondary { color: var(--mj-text-secondary); }
-
-    @media (max-width: 768px) {
-      .pgrid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-
-    @media (max-width: 640px) {
-      .m-h {
-        padding: 14px 16px 12px;
-        gap: 10px;
-      }
-
-      .m-b {
-        padding: 12px 16px 6px;
-      }
-
-      .m-f {
-        flex-wrap: wrap;
-        padding: 12px 16px;
-        gap: 8px;
-      }
-
-      .cancel-btn {
-        margin-left: 0;
-      }
-
-      .subtitle {
-        flex-wrap: wrap;
-      }
-
-      .item-name {
-        overflow-wrap: anywhere;
-        word-break: break-word;
-      }
-
-      .m-sec > .row {
-        flex-wrap: wrap;
-        gap: 4px 8px;
-      }
-
-      .audience-sub {
-        margin-left: 0;
-      }
-
-      .pgrid {
-        grid-template-columns: 1fr;
-      }
-
-      .review {
-        padding: 12px;
-      }
-
-      .review > .row {
-        flex-wrap: wrap;
-      }
-
-      .fix-q {
-        overflow-wrap: anywhere;
-      }
-
-      .fix-a {
-        flex-wrap: wrap;
-      }
-
-      .sugg {
-        max-width: 100%;
-        overflow-wrap: anywhere;
-      }
-
-      .apply-btn,
-      .applied-badge {
-        margin-left: 0;
-      }
-
-      .eff {
-        align-items: flex-start;
-      }
-
-      .eff > i {
-        width: 22px;
-        flex-shrink: 0;
-        margin-top: 2px;
-      }
-    }
-  `],
+  styles: [':host { display: contents; }'],
 })
-export class CollabShareCheckComponent {
+export class CollabShareCheckComponent implements OnChanges {
   /**
-   * True (the default) when the component draws its own title, close button and actions. Inside an `mj-dialog`, which draws the
-   * title and the close button and holds the actions in its footer, it is false: the host calls `onApplyAndShare`, `onShareAsIs`
-   * and `onCancel` from its own actions.
+   * True (the default) when the component is its own modal, with its title, Share and Cancel. False renders the body only;
+   * the host's frame then calls `onShare` and `onCancel`.
    */
   @Input() public Framed = true;
   @Input() public Title = '';
@@ -572,6 +72,7 @@ export class CollabShareCheckComponent {
   @Input() public AudienceStaffSub = '';
   @Input() public Recipients: RecipientPersonModel[] = [];
   @Input() public ReviewHeader = '';
+  /** The check's own summary: under the flagged-phrases heading, or the check's state while nothing is flagged. */
   @Input() public ReviewSub = '';
   @Input() public Findings: FindingModel[] = [];
   /** True only when a policy review ran and found nothing; with no review, the dialog says it wasn't reviewed. */
@@ -584,50 +85,40 @@ export class CollabShareCheckComponent {
   @Output() public ShareRequested = new EventEmitter<{ applyFixes: boolean; notify: boolean }>();
   @Output() public CancelRequested = new EventEmitter<void>();
 
-  public get pendingCount(): number {
-    return this.Findings.filter((f) => f.status === 'Flagged').length;
-  }
+  /** Findings the person unticked: their wording stays as it is. */
+  private readonly unticked = new Set<string>();
 
-  public get primaryButtonText(): string {
-    const count = this.pendingCount;
-    return count > 0 ? `Apply ${count} fixes and share` : 'Share';
-  }
-
-  /** The moment the share was recorded, as the host formatted it for the person's locale (`formatDateTime`); shown as given. */
-  public get formattedTimestamp(): string {
-    return this.Timestamp.trim();
-  }
-
-  public getQuotationParts(fix: FindingModel): { before: string; marked: string; after: string } {
-    let q = fix.quotation;
-    q = q.replace(/<\/?mark[^>]*>/g, '');
-    const phrase = fix.originalPhrase;
-    const idx = q.indexOf(phrase);
-    if (idx === -1) {
-      return { before: q, marked: '', after: '' };
+  public ngOnChanges(changes: SimpleChanges): void {
+    if (changes['Findings']) {
+      this.unticked.clear();
     }
-    const before = q.slice(0, idx);
-    const after = q.slice(idx + phrase.length);
-    const marked = fix.status === 'Applied' ? fix.suggestedPhrase : phrase;
-    return { before, marked, after };
+  }
+
+  public get dialogTitle(): string {
+    const client = this.ClientOrgName.trim();
+    return client ? `Share with ${client}` : this.Title || 'Share';
+  }
+
+  public IsFixChecked(fix: FindingModel): boolean {
+    return fix.status !== 'Dismissed' && !this.unticked.has(fix.id);
+  }
+
+  public onFixToggled(fix: FindingModel, event: Event): void {
+    if ((event.target as HTMLInputElement).checked) this.unticked.delete(fix.id);
+    else this.unticked.add(fix.id);
+  }
+
+  /** Each ticked phrase is applied, then the item is shared: with fixes when any were ticked, as is when none were. */
+  public onShare(): void {
+    const ticked = this.Findings.filter((fix) => this.IsFixChecked(fix));
+    for (const fix of ticked) {
+      if (fix.status === 'Flagged') this.ApplyFixRequested.emit(fix);
+    }
+    this.ShareRequested.emit({ applyFixes: ticked.length > 0, notify: this.NotifyRecipients });
   }
 
   public onApplyFix(fix: FindingModel): void {
     this.ApplyFixRequested.emit(fix);
-  }
-
-  public onApplyAndShare(): void {
-    this.ShareRequested.emit({
-      applyFixes: true,
-      notify: this.NotifyRecipients,
-    });
-  }
-
-  public onShareAsIs(): void {
-    this.ShareRequested.emit({
-      applyFixes: false,
-      notify: this.NotifyRecipients,
-    });
   }
 
   public onCancel(): void {

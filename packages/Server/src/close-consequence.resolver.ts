@@ -64,7 +64,7 @@ export class CloseConsequenceResolver extends ResolverBase {
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             LogError(`GetCloseConsequence failed: ${message}`);
-            return { Success: false, ErrorMessage: message };
+            return { Success: false, ErrorMessage: 'Unable to resolve close consequences.' };
         }
     }
 }

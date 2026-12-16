@@ -584,4 +584,173 @@ describe('Contact Privacy BaseRemotableOperation RPCs', () => {
             expect.any(Function),
         );
     });
+
+    it('restores DisallowMagicLinkScope = true, rejects MagicLinkScope callers, and updates Person FirstName/LastName/Phone without writing DisplayName or calling Get/Set (B-P0-1, B-P1-2)', async () => {
+        LoadCollaborationContactPrivacyOperations();
+        const getOp = MJGlobal.Instance.ClassFactory.CreateInstance<GetContactPrivacyOperation>(
+            BaseRemotableOperation,
+            GET_CONTACT_PRIVACY_OPERATION_KEY,
+        );
+        const updateOp = MJGlobal.Instance.ClassFactory.CreateInstance<UpdateContactPrivacyOperation>(
+            BaseRemotableOperation,
+            UPDATE_CONTACT_PRIVACY_OPERATION_KEY,
+        );
+        expect(getOp?.DisallowMagicLinkScope).toBe(true);
+        expect(updateOp?.DisallowMagicLinkScope).toBe(true);
+
+        const scopedUser = makeUser(CALLER_ID);
+        scopedUser.MagicLinkScope = { ResourceType: 'Conversation', ResourceID: '33333333-3333-4333-8333-333333333333' };
+        const minimalProvider = createMockProvider({
+            [USER_SETTINGS_ENTITY]: [],
+            'MJ_BizApps_Collaboration: Space Members': [],
+            'MJ_BizApps_Collaboration: Spaces': [],
+            'MJ_BizApps_Collaboration: Space Role Types': [],
+            'MJ_BizApps_Collaboration: Space Type Status': [],
+        });
+
+        await expect(runGetContactPrivacy(minimalProvider, scopedUser)).rejects.toMatchObject({
+            ResultCode: 'FORBIDDEN',
+        });
+        await expect(
+            runUpdateContactPrivacy(minimalProvider, scopedUser, { Patch: { shareEmail: false } }),
+        ).rejects.toMatchObject({
+            ResultCode: 'FORBIDDEN',
+        });
+
+        const personId = '66666666-6666-4666-8666-666666666601';
+        const userRow: { ID: string; FirstName: string; LastName: string; Name: string } = {
+            ID: CALLER_ID,
+            FirstName: 'Old',
+            LastName: 'Name',
+            Name: 'Old Name',
+        };
+        const personRow: {
+            ID: string;
+            LinkedUserID: string | null;
+            FirstName: string;
+            LastName: string;
+            Phone: string | null;
+            DisplayName: string;
+        } = {
+            ID: personId,
+            LinkedUserID: CALLER_ID,
+            FirstName: 'Old',
+            LastName: 'Name',
+            Phone: null,
+            DisplayName: 'Old Name (computed)',
+        };
+        const settingsRows: MockRow[] = [];
+        let legacyGetSetCalled = false;
+        let displayNameWritten = false;
+
+        const profileProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            ProviderType: ProviderType.Database,
+            Entities: [],
+            Authorizations: [],
+            EntityByName: () => undefined,
+            RunView: async <T>(params: RunViewParams): Promise<RunViewResult<T>> => {
+                let results: MockRow[] = [];
+                if (params.EntityName === USER_SETTINGS_ENTITY) {
+                    results = settingsRows.filter((r) => matchesFilter(r, params.ExtraFilter));
+                } else if (params.EntityName === 'MJ_BizApps_Common: People') {
+                    results = [personRow].filter((r) =>
+                        matchesFilter({ ID: r.ID, UserID: r.LinkedUserID ?? undefined }, params.ExtraFilter?.replace(/\[?LinkedUserID\]?/gi, 'UserID')),
+                    );
+                }
+                return {
+                    Success: true,
+                    Results: results as T[],
+                    UserViewRunID: '',
+                    RowCount: results.length,
+                    TotalRowCount: results.length,
+                    ExecutionTime: 1,
+                    ErrorMessage: '',
+                };
+            },
+            RunViews: async (paramsList: RunViewParams[]): Promise<RunViewResult[]> =>
+                Promise.all(paramsList.map((p) => (profileProvider.RunView as (q: RunViewParams) => Promise<RunViewResult>)(p))),
+            GetEntityObject: (async <T>(entityName: string): Promise<T> => {
+                if (entityName === USER_SETTINGS_ENTITY) {
+                    return new MockUserSettingEntity(settingsRows, () => '99999999-9999-4999-8999-000000000001') as T;
+                }
+                if (entityName === 'MJ: Users') {
+                    return {
+                        ID: '',
+                        FirstName: '',
+                        LastName: '',
+                        Name: '',
+                        LatestResult: null,
+                        async Load(id: string) {
+                            if (id.toLowerCase() !== userRow.ID.toLowerCase()) return false;
+                            this.ID = userRow.ID;
+                            this.FirstName = userRow.FirstName;
+                            this.LastName = userRow.LastName;
+                            this.Name = userRow.Name;
+                            return true;
+                        },
+                        async Save() {
+                            userRow.FirstName = this.FirstName;
+                            userRow.LastName = this.LastName;
+                            userRow.Name = this.Name;
+                            return true;
+                        },
+                    } as T;
+                }
+                if (entityName === 'MJ_BizApps_Common: People') {
+                    const personMock = {
+                        ID: '',
+                        LinkedUserID: null as string | null,
+                        FirstName: '',
+                        LastName: '',
+                        Phone: null as string | null,
+                        LatestResult: null,
+                        Get() {
+                            legacyGetSetCalled = true;
+                            return undefined;
+                        },
+                        Set() {
+                            legacyGetSetCalled = true;
+                        },
+                        set DisplayName(_val: string) {
+                            displayNameWritten = true;
+                        },
+                        async InnerLoad() {
+                            this.ID = personRow.ID;
+                            this.LinkedUserID = personRow.LinkedUserID;
+                            this.FirstName = personRow.FirstName;
+                            this.LastName = personRow.LastName;
+                            this.Phone = personRow.Phone;
+                            return true;
+                        },
+                        async Save() {
+                            personRow.FirstName = this.FirstName;
+                            personRow.LastName = this.LastName;
+                            personRow.Phone = this.Phone;
+                            return true;
+                        },
+                    };
+                    return personMock as T;
+                }
+                throw new Error(`Unexpected entity ${entityName}`);
+            }) as IMetadataProvider['GetEntityObject'],
+        };
+
+        const res = await runUpdateContactPrivacy(profileProvider as IMetadataProvider & IRunViewProvider, makeUser(CALLER_ID), {
+            Patch: {},
+            DisplayName: 'Clara Vance',
+            Phone: '+1-555-0199',
+        });
+
+        expect(res.Success).toBe(true);
+        expect(res.UpdatedDisplayName).toBe('Clara Vance');
+        expect(res.UpdatedPhone).toBe('+1-555-0199');
+        expect(userRow.FirstName).toBe('Clara');
+        expect(userRow.LastName).toBe('Vance');
+        expect(personRow.FirstName).toBe('Clara');
+        expect(personRow.LastName).toBe('Vance');
+        expect(personRow.Phone).toBe('+1-555-0199');
+        expect(personRow.DisplayName).toBe('Old Name (computed)');
+        expect(legacyGetSetCalled).toBe(false);
+        expect(displayNameWritten).toBe(false);
+    });
 });
