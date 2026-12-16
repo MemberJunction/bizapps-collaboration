@@ -285,6 +285,7 @@ BEGIN
   p_Description_1e207b86070b := 'The main summary body content of the digest';
   p_Type_1e207b86070b := 'Scalar';
   p_IsRequired_1e207b86070b := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_1e207b86070b OR ("TemplateID" = p_TemplateID_1e207b86070b AND "Name" = p_Name_1e207b86070b) LIMIT 1), p_ID_1e207b86070b) INTO p_ID_1e207b86070b;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_1e207b86070b) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -354,6 +355,7 @@ BEGIN
   p_Description_5a292a9c7837 := 'The URL to review updates in the collaboration platform';
   p_Type_5a292a9c7837 := 'Scalar';
   p_IsRequired_5a292a9c7837 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_5a292a9c7837 OR ("TemplateID" = p_TemplateID_5a292a9c7837 AND "Name" = p_Name_5a292a9c7837) LIMIT 1), p_ID_5a292a9c7837) INTO p_ID_5a292a9c7837;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_5a292a9c7837) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -423,6 +425,7 @@ BEGIN
   p_Description_5a7f7da3aa2d := 'The number of updates/items in the digest';
   p_Type_5a7f7da3aa2d := 'Scalar';
   p_IsRequired_5a7f7da3aa2d := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_5a7f7da3aa2d OR ("TemplateID" = p_TemplateID_5a7f7da3aa2d AND "Name" = p_Name_5a7f7da3aa2d) LIMIT 1), p_ID_5a7f7da3aa2d) INTO p_ID_5a7f7da3aa2d;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_5a7f7da3aa2d) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -492,6 +495,7 @@ BEGIN
   p_Description_133571f5198f := 'The timestamp for when the digest was generated';
   p_Type_133571f5198f := 'Scalar';
   p_IsRequired_133571f5198f := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_133571f5198f OR ("TemplateID" = p_TemplateID_133571f5198f AND "Name" = p_Name_133571f5198f) LIMIT 1), p_ID_133571f5198f) INTO p_ID_133571f5198f;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_133571f5198f) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -561,6 +565,7 @@ BEGIN
   p_Description_2a8a5c2082b9 := 'The name of the recipient for the greeting';
   p_Type_2a8a5c2082b9 := 'Scalar';
   p_IsRequired_2a8a5c2082b9 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_2a8a5c2082b9 OR ("TemplateID" = p_TemplateID_2a8a5c2082b9 AND "Name" = p_Name_2a8a5c2082b9) LIMIT 1), p_ID_2a8a5c2082b9) INTO p_ID_2a8a5c2082b9;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_2a8a5c2082b9) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -630,6 +635,7 @@ BEGIN
   p_Description_797c60ab2acb := 'The number of spaces involved in the updates';
   p_Type_797c60ab2acb := 'Scalar';
   p_IsRequired_797c60ab2acb := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_797c60ab2acb OR ("TemplateID" = p_TemplateID_797c60ab2acb AND "Name" = p_Name_797c60ab2acb) LIMIT 1), p_ID_797c60ab2acb) INTO p_ID_797c60ab2acb;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_797c60ab2acb) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -699,6 +705,7 @@ BEGIN
   p_Description_54786ff5bce2 := 'The name of a specific space for the stats bar';
   p_Type_54786ff5bce2 := 'Scalar';
   p_IsRequired_54786ff5bce2 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_54786ff5bce2 OR ("TemplateID" = p_TemplateID_54786ff5bce2 AND "Name" = p_Name_54786ff5bce2) LIMIT 1), p_ID_54786ff5bce2) INTO p_ID_54786ff5bce2;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_54786ff5bce2) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -768,6 +775,7 @@ BEGIN
   p_Description_d56785b71941 := 'The title of the digest, used in the header and page title';
   p_Type_d56785b71941 := 'Scalar';
   p_IsRequired_d56785b71941 := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_d56785b71941 OR ("TemplateID" = p_TemplateID_d56785b71941 AND "Name" = p_Name_d56785b71941) LIMIT 1), p_ID_d56785b71941) INTO p_ID_d56785b71941;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_d56785b71941) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1109,6 +1117,7 @@ BEGIN
   p_Description_214e1061d2bd := 'Name of the person who performed the action';
   p_Type_214e1061d2bd := 'Scalar';
   p_IsRequired_214e1061d2bd := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_214e1061d2bd OR ("TemplateID" = p_TemplateID_214e1061d2bd AND "Name" = p_Name_214e1061d2bd) LIMIT 1), p_ID_214e1061d2bd) INTO p_ID_214e1061d2bd;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_214e1061d2bd) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1178,6 +1187,7 @@ BEGIN
   p_Description_33f5a1a0ce64 := 'Outcome of an approval process';
   p_Type_33f5a1a0ce64 := 'Scalar';
   p_IsRequired_33f5a1a0ce64 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_33f5a1a0ce64 OR ("TemplateID" = p_TemplateID_33f5a1a0ce64 AND "Name" = p_Name_33f5a1a0ce64) LIMIT 1), p_ID_33f5a1a0ce64) INTO p_ID_33f5a1a0ce64;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_33f5a1a0ce64) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1247,6 +1257,7 @@ BEGIN
   p_Description_d7bc33c9f0ea := 'Band level associated with the notification';
   p_Type_d7bc33c9f0ea := 'Scalar';
   p_IsRequired_d7bc33c9f0ea := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_d7bc33c9f0ea OR ("TemplateID" = p_TemplateID_d7bc33c9f0ea AND "Name" = p_Name_d7bc33c9f0ea) LIMIT 1), p_ID_d7bc33c9f0ea) INTO p_ID_d7bc33c9f0ea;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_d7bc33c9f0ea) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1316,6 +1327,7 @@ BEGIN
   p_Description_b89b4939dcc1 := 'Main body text of the notice';
   p_Type_b89b4939dcc1 := 'Scalar';
   p_IsRequired_b89b4939dcc1 := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_b89b4939dcc1 OR ("TemplateID" = p_TemplateID_b89b4939dcc1 AND "Name" = p_Name_b89b4939dcc1) LIMIT 1), p_ID_b89b4939dcc1) INTO p_ID_b89b4939dcc1;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_b89b4939dcc1) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1385,6 +1397,7 @@ BEGIN
   p_Description_7be3ff4e168c := 'URL to open the item in the collaboration app';
   p_Type_7be3ff4e168c := 'Scalar';
   p_IsRequired_7be3ff4e168c := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_7be3ff4e168c OR ("TemplateID" = p_TemplateID_7be3ff4e168c AND "Name" = p_Name_7be3ff4e168c) LIMIT 1), p_ID_7be3ff4e168c) INTO p_ID_7be3ff4e168c;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_7be3ff4e168c) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1454,6 +1467,7 @@ BEGIN
   p_Description_f3fa7e598f53 := 'Type of the event triggering the notification';
   p_Type_f3fa7e598f53 := 'Scalar';
   p_IsRequired_f3fa7e598f53 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_f3fa7e598f53 OR ("TemplateID" = p_TemplateID_f3fa7e598f53 AND "Name" = p_Name_f3fa7e598f53) LIMIT 1), p_ID_f3fa7e598f53) INTO p_ID_f3fa7e598f53;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_f3fa7e598f53) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1523,6 +1537,7 @@ BEGIN
   p_Description_b0053bdeecd6 := 'Starting status in a status transition';
   p_Type_b0053bdeecd6 := 'Scalar';
   p_IsRequired_b0053bdeecd6 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_b0053bdeecd6 OR ("TemplateID" = p_TemplateID_b0053bdeecd6 AND "Name" = p_Name_b0053bdeecd6) LIMIT 1), p_ID_b0053bdeecd6) INTO p_ID_b0053bdeecd6;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_b0053bdeecd6) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1592,6 +1607,7 @@ BEGIN
   p_Description_7c1866cf274f := 'Name of the item related to the notice';
   p_Type_7c1866cf274f := 'Scalar';
   p_IsRequired_7c1866cf274f := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_7c1866cf274f OR ("TemplateID" = p_TemplateID_7c1866cf274f AND "Name" = p_Name_7c1866cf274f) LIMIT 1), p_ID_7c1866cf274f) INTO p_ID_7c1866cf274f;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_7c1866cf274f) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1661,6 +1677,7 @@ BEGIN
   p_Description_bb4de910e357 := 'Excerpt of a mention in the notice';
   p_Type_bb4de910e357 := 'Scalar';
   p_IsRequired_bb4de910e357 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_bb4de910e357 OR ("TemplateID" = p_TemplateID_bb4de910e357 AND "Name" = p_Name_bb4de910e357) LIMIT 1), p_ID_bb4de910e357) INTO p_ID_bb4de910e357;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_bb4de910e357) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1730,6 +1747,7 @@ BEGIN
   p_Description_4118474cef9b := 'ISO timestamp of when the event occurred';
   p_Type_4118474cef9b := 'Scalar';
   p_IsRequired_4118474cef9b := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_4118474cef9b OR ("TemplateID" = p_TemplateID_4118474cef9b AND "Name" = p_Name_4118474cef9b) LIMIT 1), p_ID_4118474cef9b) INTO p_ID_4118474cef9b;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_4118474cef9b) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1799,6 +1817,7 @@ BEGIN
   p_Description_c51104c5fd6a := 'Name of the recipient for the greeting';
   p_Type_c51104c5fd6a := 'Scalar';
   p_IsRequired_c51104c5fd6a := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_c51104c5fd6a OR ("TemplateID" = p_TemplateID_c51104c5fd6a AND "Name" = p_Name_c51104c5fd6a) LIMIT 1), p_ID_c51104c5fd6a) INTO p_ID_c51104c5fd6a;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_c51104c5fd6a) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1868,6 +1887,7 @@ BEGIN
   p_Description_fe5dcb5e0d1f := 'Excerpt of a reply in the notice';
   p_Type_fe5dcb5e0d1f := 'Scalar';
   p_IsRequired_fe5dcb5e0d1f := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_fe5dcb5e0d1f OR ("TemplateID" = p_TemplateID_fe5dcb5e0d1f AND "Name" = p_Name_fe5dcb5e0d1f) LIMIT 1), p_ID_fe5dcb5e0d1f) INTO p_ID_fe5dcb5e0d1f;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_fe5dcb5e0d1f) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -1937,6 +1957,7 @@ BEGIN
   p_Description_77cda4018346 := 'Name of the collaboration space';
   p_Type_77cda4018346 := 'Scalar';
   p_IsRequired_77cda4018346 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_77cda4018346 OR ("TemplateID" = p_TemplateID_77cda4018346 AND "Name" = p_Name_77cda4018346) LIMIT 1), p_ID_77cda4018346) INTO p_ID_77cda4018346;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_77cda4018346) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2006,6 +2027,7 @@ BEGIN
   p_Description_94e644f730fa := 'Status of a task';
   p_Type_94e644f730fa := 'Scalar';
   p_IsRequired_94e644f730fa := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_94e644f730fa OR ("TemplateID" = p_TemplateID_94e644f730fa AND "Name" = p_Name_94e644f730fa) LIMIT 1), p_ID_94e644f730fa) INTO p_ID_94e644f730fa;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_94e644f730fa) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2075,6 +2097,7 @@ BEGIN
   p_Description_51305d262dd1 := 'Title of the notification or event';
   p_Type_51305d262dd1 := 'Scalar';
   p_IsRequired_51305d262dd1 := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_51305d262dd1 OR ("TemplateID" = p_TemplateID_51305d262dd1 AND "Name" = p_Name_51305d262dd1) LIMIT 1), p_ID_51305d262dd1) INTO p_ID_51305d262dd1;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_51305d262dd1) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2144,6 +2167,7 @@ BEGIN
   p_Description_42ad3be99e2e := 'Ending status in a status transition';
   p_Type_42ad3be99e2e := 'Scalar';
   p_IsRequired_42ad3be99e2e := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_42ad3be99e2e OR ("TemplateID" = p_TemplateID_42ad3be99e2e AND "Name" = p_Name_42ad3be99e2e) LIMIT 1), p_ID_42ad3be99e2e) INTO p_ID_42ad3be99e2e;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_42ad3be99e2e) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2450,6 +2474,7 @@ BEGIN
   p_Type_fe5a78fd3de7 := 'Scalar';
   p_DefaultValue_fe5a78fd3de7 := 'Collaboration';
   p_IsRequired_fe5a78fd3de7 := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_fe5a78fd3de7 OR ("TemplateID" = p_TemplateID_fe5a78fd3de7 AND "Name" = p_Name_fe5a78fd3de7) LIMIT 1), p_ID_fe5a78fd3de7) INTO p_ID_fe5a78fd3de7;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_fe5a78fd3de7) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2519,6 +2544,7 @@ BEGIN
   p_Description_5c44f13212c8 := 'Custom body text for the invite card';
   p_Type_5c44f13212c8 := 'Scalar';
   p_IsRequired_5c44f13212c8 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_5c44f13212c8 OR ("TemplateID" = p_TemplateID_5c44f13212c8 AND "Name" = p_Name_5c44f13212c8) LIMIT 1), p_ID_5c44f13212c8) INTO p_ID_5c44f13212c8;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_5c44f13212c8) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2588,6 +2614,7 @@ BEGIN
   p_Description_95f133505788 := 'Number of hours until the invitation link expires';
   p_Type_95f133505788 := 'Scalar';
   p_IsRequired_95f133505788 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_95f133505788 OR ("TemplateID" = p_TemplateID_95f133505788 AND "Name" = p_Name_95f133505788) LIMIT 1), p_ID_95f133505788) INTO p_ID_95f133505788;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_95f133505788) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2657,6 +2684,7 @@ BEGIN
   p_Description_a234971294b0 := 'Name of the person sending the invitation';
   p_Type_a234971294b0 := 'Scalar';
   p_IsRequired_a234971294b0 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_a234971294b0 OR ("TemplateID" = p_TemplateID_a234971294b0 AND "Name" = p_Name_a234971294b0) LIMIT 1), p_ID_a234971294b0) INTO p_ID_a234971294b0;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_a234971294b0) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2726,6 +2754,7 @@ BEGIN
   p_Description_8b1934e5f04a := 'URL to accept the space invitation';
   p_Type_8b1934e5f04a := 'Scalar';
   p_IsRequired_8b1934e5f04a := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_8b1934e5f04a OR ("TemplateID" = p_TemplateID_8b1934e5f04a AND "Name" = p_Name_8b1934e5f04a) LIMIT 1), p_ID_8b1934e5f04a) INTO p_ID_8b1934e5f04a;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_8b1934e5f04a) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2795,6 +2824,7 @@ BEGIN
   p_Description_0882d333a3ef := 'Email address of the recipient for sign in instructions';
   p_Type_0882d333a3ef := 'Scalar';
   p_IsRequired_0882d333a3ef := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_0882d333a3ef OR ("TemplateID" = p_TemplateID_0882d333a3ef AND "Name" = p_Name_0882d333a3ef) LIMIT 1), p_ID_0882d333a3ef) INTO p_ID_0882d333a3ef;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_0882d333a3ef) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2864,6 +2894,7 @@ BEGIN
   p_Description_e2bed2ad04d4 := 'Name of the invitation recipient';
   p_Type_e2bed2ad04d4 := 'Scalar';
   p_IsRequired_e2bed2ad04d4 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_e2bed2ad04d4 OR ("TemplateID" = p_TemplateID_e2bed2ad04d4 AND "Name" = p_Name_e2bed2ad04d4) LIMIT 1), p_ID_e2bed2ad04d4) INTO p_ID_e2bed2ad04d4;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_e2bed2ad04d4) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -2933,6 +2964,7 @@ BEGIN
   p_Description_afe851d0995a := 'URL to sign in to the application';
   p_Type_afe851d0995a := 'Scalar';
   p_IsRequired_afe851d0995a := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_afe851d0995a OR ("TemplateID" = p_TemplateID_afe851d0995a AND "Name" = p_Name_afe851d0995a) LIMIT 1), p_ID_afe851d0995a) INTO p_ID_afe851d0995a;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_afe851d0995a) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3002,6 +3034,7 @@ BEGIN
   p_Description_9d1a0de30642 := 'Name of the collaborative space';
   p_Type_9d1a0de30642 := 'Scalar';
   p_IsRequired_9d1a0de30642 := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_9d1a0de30642 OR ("TemplateID" = p_TemplateID_9d1a0de30642 AND "Name" = p_Name_9d1a0de30642) LIMIT 1), p_ID_9d1a0de30642) INTO p_ID_9d1a0de30642;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_9d1a0de30642) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3071,6 +3104,7 @@ BEGIN
   p_Description_a4deb7f8c21d := 'Custom title for the webpage/email';
   p_Type_a4deb7f8c21d := 'Scalar';
   p_IsRequired_a4deb7f8c21d := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_a4deb7f8c21d OR ("TemplateID" = p_TemplateID_a4deb7f8c21d AND "Name" = p_Name_a4deb7f8c21d) LIMIT 1), p_ID_a4deb7f8c21d) INTO p_ID_a4deb7f8c21d;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_a4deb7f8c21d) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3364,6 +3398,7 @@ BEGIN
   p_Description_c6e952a1d3ce := 'The main text summary of the digest';
   p_Type_c6e952a1d3ce := 'Scalar';
   p_IsRequired_c6e952a1d3ce := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_c6e952a1d3ce OR ("TemplateID" = p_TemplateID_c6e952a1d3ce AND "Name" = p_Name_c6e952a1d3ce) LIMIT 1), p_ID_c6e952a1d3ce) INTO p_ID_c6e952a1d3ce;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_c6e952a1d3ce) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3433,6 +3468,7 @@ BEGIN
   p_Description_4e3de47cdc56 := 'URL to open the collaboration workspace';
   p_Type_4e3de47cdc56 := 'Scalar';
   p_IsRequired_4e3de47cdc56 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_4e3de47cdc56 OR ("TemplateID" = p_TemplateID_4e3de47cdc56 AND "Name" = p_Name_4e3de47cdc56) LIMIT 1), p_ID_4e3de47cdc56) INTO p_ID_4e3de47cdc56;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_4e3de47cdc56) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3502,6 +3538,7 @@ BEGIN
   p_Description_8ec29133c876 := 'Number of updates/items this week';
   p_Type_8ec29133c876 := 'Scalar';
   p_IsRequired_8ec29133c876 := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_8ec29133c876 OR ("TemplateID" = p_TemplateID_8ec29133c876 AND "Name" = p_Name_8ec29133c876) LIMIT 1), p_ID_8ec29133c876) INTO p_ID_8ec29133c876;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_8ec29133c876) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3571,6 +3608,7 @@ BEGIN
   p_Description_2b4eb71832ab := 'Timestamp indicating when the digest was generated';
   p_Type_2b4eb71832ab := 'Scalar';
   p_IsRequired_2b4eb71832ab := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_2b4eb71832ab OR ("TemplateID" = p_TemplateID_2b4eb71832ab AND "Name" = p_Name_2b4eb71832ab) LIMIT 1), p_ID_2b4eb71832ab) INTO p_ID_2b4eb71832ab;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_2b4eb71832ab) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3640,6 +3678,7 @@ BEGIN
   p_Description_c00fedcec422 := 'Name of the email recipient';
   p_Type_c00fedcec422 := 'Scalar';
   p_IsRequired_c00fedcec422 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_c00fedcec422 OR ("TemplateID" = p_TemplateID_c00fedcec422 AND "Name" = p_Name_c00fedcec422) LIMIT 1), p_ID_c00fedcec422) INTO p_ID_c00fedcec422;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_c00fedcec422) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3709,6 +3748,7 @@ BEGIN
   p_Description_af5c6494dedf := 'Number of spaces across which updates occurred';
   p_Type_af5c6494dedf := 'Scalar';
   p_IsRequired_af5c6494dedf := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_af5c6494dedf OR ("TemplateID" = p_TemplateID_af5c6494dedf AND "Name" = p_Name_af5c6494dedf) LIMIT 1), p_ID_af5c6494dedf) INTO p_ID_af5c6494dedf;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_af5c6494dedf) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3778,6 +3818,7 @@ BEGIN
   p_Description_189b7181f960 := 'Name of the specific space';
   p_Type_189b7181f960 := 'Scalar';
   p_IsRequired_189b7181f960 := FALSE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_189b7181f960 OR ("TemplateID" = p_TemplateID_189b7181f960 AND "Name" = p_Name_189b7181f960) LIMIT 1), p_ID_189b7181f960) INTO p_ID_189b7181f960;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_189b7181f960) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -3847,6 +3888,7 @@ BEGIN
   p_Description_50951280e82c := 'The title of the weekly digest displayed in the header';
   p_Type_50951280e82c := 'Scalar';
   p_IsRequired_50951280e82c := TRUE;
+  SELECT COALESCE((SELECT "ID" FROM __mj."TemplateParam" WHERE "ID" = p_ID_50951280e82c OR ("TemplateID" = p_TemplateID_50951280e82c AND "Name" = p_Name_50951280e82c) LIMIT 1), p_ID_50951280e82c) INTO p_ID_50951280e82c;
   IF NOT EXISTS (SELECT 1 FROM __mj."TemplateParam" WHERE "ID" = p_ID_50951280e82c) THEN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '__mj' AND p.proname = 'spCreateTemplateParam' AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype) THEN
       PERFORM __mj."spCreateTemplateParam"(p_data := jsonb_build_object(
@@ -4177,8 +4219,8 @@ DECLARE
 BEGIN
   p_SQL_3cf2e03720e4 := 'WITH Params AS (
     SELECT
-        CASE WHEN LENGTH(TRIM({{ PrimaryScopeRecordID | sqlString }})) = 36 THEN TRY_CAST({{ PrimaryScopeRecordID | sqlString }} AS UUID) ELSE NULL END AS PrimaryID,
-        CASE WHEN LENGTH(TRIM({{ UserID | sqlString }})) = 36 THEN TRY_CAST({{ UserID | sqlString }} AS UUID) ELSE NULL END AS UserID
+        CASE WHEN LEN(TRIM({{ PrimaryScopeRecordID | sqlString }})) = 36 THEN TRY_CAST({{ PrimaryScopeRecordID | sqlString }} AS UNIQUEIDENTIFIER) ELSE NULL END AS PrimaryID,
+        CASE WHEN LEN(TRIM({{ UserID | sqlString }})) = 36 THEN TRY_CAST({{ UserID | sqlString }} AS UNIQUEIDENTIFIER) ELSE NULL END AS UserID
 ),
 EffectiveStatus AS (
     SELECT s.[ID] AS SpaceID,
@@ -4304,8 +4346,8 @@ DECLARE
 BEGIN
   p_SQL_26beb88b8fc4 := 'WITH Params AS (
     SELECT
-        CASE WHEN LENGTH(TRIM({{ PrimaryScopeRecordID | sqlString }})) = 36 THEN TRY_CAST({{ PrimaryScopeRecordID | sqlString }} AS UUID) ELSE NULL END AS PrimaryID,
-        CASE WHEN LENGTH(TRIM({{ UserID | sqlString }})) = 36 THEN TRY_CAST({{ UserID | sqlString }} AS UUID) ELSE NULL END AS UserID
+        CASE WHEN LEN(TRIM({{ PrimaryScopeRecordID | sqlString }})) = 36 THEN TRY_CAST({{ PrimaryScopeRecordID | sqlString }} AS UNIQUEIDENTIFIER) ELSE NULL END AS PrimaryID,
+        CASE WHEN LEN(TRIM({{ UserID | sqlString }})) = 36 THEN TRY_CAST({{ UserID | sqlString }} AS UNIQUEIDENTIFIER) ELSE NULL END AS UserID
 ),
 EffectiveStatus AS (
     SELECT s.[ID] AS SpaceID,

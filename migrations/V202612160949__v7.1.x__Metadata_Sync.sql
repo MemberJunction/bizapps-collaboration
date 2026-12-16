@@ -267,7 +267,12 @@ SET
 SET
   @Type_1e207b86070b = N'Scalar'
 SET
-  @IsRequired_1e207b86070b = 1 IF NOT EXISTS (
+  @IsRequired_1e207b86070b = 1;
+SELECT TOP 1 @ID_1e207b86070b = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_1e207b86070b
+   OR ([TemplateID] = @TemplateID_1e207b86070b AND [Name] = @Name_1e207b86070b);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -350,7 +355,12 @@ SET
 SET
   @Type_5a292a9c7837 = N'Scalar'
 SET
-  @IsRequired_5a292a9c7837 = 0 IF NOT EXISTS (
+  @IsRequired_5a292a9c7837 = 0;
+SELECT TOP 1 @ID_5a292a9c7837 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_5a292a9c7837
+   OR ([TemplateID] = @TemplateID_5a292a9c7837 AND [Name] = @Name_5a292a9c7837);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -433,7 +443,12 @@ SET
 SET
   @Type_5a7f7da3aa2d = N'Scalar'
 SET
-  @IsRequired_5a7f7da3aa2d = 1 IF NOT EXISTS (
+  @IsRequired_5a7f7da3aa2d = 1;
+SELECT TOP 1 @ID_5a7f7da3aa2d = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_5a7f7da3aa2d
+   OR ([TemplateID] = @TemplateID_5a7f7da3aa2d AND [Name] = @Name_5a7f7da3aa2d);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -516,7 +531,12 @@ SET
 SET
   @Type_133571f5198f = N'Scalar'
 SET
-  @IsRequired_133571f5198f = 0 IF NOT EXISTS (
+  @IsRequired_133571f5198f = 0;
+SELECT TOP 1 @ID_133571f5198f = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_133571f5198f
+   OR ([TemplateID] = @TemplateID_133571f5198f AND [Name] = @Name_133571f5198f);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -599,7 +619,12 @@ SET
 SET
   @Type_2a8a5c2082b9 = N'Scalar'
 SET
-  @IsRequired_2a8a5c2082b9 = 0 IF NOT EXISTS (
+  @IsRequired_2a8a5c2082b9 = 0;
+SELECT TOP 1 @ID_2a8a5c2082b9 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_2a8a5c2082b9
+   OR ([TemplateID] = @TemplateID_2a8a5c2082b9 AND [Name] = @Name_2a8a5c2082b9);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -682,7 +707,12 @@ SET
 SET
   @Type_797c60ab2acb = N'Scalar'
 SET
-  @IsRequired_797c60ab2acb = 1 IF NOT EXISTS (
+  @IsRequired_797c60ab2acb = 1;
+SELECT TOP 1 @ID_797c60ab2acb = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_797c60ab2acb
+   OR ([TemplateID] = @TemplateID_797c60ab2acb AND [Name] = @Name_797c60ab2acb);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -765,7 +795,12 @@ SET
 SET
   @Type_54786ff5bce2 = N'Scalar'
 SET
-  @IsRequired_54786ff5bce2 = 0 IF NOT EXISTS (
+  @IsRequired_54786ff5bce2 = 0;
+SELECT TOP 1 @ID_54786ff5bce2 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_54786ff5bce2
+   OR ([TemplateID] = @TemplateID_54786ff5bce2 AND [Name] = @Name_54786ff5bce2);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -848,7 +883,12 @@ SET
 SET
   @Type_d56785b71941 = N'Scalar'
 SET
-  @IsRequired_d56785b71941 = 1 IF NOT EXISTS (
+  @IsRequired_d56785b71941 = 1;
+SELECT TOP 1 @ID_d56785b71941 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_d56785b71941
+   OR ([TemplateID] = @TemplateID_d56785b71941 AND [Name] = @Name_d56785b71941);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1206,7 +1246,12 @@ SET
 SET
   @Type_214e1061d2bd = N'Scalar'
 SET
-  @IsRequired_214e1061d2bd = 0 IF NOT EXISTS (
+  @IsRequired_214e1061d2bd = 0;
+SELECT TOP 1 @ID_214e1061d2bd = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_214e1061d2bd
+   OR ([TemplateID] = @TemplateID_214e1061d2bd AND [Name] = @Name_214e1061d2bd);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1289,7 +1334,12 @@ SET
 SET
   @Type_33f5a1a0ce64 = N'Scalar'
 SET
-  @IsRequired_33f5a1a0ce64 = 0 IF NOT EXISTS (
+  @IsRequired_33f5a1a0ce64 = 0;
+SELECT TOP 1 @ID_33f5a1a0ce64 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_33f5a1a0ce64
+   OR ([TemplateID] = @TemplateID_33f5a1a0ce64 AND [Name] = @Name_33f5a1a0ce64);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1372,7 +1422,12 @@ SET
 SET
   @Type_d7bc33c9f0ea = N'Scalar'
 SET
-  @IsRequired_d7bc33c9f0ea = 0 IF NOT EXISTS (
+  @IsRequired_d7bc33c9f0ea = 0;
+SELECT TOP 1 @ID_d7bc33c9f0ea = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_d7bc33c9f0ea
+   OR ([TemplateID] = @TemplateID_d7bc33c9f0ea AND [Name] = @Name_d7bc33c9f0ea);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1457,7 +1512,12 @@ SET
 SET
   @Type_b89b4939dcc1 = N'Scalar'
 SET
-  @IsRequired_b89b4939dcc1 = 1 IF NOT EXISTS (
+  @IsRequired_b89b4939dcc1 = 1;
+SELECT TOP 1 @ID_b89b4939dcc1 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_b89b4939dcc1
+   OR ([TemplateID] = @TemplateID_b89b4939dcc1 AND [Name] = @Name_b89b4939dcc1);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1540,7 +1600,12 @@ SET
 SET
   @Type_7be3ff4e168c = N'Scalar'
 SET
-  @IsRequired_7be3ff4e168c = 0 IF NOT EXISTS (
+  @IsRequired_7be3ff4e168c = 0;
+SELECT TOP 1 @ID_7be3ff4e168c = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_7be3ff4e168c
+   OR ([TemplateID] = @TemplateID_7be3ff4e168c AND [Name] = @Name_7be3ff4e168c);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1623,7 +1688,12 @@ SET
 SET
   @Type_f3fa7e598f53 = N'Scalar'
 SET
-  @IsRequired_f3fa7e598f53 = 0 IF NOT EXISTS (
+  @IsRequired_f3fa7e598f53 = 0;
+SELECT TOP 1 @ID_f3fa7e598f53 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_f3fa7e598f53
+   OR ([TemplateID] = @TemplateID_f3fa7e598f53 AND [Name] = @Name_f3fa7e598f53);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1706,7 +1776,12 @@ SET
 SET
   @Type_b0053bdeecd6 = N'Scalar'
 SET
-  @IsRequired_b0053bdeecd6 = 0 IF NOT EXISTS (
+  @IsRequired_b0053bdeecd6 = 0;
+SELECT TOP 1 @ID_b0053bdeecd6 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_b0053bdeecd6
+   OR ([TemplateID] = @TemplateID_b0053bdeecd6 AND [Name] = @Name_b0053bdeecd6);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1789,7 +1864,12 @@ SET
 SET
   @Type_7c1866cf274f = N'Scalar'
 SET
-  @IsRequired_7c1866cf274f = 0 IF NOT EXISTS (
+  @IsRequired_7c1866cf274f = 0;
+SELECT TOP 1 @ID_7c1866cf274f = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_7c1866cf274f
+   OR ([TemplateID] = @TemplateID_7c1866cf274f AND [Name] = @Name_7c1866cf274f);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1872,7 +1952,12 @@ SET
 SET
   @Type_bb4de910e357 = N'Scalar'
 SET
-  @IsRequired_bb4de910e357 = 0 IF NOT EXISTS (
+  @IsRequired_bb4de910e357 = 0;
+SELECT TOP 1 @ID_bb4de910e357 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_bb4de910e357
+   OR ([TemplateID] = @TemplateID_bb4de910e357 AND [Name] = @Name_bb4de910e357);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -1955,7 +2040,12 @@ SET
 SET
   @Type_4118474cef9b = N'Scalar'
 SET
-  @IsRequired_4118474cef9b = 0 IF NOT EXISTS (
+  @IsRequired_4118474cef9b = 0;
+SELECT TOP 1 @ID_4118474cef9b = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_4118474cef9b
+   OR ([TemplateID] = @TemplateID_4118474cef9b AND [Name] = @Name_4118474cef9b);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2038,7 +2128,12 @@ SET
 SET
   @Type_c51104c5fd6a = N'Scalar'
 SET
-  @IsRequired_c51104c5fd6a = 0 IF NOT EXISTS (
+  @IsRequired_c51104c5fd6a = 0;
+SELECT TOP 1 @ID_c51104c5fd6a = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_c51104c5fd6a
+   OR ([TemplateID] = @TemplateID_c51104c5fd6a AND [Name] = @Name_c51104c5fd6a);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2121,7 +2216,12 @@ SET
 SET
   @Type_fe5dcb5e0d1f = N'Scalar'
 SET
-  @IsRequired_fe5dcb5e0d1f = 0 IF NOT EXISTS (
+  @IsRequired_fe5dcb5e0d1f = 0;
+SELECT TOP 1 @ID_fe5dcb5e0d1f = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_fe5dcb5e0d1f
+   OR ([TemplateID] = @TemplateID_fe5dcb5e0d1f AND [Name] = @Name_fe5dcb5e0d1f);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2204,7 +2304,12 @@ SET
 SET
   @Type_77cda4018346 = N'Scalar'
 SET
-  @IsRequired_77cda4018346 = 0 IF NOT EXISTS (
+  @IsRequired_77cda4018346 = 0;
+SELECT TOP 1 @ID_77cda4018346 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_77cda4018346
+   OR ([TemplateID] = @TemplateID_77cda4018346 AND [Name] = @Name_77cda4018346);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2287,7 +2392,12 @@ SET
 SET
   @Type_94e644f730fa = N'Scalar'
 SET
-  @IsRequired_94e644f730fa = 0 IF NOT EXISTS (
+  @IsRequired_94e644f730fa = 0;
+SELECT TOP 1 @ID_94e644f730fa = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_94e644f730fa
+   OR ([TemplateID] = @TemplateID_94e644f730fa AND [Name] = @Name_94e644f730fa);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2370,7 +2480,12 @@ SET
 SET
   @Type_51305d262dd1 = N'Scalar'
 SET
-  @IsRequired_51305d262dd1 = 1 IF NOT EXISTS (
+  @IsRequired_51305d262dd1 = 1;
+SELECT TOP 1 @ID_51305d262dd1 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_51305d262dd1
+   OR ([TemplateID] = @TemplateID_51305d262dd1 AND [Name] = @Name_51305d262dd1);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2453,7 +2568,12 @@ SET
 SET
   @Type_42ad3be99e2e = N'Scalar'
 SET
-  @IsRequired_42ad3be99e2e = 0 IF NOT EXISTS (
+  @IsRequired_42ad3be99e2e = 0;
+SELECT TOP 1 @ID_42ad3be99e2e = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_42ad3be99e2e
+   OR ([TemplateID] = @TemplateID_42ad3be99e2e AND [Name] = @Name_42ad3be99e2e);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2779,7 +2899,12 @@ SET
 SET
   @DefaultValue_fe5a78fd3de7 = N'Collaboration'
 SET
-  @IsRequired_fe5a78fd3de7 = 1 IF NOT EXISTS (
+  @IsRequired_fe5a78fd3de7 = 1;
+SELECT TOP 1 @ID_fe5a78fd3de7 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_fe5a78fd3de7
+   OR ([TemplateID] = @TemplateID_fe5a78fd3de7 AND [Name] = @Name_fe5a78fd3de7);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2860,7 +2985,12 @@ SET
 SET
   @Type_5c44f13212c8 = N'Scalar'
 SET
-  @IsRequired_5c44f13212c8 = 0 IF NOT EXISTS (
+  @IsRequired_5c44f13212c8 = 0;
+SELECT TOP 1 @ID_5c44f13212c8 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_5c44f13212c8
+   OR ([TemplateID] = @TemplateID_5c44f13212c8 AND [Name] = @Name_5c44f13212c8);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -2943,7 +3073,12 @@ SET
 SET
   @Type_95f133505788 = N'Scalar'
 SET
-  @IsRequired_95f133505788 = 0 IF NOT EXISTS (
+  @IsRequired_95f133505788 = 0;
+SELECT TOP 1 @ID_95f133505788 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_95f133505788
+   OR ([TemplateID] = @TemplateID_95f133505788 AND [Name] = @Name_95f133505788);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3026,7 +3161,12 @@ SET
 SET
   @Type_a234971294b0 = N'Scalar'
 SET
-  @IsRequired_a234971294b0 = 0 IF NOT EXISTS (
+  @IsRequired_a234971294b0 = 0;
+SELECT TOP 1 @ID_a234971294b0 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_a234971294b0
+   OR ([TemplateID] = @TemplateID_a234971294b0 AND [Name] = @Name_a234971294b0);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3109,7 +3249,12 @@ SET
 SET
   @Type_8b1934e5f04a = N'Scalar'
 SET
-  @IsRequired_8b1934e5f04a = 0 IF NOT EXISTS (
+  @IsRequired_8b1934e5f04a = 0;
+SELECT TOP 1 @ID_8b1934e5f04a = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_8b1934e5f04a
+   OR ([TemplateID] = @TemplateID_8b1934e5f04a AND [Name] = @Name_8b1934e5f04a);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3192,7 +3337,12 @@ SET
 SET
   @Type_0882d333a3ef = N'Scalar'
 SET
-  @IsRequired_0882d333a3ef = 0 IF NOT EXISTS (
+  @IsRequired_0882d333a3ef = 0;
+SELECT TOP 1 @ID_0882d333a3ef = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_0882d333a3ef
+   OR ([TemplateID] = @TemplateID_0882d333a3ef AND [Name] = @Name_0882d333a3ef);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3275,7 +3425,12 @@ SET
 SET
   @Type_e2bed2ad04d4 = N'Scalar'
 SET
-  @IsRequired_e2bed2ad04d4 = 0 IF NOT EXISTS (
+  @IsRequired_e2bed2ad04d4 = 0;
+SELECT TOP 1 @ID_e2bed2ad04d4 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_e2bed2ad04d4
+   OR ([TemplateID] = @TemplateID_e2bed2ad04d4 AND [Name] = @Name_e2bed2ad04d4);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3358,7 +3513,12 @@ SET
 SET
   @Type_afe851d0995a = N'Scalar'
 SET
-  @IsRequired_afe851d0995a = 0 IF NOT EXISTS (
+  @IsRequired_afe851d0995a = 0;
+SELECT TOP 1 @ID_afe851d0995a = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_afe851d0995a
+   OR ([TemplateID] = @TemplateID_afe851d0995a AND [Name] = @Name_afe851d0995a);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3441,7 +3601,12 @@ SET
 SET
   @Type_9d1a0de30642 = N'Scalar'
 SET
-  @IsRequired_9d1a0de30642 = 1 IF NOT EXISTS (
+  @IsRequired_9d1a0de30642 = 1;
+SELECT TOP 1 @ID_9d1a0de30642 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_9d1a0de30642
+   OR ([TemplateID] = @TemplateID_9d1a0de30642 AND [Name] = @Name_9d1a0de30642);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3524,7 +3689,12 @@ SET
 SET
   @Type_a4deb7f8c21d = N'Scalar'
 SET
-  @IsRequired_a4deb7f8c21d = 0 IF NOT EXISTS (
+  @IsRequired_a4deb7f8c21d = 0;
+SELECT TOP 1 @ID_a4deb7f8c21d = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_a4deb7f8c21d
+   OR ([TemplateID] = @TemplateID_a4deb7f8c21d AND [Name] = @Name_a4deb7f8c21d);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3834,7 +4004,12 @@ SET
 SET
   @Type_c6e952a1d3ce = N'Scalar'
 SET
-  @IsRequired_c6e952a1d3ce = 1 IF NOT EXISTS (
+  @IsRequired_c6e952a1d3ce = 1;
+SELECT TOP 1 @ID_c6e952a1d3ce = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_c6e952a1d3ce
+   OR ([TemplateID] = @TemplateID_c6e952a1d3ce AND [Name] = @Name_c6e952a1d3ce);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -3917,7 +4092,12 @@ SET
 SET
   @Type_4e3de47cdc56 = N'Scalar'
 SET
-  @IsRequired_4e3de47cdc56 = 0 IF NOT EXISTS (
+  @IsRequired_4e3de47cdc56 = 0;
+SELECT TOP 1 @ID_4e3de47cdc56 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_4e3de47cdc56
+   OR ([TemplateID] = @TemplateID_4e3de47cdc56 AND [Name] = @Name_4e3de47cdc56);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -4000,7 +4180,12 @@ SET
 SET
   @Type_8ec29133c876 = N'Scalar'
 SET
-  @IsRequired_8ec29133c876 = 1 IF NOT EXISTS (
+  @IsRequired_8ec29133c876 = 1;
+SELECT TOP 1 @ID_8ec29133c876 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_8ec29133c876
+   OR ([TemplateID] = @TemplateID_8ec29133c876 AND [Name] = @Name_8ec29133c876);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -4085,7 +4270,12 @@ SET
 SET
   @Type_2b4eb71832ab = N'Scalar'
 SET
-  @IsRequired_2b4eb71832ab = 0 IF NOT EXISTS (
+  @IsRequired_2b4eb71832ab = 0;
+SELECT TOP 1 @ID_2b4eb71832ab = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_2b4eb71832ab
+   OR ([TemplateID] = @TemplateID_2b4eb71832ab AND [Name] = @Name_2b4eb71832ab);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -4168,7 +4358,12 @@ SET
 SET
   @Type_c00fedcec422 = N'Scalar'
 SET
-  @IsRequired_c00fedcec422 = 0 IF NOT EXISTS (
+  @IsRequired_c00fedcec422 = 0;
+SELECT TOP 1 @ID_c00fedcec422 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_c00fedcec422
+   OR ([TemplateID] = @TemplateID_c00fedcec422 AND [Name] = @Name_c00fedcec422);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -4251,7 +4446,12 @@ SET
 SET
   @Type_af5c6494dedf = N'Scalar'
 SET
-  @IsRequired_af5c6494dedf = 1 IF NOT EXISTS (
+  @IsRequired_af5c6494dedf = 1;
+SELECT TOP 1 @ID_af5c6494dedf = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_af5c6494dedf
+   OR ([TemplateID] = @TemplateID_af5c6494dedf AND [Name] = @Name_af5c6494dedf);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -4334,7 +4534,12 @@ SET
 SET
   @Type_189b7181f960 = N'Scalar'
 SET
-  @IsRequired_189b7181f960 = 0 IF NOT EXISTS (
+  @IsRequired_189b7181f960 = 0;
+SELECT TOP 1 @ID_189b7181f960 = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_189b7181f960
+   OR ([TemplateID] = @TemplateID_189b7181f960 AND [Name] = @Name_189b7181f960);
+IF NOT EXISTS (
     SELECT
       1
     FROM
@@ -4417,7 +4622,12 @@ SET
 SET
   @Type_50951280e82c = N'Scalar'
 SET
-  @IsRequired_50951280e82c = 1 IF NOT EXISTS (
+  @IsRequired_50951280e82c = 1;
+SELECT TOP 1 @ID_50951280e82c = [ID]
+FROM [${mjSchema}].[TemplateParam]
+WHERE [ID] = @ID_50951280e82c
+   OR ([TemplateID] = @TemplateID_50951280e82c AND [Name] = @Name_50951280e82c);
+IF NOT EXISTS (
     SELECT
       1
     FROM
