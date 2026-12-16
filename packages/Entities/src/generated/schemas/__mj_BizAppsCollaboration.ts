@@ -459,6 +459,16 @@ export const mjBizAppsCollaborationSpaceChatSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
         * * Description: For a Direct space chat (1-to-1 direct message): the second user participating in the direct message alongside OwnerUserID. Null on General, Private, Topic, and Assistant chats.`),
+    DirectPairUserLowID: z.string().nullable().describe(`
+        * * Field Name: DirectPairUserLowID
+        * * Display Name: Direct Pair User Low ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Deterministic persisted lower user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.`),
+    DirectPairUserHighID: z.string().nullable().describe(`
+        * * Field Name: DirectPairUserHighID
+        * * Display Name: Direct Pair User High ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Deterministic persisted higher user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.`),
     Space: z.string().nullable().describe(`
         * * Field Name: Space
         * * Display Name: Space

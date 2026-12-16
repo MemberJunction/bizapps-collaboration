@@ -533,6 +533,18 @@
                     "AllowsNull": true 
                 },         
                 {
+                    "Name": "\bDirectPairUserLowID\b", 
+                    "Description": "\bDeterministic\b \bpersisted\b \blower\b \buser\b \bID\b \bof\b \ba\b \bDirect\b \bspace\b \bchat\b \bpair\b (\bNULL\b \bfor\b \bnon\b-\bDirect\b \bchats\b) \bused\b \bto\b \benforce\b \bsymmetric\b \bactive\b \bpair\b \buniqueness\b.",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": true 
+                },         
+                {
+                    "Name": "\bDirectPairUserHighID\b", 
+                    "Description": "\bDeterministic\b \bpersisted\b \bhigher\b \buser\b \bID\b \bof\b \ba\b \bDirect\b \bspace\b \bchat\b \bpair\b (\bNULL\b \bfor\b \bnon\b-\bDirect\b \bchats\b) \bused\b \bto\b \benforce\b \bsymmetric\b \bactive\b \bpair\b \buniqueness\b.",  
+                    "Type": "\buniqueidentifier\b",
+                    "AllowsNull": true 
+                },         
+                {
                     "Name": "\bSpace\b", 
                     "Description": "",  
                     "Type": "\bnvarchar\b",

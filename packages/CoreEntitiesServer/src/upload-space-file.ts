@@ -539,11 +539,14 @@ async function uploadNewVersionForExistingItem(
             // delegate binding failed retain full version history and do not have v1 cleaned up
             // when SpaceItem.RecordID advances to the new upload.
             if (previousFileId && !UUIDsEqual(previousFileId, stored.fileId)) {
-                let priorName = priorVersionRow?.Name?.trim() || priorVersionRow?.FileName?.trim() || '';
-                let priorFileName = priorVersionRow?.FileName?.trim() || '';
-                let priorMimeType = priorVersionRow?.MimeType?.trim() || '';
-                let priorSize = typeof priorVersionRow?.ContentSizeBytes === 'number' ? priorVersionRow.ContentSizeBytes : null;
-                const priorUserId = priorVersionRow?.UserID?.trim() || request.user.ID;
+                const matchedPriorVersion = priorVersionRow?.FileID && UUIDsEqual(priorVersionRow.FileID, previousFileId)
+                    ? priorVersionRow
+                    : null;
+                let priorName = matchedPriorVersion?.Name?.trim() || matchedPriorVersion?.FileName?.trim() || '';
+                let priorFileName = matchedPriorVersion?.FileName?.trim() || '';
+                let priorMimeType = matchedPriorVersion?.MimeType?.trim() || '';
+                let priorSize = typeof matchedPriorVersion?.ContentSizeBytes === 'number' ? matchedPriorVersion.ContentSizeBytes : null;
+                const priorUserId = matchedPriorVersion?.UserID?.trim() || request.user.ID;
 
                 if (!priorFileName || !priorMimeType) {
                     const prevFileRes = await rv.RunView<{ ID: string; Name: string | null; ContentType: string | null }>({

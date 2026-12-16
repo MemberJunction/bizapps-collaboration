@@ -1137,6 +1137,26 @@ export class mjBizAppsCollaborationSpaceChatEntity extends BaseEntity<mjBizAppsC
     }
 
     /**
+    * * Field Name: DirectPairUserLowID
+    * * Display Name: Direct Pair User Low ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Deterministic persisted lower user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.
+    */
+    get DirectPairUserLowID(): string | null {
+        return this.Get('DirectPairUserLowID');
+    }
+
+    /**
+    * * Field Name: DirectPairUserHighID
+    * * Display Name: Direct Pair User High ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Deterministic persisted higher user ID of a Direct space chat pair (NULL for non-Direct chats) used to enforce symmetric active pair uniqueness.
+    */
+    get DirectPairUserHighID(): string | null {
+        return this.Get('DirectPairUserHighID');
+    }
+
+    /**
     * * Field Name: Space
     * * Display Name: Space
     * * SQL Data Type: nvarchar(200)
