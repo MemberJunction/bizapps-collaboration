@@ -1618,6 +1618,58 @@ describe('SpaceItemEntityServer file-version retention (B3) and SetActiveArtifac
         }
     });
 
+    it('preserves file versions on SpaceItem.Delete() when an external MJ: Collection Artifacts row still references the artifact', async () => {
+        const { provider, deletedEntities } = createVersionedFileHarness({ itemStillExists: false });
+        const origEntityByName = provider.EntityByName.bind(provider);
+        const origRunViews = (provider as unknown as IRunViewProvider).RunViews.bind(provider);
+        provider.EntityByName = ((name: string) => {
+            if (name === 'MJ: Collection Artifacts') return stubObject<EntityInfo>({ ID: '33333333-3333-4333-8333-333333333311', Name: name });
+            return origEntityByName(name);
+        }) as IMetadataProvider['EntityByName'];
+        (provider as unknown as IRunViewProvider).RunViews = (async (list: Array<{ EntityName: string; ExtraFilter?: string }>) => {
+            const baseResults = await origRunViews(list);
+            return list.map((q, idx) =>
+                q.EntityName === 'MJ: Collection Artifacts'
+                    ? { Success: true, Results: [{ ID: 'coll-art-1' }], RowCount: 1, TotalRowCount: 1, ExecutionTime: 1, ErrorMessage: '' }
+                    : baseResults[idx],
+            );
+        }) as IRunViewProvider['RunViews'];
+
+        const caller = new UserInfo(provider, {
+            ID: CALLER_ID,
+            Name: 'Contributor',
+            Email: 'contrib@example.com',
+            IsActive: true,
+            UserRoles: [new UserRoleInfo({ UserID: CALLER_ID, RoleID: ROLE_ID, Role: 'Space Participant' })],
+        });
+
+        const item = Object.create(SpaceItemEntityServer.prototype) as SpaceItemEntityServer;
+        Object.defineProperties(item, {
+            ID: { value: ITEM_ID, writable: true },
+            SpaceID: { value: SPACE_ID, writable: true },
+            IsSaved: { value: true, writable: true },
+            TransactionGroup: { value: undefined, writable: true },
+            EntityID: { value: FILES_ENTITY_ID, writable: true },
+            RecordID: { value: `ID|${FILE_V2_ID}`, writable: true },
+            ArtifactVersionID: { value: VER_2_ID, writable: true },
+            ProviderToUse: { value: provider, writable: true },
+            ContextCurrentUser: { value: caller, writable: true },
+            CheckPermissions: { value: () => true, writable: true },
+            _resultHistory: { value: [], writable: true },
+        });
+
+        const baseProto = Object.getPrototypeOf(SpaceItemEntityServer.prototype);
+        const origDelete = baseProto.Delete;
+        baseProto.Delete = async () => true;
+        try {
+            const deleted = await SpaceItemEntityServer.prototype.Delete.call(item);
+            assert.equal(deleted, true);
+            assert.deepEqual(deletedEntities, [], 'Must NOT delete stored files or ArtifactVersions still attached to a Collection');
+        } finally {
+            baseProto.Delete = origDelete;
+        }
+    });
+
     it('allows SetActiveArtifactVersionForAI file version switch even when caller cannot read prior version FileID via RLS (B4) and rejects spoofed or cross-artifact switches (Item 3)', async () => {
         const { provider } = createVersionedFileHarness({ callerCanReadFileV1: false, itemStillExists: true });
         const caller = new UserInfo(provider, {

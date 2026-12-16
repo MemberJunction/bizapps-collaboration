@@ -795,6 +795,38 @@ async function cleanupStoredFileIfUnreferenced(
                 ResultType: 'simple',
                 MaxRows: 1,
             });
+            const hasEntity = (name: string): boolean =>
+                typeof provider.EntityByName === 'function' && Boolean(provider.EntityByName(name));
+            if (hasEntity('MJ: Record Artifacts')) {
+                refChecks.push({
+                    EntityName: 'MJ: Record Artifacts',
+                    ExtraFilter: `ArtifactID IN (${artFilter})`,
+                    Fields: ['ID'],
+                    ResultType: 'simple',
+                    MaxRows: 1,
+                });
+            }
+            if (siblingVersionIds.length > 0) {
+                const verList = siblingVersionIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+                if (hasEntity('MJ: Collection Artifacts')) {
+                    refChecks.push({
+                        EntityName: 'MJ: Collection Artifacts',
+                        ExtraFilter: `ArtifactVersionID IN (${verList})`,
+                        Fields: ['ID'],
+                        ResultType: 'simple',
+                        MaxRows: 1,
+                    });
+                }
+                if (hasEntity('MJ: Conversation Detail Artifacts')) {
+                    refChecks.push({
+                        EntityName: 'MJ: Conversation Detail Artifacts',
+                        ExtraFilter: `ArtifactVersionID IN (${verList})`,
+                        Fields: ['ID'],
+                        ResultType: 'simple',
+                        MaxRows: 1,
+                    });
+                }
+            }
             const refResults = await rvw.RunViews(refChecks, sys);
             for (const res of refResults) {
                 if (!res || !res.Success) {

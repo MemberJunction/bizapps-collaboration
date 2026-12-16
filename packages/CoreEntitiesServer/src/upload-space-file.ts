@@ -109,23 +109,45 @@ async function removeArtifact(request: UploadSpaceFileRequest, artifact: StoredA
     }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseUuid(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    return UUID_RE.test(trimmed) ? trimmed : null;
+}
+
+function parseFileIdFromRecordId(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    const inner = trimmed.toLowerCase().startsWith('id|') ? trimmed.slice(3).trim() : trimmed;
+    return parseUuid(inner);
+}
+
 async function cleanupNewVersionArtifacts(
     request: UploadSpaceFileRequest,
     createdFreshArtifactId: string | null,
-    createdVersionId: string | null,
+    createdVersionIds: ReadonlyArray<string | null>,
 ): Promise<void> {
-    if (createdFreshArtifactId) {
-        await removeArtifact(request, { artifactId: createdFreshArtifactId, versionId: createdVersionId ?? '' });
-        return;
-    }
-    if (createdVersionId) {
+    for (const verId of createdVersionIds) {
+        if (!verId) continue;
         try {
             const version = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
-            if (await version.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: createdVersionId }]))) {
+            if (await version.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: verId }]))) {
                 await version.Delete();
             }
         } catch (error) {
             LogError(`Space file artifact version cleanup: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    if (createdFreshArtifactId) {
+        try {
+            const row = await request.provider.GetEntityObject<MJArtifactEntity>(ARTIFACTS, request.storageUser);
+            if (await row.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: createdFreshArtifactId }]))) {
+                await row.Delete();
+            }
+        } catch (error) {
+            LogError(`Space file artifact cleanup: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 }
@@ -365,25 +387,40 @@ async function uploadNewVersionForExistingItem(
 
     const rv = RunView.FromMetadataProvider(request.provider);
     const itemsEntityId = request.provider.EntityByName(ITEMS)?.ID ?? null;
+    const previousFileId = parseFileIdFromRecordId(item.RecordID);
     let artifactId: string | null = null;
     let nextVersionNumber = 1;
     let createdFreshArtifactId: string | null = null;
+    let createdPriorVersionId: string | null = null;
     let createdVersionId: string | null = null;
+
+    interface PriorVersionSnapshot {
+        ID: string;
+        ArtifactID: string;
+        FileID?: string | null;
+        FileName?: string | null;
+        MimeType?: string | null;
+        ContentSizeBytes?: number | null;
+        Name?: string | null;
+        UserID?: string | null;
+    }
 
     try {
         let candidateArtifactId: string | null = null;
+        let priorVersionRow: PriorVersionSnapshot | null = null;
         if (item.ArtifactVersionID) {
-            const curVerRes = await rv.RunView<{ ID: string; ArtifactID: string }>({
+            const curVerRes = await rv.RunView<PriorVersionSnapshot>({
                 EntityName: ARTIFACT_VERSIONS,
                 ExtraFilter: `ID = '${EscapeSQLString(item.ArtifactVersionID)}'`,
-                Fields: ['ID', 'ArtifactID'],
+                Fields: ['ID', 'ArtifactID', 'FileID', 'FileName', 'MimeType', 'ContentSizeBytes', 'Name', 'UserID'],
                 ResultType: 'simple',
                 MaxRows: 1,
             }, request.storageUser);
             if (!curVerRes.Success) {
                 throw new Error(curVerRes.ErrorMessage || 'Could not inspect the current artifact version.');
             }
-            candidateArtifactId = curVerRes.Results?.[0]?.ArtifactID ?? null;
+            priorVersionRow = curVerRes.Results?.[0] ?? null;
+            candidateArtifactId = priorVersionRow?.ArtifactID ?? null;
         }
 
         if (candidateArtifactId) {
@@ -496,6 +533,51 @@ async function uploadNewVersionForExistingItem(
             artifactId = String(artifact.ID);
             createdFreshArtifactId = artifactId;
             nextVersionNumber = 1;
+
+            // Preserve the existing file as version 1 on the newly forked delegated Artifact so
+            // legacy/undelegated items, items with null ArtifactVersionID, and items whose prior
+            // delegate binding failed retain full version history and do not have v1 cleaned up
+            // when SpaceItem.RecordID advances to the new upload.
+            if (previousFileId && !UUIDsEqual(previousFileId, stored.fileId)) {
+                let priorName = priorVersionRow?.Name?.trim() || priorVersionRow?.FileName?.trim() || '';
+                let priorFileName = priorVersionRow?.FileName?.trim() || '';
+                let priorMimeType = priorVersionRow?.MimeType?.trim() || '';
+                let priorSize = typeof priorVersionRow?.ContentSizeBytes === 'number' ? priorVersionRow.ContentSizeBytes : null;
+                const priorUserId = priorVersionRow?.UserID?.trim() || request.user.ID;
+
+                if (!priorFileName || !priorMimeType) {
+                    const prevFileRes = await rv.RunView<{ ID: string; Name: string | null; ContentType: string | null }>({
+                        EntityName: FILES,
+                        ExtraFilter: `ID = '${EscapeSQLString(previousFileId)}'`,
+                        Fields: ['ID', 'Name', 'ContentType'],
+                        ResultType: 'simple',
+                        MaxRows: 1,
+                    }, request.storageUser);
+                    const prevFile = prevFileRes?.Success ? prevFileRes.Results?.[0] : undefined;
+                    if (!priorFileName && prevFile?.Name?.trim()) priorFileName = prevFile.Name.trim();
+                    if (!priorName && prevFile?.Name?.trim()) priorName = prevFile.Name.trim();
+                    if (!priorMimeType && prevFile?.ContentType?.trim()) priorMimeType = prevFile.ContentType.trim();
+                }
+
+                const priorVersion = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
+                priorVersion.NewRecord();
+                priorVersion.ArtifactID = artifactId;
+                priorVersion.VersionNumber = 1;
+                priorVersion.Name = priorName || fileName;
+                priorVersion.ContentMode = 'File';
+                priorVersion.FileID = previousFileId;
+                priorVersion.FileName = priorFileName || fileName;
+                priorVersion.MimeType = priorMimeType || storedContentType(request.mimeType);
+                if (priorSize !== null) {
+                    priorVersion.ContentSizeBytes = priorSize;
+                }
+                priorVersion.UserID = priorUserId;
+                if (!(await priorVersion.Save())) {
+                    throw new Error(`The prior artifact version was not saved: ${priorVersion.LatestResult?.CompleteMessage ?? ''}`);
+                }
+                createdPriorVersionId = String(priorVersion.ID);
+                nextVersionNumber = 2;
+            }
         }
 
         const version = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
@@ -520,7 +602,7 @@ async function uploadNewVersionForExistingItem(
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         LogError(`Space file new version artifact: ${message}`);
-        await cleanupNewVersionArtifacts(request, createdFreshArtifactId, createdVersionId);
+        await cleanupNewVersionArtifacts(request, createdFreshArtifactId, [createdVersionId, createdPriorVersionId]);
         await removeStored(request, stored);
         return { ok: false, message };
     }
@@ -535,7 +617,7 @@ async function uploadNewVersionForExistingItem(
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         LogError(`Space file new version item save: ${message}`);
-        await cleanupNewVersionArtifacts(request, createdFreshArtifactId, createdVersionId);
+        await cleanupNewVersionArtifacts(request, createdFreshArtifactId, [createdVersionId, createdPriorVersionId]);
         await removeStored(request, stored);
         return { ok: false, message };
     } finally {
@@ -543,7 +625,7 @@ async function uploadNewVersionForExistingItem(
     }
     if (!saved) {
         const message = item.LatestResult?.CompleteMessage || 'Upload refused: the file version was not saved.';
-        await cleanupNewVersionArtifacts(request, createdFreshArtifactId, createdVersionId);
+        await cleanupNewVersionArtifacts(request, createdFreshArtifactId, [createdVersionId, createdPriorVersionId]);
         await removeStored(request, stored);
         return { ok: false, message };
     }

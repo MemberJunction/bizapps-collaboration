@@ -6430,7 +6430,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public onInviteClicked(): void {
         this.onTabSelectRequested('People');
-        void Promise.resolve().then(() => this.spacePeopleRef?.FocusInvite());
+        setTimeout(() => this.spacePeopleRef?.FocusInvite(), 0);
     }
 
     public onNewClicked(): void {
