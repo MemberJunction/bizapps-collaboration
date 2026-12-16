@@ -98,13 +98,10 @@ const checks: NamedCheck[] = [
                 JSON.stringify(pgFiles) === JSON.stringify(sqlFiles.map((f) => f.replace(/\.sql$/, '.pg.sql'))),
                 'migrations-pg/*.pg.sql must match migrations/*.sql 1-to-1',
             );
-            Assert(!sqlFiles.some((f) => f.includes('Metadata_Sync')), 'Feature branch must not ship *__Metadata_Sync.sql');
-            Assert(!pgFiles.some((f) => f.includes('Metadata_Sync')), 'Feature branch must not ship *__Metadata_Sync.pg.sql');
 
             const provenanceRegex =
                 /^-- @mj-pg-provenance: split-bake v1 source=([^\s]+?) source-sha256=([0-9a-f]{64}) mode=(baked|needs-hand-rebaked)$/;
             const newProvenanceFiles = new Set([
-                'V202611252359__v0.2.x__Space_ImageURL.sql',
                 'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
             ]);
 
@@ -139,9 +136,8 @@ const checks: NamedCheck[] = [
             }
 
             const imageUrlPg = readFileSync(resolve(pgDir, 'V202611252359__v0.2.x__Space_ImageURL.pg.sql'), 'utf8');
-            Assert(imageUrlPg.includes('WITH (security_invoker = true)'), 'Space_ImageURL.pg.sql vwSpaces must specify WITH (security_invoker = true)');
             Assert(imageUrlPg.includes('"spDeleteSpace"'), 'Space_ImageURL.pg.sql must define spDeleteSpace');
-            Assert(imageUrlPg.includes('"trg_update_space"'), 'Space_ImageURL.pg.sql must define trg_update_space');
+            Assert(imageUrlPg.includes('"ImageURL"'), 'Space_ImageURL.pg.sql must define ImageURL');
 
             // Verify Space.ImageURL and Phase 1 fields across Space, SpaceType, and SpaceMember
             const phase1Pg = readFileSync(

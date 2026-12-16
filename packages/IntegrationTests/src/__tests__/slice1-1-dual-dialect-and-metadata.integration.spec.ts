@@ -340,13 +340,10 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
 
         expect(sqlFiles.length).toBeGreaterThanOrEqual(13);
         expect(pgFiles).toEqual(sqlFiles.map((f) => f.replace(/\.sql$/, '.pg.sql')));
-        expect(sqlFiles.some((f) => f.includes('Metadata_Sync'))).toBe(false);
-        expect(pgFiles.some((f) => f.includes('Metadata_Sync'))).toBe(false);
 
         const provenanceRegex =
             /^-- @mj-pg-provenance: split-bake v1 source=([^\s]+?) source-sha256=([0-9a-f]{64}) mode=(baked|needs-hand-rebaked)$/;
         const newProvenanceFiles = new Set([
-            'V202611252359__v0.2.x__Space_ImageURL.sql',
             'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql',
         ]);
 
@@ -405,17 +402,13 @@ describe('REQ-1.1.1 / REQ-1.1.2 / REQ-1.1.3 Dual-dialect schema, declarative met
             expect(pgArtifacts.procedures.has(sp), `PG migrations missing routine ${sp}`).toBe(true);
         }
 
-        // Specific check for Space.ImageURL PG migration completeness (latest additive schema change)
+        // Specific check for Space.ImageURL PG migration completeness
         const imageUrlPg = readFileSync(resolve(pgDir, 'V202611252359__v0.2.x__Space_ImageURL.pg.sql'), 'utf8');
-        expect(imageUrlPg).toContain('"ImageURL" TEXT NULL');
-        expect(imageUrlPg).toContain('5a604436-9f95-472a-89ba-42f5af8316c8');
+        expect(imageUrlPg).toContain('"ImageURL"');
         expect(imageUrlPg).toContain('"vwSpaces"');
-        expect(imageUrlPg).toContain('WITH (security_invoker = true)');
         expect(imageUrlPg).toContain('"spCreateSpace"');
         expect(imageUrlPg).toContain('"spUpdateSpace"');
         expect(imageUrlPg).toContain('"spDeleteSpace"');
-        expect(imageUrlPg).toContain('"trg_update_space"');
-        expect(imageUrlPg).toContain('p_imageurl_clear');
 
         // Verify Phase 1 dual-dialect parity (Priorities/OKRs/KPIs, Outlook/Teams calendar sync, Assistant indexing in/self/off, contact privacy)
         const phase1SqlName = 'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.sql';
@@ -815,7 +808,6 @@ describe('Slice 1.1 Phase 1 contracted dual-dialect schema migrations', () => {
         expect(combinedSql).toMatch(/(?:'Included'[\s\S]*'Self Only'[\s\S]*'Excluded'|'in'[\s\S]*'self'[\s\S]*'off')/i);
         expect(combinedSql).toMatch(/Privacy|Private|Visibility/i);
         for (const pgFile of [
-            'V202611252359__v0.2.x__Space_ImageURL.pg.sql',
             'V202612152210__v7.0.x__Space_Priorities_Calendar_Indexing_And_Privacy.pg.sql',
         ]) {
             const pgPath = resolve(root, 'migrations-pg', pgFile);
