@@ -1337,9 +1337,9 @@ describe('AfterSpaceOpened: the driver preloads its data and the header is rebui
         expect(PreloadingDriver.opens).toHaveLength(1);
         expect(chipKeys(comp)).toContain('preloaded-chip');
         expect(comp.headerContributedActions.map((a) => a.key)).toContain('preloaded-action');
-        // OnPush: the rebuilt header reaches the template
-        const header = (fixture.nativeElement as HTMLElement).querySelector('mjc-space-header');
-        expect(header?.textContent).toContain(`Preloaded ${SECOND_SPACE_ID}`);
+        // OnPush: the rebuilt header reaches the template (the section renders contributed chips in its own header strip)
+        const chip = (fixture.nativeElement as HTMLElement).querySelector('[data-chip-key="preloaded-chip"]');
+        expect(chip?.textContent).toContain(`Preloaded ${SECOND_SPACE_ID}`);
     });
 
     it('keeps the default header and logs when AfterSpaceOpened rejects', async () => {

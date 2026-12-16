@@ -530,7 +530,7 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
                 if (filter.includes('Status =') && filter.includes('<>')) {
                     return { Success: true, Results: [{ ID: 'MEM-1' }] };
                 }
-                if (filter.includes('IN (')) {
+                if (filter.includes('SpaceRoleTypeID IN (')) {
                     return { Success: true, Results: [] };
                 }
                 return {
@@ -965,7 +965,7 @@ describe('uploadNewVersionForExistingItem real SpaceItemEntityServer.Save() + cl
                 return { Success: true, Results: [{ ID: spaceTypeId, InviteApproval: 'Approve', MemberCap: null }] };
             }
             if (params.EntityName === 'MJ_BizApps_Collaboration: Space Members') {
-                if (filter.includes('in (')) return { Success: true, Results: [] };
+                if (filter.includes('spaceroletypeid in (')) return { Success: true, Results: [] };
                 return {
                     Success: true,
                     Results: [{ ID: 'MEM-1', SpaceID: spaceId, UserID: USER.ID, SpaceRoleTypeID: roleId, Band: 'Team', Status: 'Active' }],

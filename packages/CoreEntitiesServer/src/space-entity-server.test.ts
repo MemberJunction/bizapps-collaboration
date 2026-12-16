@@ -1339,6 +1339,7 @@ describe('SpaceEntityServer B-P0-1 scoped operations and B-P0-5 SpaceType defaul
             ID: { value: '33333333-3333-4333-8333-333333333399', writable: true },
             OwnerID: { value: STAFF_ID, writable: true },
             ParentID: { value: null, writable: true },
+            OrganizationID: { value: null, writable: true },
             SpaceTypeID: { value: TYPE_ID, writable: true },
             AllowParentAssignees: { value: true, writable: true },
             AgentRetrieval: { value: 'Included', writable: true },
@@ -1379,6 +1380,7 @@ describe('SpaceEntityServer B-P0-1 scoped operations and B-P0-5 SpaceType defaul
                 ID: { value: SPACE_ID, writable: true },
                 OwnerID: { value: STAFF_ID, writable: true },
                 ParentID: { value: null, writable: true },
+                OrganizationID: { value: null, writable: true },
                 SpaceTypeID: { value: TYPE_ID, writable: true },
                 Configuration: { value: byName['Configuration'] ?? null, writable: true },
                 Fields: {

@@ -3164,6 +3164,10 @@ export class mjBizAppsCollaborationSpace_ {
     @MaxLength(20)
     ContactPrivacyLevel?: string;
         
+    @Field({nullable: true, description: "The organization this space belongs to, a MJ_BizApps_Common: Organizations row, or NULL for none. A space's tree is one organization: a sub-space carries its parent's, and the value does not change once the space is saved."}) 
+    @MaxLength(36)
+    OrganizationID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(200)
     SpaceType?: string;
@@ -3179,6 +3183,10 @@ export class mjBizAppsCollaborationSpace_ {
     @Field({nullable: true}) 
     @MaxLength(100)
     Status?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Organization?: string;
         
     @Field({nullable: true}) 
     @MaxLength(36)
@@ -3281,6 +3289,9 @@ export class CreatemjBizAppsCollaborationSpaceInput {
     @Field({ nullable: true })
     ContactPrivacyLevel?: string;
 
+    @Field({ nullable: true })
+    OrganizationID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -3365,6 +3376,9 @@ export class UpdatemjBizAppsCollaborationSpaceInput {
 
     @Field({ nullable: true })
     ContactPrivacyLevel?: string;
+
+    @Field({ nullable: true })
+    OrganizationID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
