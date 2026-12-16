@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/collaboration-ng",
   "type": "module",
-  "version": "6.3.0-edge.1",
+  "version": "7.0.0",
   "description": "Collaboration Explorer UI surface and components.",
   "main": "dist/public-api.js",
   "types": "dist/public-api.d.ts",
@@ -18,10 +18,10 @@
   },
   "license": "BUSL-1.1",
   "dependencies": {
-    "@mj-biz-apps/collaboration-core": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-engine-base": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-entities": "6.3.0-edge.1",
-    "@mj-biz-apps/collaboration-ng-widgets": "6.3.0-edge.1"
+    "@mj-biz-apps/collaboration-core": "7.0.0",
+    "@mj-biz-apps/collaboration-engine-base": "7.0.0",
+    "@mj-biz-apps/collaboration-entities": "7.0.0",
+    "@mj-biz-apps/collaboration-ng-widgets": "7.0.0"
   },
   "peerDependencies": {
     "@angular/common": "^21.2.22",
