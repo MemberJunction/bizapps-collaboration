@@ -1,4 +1,5 @@
-import { type BaseEntity, CompositeKey, LogError, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { CompositeKey, LogError, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import type { MJArtifactEntity, MJArtifactVersionEntity } from '@memberjunction/core-entities';
 import { EscapeSQLString, UUIDsEqual } from '@memberjunction/global';
 import { ContentPipelineStartup, ContentUploadIngestor } from '@memberjunction/content-pipeline';
 import { authorizeItemWrite, membershipReaches, SPACE_UPLOAD_MAX_BYTES, storedContentType, type Band } from '@mj-biz-apps/collaboration-core';
@@ -71,37 +72,37 @@ export interface StoredArtifact {
 
 async function writeArtifact(request: UploadSpaceFileRequest, stored: StoredSpaceFile, fileName: string): Promise<StoredArtifact> {
     const typeId = await artifactTypeId(request.provider, request.storageUser, artifactTypeNameFor(fileName, request.mimeType));
-    const artifact = await request.provider.GetEntityObject<BaseEntity>(ARTIFACTS, request.storageUser);
+    const artifact = await request.provider.GetEntityObject<MJArtifactEntity>(ARTIFACTS, request.storageUser);
     artifact.NewRecord();
-    artifact.Set('Name', fileName);
-    artifact.Set('TypeID', typeId);
-    artifact.Set('UserID', request.user.ID);
+    artifact.Name = fileName;
+    artifact.TypeID = typeId;
+    artifact.UserID = request.user.ID;
     if (!(await artifact.Save())) throw new Error(`The artifact was not saved: ${artifact.LatestResult?.CompleteMessage ?? ''}`);
-    const version = await request.provider.GetEntityObject<BaseEntity>(ARTIFACT_VERSIONS, request.storageUser);
+    const version = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
     version.NewRecord();
-    version.Set('ArtifactID', artifact.Get('ID'));
-    version.Set('VersionNumber', 1);
-    version.Set('Name', fileName);
-    version.Set('ContentMode', 'File');
-    version.Set('FileID', stored.fileId);
-    version.Set('FileName', fileName);
-    version.Set('MimeType', storedContentType(request.mimeType));
-    version.Set('ContentSizeBytes', request.content.byteLength);
-    version.Set('UserID', request.user.ID);
+    version.ArtifactID = artifact.ID;
+    version.VersionNumber = 1;
+    version.Name = fileName;
+    version.ContentMode = 'File';
+    version.FileID = stored.fileId;
+    version.FileName = fileName;
+    version.MimeType = storedContentType(request.mimeType);
+    version.ContentSizeBytes = request.content.byteLength;
+    version.UserID = request.user.ID;
     if (!(await version.Save())) {
         await artifact.Delete();
         throw new Error(`The artifact version was not saved: ${version.LatestResult?.CompleteMessage ?? ''}`);
     }
-    return { artifactId: String(artifact.Get('ID')), versionId: String(version.Get('ID')) };
+    return { artifactId: String(artifact.ID), versionId: String(version.ID) };
 }
 
 async function removeArtifact(request: UploadSpaceFileRequest, artifact: StoredArtifact): Promise<void> {
     try {
         if (artifact.versionId) {
-            const version = await request.provider.GetEntityObject<BaseEntity>(ARTIFACT_VERSIONS, request.storageUser);
+            const version = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
             if (await version.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: artifact.versionId }]))) await version.Delete();
         }
-        const row = await request.provider.GetEntityObject<BaseEntity>(ARTIFACTS, request.storageUser);
+        const row = await request.provider.GetEntityObject<MJArtifactEntity>(ARTIFACTS, request.storageUser);
         if (await row.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: artifact.artifactId }]))) await row.Delete();
     } catch (error) {
         LogError(`Space file artifact cleanup: ${error instanceof Error ? error.message : String(error)}`);
@@ -119,7 +120,7 @@ async function cleanupNewVersionArtifacts(
     }
     if (createdVersionId) {
         try {
-            const version = await request.provider.GetEntityObject<BaseEntity>(ARTIFACT_VERSIONS, request.storageUser);
+            const version = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
             if (await version.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: createdVersionId }]))) {
                 await version.Delete();
             }
@@ -264,6 +265,24 @@ export async function uploadSpaceFile(request: UploadSpaceFileRequest): Promise<
         await removeStored(request, stored);
         return { ok: false, message };
     }
+    // Bind the newly uploaded file's Artifact to this SpaceItem so subsequent version uploads
+    // append v2/v3 onto the same Artifact (preserving version history) and non-uploader
+    // contributors can switch active versions via SpaceItem permission delegation.
+    const itemsEntity = request.provider.EntityByName(ITEMS);
+    if (itemsEntity?.ID && item.ID) {
+        try {
+            const artEntity = await request.provider.GetEntityObject<MJArtifactEntity>(ARTIFACTS, request.storageUser);
+            if (await artEntity.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: artifact.artifactId }]))) {
+                artEntity.DelegateEntityID = itemsEntity.ID;
+                artEntity.DelegateRecordID = item.ID;
+                if (!(await artEntity.Save())) {
+                    LogError(`Space file artifact delegate binding failed for ${artifact.artifactId}: ${artEntity.LatestResult?.CompleteMessage ?? 'save failed'}`);
+                }
+            }
+        } catch (error) {
+            LogError(`Space file artifact delegate binding failed for ${artifact.artifactId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
     if (item.ProviderToUse) {
         const recorded = await recordItemUse(item, request.user, item.ID, request.spaceId, 'upload');
         if (!recorded) {
@@ -294,12 +313,8 @@ async function uploadNewVersionForExistingItem(
     if (!UUIDsEqual(item.SpaceID, request.spaceId.trim())) {
         return { ok: false, message: 'Upload refused: the file does not belong to this space.' };
     }
-    const artifactsEntityId = request.provider.EntityByName(ARTIFACTS)?.ID ?? null;
-    const isFileOrArtifactItem =
-        UUIDsEqual(item.EntityID, filesEntityId) ||
-        (artifactsEntityId !== null && UUIDsEqual(item.EntityID, artifactsEntityId));
-    if (!isFileOrArtifactItem) {
-        return { ok: false, message: 'Upload refused: new versions can only be uploaded for file or artifact items.' };
+    if (!UUIDsEqual(item.EntityID, filesEntityId)) {
+        return { ok: false, message: 'Upload refused: new file versions can only be uploaded for file items.' };
     }
 
     const itemBand: Band = item.Band === 'Team' ? 'Team' : 'Shared';
@@ -369,23 +384,19 @@ async function uploadNewVersionForExistingItem(
                 throw new Error(curVerRes.ErrorMessage || 'Could not inspect the current artifact version.');
             }
             candidateArtifactId = curVerRes.Results?.[0]?.ArtifactID ?? null;
-        } else if (artifactsEntityId && UUIDsEqual(item.EntityID, artifactsEntityId)) {
-            const rawRecord = item.RecordID?.trim() ?? '';
-            const bareRecord = rawRecord.toLowerCase().startsWith('id|') ? rawRecord.slice(3).trim() : rawRecord;
-            candidateArtifactId = bareRecord || null;
         }
 
         if (candidateArtifactId) {
             const escapedArtifactId = EscapeSQLString(candidateArtifactId);
-            const [artRes, versionsRes] = await Promise.all([
-                rv.RunView<{ ID: string; DelegateEntityID: string | null; DelegateRecordID: string | null }>({
+            const [artRes, versionsRes] = await rv.RunViews([
+                {
                     EntityName: ARTIFACTS,
                     ExtraFilter: `ID = '${escapedArtifactId}'`,
                     Fields: ['ID', 'DelegateEntityID', 'DelegateRecordID'],
                     ResultType: 'simple',
                     MaxRows: 1,
-                }, request.storageUser),
-                rv.RunView<{ ID: string; VersionNumber: number }>({
+                },
+                {
                     EntityName: ARTIFACT_VERSIONS,
                     ExtraFilter: `ArtifactID = '${escapedArtifactId}'`,
                     OrderBy: 'VersionNumber DESC',
@@ -393,15 +404,16 @@ async function uploadNewVersionForExistingItem(
                     ResultType: 'simple',
                     // row-cap-ok: bounded artifact version scan for version numbering and shared-item verification
                     MaxRows: 500,
-                }, request.storageUser),
-            ]);
-            if (!artRes.Success) {
-                throw new Error(artRes.ErrorMessage || 'Could not verify artifact delegation.');
+                },
+            ], request.storageUser);
+            if (!artRes?.Success) {
+                throw new Error(artRes?.ErrorMessage || 'Could not verify artifact delegation.');
             }
-            if (!versionsRes.Success) {
-                throw new Error(versionsRes.ErrorMessage || 'Could not verify existing artifact versions.');
+            if (!versionsRes?.Success) {
+                throw new Error(versionsRes?.ErrorMessage || 'Could not verify existing artifact versions.');
             }
-            const artRow = artRes.Results?.[0];
+            const artRow = (artRes.Results as Array<{ ID: string; DelegateEntityID: string | null; DelegateRecordID: string | null }> | undefined)?.[0];
+            const versionRows = (versionsRes.Results as Array<{ ID: string; VersionNumber: number }> | undefined) ?? [];
             const isExclusivelyDelegated = Boolean(
                 itemsEntityId &&
                 artRow?.DelegateEntityID &&
@@ -422,35 +434,39 @@ async function uploadNewVersionForExistingItem(
                         EscapeSQLString(candidateArtifactId.toLowerCase()),
                     ]),
                 ).map((v) => `'${v}'`);
-                const sharedChecks: Array<Promise<{ Success: boolean; ErrorMessage?: string; Results?: Array<{ ID: string }> }>> = [
-                    rv.RunView<{ ID: string }>({
+                const sharedCheckParams: Array<{
+                    EntityName: string;
+                    ExtraFilter: string;
+                    Fields: string[];
+                    ResultType: 'simple';
+                    MaxRows: number;
+                }> = [
+                    {
                         EntityName: ITEMS,
                         ExtraFilter: `RecordID IN (${recordCandidates.join(', ')})`,
                         Fields: ['ID'],
                         ResultType: 'simple',
                         // row-cap-ok: checks whether > 1 SpaceItem references this artifact
                         MaxRows: 2,
-                    }, request.storageUser),
+                    },
                 ];
-                const versionIds = (versionsRes.Results ?? []).map((v) => EscapeSQLString(v.ID));
+                const versionIds = versionRows.map((v) => EscapeSQLString(v.ID));
                 if (versionIds.length > 0) {
-                    sharedChecks.push(
-                        rv.RunView<{ ID: string }>({
-                            EntityName: ITEMS,
-                            ExtraFilter: `ArtifactVersionID IN (${versionIds.map((id) => `'${id}'`).join(', ')})`,
-                            Fields: ['ID'],
-                            ResultType: 'simple',
-                            // row-cap-ok: checks whether > 1 SpaceItem pins any version of this artifact
-                            MaxRows: 2,
-                        }, request.storageUser),
-                    );
+                    sharedCheckParams.push({
+                        EntityName: ITEMS,
+                        ExtraFilter: `ArtifactVersionID IN (${versionIds.map((id) => `'${id}'`).join(', ')})`,
+                        Fields: ['ID'],
+                        ResultType: 'simple',
+                        // row-cap-ok: checks whether > 1 SpaceItem pins any version of this artifact
+                        MaxRows: 2,
+                    });
                 }
-                const sharedResults = await Promise.all(sharedChecks);
+                const sharedResults = await rv.RunViews(sharedCheckParams, request.storageUser);
                 for (const res of sharedResults) {
                     if (!res.Success) {
                         throw new Error(res.ErrorMessage || 'Could not verify whether this artifact is shared across items.');
                     }
-                    if ((res.Results ?? []).some((row) => !UUIDsEqual(row.ID, item.ID))) {
+                    if (((res.Results as Array<{ ID: string }> | undefined) ?? []).some((row) => !UUIDsEqual(row.ID, item.ID))) {
                         isSharedAcrossItems = true;
                     }
                 }
@@ -458,49 +474,49 @@ async function uploadNewVersionForExistingItem(
 
             if (isExclusivelyDelegated && !isSharedAcrossItems) {
                 artifactId = candidateArtifactId;
-                const latest = versionsRes.Results?.[0]?.VersionNumber ?? 0;
+                const latest = versionRows[0]?.VersionNumber ?? 0;
                 nextVersionNumber = Math.max(1, latest + 1);
             }
         }
 
         if (!artifactId) {
             const typeId = await artifactTypeId(request.provider, request.storageUser, artifactTypeNameFor(fileName, request.mimeType));
-            const artifact = await request.provider.GetEntityObject<BaseEntity>(ARTIFACTS, request.storageUser);
+            const artifact = await request.provider.GetEntityObject<MJArtifactEntity>(ARTIFACTS, request.storageUser);
             artifact.NewRecord();
-            artifact.Set('Name', fileName);
-            artifact.Set('TypeID', typeId);
-            artifact.Set('UserID', request.user.ID);
+            artifact.Name = fileName;
+            artifact.TypeID = typeId;
+            artifact.UserID = request.user.ID;
             if (itemsEntityId) {
-                artifact.Set('DelegateEntityID', itemsEntityId);
-                artifact.Set('DelegateRecordID', item.ID);
+                artifact.DelegateEntityID = itemsEntityId;
+                artifact.DelegateRecordID = item.ID;
             }
             if (!(await artifact.Save())) {
                 throw new Error(`The artifact was not saved: ${artifact.LatestResult?.CompleteMessage ?? ''}`);
             }
-            artifactId = String(artifact.Get('ID'));
+            artifactId = String(artifact.ID);
             createdFreshArtifactId = artifactId;
             nextVersionNumber = 1;
         }
 
-        const version = await request.provider.GetEntityObject<BaseEntity>(ARTIFACT_VERSIONS, request.storageUser);
+        const version = await request.provider.GetEntityObject<MJArtifactVersionEntity>(ARTIFACT_VERSIONS, request.storageUser);
         version.NewRecord();
-        version.Set('ArtifactID', artifactId);
-        version.Set('VersionNumber', nextVersionNumber);
-        version.Set('Name', fileName);
-        version.Set('ContentMode', 'File');
-        version.Set('FileID', stored.fileId);
-        version.Set('FileName', fileName);
-        version.Set('MimeType', storedContentType(request.mimeType));
-        version.Set('ContentSizeBytes', request.content.byteLength);
-        version.Set('UserID', request.user.ID);
+        version.ArtifactID = artifactId;
+        version.VersionNumber = nextVersionNumber;
+        version.Name = fileName;
+        version.ContentMode = 'File';
+        version.FileID = stored.fileId;
+        version.FileName = fileName;
+        version.MimeType = storedContentType(request.mimeType);
+        version.ContentSizeBytes = request.content.byteLength;
+        version.UserID = request.user.ID;
         const note = request.versionNote?.trim();
         if (note) {
-            version.Set('Description', note.slice(0, 500));
+            version.Description = note.slice(0, 500);
         }
         if (!(await version.Save())) {
             throw new Error(`The artifact version was not saved: ${version.LatestResult?.CompleteMessage ?? ''}`);
         }
-        createdVersionId = String(version.Get('ID'));
+        createdVersionId = String(version.ID);
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         LogError(`Space file new version artifact: ${message}`);

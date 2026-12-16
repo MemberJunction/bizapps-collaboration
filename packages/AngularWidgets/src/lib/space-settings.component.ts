@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import type { SpaceSettingsSectionDescriptor } from './base-space-type-ui-driver';
 import type { SpaceSettingsModel } from './types';
@@ -225,8 +225,29 @@ export function SpaceIconFor(iconClass: string | null | undefined): CollabIconNa
   `,
   styles: [':host { display: contents; }'],
 })
-export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
-  @Input() Settings!: SpaceSettingsModel;
+export class CollabSpaceSettingsComponent implements OnInit {
+  private settingsValue!: SpaceSettingsModel;
+
+  @Input()
+  public get Settings(): SpaceSettingsModel {
+    return this.settingsValue;
+  }
+  public set Settings(value: SpaceSettingsModel) {
+    this.settingsValue = value;
+    if (!value) return;
+    // The same space's settings arriving again (after a close or reopen) must not throw away what is being typed
+    const sameSpace = !!this.formData && this.formData.id === value.id;
+    if (sameSpace && this.isFormDirty()) {
+      // The fresh row, with only what the person changed laid over it: another owner's change to a field they left alone stays
+      this.formData = { ...value, ...this.changedFields() };
+    } else {
+      this.initFormData();
+      this.appliedTint = null;
+    }
+    this.baselineJson = JSON.stringify(value);
+    this.confirmingLifecycle = false;
+    this.pendingAccess = null;
+  }
   @Input() isSaving = false;
   /** Kept for the host's binding. The design confirms a save with a toast, which the host shows. */
   @Input() saveSuccessMessage = '';
@@ -308,24 +329,9 @@ export class CollabSpaceSettingsComponent implements OnInit, OnChanges {
   private baselineJson = '';
 
   public ngOnInit(): void {
-    this.initFormData();
-    this.baselineJson = JSON.stringify(this.Settings);
-  }
-
-  public ngOnChanges(changes: SimpleChanges): void {
-    if (changes['Settings'] && this.Settings) {
-      // The same space's settings arriving again (after a close or reopen) must not throw away what is being typed
-      const sameSpace = !!this.formData && this.formData.id === this.Settings.id;
-      if (sameSpace && this.isFormDirty()) {
-        // The fresh row, with only what the person changed laid over it: another owner's change to a field they left alone stays
-        this.formData = { ...this.Settings, ...this.changedFields() };
-      } else {
-        this.initFormData();
-        this.appliedTint = null;
-      }
+    if (!this.formData && this.Settings) {
+      this.initFormData();
       this.baselineJson = JSON.stringify(this.Settings);
-      this.confirmingLifecycle = false;
-      this.pendingAccess = null;
     }
   }
 

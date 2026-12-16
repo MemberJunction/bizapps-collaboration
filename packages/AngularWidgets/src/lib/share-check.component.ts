@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import type { FindingModel, FileKind, RecipientPersonModel } from './types';
 import { CollabDialogComponent } from './dialog.component';
@@ -56,7 +56,7 @@ import { CollabIconComponent } from './icon.component';
   `,
   styles: [':host { display: contents; }'],
 })
-export class CollabShareCheckComponent implements OnChanges {
+export class CollabShareCheckComponent {
   /**
    * True (the default) when the component is its own modal, with its title, Share and Cancel. False renders the body only;
    * the host's frame then calls `onShare` and `onCancel`.
@@ -74,7 +74,16 @@ export class CollabShareCheckComponent implements OnChanges {
   @Input() public ReviewHeader = '';
   /** The check's own summary: under the flagged-phrases heading, or the check's state while nothing is flagged. */
   @Input() public ReviewSub = '';
-  @Input() public Findings: FindingModel[] = [];
+  private findingsValue: FindingModel[] = [];
+
+  @Input()
+  public get Findings(): FindingModel[] {
+    return this.findingsValue;
+  }
+  public set Findings(value: FindingModel[]) {
+    this.findingsValue = value ?? [];
+    this.unticked.clear();
+  }
   /** True only when a policy review ran and found nothing; with no review, the dialog says it wasn't reviewed. */
   @Input() public ReviewCompleted = false;
   @Input() public NotifyRecipients = true;
@@ -87,12 +96,6 @@ export class CollabShareCheckComponent implements OnChanges {
 
   /** Findings the person unticked: their wording stays as it is. */
   private readonly unticked = new Set<string>();
-
-  public ngOnChanges(changes: SimpleChanges): void {
-    if (changes['Findings']) {
-      this.unticked.clear();
-    }
-  }
 
   public get dialogTitle(): string {
     const client = this.ClientOrgName.trim();

@@ -800,7 +800,7 @@ describe('resolveSpaceAgentRetrieval', () => {
             async GetEntityObject(entityName: string) {
                 if (entityName === 'MJ: Artifacts' || entityName === 'MJ: Artifact Versions') {
                     const values: RetrievalMockRow = {};
-                    return asTypedStub<BaseEntity>({
+                    const baseObj = {
                         NewRecord() { return undefined; },
                         Set(k: string, v: RetrievalMockCell) { values[k] = v; },
                         Get(k: string) { return values[k]; },
@@ -820,7 +820,22 @@ describe('resolveSpaceAgentRetrieval', () => {
                         async InnerLoad() { return true; },
                         async Delete() { return true; },
                         LatestResult: { CompleteMessage: '' },
-                    });
+                    };
+                    return asTypedStub<BaseEntity>(
+                        new Proxy(baseObj, {
+                            get(target, prop, receiver) {
+                                if (typeof prop === 'string' && !(prop in target)) return values[prop];
+                                return Reflect.get(target, prop, receiver);
+                            },
+                            set(target, prop, value, receiver) {
+                                if (typeof prop === 'string' && !(prop in target)) {
+                                    values[prop] = value as RetrievalMockCell;
+                                    return true;
+                                }
+                                return Reflect.set(target, prop, value, receiver);
+                            },
+                        }),
+                    );
                 }
                 if (entityName === 'MJ_BizApps_Collaboration: Space Items') {
                     const itemObj = {

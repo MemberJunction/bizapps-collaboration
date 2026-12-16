@@ -1161,4 +1161,154 @@ describe('Priorities, OKRs & KPI Scorecard BaseRemotableOperation RPCs', () => {
         ]);
         void systemUser;
     });
+
+    it('rejects any taskSignOffs mutation via replace-all while allowing unchanged echo-back or omitted taskSignOffs, and blocks Shared sign-offs on Team-filed tasks', async () => {
+        const { provider } = createHarness();
+        const actingStaff = makeUser(STAFF_ID);
+        actingStaff.FirstLast = 'Staff Lead';
+        const teamContributor = makeUser(TEAM_CONTRIBUTOR_ID);
+
+        // Pinning test: save-task-signoff MUST refuse Shared-band sign-off on a Team-filed task
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'save-task-signoff',
+                TaskSignOff: {
+                    taskId: TASK_TEAM_ID,
+                    state: 'approved',
+                    byName: 'Staff Lead',
+                    byUserId: STAFF_ID,
+                    band: 'Shared',
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // Seed one legitimate Shared sign-off and one legitimate Team sign-off via save-task-signoff
+        await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-task-signoff',
+            TaskSignOff: {
+                taskId: TASK_SHARED_ID,
+                state: 'approved',
+                byName: 'Ignored',
+                byUserId: OUTSIDER_ID,
+                band: 'Shared',
+            },
+        });
+        await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'save-task-signoff',
+            TaskSignOff: {
+                taskId: TASK_TEAM_ID,
+                state: 'requested',
+                byName: 'Ignored',
+                byUserId: OUTSIDER_ID,
+                band: 'Team',
+            },
+        });
+
+        const baseline = (await runGetSpacePrioritiesAndKpis(provider, actingStaff, { SpaceID: SPACE_ID })).Payload;
+        expect(baseline.taskSignOffs?.length).toBe(2);
+
+        // 1. Forged add via replace-all (unfiled task & spoofed identity) -> FORBIDDEN
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: {
+                    ...baseline,
+                    taskSignOffs: [
+                        ...(baseline.taskSignOffs ?? []),
+                        {
+                            taskId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+                            state: 'approved',
+                            byName: 'CEO',
+                            byUserId: OUTSIDER_ID,
+                            band: 'Shared',
+                        },
+                    ],
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 2. Changed byUserId on an existing sign-off -> FORBIDDEN
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: {
+                    ...baseline,
+                    taskSignOffs: (baseline.taskSignOffs ?? []).map((s) =>
+                        s.taskId === TASK_SHARED_ID ? { ...s, byUserId: OUTSIDER_ID } : s,
+                    ),
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 3. Changed state on an existing sign-off -> FORBIDDEN
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: {
+                    ...baseline,
+                    taskSignOffs: (baseline.taskSignOffs ?? []).map((s) =>
+                        s.taskId === TASK_SHARED_ID ? { ...s, state: 'changes-requested' } : s,
+                    ),
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 4. Removal of an existing sign-off via replace-all -> FORBIDDEN
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, actingStaff, {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: {
+                    ...baseline,
+                    taskSignOffs: [],
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 5. Team-band sign-off add via replace-all by a Team writer -> FORBIDDEN
+        await expect(
+            runSaveSpacePriorityOrKpi(provider, teamContributor, {
+                SpaceID: SPACE_ID,
+                Action: 'replace-all',
+                Payload: {
+                    ...baseline,
+                    taskSignOffs: [
+                        ...(baseline.taskSignOffs ?? []),
+                        {
+                            taskId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+                            state: 'approved',
+                            byName: 'Forged Team Approver',
+                            byUserId: OUTSIDER_ID,
+                            band: 'Team',
+                        },
+                    ],
+                },
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // 6. Unchanged echo-back from GetSpacePrioritiesAndKpis -> succeeds and preserves stored sign-offs
+        const echoed = await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'replace-all',
+            Payload: baseline,
+        });
+        expect(echoed.Success).toBe(true);
+        expect(echoed.Payload.taskSignOffs).toEqual(baseline.taskSignOffs);
+
+        // 7. taskSignOffs omitted (undefined) -> succeeds and keeps stored sign-offs intact
+        const { taskSignOffs: _omitted, ...withoutSignOffs } = baseline;
+        const omittedRes = await runSaveSpacePriorityOrKpi(provider, actingStaff, {
+            SpaceID: SPACE_ID,
+            Action: 'replace-all',
+            Payload: withoutSignOffs,
+        });
+        expect(omittedRes.Success).toBe(true);
+        expect(omittedRes.Payload.taskSignOffs).toEqual(baseline.taskSignOffs);
+    });
 });

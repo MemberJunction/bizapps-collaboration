@@ -131,12 +131,23 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         }
         const filesEntity = asMetadata(this.ProviderToUse)?.EntityByName('MJ: Files');
         const isFile = !!filesEntity && !!this.EntityID && UUIDsEqual(this.EntityID, filesEntity.ID);
+        let isVerifiedVersionSwitch = false;
         if (isFile) {
-            const isNewFilePointer = !this.IsSaved || this.Fields.some((f) => f.Dirty && (f.Name === 'EntityID' || f.Name === 'RecordID'));
+            const entityIdDirty = this.Fields.some((f) => f.Dirty && f.Name === 'EntityID');
+            const recordIdDirty = this.Fields.some((f) => f.Dirty && f.Name === 'RecordID');
+            const isNewFilePointer = !this.IsSaved || entityIdDirty || recordIdDirty;
             if (isNewFilePointer && !vouchedItems.has(this)) {
-                const isExternal = await isExternalUrlFile(this, effectiveActorUser);
-                if (!isExternal) {
-                    return fail(result, 'Item change refused: file items must be created through space upload.');
+                isVerifiedVersionSwitch =
+                    this.IsSaved &&
+                    !entityIdDirty &&
+                    recordIdDirty &&
+                    activeDocOpFrame?.operationKey === 'Collaboration.SetActiveArtifactVersionForAI' &&
+                    (await isVerifiedActiveVersionFileSwitch(this));
+                if (!isVerifiedVersionSwitch) {
+                    const isExternal = await isExternalUrlFile(this, effectiveActorUser);
+                    if (!isExternal) {
+                        return fail(result, 'Item change refused: file items must be created through space upload.');
+                    }
                 }
             }
         }
@@ -193,7 +204,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             const isAuthorizedDocArtifact =
                 activeDocOpFrame !== undefined &&
                 targetEntityMeta?.Name === 'MJ: Artifacts';
-            if (!isAuthorizedDocArtifact) {
+            if (!isAuthorizedDocArtifact && !isVerifiedVersionSwitch) {
                 return fail(result, 'Item change refused: the signer cannot read the record this item points at.');
             }
         }
@@ -344,7 +355,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             const nowRawRecId = nowFileItem && this.RecordID ? (this.RecordID.toLowerCase().startsWith('id|') ? this.RecordID.slice(3) : this.RecordID) : '';
             const nowFileId = nowRawRecId ? parseUuid(nowRawRecId) : null;
             if (!nowFileId || nowFileId.toLowerCase() !== oldFileId.toLowerCase()) {
-                await cleanupStoredFileIfUnreferenced(provider, this, oldFileId, filesEntity.ID, this.ID);
+                await cleanupStoredFileIfUnreferenced(provider, this, oldFileId, filesEntity.ID, this.ID, { excludeCurrentItem: false });
             }
         }
         const currentSpaceId = parseUuid(this.SpaceID);
@@ -478,6 +489,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         const rawRecId = this.RecordID;
         const rawId = isFile && rawRecId ? (rawRecId.toLowerCase().startsWith('id|') ? rawRecId.slice(3) : rawRecId) : null;
         const parsedFileId = rawId ? parseUuid(rawId) : null;
+        const deletedArtifactVersionId = isFile && this.ArtifactVersionID ? parseUuid(this.ArtifactVersionID) : null;
 
         // 3. Child deletes (Item Uses & Share Notices) and item delete run atomically in ONE transaction group.
         const isInitiator = !this.TransactionGroup;
@@ -579,13 +591,14 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             } else if (!isInitiator && tg) {
                 // Inside a caller's transaction group:
                 // Hook file cleanup to run only when caller's transaction group commits successfully.
-                if (parsedFileId && filesEntity && typeof tg.TransactionNotifications$?.subscribe === 'function') {
+                if ((parsedFileId || deletedArtifactVersionId) && filesEntity && typeof tg.TransactionNotifications$?.subscribe === 'function') {
                     const fileIdToClean = parsedFileId;
+                    const versionIdToClean = deletedArtifactVersionId;
                     const filesEntityId = filesEntity.ID;
                     const currentId = currentItemId;
                     tg.TransactionNotifications$.subscribe(async (notification) => {
                         if (notification?.success) {
-                            await cleanupStoredFileIfUnreferenced(provider, this, fileIdToClean, filesEntityId, currentId);
+                            await cleanupStoredFilesForDeletedItem(provider, this, fileIdToClean, versionIdToClean, filesEntityId, currentId);
                         }
                     });
                 }
@@ -620,8 +633,8 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         }
 
         // 4. Stored file cleanup and transcript/note ResourcePermission reconciliation run AFTER commit!
-        if (parsedFileId && filesEntity) {
-            await cleanupStoredFileIfUnreferenced(provider, this, parsedFileId, filesEntity.ID, currentItemId);
+        if ((parsedFileId || deletedArtifactVersionId) && filesEntity) {
+            await cleanupStoredFilesForDeletedItem(provider, this, parsedFileId, deletedArtifactVersionId, filesEntity.ID, currentItemId);
         }
         if (transcriptOrNoteEntityName && rawRecId) {
             try {
@@ -642,32 +655,160 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
     }
 }
 
+async function cleanupStoredFilesForDeletedItem(
+    provider: IMetadataProvider,
+    contextEntity: BaseEntity,
+    activeFileId: string | null,
+    deletedArtifactVersionId: string | null,
+    filesEntityId: string,
+    deletedItemId: string,
+): Promise<void> {
+    const fileIds = new Map<string, string>();
+    if (activeFileId) {
+        fileIds.set(activeFileId.toLowerCase(), activeFileId);
+    }
+    if (deletedArtifactVersionId) {
+        try {
+            const sys = await requireSystemUser(contextEntity);
+            const rvw = RunView.FromMetadataProvider(provider);
+            const verRes = await rvw.RunView<{ ID: string; ArtifactID: string | null }>({
+                EntityName: 'MJ: Artifact Versions',
+                ExtraFilter: `ID = '${EscapeSQLString(deletedArtifactVersionId)}'`,
+                Fields: ['ID', 'ArtifactID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            }, sys);
+            const artifactId = verRes.Success ? parseUuid(verRes.Results?.[0]?.ArtifactID) : null;
+            if (artifactId) {
+                const allVersRes = await rvw.RunView<{ ID: string; FileID: string | null }>({
+                    EntityName: 'MJ: Artifact Versions',
+                    ExtraFilter: `ArtifactID = '${EscapeSQLString(artifactId)}' AND FileID IS NOT NULL`,
+                    Fields: ['ID', 'FileID'],
+                    ResultType: 'simple',
+                    // row-cap-ok: bounded artifact version history cleanup on item deletion
+                    MaxRows: 500,
+                }, sys);
+                if (allVersRes.Success && allVersRes.Results) {
+                    for (const row of allVersRes.Results) {
+                        const fid = parseUuid(row.FileID);
+                        if (fid) fileIds.set(fid.toLowerCase(), fid);
+                    }
+                }
+            }
+        } catch (error) {
+            LogError(`Space item deleted-version file enumeration failed for ${deletedItemId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    for (const fileId of fileIds.values()) {
+        await cleanupStoredFileIfUnreferenced(provider, contextEntity, fileId, filesEntityId, deletedItemId, { excludeCurrentItem: true });
+    }
+}
+
 async function cleanupStoredFileIfUnreferenced(
     provider: IMetadataProvider,
     contextEntity: BaseEntity,
     fileId: string,
     filesEntityId: string,
-    currentItemId: string
+    currentItemId: string,
+    options?: { excludeCurrentItem?: boolean },
 ): Promise<void> {
+    const excludeCurrentItem = options?.excludeCurrentItem !== false;
     try {
         const sys = await requireSystemUser(contextEntity);
         const rvw = RunView.FromMetadataProvider(provider);
-        const recIdFilter = `(RecordID = 'ID|${fileId}' OR RecordID = '${fileId}')`;
-        const otherItemsRes = await rvw.RunView<{ ID: string }>({
-            EntityName: ENTITY,
-            ExtraFilter: `EntityID = '${filesEntityId}' AND ${recIdFilter} AND ID <> '${currentItemId}'`,
-            Fields: ['ID'],
-            ResultType: 'simple',
-        }, sys);
+        const escapedFileId = EscapeSQLString(fileId);
+        const escapedFilesEntityId = EscapeSQLString(filesEntityId);
+        const escapedCurrentItemId = EscapeSQLString(currentItemId);
+        const recIdFilter = `(RecordID = 'ID|${escapedFileId}' OR RecordID = '${escapedFileId}')`;
+        const [otherItemsRes, fileVersionsRes] = await rvw.RunViews([
+            {
+                EntityName: ENTITY,
+                ExtraFilter: `EntityID = '${escapedFilesEntityId}' AND ${recIdFilter} AND ID <> '${escapedCurrentItemId}'`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            },
+            {
+                EntityName: 'MJ: Artifact Versions',
+                ExtraFilter: `FileID = '${escapedFileId}'`,
+                Fields: ['ID', 'ArtifactID'],
+                ResultType: 'simple',
+                // row-cap-ok: bounded check for artifacts referencing this stored file
+                MaxRows: 100,
+            },
+        ], sys);
         if (!otherItemsRes || !otherItemsRes.Success) {
             LogError(`Space item file count query failed for ${fileId}: ${otherItemsRes?.ErrorMessage ?? 'RunView failed'}`);
             return;
         }
-
-        const remainingCount = otherItemsRes.Results ? otherItemsRes.Results.length : 0;
-        if (remainingCount === 0) {
-            await cleanupStoredItemFile(provider, sys, fileId);
+        if ((otherItemsRes.Results?.length ?? 0) > 0) {
+            return;
         }
+        if (!fileVersionsRes || !fileVersionsRes.Success) {
+            LogError(`Space item artifact-version reference query failed for ${fileId}: ${fileVersionsRes?.ErrorMessage ?? 'RunView failed'}`);
+            return;
+        }
+
+        const artifactIds = Array.from(
+            new Set(
+                ((fileVersionsRes.Results as Array<{ ID: string; ArtifactID: string | null }> | undefined) ?? [])
+                    .map((row) => parseUuid(row.ArtifactID))
+                    .filter((id): id is string => id !== null),
+            ),
+        );
+        if (artifactIds.length > 0) {
+            const artFilter = artifactIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+            const siblingVersRes = await rvw.RunView<{ ID: string }>({
+                EntityName: 'MJ: Artifact Versions',
+                ExtraFilter: `ArtifactID IN (${artFilter})`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+                // row-cap-ok: bounded artifact version history check before deleting stored file
+                MaxRows: 500,
+            }, sys);
+            if (!siblingVersRes || !siblingVersRes.Success) {
+                LogError(`Space item sibling version query failed for ${fileId}: ${siblingVersRes?.ErrorMessage ?? 'RunView failed'}`);
+                return;
+            }
+            const siblingVersionIds = (siblingVersRes.Results ?? [])
+                .map((row) => parseUuid(row.ID))
+                .filter((id): id is string => id !== null);
+            const excludeClause = excludeCurrentItem ? ` AND ID <> '${escapedCurrentItemId}'` : '';
+            const refChecks: Array<{ EntityName: string; ExtraFilter: string; Fields: string[]; ResultType: 'simple'; MaxRows: number }> = [];
+            if (siblingVersionIds.length > 0) {
+                const verList = siblingVersionIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+                refChecks.push({
+                    EntityName: ENTITY,
+                    ExtraFilter: `ArtifactVersionID IN (${verList})${excludeClause}`,
+                    Fields: ['ID'],
+                    ResultType: 'simple',
+                    MaxRows: 1,
+                });
+            }
+            const artRecCandidates = artifactIds
+                .flatMap((id) => [`'ID|${EscapeSQLString(id)}'`, `'${EscapeSQLString(id)}'`])
+                .join(', ');
+            refChecks.push({
+                EntityName: ENTITY,
+                ExtraFilter: `RecordID IN (${artRecCandidates})${excludeClause}`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+            });
+            const refResults = await rvw.RunViews(refChecks, sys);
+            for (const res of refResults) {
+                if (!res || !res.Success) {
+                    LogError(`Space item artifact retention query failed for ${fileId}: ${res?.ErrorMessage ?? 'RunView failed'}`);
+                    return;
+                }
+                if ((res.Results?.length ?? 0) > 0) {
+                    // File belongs to an artifact still pinned by an active SpaceItem (version history preserved).
+                    return;
+                }
+            }
+        }
+
+        await cleanupStoredItemFile(provider, sys, fileId);
     } catch (error) {
         LogError(`Space item file cleanup: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -876,6 +1017,38 @@ async function callerCanReadTarget(item: SpaceItemEntityServer, user: NonNullabl
 }
 
 const EXTERNAL_URL_PROVIDER_ID = '93dbcfc9-5b2a-48d6-9d95-e93b319c88e5';
+
+async function isVerifiedActiveVersionFileSwitch(item: SpaceItemEntityServer): Promise<boolean> {
+    const provider = asMetadata(item.ProviderToUse);
+    if (!provider) return false;
+    const prevVersionRaw = item.Fields.find((f) => f.Name === 'ArtifactVersionID')?.OldValue;
+    const prevVersionId = prevVersionRaw ? parseUuid(String(prevVersionRaw)) : null;
+    const nextVersionId = parseUuid(item.ArtifactVersionID);
+    const rawRecord = (item.RecordID ?? '').trim();
+    const targetFileId = parseUuid(rawRecord.toLowerCase().startsWith('id|') ? rawRecord.slice(3).trim() : rawRecord);
+    if (!prevVersionId || !nextVersionId || !targetFileId) return false;
+    try {
+        const system = await requireSystemUser(item);
+        const rv = RunView.FromMetadataProvider(provider);
+        const ids = prevVersionId === nextVersionId ? [nextVersionId] : [prevVersionId, nextVersionId];
+        const filter = ids.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+        const verRes = await rv.RunView<{ ID: string; ArtifactID: string; FileID: string | null }>({
+            EntityName: 'MJ: Artifact Versions',
+            ExtraFilter: `ID IN (${filter})`,
+            Fields: ['ID', 'ArtifactID', 'FileID'],
+            ResultType: 'simple',
+            MaxRows: ids.length,
+        }, system);
+        if (!verRes.Success || !verRes.Results?.length) return false;
+        const prevRow = verRes.Results.find((r) => UUIDsEqual(r.ID, prevVersionId));
+        const nextRow = verRes.Results.find((r) => UUIDsEqual(r.ID, nextVersionId));
+        if (!prevRow?.ArtifactID || !nextRow?.ArtifactID || !nextRow.FileID) return false;
+        return UUIDsEqual(prevRow.ArtifactID, nextRow.ArtifactID) && UUIDsEqual(nextRow.FileID, targetFileId);
+    } catch (e) {
+        LogError(`isVerifiedActiveVersionFileSwitch check failed: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+    }
+}
 
 async function isExternalUrlFile(item: SpaceItemEntityServer, user: NonNullable<SpaceItemEntityServer['ContextCurrentUser']>): Promise<boolean> {
     const provider = asMetadata(item.ProviderToUse);

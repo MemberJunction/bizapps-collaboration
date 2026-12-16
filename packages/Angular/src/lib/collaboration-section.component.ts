@@ -6430,7 +6430,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
 
     public onInviteClicked(): void {
         this.onTabSelectRequested('People');
-        setTimeout(() => this.spacePeopleRef?.FocusInvite(), 0);
+        void Promise.resolve().then(() => this.spacePeopleRef?.FocusInvite());
     }
 
     public onNewClicked(): void {
@@ -9054,7 +9054,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     /** Seats an existing MJ user directly on this space (no magic link minted or emailed). */
     public async onAddExistingMember(payload: { userId: string; name: string; email: string; personId?: string; role: string }): Promise<void> {
         const spaceId = this.activeSpaceId;
-        if (!spaceId || !payload.userId || this.isSpaceClosed || this.isClientPreview) return;
+        if (!spaceId || !isValidUuid(spaceId) || !isValidUuid(payload.userId) || this.isSpaceClosed || this.isClientPreview) return;
         const isCurrent = this.currentSelection();
         const failed = (message: string): void => {
             LogError(`Add member refused: ${message}`);

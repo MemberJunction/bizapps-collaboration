@@ -1577,6 +1577,33 @@ export async function runSaveSpacePriorityOrKpi(
                 incomingAllSignOffs !== undefined
                     ? incomingAllSignOffs.filter((s) => s.band === 'Team')
                     : undefined;
+            if (incomingAllSignOffs !== undefined) {
+                const normalizeSignOffKey = (list: readonly SpaceTaskSignOff[] | undefined): string =>
+                    JSON.stringify(
+                        [...(list ?? [])]
+                            .map((s) => ({
+                                taskId: s.taskId.toLowerCase(),
+                                state: s.state,
+                                byUserId: s.byUserId?.toLowerCase() ?? null,
+                                byName: s.byName,
+                                band: s.band ?? 'Shared',
+                                updatedAtIso: s.updatedAtIso ?? null,
+                            }))
+                            .sort((a, b) => a.taskId.localeCompare(b.taskId) || a.band.localeCompare(b.band)),
+                    );
+                const sharedSignOffsChanged =
+                    normalizeSignOffKey(incomingSharedSignOffs) !== normalizeSignOffKey(currentShared.taskSignOffs);
+                const teamSignOffsChanged =
+                    canSeeTeamBand
+                        ? normalizeSignOffKey(incomingTeamSignOffs) !== normalizeSignOffKey(nextTeamSignOffs)
+                        : (incomingTeamSignOffs?.length ?? 0) > 0;
+                if (sharedSignOffsChanged || teamSignOffsChanged) {
+                    throw new RemoteOperationError(
+                        'FORBIDDEN',
+                        'Deliverable sign-offs must be updated via save-task-signoff so task membership and signer identity are verified server-side.',
+                    );
+                }
+            }
             const incomingSubTeams =
                 input.Payload.subTeams !== undefined
                     ? normalizeSpaceSubTeams(input.Payload.subTeams) ?? []
@@ -1650,9 +1677,6 @@ export async function runSaveSpacePriorityOrKpi(
                 if (input.Payload.customFolders !== undefined) {
                     nextCustomFolders = incomingCustomFolders;
                 }
-                if (incomingAllSignOffs !== undefined) {
-                    nextSharedSignOffs.splice(0, nextSharedSignOffs.length, ...(incomingSharedSignOffs ?? []));
-                }
                 sharedChanged = true;
             }
             if (canWriteTeam) {
@@ -1660,9 +1684,6 @@ export async function runSaveSpacePriorityOrKpi(
                 nextTeamPriorities.splice(0, nextTeamPriorities.length, ...incomingTeamPayload.priorities);
                 if (incomingSubTeams !== undefined) {
                     nextSubTeams = incomingSubTeams;
-                }
-                if (incomingTeamSignOffs !== undefined) {
-                    nextTeamSignOffs.splice(0, nextTeamSignOffs.length, ...incomingTeamSignOffs);
                 }
                 teamChanged = true;
             }

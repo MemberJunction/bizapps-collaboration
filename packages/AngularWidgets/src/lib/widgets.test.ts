@@ -1110,9 +1110,7 @@ describe('CollabSpaceSettingsComponent', () => {
   });
 
   const arrives = (comp: CollabSpaceSettingsComponent, next: SpaceSettingsModel): void => {
-    const previous = comp.Settings;
     comp.Settings = next;
-    comp.ngOnChanges({ Settings: { previousValue: previous, currentValue: next, firstChange: false, isFirstChange: () => false } });
   };
 
   it("keeps only what the person changed when the same space's settings arrive again, so another owner's change to another field stays", () => {

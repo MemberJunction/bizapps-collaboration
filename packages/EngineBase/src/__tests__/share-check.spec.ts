@@ -888,14 +888,35 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
             }),
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
 
-        // Verify artifact name and version list are completely untouched!
+        // SetActiveArtifactVersionForAI MUST ALSO block undelegated artifacts the caller cannot edit!
+        const externalVersion2Id = '66666666-6666-4666-8666-666666666678';
+        tables['MJ: Artifact Versions'].push({
+            ID: externalVersion2Id,
+            ArtifactID: externalArtifactId,
+            VersionNumber: 2,
+            Name: 'Original Read-Only Doc',
+            ContentMode: 'Text',
+            Content: 'second version',
+            UserID: externalOwnerId,
+            __mj_CreatedAt: '2026-12-10T13:00:00.000Z',
+        });
+        await expect(
+            runSetActiveArtifactVersionForAI(provider, participant, {
+                SpaceItemID: filedSharedItemId,
+                ArtifactVersionID: externalVersion2Id,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+
+        // Verify artifact name, version list, and active SpaceItem.ArtifactVersionID are completely untouched!
         const untouchedArtifact = tables['MJ: Artifacts'].find((a) => a.ID === externalArtifactId)!;
         const untouchedVersions = tables['MJ: Artifact Versions'].filter((v) => v.ArtifactID === externalArtifactId);
+        const untouchedItem = tables['MJ_BizApps_Collaboration: Space Items'].find((i) => i.ID === filedSharedItemId)!;
         expect(untouchedArtifact.Name).toBe('Original Read-Only Doc');
-        expect(untouchedVersions.length).toBe(1);
+        expect(untouchedVersions.length).toBe(2);
         expect(untouchedVersions[0].Content).toBe('original content');
+        expect(untouchedItem.ArtifactVersionID).toBe(externalVersion1Id);
 
-        // Artifact delegated to a DIFFERENT SpaceItem MUST also be rejected!
+        // Artifact delegated to a DIFFERENT SpaceItem MUST also be rejected by Update AND SetActiveArtifactVersionForAI!
         untouchedArtifact.DelegateEntityID = SPACE_ITEMS_ENTITY_ID;
         untouchedArtifact.DelegateRecordID = SPACE_ITEM_ID; // different item!
         await expect(
@@ -905,8 +926,14 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
                 Content: 'wrong delegate attempt',
             }),
         ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
+        await expect(
+            runSetActiveArtifactVersionForAI(provider, participant, {
+                SpaceItemID: filedSharedItemId,
+                ArtifactVersionID: externalVersion2Id,
+            }),
+        ).rejects.toMatchObject({ ResultCode: 'FORBIDDEN' });
 
-        // The artifact's own author (who also has space contribute access) CAN edit via ArtifactPermissionEngine CanEdit!
+        // The artifact's own author (who also has space contribute access) CAN edit and switch active version!
         tables['MJ_BizApps_Collaboration: Space Members'].push({
             ID: '88888888-8888-4888-8888-888888888877',
             SpaceID: SPACE_ID,
@@ -917,6 +944,12 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
         });
         untouchedArtifact.DelegateEntityID = null;
         untouchedArtifact.DelegateRecordID = null;
+        const ownerPinned = await runSetActiveArtifactVersionForAI(provider, externalOwner, {
+            SpaceItemID: filedSharedItemId,
+            ArtifactVersionID: externalVersion2Id,
+        });
+        expect(ownerPinned.Success).toBe(true);
+        expect(ownerPinned.ActiveVersionID).toBe(externalVersion2Id);
         const ownerUpdated = await runUpdateSpaceDoc(provider, externalOwner, {
             SpaceID: SPACE_ID,
             SpaceItemID: filedSharedItemId,
@@ -924,26 +957,32 @@ describe('MJ Docs Version Control & Share Check BaseRemotableOperation RPCs', ()
             Content: 'author edit',
         });
         expect(ownerUpdated.Success).toBe(true);
-        expect(ownerUpdated.VersionNumber).toBe(2);
+        expect(ownerUpdated.VersionNumber).toBe(3);
 
-        // Once delegated to THIS exact SpaceItem, the Shared contributor CAN update and roll back!
+        // Once delegated to THIS exact SpaceItem, the Shared contributor CAN update, switch active version, and roll back!
         const delegatedTarget = tables['MJ: Artifacts'].find((a) => a.ID === externalArtifactId)!;
         delegatedTarget.DelegateEntityID = SPACE_ITEMS_ENTITY_ID;
         delegatedTarget.DelegateRecordID = filedSharedItemId;
+        const delegatedPinned = await runSetActiveArtifactVersionForAI(provider, participant, {
+            SpaceItemID: filedSharedItemId,
+            ArtifactVersionID: externalVersion1Id,
+        });
+        expect(delegatedPinned.Success).toBe(true);
+        expect(delegatedPinned.ActiveVersionID).toBe(externalVersion1Id);
         const delegatedUpdate = await runUpdateSpaceDoc(provider, participant, {
             SpaceID: SPACE_ID,
             SpaceItemID: filedSharedItemId,
             Content: 'delegated contributor edit',
         });
         expect(delegatedUpdate.Success).toBe(true);
-        expect(delegatedUpdate.VersionNumber).toBe(3);
+        expect(delegatedUpdate.VersionNumber).toBe(4);
 
         const delegatedRollback = await runRollbackSpaceDocVersion(provider, participant, {
             SpaceItemID: filedSharedItemId,
             TargetVersionID: externalVersion1Id,
         });
         expect(delegatedRollback.Success).toBe(true);
-        expect(delegatedRollback.NewVersionNumber).toBe(4);
+        expect(delegatedRollback.NewVersionNumber).toBe(5);
     });
 
     it('enforces Unshare CanPromoteBand, SetActiveAI Team-band, and Rollback contribute guards (PR #85 mutation coverage)', async () => {

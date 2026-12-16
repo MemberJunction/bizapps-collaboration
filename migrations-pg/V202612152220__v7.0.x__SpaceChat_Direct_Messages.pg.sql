@@ -811,6 +811,510 @@ $fn$;
 
 REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."trgSpace_ParentID_HierarchyClosure_func"() FROM PUBLIC;
 
+-- 6c. Update fn_collab_reproject_spaces so Space status/close/reopen/SpaceType cascades on PostgreSQL
+--     project Kind = 'Direct' SpaceChat and linked MJ: Conversations rows strictly as User Tier-0 grants
+--     to active reachable members among OwnerUserID and ParticipantUserID (never Space-wide Tier-2 grants).
+CREATE OR REPLACE FUNCTION "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(p_space_ids UUID[])
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, ${mjSchema}, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_item_ids UUID[];
+    v_chat_ids UUID[];
+    v_note_ids UUID[];
+BEGIN
+    IF p_space_ids IS NULL OR COALESCE(array_length(p_space_ids, 1), 0) = 0 THEN
+        RETURN;
+    END IF;
+
+    -- Refresh Space Projector grants (Owner grants are maintained separately by trgSpace_ProjectEntityAccessPolicy)
+    DELETE FROM ${mjSchema}."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(p_space_ids) AS id);
+
+    WITH space_st AS (
+        SELECT
+            s."ID" AS space_id,
+            COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+            COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+        FROM "__mj_bizappscollaboration"."Space" AS s
+        LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+        LEFT JOIN LATERAL (
+            SELECT d."Visible", d."ReadOnly"
+            FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+            WHERE d."SpaceTypeID" = s."SpaceTypeID"
+              AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+            ORDER BY d."Sequence" ASC
+            LIMIT 1
+        ) AS derived ON TRUE
+        WHERE s."ID" = ANY(p_space_ids)
+    )
+    INSERT INTO ${mjSchema}."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
+        st.space_id,
+        lower(st.space_id::text),
+        'Space',
+        st.space_id,
+        TRUE, NOT st.read_only, FALSE, FALSE, 2, TRUE, TRUE,
+        'Projector',
+        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
+        lower(st.space_id::text),
+        NULL::timestamptz
+    FROM space_st AS st
+    WHERE st.visible = TRUE;
+
+    -- Refresh SpaceItem grants (SpaceItem + polymorphic target + ArtifactVersion -> Artifact)
+    SELECT COALESCE(array_agg(si."ID"), ARRAY[]::uuid[]) INTO v_item_ids
+    FROM "__mj_bizappscollaboration"."SpaceItem" AS si
+    WHERE si."SpaceID" = ANY(p_space_ids);
+
+    IF COALESCE(array_length(v_item_ids, 1), 0) > 0 THEN
+        DELETE FROM ${mjSchema}."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid
+          AND rag."SourceKind" = 'SpaceItem'
+          AND (
+              rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_item_ids) AS id)
+              OR rag."SourceRecordKey" IN (SELECT lower(id::text) || '|artifact' FROM unnest(v_item_ids) AS id)
+          );
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            si."ID",
+            lower(si."ID"::text),
+            'Space',
+            si."SpaceID",
+            TRUE, NOT st.read_only, FALSE, FALSE,
+            CASE WHEN si."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, TRUE,
+            'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            lower(si."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceItem" AS si
+        INNER JOIN space_st AS st ON st.space_id = si."SpaceID"
+        WHERE si."ID" = ANY(v_item_ids)
+          AND st.visible = TRUE;
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            si."EntityID",
+            parsed.record_uuid,
+            parsed.record_key,
+            'Space',
+            si."SpaceID",
+            TRUE, NOT st.read_only, FALSE, FALSE,
+            CASE WHEN si."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, TRUE,
+            'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            lower(si."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceItem" AS si
+        INNER JOIN space_st AS st ON st.space_id = si."SpaceID"
+        CROSS JOIN LATERAL ${mjSchema}."fn_mj_rls_canonicalize_record_key"(si."RecordID") AS parsed
+        WHERE si."ID" = ANY(v_item_ids)
+          AND st.visible = TRUE
+          AND si."EntityID" <> '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid
+          AND parsed.record_key IS NOT NULL;
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            'F48D2341-8667-40BB-BCA8-87D7F80E16CD'::uuid,
+            av."ArtifactID",
+            lower(av."ArtifactID"::text),
+            'Space',
+            si."SpaceID",
+            TRUE, FALSE, FALSE, FALSE,
+            CASE WHEN si."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, TRUE,
+            'SpaceItem',
+            '41165FEC-A52B-469A-A880-3B108C39A65E'::uuid,
+            lower(si."ID"::text) || '|artifact',
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceItem" AS si
+        INNER JOIN space_st AS st ON st.space_id = si."SpaceID"
+        INNER JOIN ${mjSchema}."ArtifactVersion" AS av ON av."ID" = si."ArtifactVersionID"
+        WHERE si."ID" = ANY(v_item_ids)
+          AND st.visible = TRUE
+          AND si."ArtifactVersionID" IS NOT NULL
+          AND av."ArtifactID" IS NOT NULL;
+    END IF;
+
+    -- Refresh SpaceChat grants (+ linked MJ: Conversations), preserving Direct 1:1 User Tier-0 isolation
+    SELECT COALESCE(array_agg(sc."ID"), ARRAY[]::uuid[]) INTO v_chat_ids
+    FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+    WHERE sc."SpaceID" = ANY(p_space_ids);
+
+    IF COALESCE(array_length(v_chat_ids, 1), 0) > 0 THEN
+        DELETE FROM ${mjSchema}."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid
+          AND rag."SourceKind" = 'Projector'
+          AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_chat_ids) AS id);
+
+        -- SpaceChat grants: General/Topic/Private -> Space principal; Assistant -> OwnerUserID; Direct -> active reachable OwnerUserID + ParticipantUserID
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            sc."ID",
+            lower(sc."ID"::text),
+            CASE WHEN sc."Kind" IN ('Assistant', 'Direct') THEN 'User' ELSE 'Space' END,
+            CASE WHEN sc."Kind" IN ('Assistant', 'Direct') THEN sc."OwnerUserID" ELSE sc."SpaceID" END,
+            TRUE, (NOT st.read_only AND sc."Status" = 'Active'), FALSE, FALSE,
+            CASE WHEN sc."Kind" IN ('Assistant', 'Direct') THEN 0 WHEN sc."Kind" = 'Private' THEN 1 ELSE 2 END,
+            (sc."Kind" NOT IN ('Assistant', 'Direct')),
+            TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(sc."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+        INNER JOIN space_st AS st ON st.space_id = sc."SpaceID"
+        WHERE sc."ID" = ANY(v_chat_ids)
+          AND st.visible = TRUE
+          AND (sc."Kind" NOT IN ('Assistant', 'Direct') OR (sc."OwnerUserID" IS NOT NULL AND sc."OwnerUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid))
+          AND (
+              sc."Kind" <> 'Direct'
+              OR EXISTS (
+                  SELECT 1
+                  FROM ${mjSchema}."PrincipalGroupMember" AS pgm
+                  LEFT JOIN ${mjSchema}."RecordHierarchyClosure" AS rhc
+                      ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+                     AND rhc."InheritanceScope" = 'Membership'
+                     AND rhc."AncestorUUID" = pgm."PrincipalID"
+                     AND rhc."DescendantUUID" = sc."SpaceID"
+                  WHERE pgm."PrincipalType" = 'Space'
+                    AND pgm."MemberType" = 'User'
+                    AND pgm."MemberID" = sc."OwnerUserID"
+                    AND pgm."IsActive" = TRUE
+                    AND (pgm."PrincipalID" = sc."SpaceID" OR rhc."DescendantUUID" IS NOT NULL)
+              )
+          );
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            sc."ID",
+            lower(sc."ID"::text),
+            'User',
+            sc."ParticipantUserID",
+            TRUE, (NOT st.read_only AND sc."Status" = 'Active'), FALSE, FALSE,
+            0, FALSE, TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(sc."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+        INNER JOIN space_st AS st ON st.space_id = sc."SpaceID"
+        WHERE sc."ID" = ANY(v_chat_ids)
+          AND st.visible = TRUE
+          AND sc."Kind" = 'Direct'
+          AND sc."ParticipantUserID" IS NOT NULL
+          AND sc."ParticipantUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid
+          AND (sc."OwnerUserID" IS NULL OR sc."ParticipantUserID" <> sc."OwnerUserID")
+          AND EXISTS (
+              SELECT 1
+              FROM ${mjSchema}."PrincipalGroupMember" AS pgm
+              LEFT JOIN ${mjSchema}."RecordHierarchyClosure" AS rhc
+                  ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+                 AND rhc."InheritanceScope" = 'Membership'
+                 AND rhc."AncestorUUID" = pgm."PrincipalID"
+                 AND rhc."DescendantUUID" = sc."SpaceID"
+              WHERE pgm."PrincipalType" = 'Space'
+                AND pgm."MemberType" = 'User'
+                AND pgm."MemberID" = sc."ParticipantUserID"
+                AND pgm."IsActive" = TRUE
+                AND (pgm."PrincipalID" = sc."SpaceID" OR rhc."DescendantUUID" IS NOT NULL)
+          );
+
+        -- Linked MJ: Conversations grants
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '13248F34-2837-EF11-86D4-6045BDEE16E6'::uuid,
+            sc."ConversationID",
+            lower(sc."ConversationID"::text),
+            CASE WHEN sc."Kind" IN ('Assistant', 'Direct') THEN 'User' ELSE 'Space' END,
+            CASE WHEN sc."Kind" IN ('Assistant', 'Direct') THEN sc."OwnerUserID" ELSE sc."SpaceID" END,
+            TRUE, (NOT st.read_only AND sc."Status" = 'Active'), FALSE, FALSE,
+            CASE WHEN sc."Kind" IN ('Assistant', 'Direct') THEN 0 WHEN sc."Kind" = 'Private' THEN 1 ELSE 2 END,
+            (sc."Kind" NOT IN ('Assistant', 'Direct')),
+            TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(sc."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+        INNER JOIN space_st AS st ON st.space_id = sc."SpaceID"
+        WHERE sc."ID" = ANY(v_chat_ids)
+          AND st.visible = TRUE
+          AND sc."ConversationID" IS NOT NULL
+          AND (sc."Kind" NOT IN ('Assistant', 'Direct') OR (sc."OwnerUserID" IS NOT NULL AND sc."OwnerUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid))
+          AND (
+              sc."Kind" <> 'Direct'
+              OR EXISTS (
+                  SELECT 1
+                  FROM ${mjSchema}."PrincipalGroupMember" AS pgm
+                  LEFT JOIN ${mjSchema}."RecordHierarchyClosure" AS rhc
+                      ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+                     AND rhc."InheritanceScope" = 'Membership'
+                     AND rhc."AncestorUUID" = pgm."PrincipalID"
+                     AND rhc."DescendantUUID" = sc."SpaceID"
+                  WHERE pgm."PrincipalType" = 'Space'
+                    AND pgm."MemberType" = 'User'
+                    AND pgm."MemberID" = sc."OwnerUserID"
+                    AND pgm."IsActive" = TRUE
+                    AND (pgm."PrincipalID" = sc."SpaceID" OR rhc."DescendantUUID" IS NOT NULL)
+              )
+          );
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible,
+                COALESCE(named."ReadOnly", derived."ReadOnly", s."ClosedAt" IS NOT NULL) AS read_only
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible", d."ReadOnly"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            '13248F34-2837-EF11-86D4-6045BDEE16E6'::uuid,
+            sc."ConversationID",
+            lower(sc."ConversationID"::text),
+            'User',
+            sc."ParticipantUserID",
+            TRUE, (NOT st.read_only AND sc."Status" = 'Active'), FALSE, FALSE,
+            0, FALSE, TRUE,
+            'Projector',
+            '75E3ED25-C46B-45C1-96F7-91578D88DBE2'::uuid,
+            lower(sc."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceChat" AS sc
+        INNER JOIN space_st AS st ON st.space_id = sc."SpaceID"
+        WHERE sc."ID" = ANY(v_chat_ids)
+          AND st.visible = TRUE
+          AND sc."Kind" = 'Direct'
+          AND sc."ConversationID" IS NOT NULL
+          AND sc."ParticipantUserID" IS NOT NULL
+          AND sc."ParticipantUserID" <> '273910DF-28F1-45C1-A8F8-6E9AD8E5F008'::uuid
+          AND (sc."OwnerUserID" IS NULL OR sc."ParticipantUserID" <> sc."OwnerUserID")
+          AND EXISTS (
+              SELECT 1
+              FROM ${mjSchema}."PrincipalGroupMember" AS pgm
+              LEFT JOIN ${mjSchema}."RecordHierarchyClosure" AS rhc
+                  ON rhc."EntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+                 AND rhc."InheritanceScope" = 'Membership'
+                 AND rhc."AncestorUUID" = pgm."PrincipalID"
+                 AND rhc."DescendantUUID" = sc."SpaceID"
+              WHERE pgm."PrincipalType" = 'Space'
+                AND pgm."MemberType" = 'User'
+                AND pgm."MemberID" = sc."ParticipantUserID"
+                AND pgm."IsActive" = TRUE
+                AND (pgm."PrincipalID" = sc."SpaceID" OR rhc."DescendantUUID" IS NOT NULL)
+          );
+    END IF;
+
+    -- Refresh SpaceNote Space-principal Projector grants (Owner grants remain unaffected by space visibility)
+    SELECT COALESCE(array_agg(sn."ID"), ARRAY[]::uuid[]) INTO v_note_ids
+    FROM "__mj_bizappscollaboration"."SpaceNote" AS sn
+    WHERE sn."SpaceID" = ANY(p_space_ids);
+
+    IF COALESCE(array_length(v_note_ids, 1), 0) > 0 THEN
+        DELETE FROM ${mjSchema}."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid
+          AND rag."SourceKind" = 'Projector'
+          AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_note_ids) AS id);
+
+        WITH space_st AS (
+            SELECT
+                s."ID" AS space_id,
+                COALESCE(named."Visible", derived."Visible", TRUE) AS visible
+            FROM "__mj_bizappscollaboration"."Space" AS s
+            LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = s."StatusID"
+            LEFT JOIN LATERAL (
+                SELECT d."Visible"
+                FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+                WHERE d."SpaceTypeID" = s."SpaceTypeID"
+                  AND ((s."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (s."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+                ORDER BY d."Sequence" ASC
+                LIMIT 1
+            ) AS derived ON TRUE
+            WHERE s."ID" = ANY(p_space_ids)
+        )
+        INSERT INTO ${mjSchema}."RecordAccessGrant"
+            ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+             "CanRead", "CanUpdate", "CanDelete", "CanShare",
+             "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+             "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+        SELECT
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,
+            sn."ID",
+            lower(sn."ID"::text),
+            'Space',
+            sn."SpaceID",
+            TRUE, FALSE, FALSE, FALSE,
+            CASE WHEN sn."Band" = 'Shared' THEN 2 ELSE 1 END,
+            TRUE, FALSE,
+            'Projector',
+            'CB59DEA7-2155-4A33-B836-ADF2B268D2E9'::uuid,
+            lower(sn."ID"::text),
+            NULL::timestamptz
+        FROM "__mj_bizappscollaboration"."SpaceNote" AS sn
+        INNER JOIN space_st AS st ON st.space_id = sn."SpaceID"
+        WHERE sn."ID" = ANY(v_note_ids)
+          AND st.visible = TRUE
+          AND sn."Visibility" = 'Space';
+    END IF;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(UUID[]) FROM PUBLIC;
+
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass')
@@ -818,6 +1322,7 @@ BEGIN
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpaceChat_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpace_ParentID_HierarchyClosure_func"() OWNER TO mj_rls_bypass;
+        ALTER FUNCTION "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(UUID[]) OWNER TO mj_rls_bypass;
     END IF;
 END $$;
 

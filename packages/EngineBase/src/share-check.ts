@@ -1660,6 +1660,17 @@ export async function runSetActiveArtifactVersionForAI(
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceItem does not reference a valid Artifact ID.');
     }
 
+    await assertCallerHasFiledArtifactAccess(
+        provider,
+        rv,
+        actingUser,
+        privilegedUser,
+        item,
+        itemArtifactId,
+        dialect,
+        'Edit',
+    );
+
     const versionRes = await rv.RunView<SimpleArtifactVersionRow & { FileID?: string | null }>(
         {
             EntityName: ARTIFACT_VERSIONS_ENTITY,
@@ -1701,6 +1712,7 @@ export async function runSetActiveArtifactVersionForAI(
         {
             operationKey: SET_ACTIVE_AI_VERSION_OPERATION_KEY,
             source: 'ServerEngine',
+            userId: auth.userId,
             allowedEntities: [SPACE_ITEMS_ENTITY],
         },
         async () => {

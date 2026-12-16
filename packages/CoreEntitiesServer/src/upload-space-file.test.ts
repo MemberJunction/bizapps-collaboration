@@ -32,7 +32,7 @@ function harness(save: boolean, band: Band = 'Team') {
     const artifactDeletes: string[] = [];
     function artifactRow(entity: string, as: UserInfo | undefined) {
         const values: Record<string, unknown> = {};
-        return {
+        const baseObj = {
             NewRecord() { return undefined; },
             Set(name: string, value: unknown) { values[name] = value; },
             Get(name: string) { return values[name]; },
@@ -41,6 +41,19 @@ function harness(save: boolean, band: Band = 'Team') {
             async Delete() { artifactDeletes.push(entity); return true; },
             LatestResult: { CompleteMessage: '' },
         };
+        return new Proxy(baseObj, {
+            get(target, prop, receiver) {
+                if (typeof prop === 'string' && !(prop in target)) return values[prop];
+                return Reflect.get(target, prop, receiver);
+            },
+            set(target, prop, value, receiver) {
+                if (typeof prop === 'string' && !(prop in target)) {
+                    values[prop] = value;
+                    return true;
+                }
+                return Reflect.set(target, prop, value, receiver);
+            },
+        });
     }
     let puts = 0;
     const store: SpaceFileStore = {
@@ -66,6 +79,12 @@ function harness(save: boolean, band: Band = 'Team') {
         async RunView(params: { EntityName: string; ExtraFilter?: string }) {
             if (params.EntityName === 'MJ: Artifact Types') return { Success: true, Results: [{ ID: `TYPE:${/Name = '([^']*)'/.exec(params.ExtraFilter ?? '')?.[1] ?? ''}` }] };
             return { Success: true, Results: [] };
+        },
+        async RunViews(paramsList: Array<{ EntityName: string; ExtraFilter?: string }>) {
+            return paramsList.map((params) => {
+                if (params.EntityName === 'MJ: Artifact Types') return { Success: true, Results: [{ ID: `TYPE:${/Name = '([^']*)'/.exec(params.ExtraFilter ?? '')?.[1] ?? ''}` }] };
+                return { Success: true, Results: [] };
+            });
         },
     } as unknown as IMetadataProvider;
     return { provider, store, item, removed, storedAs, mimeTypes, puts: () => puts, band, artifactRows, artifactDeletes };
@@ -406,6 +425,7 @@ describe('artifactTypeNameFor', () => {
 describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
     function existingItemHarness(opts?: {
         itemBand?: Band;
+        itemEntityId?: string;
         callerCanSeeTeam?: boolean;
         delegateMatchesItem?: boolean;
         sharedByOtherItem?: boolean;
@@ -440,7 +460,7 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
             {
                 ID: itemId,
                 SpaceID: spaceId,
-                EntityID: FILES,
+                EntityID: opts?.itemEntityId ?? FILES,
                 RecordID: 'ID|FILE-OLD',
                 ArtifactVersionID: origVersionId,
                 Band: itemBand,
@@ -625,7 +645,7 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
                 if (entity === 'MJ: Artifacts' || entity === 'MJ: Artifact Versions') {
                     const values: Record<string, unknown> = {};
                     const targetArr = entity === 'MJ: Artifacts' ? artifacts : versions;
-                    return {
+                    const baseObj = {
                         NewRecord() {},
                         Set(k: string, v: unknown) {
                             values[k] = v;
@@ -652,6 +672,19 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
                         },
                         LatestResult: { CompleteMessage: '' },
                     };
+                    return new Proxy(baseObj, {
+                        get(target, prop, receiver) {
+                            if (typeof prop === 'string' && !(prop in target)) return values[prop];
+                            return Reflect.get(target, prop, receiver);
+                        },
+                        set(target, prop, value, receiver) {
+                            if (typeof prop === 'string' && !(prop in target)) {
+                                values[prop] = value;
+                                return true;
+                            }
+                            return Reflect.set(target, prop, value, receiver);
+                        },
+                    });
                 }
                 throw new Error(`Unexpected entity ${entity}`);
             },
@@ -779,6 +812,68 @@ describe('uploadNewVersionForExistingItem security & cleanup (B-P0-2)', () => {
                 h.restore();
             }
         }
+    });
+
+    it('refuses uploading a new file version onto a non-MJ:Files item (e.g. MJ:Artifacts Markdown doc)', async () => {
+        const ARTIFACTS_ENTITY_ID = '33333333-3333-4333-8333-333333333301';
+        const h = existingItemHarness({
+            itemBand: 'Team',
+            itemEntityId: ARTIFACTS_ENTITY_ID,
+            callerCanSeeTeam: true,
+            delegateMatchesItem: true,
+        });
+        let putCalled = false;
+        const guardedStore: SpaceFileStore = {
+            async put(input) {
+                putCalled = true;
+                return h.store.put(input);
+            },
+            remove: h.store.remove,
+        };
+        try {
+            const outcome = await uploadSpaceFile({
+                user: USER,
+                storageUser: SYSTEM,
+                provider: h.provider,
+                store: guardedStore,
+                spaceId: h.spaceId,
+                folder: null,
+                fileName: 'replacement.pdf',
+                mimeType: 'application/pdf',
+                content: Buffer.from('v2'),
+                spaceItemId: h.itemId,
+                gate: async () => ({ ok: true, band: 'Team' }),
+            });
+            assert.equal(outcome.ok, false);
+            assert.match(outcome.message, /file items/i);
+            assert.equal(putCalled, false, 'Must refuse before uploading bytes to storage');
+            assert.equal(h.versions.length, 1, 'Must not append a file version to an MJ:Artifacts doc');
+        } finally {
+            h.restore();
+        }
+    });
+
+    it('stamps DelegateEntityID and DelegateRecordID on a fresh file upload Artifact so v2 appends instead of forking', async () => {
+        const ITEMS_ENTITY_ID = '33333333-3333-4333-8333-333333333302';
+        const { provider, store, artifactRows } = harness(true, 'Shared');
+        const origEntityByName = provider.EntityByName.bind(provider);
+        provider.EntityByName = ((name: string) => {
+            if (name === 'MJ_BizApps_Collaboration: Space Items') return { ID: ITEMS_ENTITY_ID } as never;
+            return origEntityByName(name);
+        }) as IMetadataProvider['EntityByName'];
+
+        const outcome = await uploadSpaceFile({
+            user: USER,
+            storageUser: SYSTEM,
+            provider,
+            store,
+            ...base,
+            gate: async () => ({ ok: true, band: 'Shared' }),
+        });
+        assert.equal(outcome.ok, true);
+        const delegateSave = artifactRows.find((r) => r.entity === 'MJ: Artifacts' && r.values['DelegateRecordID'] === 'ITEM-1');
+        assert.ok(delegateSave, 'Fresh file upload must bind Artifact DelegateEntityID/DelegateRecordID to the new SpaceItem');
+        assert.equal(delegateSave?.values['DelegateEntityID'], ITEMS_ENTITY_ID);
     });
 });
 
