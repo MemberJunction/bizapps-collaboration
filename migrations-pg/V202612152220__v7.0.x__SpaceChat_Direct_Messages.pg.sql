@@ -1313,6 +1313,90 @@ $fn$;
 
 REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(UUID[]) FROM PUBLIC;
 
+-- 6d. Fix PG transition-table planning bug in trgSpace_ProjectRecordAccessGrants_func
+--     (PostgreSQL plans both sides of `IF TG_OP = 'UPDATE' AND EXISTS (... old_tbl ...)` on INSERT
+--      where `old_tbl` does not exist; lines above already return early when none of StatusID /
+--      ClosedAt / SpaceTypeID changed on UPDATE.)
+CREATE OR REPLACE FUNCTION "__mj_bizappscollaboration"."trgSpace_ProjectRecordAccessGrants_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_bizappscollaboration, pg_temp
+AS $fn$
+DECLARE
+    v_affected_spaces UUID[];
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM "__mj"."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+          AND rag."SourceKind" = 'Projector'
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT lower(o."ID"::text) FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM new_tbl AS n
+            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+            WHERE n."StatusID" IS DISTINCT FROM o."StatusID"
+               OR n."ClosedAt" IS DISTINCT FROM o."ClosedAt"
+               OR n."SpaceTypeID" IS DISTINCT FROM o."SpaceTypeID"
+        ) THEN
+            RETURN NULL;
+        END IF;
+
+        SELECT COALESCE(array_agg(DISTINCT src."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces
+        FROM (SELECT "ID" FROM old_tbl UNION SELECT "ID" FROM new_tbl) AS src;
+    ELSE
+        SELECT COALESCE(array_agg(DISTINCT n."ID"), ARRAY[]::uuid[]) INTO v_affected_spaces FROM new_tbl AS n;
+    END IF;
+
+    DELETE FROM "__mj"."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(id::text) FROM unnest(v_affected_spaces) AS id);
+
+    INSERT INTO "__mj"."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
+        i."ID",
+        lower(i."ID"::text),
+        'Space',
+        i."ID",
+        TRUE,
+        NOT COALESCE(named."ReadOnly", derived."ReadOnly", i."ClosedAt" IS NOT NULL),
+        FALSE, FALSE, 2, TRUE, TRUE,
+        'Projector',
+        '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'::uuid,
+        lower(i."ID"::text),
+        NULL::timestamptz
+    FROM new_tbl AS i
+    LEFT JOIN "__mj_bizappscollaboration"."SpaceTypeStatus" AS named ON named."ID" = i."StatusID"
+    LEFT JOIN LATERAL (
+        SELECT d."Visible", d."ReadOnly"
+        FROM "__mj_bizappscollaboration"."SpaceTypeStatus" AS d
+        WHERE d."SpaceTypeID" = i."SpaceTypeID"
+          AND ((i."ClosedAt" IS NULL AND d."IsDefault" = TRUE) OR (i."ClosedAt" IS NOT NULL AND d."IsTerminal" = TRUE))
+        ORDER BY d."Sequence" ASC
+        LIMIT 1
+    ) AS derived ON TRUE
+    WHERE COALESCE(named."Visible", derived."Visible", TRUE) = TRUE;
+
+    IF TG_OP = 'UPDATE' THEN
+        PERFORM "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(v_affected_spaces);
+    END IF;
+
+    RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION "__mj_bizappscollaboration"."trgSpace_ProjectRecordAccessGrants_func"() FROM PUBLIC;
+
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass')
@@ -1321,6 +1405,7 @@ BEGIN
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpaceMember_ProjectPrincipalGroupMember_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."trgSpace_ParentID_HierarchyClosure_func"() OWNER TO mj_rls_bypass;
         ALTER FUNCTION "__mj_bizappscollaboration"."fn_collab_reproject_spaces"(UUID[]) OWNER TO mj_rls_bypass;
+        ALTER FUNCTION "__mj_bizappscollaboration"."trgSpace_ProjectRecordAccessGrants_func"() OWNER TO mj_rls_bypass;
     END IF;
 END $$;
 
