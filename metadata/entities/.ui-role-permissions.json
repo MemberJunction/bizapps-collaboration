@@ -277,19 +277,23 @@
   },
   {
     "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ: Files"
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Agent Source Receipts"
     },
     "fields": {
-      "Name": "MJ: Files"
+      "Name": "MJ_BizApps_Collaboration: Space Agent Source Receipts"
     },
     "relatedEntities": {
       "MJ: Entity Permissions": [
         {
           "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ: Files&RoleID=@lookup:MJ: Roles.Name=UI"
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Agent Source Receipts&RoleID=@lookup:MJ: Roles.Name=UI"
           },
           "fields": {
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Files In Reach Or Outside Collaboration"
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Source Receipts In Reach"
           }
         }
       ]
@@ -297,19 +301,23 @@
   },
   {
     "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ: Content Items"
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notice Events"
     },
     "fields": {
-      "Name": "MJ: Content Items"
+      "Name": "MJ_BizApps_Collaboration: Space Notice Events"
     },
     "relatedEntities": {
       "MJ: Entity Permissions": [
         {
           "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ: Content Items&RoleID=@lookup:MJ: Roles.Name=UI"
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notice Events&RoleID=@lookup:MJ: Roles.Name=UI"
           },
           "fields": {
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Content Items In Reach Or Outside Collaboration"
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Space Notice Events In Reach"
           }
         }
       ]
@@ -317,19 +325,23 @@
   },
   {
     "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ: Entity Record Documents"
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notice Watermarks"
     },
     "fields": {
-      "Name": "MJ: Entity Record Documents"
+      "Name": "MJ_BizApps_Collaboration: Space Notice Watermarks"
     },
     "relatedEntities": {
       "MJ: Entity Permissions": [
         {
           "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ: Entity Record Documents&RoleID=@lookup:MJ: Roles.Name=UI"
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notice Watermarks&RoleID=@lookup:MJ: Roles.Name=UI"
           },
           "fields": {
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Entity Record Documents In Reach Or Outside Collaboration"
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Own Space Notice Watermarks"
           }
         }
       ]
@@ -337,59 +349,23 @@
   },
   {
     "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ: Content Item Chunks"
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Digest Checkpoints"
     },
     "fields": {
-      "Name": "MJ: Content Item Chunks"
+      "Name": "MJ_BizApps_Collaboration: Space Digest Checkpoints"
     },
     "relatedEntities": {
       "MJ: Entity Permissions": [
         {
           "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ: Content Item Chunks&RoleID=@lookup:MJ: Roles.Name=UI"
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Digest Checkpoints&RoleID=@lookup:MJ: Roles.Name=UI"
           },
           "fields": {
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Content Item Chunks In Reach Or Outside Collaboration"
-          }
-        }
-      ]
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ: Conversations"
-    },
-    "fields": {
-      "Name": "MJ: Conversations"
-    },
-    "relatedEntities": {
-      "MJ: Entity Permissions": [
-        {
-          "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ: Conversations&RoleID=@lookup:MJ: Roles.Name=UI"
-          },
-          "fields": {
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Conversations In Reach Or Outside Collaboration"
-          }
-        }
-      ]
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ: Conversation Details"
-    },
-    "fields": {
-      "Name": "MJ: Conversation Details"
-    },
-    "relatedEntities": {
-      "MJ: Entity Permissions": [
-        {
-          "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ: Conversation Details&RoleID=@lookup:MJ: Roles.Name=UI"
-          },
-          "fields": {
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Conversation Details In Reach Or Outside Collaboration"
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Collaboration: Own Space Digest Checkpoints"
           }
         }
       ]

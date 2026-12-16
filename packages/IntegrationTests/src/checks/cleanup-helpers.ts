@@ -1,5 +1,6 @@
 import { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { CompositeKey, RunView, type BaseEntity, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import {
@@ -8,10 +9,14 @@ import {
     SPACE_ENTITY,
     SPACE_ITEM_ENTITY,
     SPACE_CHAT_ENTITY,
+    SPACE_AGENT_SOURCE_RECEIPT_ENTITY,
     SPACE_ANCHOR_ENTITY,
     SPACE_GRANT_ENTITY,
     SPACE_NOTE_ENTITY,
     SPACE_MEMBER_PIN_ENTITY,
+    SPACE_NOTICE_EVENT_ENTITY,
+    SPACE_NOTICE_WATERMARK_ENTITY,
+    SPACE_DIGEST_CHECKPOINT_ENTITY,
     PERSON_ENTITY,
     SPACE_MEMBER_ENTITY,
     USER_ENTITY,
@@ -79,7 +84,9 @@ async function deleteRowAndConfirmUnguarded(
  */
 const cleanupFailures = new AsyncLocalStorage<Error[]>();
 
-function reportCleanupFailure(error: unknown): void {
+type CleanupErrorValue = {} | null | undefined;
+
+function reportCleanupFailure(error: CleanupErrorValue): void {
     const failure = error instanceof Error ? error : new Error(String(error));
     const sink = cleanupFailures.getStore();
     if (!sink) throw failure;
@@ -131,7 +138,7 @@ export async function deleteInvitee(provider: IMetadataProvider, user: UserInfo,
  * doesn't leave the rest behind.
  */
 export async function runAllSteps(steps: ReadonlyArray<() => Promise<void>>): Promise<void> {
-    let first: unknown;
+    let first: CleanupErrorValue;
     let failed = false;
     for (const step of steps) {
         try {
@@ -178,7 +185,26 @@ async function cleanupConversationUnguarded(
     const rv = RunView.FromMetadataProvider(provider);
     if (conversationId) {
         const byConversation = `ConversationID = '${conversationId}'`;
+        const agentRuns = await readAll(rv, user, 'MJ: AI Agent Runs', byConversation);
+        const promptRunIds = new Set<string>();
+        for (const agentRun of agentRuns) {
+            const steps = await rv.RunView<{ ID: string; StepType: string; TargetLogID: string | null }>(
+                {
+                    EntityName: 'MJ: AI Agent Run Steps',
+                    ExtraFilter: `AgentRunID = '${agentRun.ID}' AND StepType = 'Prompt' AND TargetLogID IS NOT NULL`,
+                    Fields: ['ID', 'StepType', 'TargetLogID'],
+                    ResultType: 'simple',
+                    BypassCache: true,
+                },
+                user,
+            );
+            Assert(steps.Success === true, `Cleanup could not read AI Agent Run Steps for ${agentRun.ID}: ${steps.ErrorMessage ?? 'unknown error'}`);
+            for (const step of steps.Results ?? []) {
+                if (step.TargetLogID) promptRunIds.add(step.TargetLogID);
+            }
+        }
         const steps: Array<{ entityName: string; filter: string; what: string }> = [
+            { entityName: SPACE_AGENT_SOURCE_RECEIPT_ENTITY, filter: byConversation, what: 'Space Agent Source Receipt' },
             { entityName: 'MJ: AI Agent Runs', filter: byConversation, what: 'AI Agent Run' },
             { entityName: SPACE_CHAT_ENTITY, filter: byConversation, what: 'Space Chat' },
             { entityName: CONVERSATION_DETAIL_ENTITY, filter: byConversation, what: 'Conversation Detail' },
@@ -188,6 +214,9 @@ async function cleanupConversationUnguarded(
             for (const row of await readAll(rv, user, step.entityName, step.filter)) {
                 await deleteRowAndConfirmUnguarded(provider, user, step.entityName, row.ID, step.what);
             }
+        }
+        for (const promptRunId of promptRunIds) {
+            await deleteRowAndConfirmUnguarded(provider, user, 'MJ: AI Prompt Runs', promptRunId, 'AI Prompt Run');
         }
         await deleteRowAndConfirmUnguarded(provider, user, CONVERSATION_ENTITY, conversationId, 'Conversation');
         for (const step of steps) {
@@ -216,8 +245,12 @@ async function cleanupSpaceUnguarded(
         await cleanupConversationUnguarded(provider, user, chat.ConversationID, chat.ID);
     }
 
-    // Stage 1 child rows go first: a pin hangs on an item and a seat, the rest on the space alone
+    // Stage 1 child rows go first: receipts hang on items/chats, pins on items/seats, the rest on the space alone
     for (const [entityName, what] of [
+        [SPACE_NOTICE_WATERMARK_ENTITY, 'Space Notice Watermark'],
+        [SPACE_NOTICE_EVENT_ENTITY, 'Space Notice Event'],
+        [SPACE_DIGEST_CHECKPOINT_ENTITY, 'Space Digest Checkpoint'],
+        [SPACE_AGENT_SOURCE_RECEIPT_ENTITY, 'Space Agent Source Receipt'],
         [SPACE_MEMBER_PIN_ENTITY, 'Space Member Pin'],
         [SPACE_NOTE_ENTITY, 'Space Note'],
         [SPACE_GRANT_ENTITY, 'Space Grant'],
@@ -265,3 +298,178 @@ export const cleanupConversation = (
 export const cleanupSpace = (
     ...args: Parameters<typeof cleanupSpaceUnguarded>
 ): Promise<void> => cleanupStep(() => cleanupSpaceUnguarded(...args));
+
+interface SqlCapableCleanupProvider {
+    ExecuteSQL?: <T = unknown>(
+        sql: string,
+        params?: unknown,
+        options?: { description?: string; ignoreLogging?: boolean; isMutation?: boolean },
+        contextUser?: UserInfo,
+    ) => Promise<T[]>;
+    PlatformKey?: string;
+    ConfigData?: { MJCoreSchemaName?: string };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Grants `user` a short-lived `RecordAccessGrant` row on `entityName`/`recordId` via `ExecuteSQL`
+ * (when running on a SQL provider) so server-harness cleanup can read and delete rows filtered by
+ * `UI`-role RLS (e.g. `Tasks: Visible Meetings` / `Tasks: Visible Tasks`), then removes the grant.
+ */
+export async function withTemporaryRecordAccessGrant<T>(
+    provider: IMetadataProvider,
+    user: UserInfo,
+    entityName: string,
+    recordId: string,
+    fn: () => Promise<T>,
+): Promise<T> {
+    const sqlProvider = provider as unknown as SqlCapableCleanupProvider;
+    const entityInfo = provider.EntityByName(entityName);
+    if (
+        typeof sqlProvider.ExecuteSQL !== 'function' ||
+        !entityInfo?.ID ||
+        !UUID_RE.test(entityInfo.ID) ||
+        !UUID_RE.test(recordId) ||
+        !UUID_RE.test(user.ID)
+    ) {
+        return fn();
+    }
+    const isPg = sqlProvider.PlatformKey === 'postgresql';
+    const q = (ident: string): string => (isPg ? `"${ident}"` : `[${ident}]`);
+    const coreSchema = q(sqlProvider.ConfigData?.MJCoreSchemaName?.trim() || '__mj');
+    const ragTbl = `${coreSchema}.${q('RecordAccessGrant')}`;
+    const grantId = randomUUID();
+    const boolTrue = isPg ? 'TRUE' : '1';
+    const boolFalse = isPg ? 'FALSE' : '0';
+    let inserted = false;
+    try {
+        await sqlProvider.ExecuteSQL(
+            `INSERT INTO ${ragTbl} ` +
+                `(${q('ID')}, ${q('EntityID')}, ${q('RecordUUID')}, ${q('RecordKey')}, ${q('PrincipalType')}, ${q('PrincipalID')}, ` +
+                `${q('CanRead')}, ${q('CanUpdate')}, ${q('CanDelete')}, ${q('CanShare')}, ` +
+                `${q('MaxVisibilityTier')}, ${q('InheritUpHierarchy')}, ${q('PropagatesToLinked')}, ` +
+                `${q('SourceKind')}, ${q('SourceEntityID')}, ${q('SourceRecordKey')}, ${q('ExpiresAt')}) ` +
+                `VALUES ('${grantId}', '${entityInfo.ID}', '${recordId}', '${recordId.toLowerCase()}', 'User', '${user.ID}', ` +
+                `${boolTrue}, ${boolTrue}, ${boolTrue}, ${boolFalse}, 0, ${boolFalse}, ${boolFalse}, ` +
+                `'Delegate', '${entityInfo.ID}', '${recordId.toLowerCase()}', NULL)`,
+            undefined,
+            { description: 'harness cleanup temporary record access grant', isMutation: true },
+            user,
+        );
+        inserted = true;
+    } catch {
+        // Proceed even if grant creation is unavailable; inner cleanup will report any failure.
+    }
+    try {
+        return await fn();
+    } finally {
+        if (inserted) {
+            try {
+                await sqlProvider.ExecuteSQL(
+                    `DELETE FROM ${ragTbl} WHERE ${q('ID')} = '${grantId}'`,
+                    undefined,
+                    { description: 'harness cleanup temporary record access grant delete', isMutation: true },
+                    user,
+                );
+            } catch {
+                // Best-effort cleanup of temporary grant.
+            }
+        }
+    }
+}
+
+/**
+ * Deletes a single `MJ_BizApps_Tasks: Meetings` row. In `bizapps-tasks@7.0.0`, `CanDelete = 0` on
+ * `MJ_BizApps_Tasks: Meetings` for all roles (`UI`, `Developer`, `Integration`, `Space Participant`).
+ * On SQL-capable providers (server harness), removes any `RecordAccessGrant` rows for the meeting
+ * and deletes the `Meeting` row directly via `ExecuteSQL`, then reads back to confirm removal.
+ * On GraphQL providers (client harness), deletes via entity API only when `CanDelete` is granted;
+ * otherwise leaves the already-unlinked meeting row for `purge-world.ts` (same pattern as
+ * `deleteInvitee` for non-deletable user/notification rows).
+ */
+export async function deleteMeetingRow(
+    provider: IMetadataProvider,
+    user: UserInfo,
+    meetingId: string,
+    what = 'meeting',
+): Promise<void> {
+    await cleanupStep(async () => {
+        const sqlProvider = provider as unknown as SqlCapableCleanupProvider;
+        const meetingEntity = provider.EntityByName('MJ_BizApps_Tasks: Meetings');
+        if (typeof sqlProvider.ExecuteSQL === 'function' && UUID_RE.test(meetingId)) {
+            requireHarnessUser(user);
+            const isPg = sqlProvider.PlatformKey === 'postgresql';
+            const q = (ident: string): string => (isPg ? `"${ident}"` : `[${ident}]`);
+            const coreSchema = q(sqlProvider.ConfigData?.MJCoreSchemaName?.trim() || '__mj');
+            const tasksSchema = q(meetingEntity?.SchemaName?.trim() || (isPg ? '__mj_bizappstasks' : '__mj_BizAppsTasks'));
+            const meetingTable = `${tasksSchema}.${q(meetingEntity?.BaseTable?.trim() || 'Meeting')}`;
+            if (meetingEntity?.ID && UUID_RE.test(meetingEntity.ID)) {
+                await sqlProvider.ExecuteSQL(
+                    `DELETE FROM ${coreSchema}.${q('RecordAccessGrant')} ` +
+                        `WHERE ${q('EntityID')} = '${meetingEntity.ID}' AND ${q('RecordUUID')} = '${meetingId}'`,
+                    undefined,
+                    { description: `harness cleanup ${what} record access grants`, isMutation: true },
+                    user,
+                );
+            }
+            await sqlProvider.ExecuteSQL(
+                `DELETE FROM ${meetingTable} WHERE ${q('ID')} = '${meetingId}'`,
+                undefined,
+                { description: `harness cleanup ${what} row`, isMutation: true },
+                user,
+            );
+            await assertNoRows(RunView.FromMetadataProvider(provider), user, 'MJ_BizApps_Tasks: Meetings', `ID = '${meetingId}'`);
+            return;
+        }
+
+        const meeting = await provider.GetEntityObject<BaseEntity>('MJ_BizApps_Tasks: Meetings', user);
+        if (!meeting.EntityInfo.GetUserPermisions(user).CanDelete) {
+            // bizapps-tasks@7.0.0 sets CanDelete=0 on Meetings for all roles; attendees, links,
+            // and SpaceItems are already deleted, and purge-world.ts removes unlinked test meetings.
+            return;
+        }
+        const loaded = await meeting.InnerLoad(CompositeKey.FromID(meetingId));
+        if (loaded) {
+            const deleted = await meeting.Delete();
+            Assert(deleted, `Delete of ${what} ${meetingId} failed: ${meeting.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+    });
+}
+
+/**
+ * Deletes a meeting's attendees, links, and (when permitted) meeting row over GraphQL using a
+ * persona that can see the meeting (the staff organizer, or a temporarily seated `Owner` for
+ * Space Participant-organized Standard meetings).
+ */
+export async function deleteMeetingAsActor(
+    provider: IMetadataProvider,
+    actor: UserInfo,
+    meetingId: string,
+): Promise<void> {
+    await cleanupStep(async () => {
+        const rv = RunView.FromMetadataProvider(provider);
+        const meeting = await provider.GetEntityObject<BaseEntity>('MJ_BizApps_Tasks: Meetings', actor);
+        const canDeleteMeeting = meeting.EntityInfo.GetUserPermisions(actor).CanDelete;
+        const loaded = canDeleteMeeting ? await meeting.InnerLoad(CompositeKey.FromID(meetingId)) : false;
+
+        for (const [entityName, filter, what] of [
+            ['MJ_BizApps_Tasks: Meeting Attendees', `MeetingID = '${meetingId}'`, 'meeting attendee'],
+            ['MJ_BizApps_Tasks: Meeting Links', `MeetingID = '${meetingId}'`, 'meeting link'],
+        ] as const) {
+            const rows = await readAll(rv, actor, entityName, filter);
+            for (const row of rows) {
+                const ent = await provider.GetEntityObject<BaseEntity>(entityName, actor);
+                if (await ent.InnerLoad(CompositeKey.FromID(row.ID))) {
+                    const deleted = await ent.Delete();
+                    Assert(deleted, `Delete of ${what} ${row.ID} failed: ${ent.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                }
+            }
+        }
+
+        if (loaded && canDeleteMeeting) {
+            const deleted = await meeting.Delete();
+            Assert(deleted, `Delete of meeting ${meetingId} failed: ${meeting.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+    });
+}

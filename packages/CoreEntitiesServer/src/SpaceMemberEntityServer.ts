@@ -9,6 +9,7 @@ import { failDelete, refusalOf, resolveSpaceDriver, driverBaseContext, subtypeOf
 import { ServerDriverRegistry } from './server-driver-registry.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
 import { syncRoomEditGrantsForSpace } from './room-edit-grants.js';
+import { syncSharedTranscriptAndNoteGrantsForSpace } from './space-transcript-sharing.js';
 import { parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Members';
@@ -29,10 +30,12 @@ export function decideMemberKind(change: { isNew: boolean; status: string; statu
     return null;
 }
 
+type SpaceMemberFieldValue = string | number | boolean | Date | object | null | undefined;
+
 /** What a seat save changes: its kind (none when it touches no status, role or band), what the fields held, and whether it is a change. */
 interface SeatChangeReading {
     kind: MemberChangeKind | null;
-    oldValues: Record<string, unknown>;
+    oldValues: Record<string, SpaceMemberFieldValue>;
     changed: boolean;
 }
 
@@ -93,7 +96,7 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
         }
         // The staff-only promise (item 157): a type that seats staff only takes no seat whose role cannot see the Team band
         if (!context.role.canSeeTeamBand && this.Status !== 'Removed' && (!this.IsSaved || this.Fields.some((field) => (field.Name === 'SpaceRoleTypeID' || field.Name === 'Status') && field.Dirty))) {
-            if (spaceTypeAudience(context.typeId) === 'StaffOnly') {
+            if (spaceTypeAudience(context.typeId, context.typeConfiguration) === 'StaffOnly') {
                 return fail(result, 'SpaceRoleTypeID', "Invite refused: this space's type seats staff only, so a role that cannot see the Team band has no seat here.");
             }
         }
@@ -137,7 +140,7 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
     }
 
     /** Asks the space type's driver to judge this seat change. Null when it accepts. */
-    private async judgeWithDriver(user: UserInfo, spaceId: string, kind: MemberChangeKind, oldValues?: Record<string, unknown>): Promise<{ field: string; message: string } | null> {
+    private async judgeWithDriver(user: UserInfo, spaceId: string, kind: MemberChangeKind, oldValues?: Record<string, SpaceMemberFieldValue>): Promise<{ field: string; message: string } | null> {
         try {
             const spaceInfo = await ServerDriverRegistry.Instance.ResolveSpaceAndType(spaceId, this);
             const verdict = await spaceInfo.driver.ValidateMemberChange({
@@ -178,8 +181,8 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
     }
 
     /** What each changed field held before this save, by field name. System columns are left out. */
-    private dirtyOldValues(): Record<string, unknown> {
-        const old: Record<string, unknown> = {};
+    private dirtyOldValues(): Record<string, SpaceMemberFieldValue> {
+        const old: Record<string, SpaceMemberFieldValue> = {};
         for (const field of this.Fields) {
             if (field.Dirty && !field.Name.startsWith('__mj_')) old[field.Name] = field.OldValue;
         }
@@ -252,6 +255,15 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
             } catch (syncErr) {
                 LogError(`Room edit grants sync failed on member change for space ${this.SpaceID}: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
             }
+
+            try {
+                const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(this.ProviderToUse, this.SpaceID);
+                if (!tSyncRes.ok) {
+                    LogError(`Shared transcript/note grants sync failed on member change for space ${this.SpaceID}: ${tSyncRes.message ?? ''}`);
+                }
+            } catch (tSyncErr) {
+                LogError(`Shared transcript/note grants sync failed on member change for space ${this.SpaceID}: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
+            }
         }
         return ok;
     }
@@ -279,6 +291,15 @@ export class SpaceMemberEntityServer extends mjBizAppsCollaborationSpaceMemberEn
                 }
             } catch (syncErr) {
                 LogError(`Room edit grants sync failed on member delete for space ${spaceId}: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`);
+            }
+
+            try {
+                const tSyncRes = await syncSharedTranscriptAndNoteGrantsForSpace(provider, spaceId);
+                if (!tSyncRes.ok) {
+                    LogError(`Shared transcript/note grants sync failed on member delete for space ${spaceId}: ${tSyncRes.message ?? ''}`);
+                }
+            } catch (tSyncErr) {
+                LogError(`Shared transcript/note grants sync failed on member delete for space ${spaceId}: ${tSyncErr instanceof Error ? tSyncErr.message : String(tSyncErr)}`);
             }
         }
         return ok;

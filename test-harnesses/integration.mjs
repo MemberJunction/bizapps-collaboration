@@ -32,6 +32,11 @@ const ALL_BUNDLES = [
     'stage2',
     'stage3',
     'stage4',
+    'space-meetings',
+    'adversarial-persona',
+    'cross-stack-enterprise',
+    'round2-substrate',
+    'space-note-to-artifact-doc',
 ];
 
 const args = process.argv.slice(2);

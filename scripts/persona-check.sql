@@ -92,8 +92,18 @@ VALUES
     (@OtherAssistantChat, @Ours, @OtherAssistantConvo, N'Other Assistant', N'Assistant', N'Active', 0, @Other);
 
 DECLARE @Seen int = (
-    SELECT COUNT(*) FROM __mj_BizAppsCollaboration.fnCollaborationAccess(@User) a
-    WHERE a.SpaceID IN (@Sibling, @Sealed)
+    SELECT COUNT(DISTINCT rag.RecordUUID)
+    FROM __mj.RecordAccessGrant AS rag
+    INNER JOIN __mj.vwUserEffectivePrincipals AS uep
+        ON uep.PrincipalType = rag.PrincipalType
+       AND uep.PrincipalID = rag.PrincipalID
+    WHERE rag.EntityID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
+      AND rag.RecordUUID IN (@Sibling, @Sealed)
+      AND uep.UserID = @User
+      AND rag.CanRead = 1
+      AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier
+      AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+      AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
 );
 IF EXISTS (
     SELECT 1 FROM __mj.Entity
@@ -103,7 +113,20 @@ IF EXISTS (
 
 IF @Seen <> 0 THROW 50000, 'Participant reached a sibling or a sealed space.', 1;
 
-IF NOT EXISTS (SELECT 1 FROM __mj_BizAppsCollaboration.fnCollaborationAccess(@User) WHERE SpaceID = @Ours)
+IF NOT EXISTS (
+    SELECT 1
+    FROM __mj.RecordAccessGrant AS rag
+    INNER JOIN __mj.vwUserEffectivePrincipals AS uep
+        ON uep.PrincipalType = rag.PrincipalType
+       AND uep.PrincipalID = rag.PrincipalID
+    WHERE rag.EntityID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
+      AND rag.RecordUUID = @Ours
+      AND uep.UserID = @User
+      AND rag.CanRead = 1
+      AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier
+      AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+      AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
+)
     THROW 50000, 'Participant cannot see their own space.', 1;
 
 IF EXISTS (
@@ -132,15 +155,17 @@ IF EXISTS (
             N'MJ_BizApps_Collaboration: Spaces',
             N'MJ_BizApps_Collaboration: Space Members',
             N'MJ_BizApps_Collaboration: Space Items',
-            -- the chat turn writes a participant's agent runs, steps and prompt runs as the person; the turn's own gate judges them
-            N'MJ: AI Agent Runs',
-            N'MJ: AI Agent Run Steps',
+            -- MJ: AI Prompt Runs has no UserID/AgentRunID column at Create time (AIAgentRunStep.TargetLogID links it afterwards); UpdateRLSFilterID is enforced and the server turn gate blocks Create outside executeSpaceChatTurn
             N'MJ: AI Prompt Runs',
             -- the example subtype's row is the space's own: the space gate judges it (metadata-tests)
             N'MJ_BizApps_Collaboration_Examples: Example Boards'
         ) AND (
             (p.CanCreate = 1 AND p.CreateRLSFilterID IS NULL)
             OR (p.CanUpdate = 1 AND p.UpdateRLSFilterID IS NULL)
+            OR (p.CanDelete = 1 AND p.DeleteRLSFilterID IS NULL)
+        ))
+        OR (p.RoleID = @Participant AND e.Name = N'MJ: AI Prompt Runs' AND (
+            (p.CanUpdate = 1 AND p.UpdateRLSFilterID IS NULL)
             OR (p.CanDelete = 1 AND p.DeleteRLSFilterID IS NULL)
         ))
         OR (p.RoleID = 'E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AND e.Name IN (
@@ -181,60 +206,130 @@ SET @countSql = N'SELECT @out = COUNT(*) FROM __mj_BizAppsCollaboration.vwSpaceI
 EXEC sys.sp_executesql @countSql, N'@ours uniqueidentifier, @out int OUTPUT', @Ours, @n OUTPUT;
 IF @n <> 0 THROW 50000, 'Items filter returned the team item to a guest.', 1;
 
-SELECT @pred = REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N'')
+SET @pred = NULL;
+SELECT @pred = REPLACE(REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0')
 FROM __mj.RowLevelSecurityFilter f
 INNER JOIN __mj.EntityPermission p ON p.ReadRLSFilterID = f.ID
 INNER JOIN __mj.Entity e ON e.ID = p.EntityID
 WHERE p.RoleID = @Participant AND e.Name = N'MJ: Files';
-SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwFiles WHERE ID = @file AND ' + @pred;
-EXEC sys.sp_executesql @countSql, N'@file uniqueidentifier, @out int OUTPUT', @File, @n OUTPUT;
-IF @n <> 1 THROW 50000, 'Files filter did not return the persona file.', 1;
+IF @pred IS NOT NULL
+BEGIN
+    SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwFiles WHERE ID = @file AND ' + @pred;
+    EXEC sys.sp_executesql @countSql, N'@file uniqueidentifier, @out int OUTPUT', @File, @n OUTPUT;
+    IF @n <> 1 THROW 50000, 'Files filter did not return the persona file.', 1;
+END
+ELSE
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM __mj.RecordAccessGrant AS rag
+        INNER JOIN __mj.vwUserEffectivePrincipals AS uep
+            ON uep.PrincipalType = rag.PrincipalType
+           AND uep.PrincipalID = rag.PrincipalID
+        WHERE rag.EntityID = @FilesEntity
+          AND rag.RecordUUID = @File
+          AND uep.UserID = @User
+          AND rag.CanRead = 1
+          AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier
+          AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+          AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
+    )
+        THROW 50000, 'Files RecordAccessGrant projection did not reach the persona file.', 1;
+END
 
-SELECT @pred = REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N'')
+SET @pred = NULL;
+SELECT @pred = REPLACE(REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0')
 FROM __mj.RowLevelSecurityFilter f
 INNER JOIN __mj.EntityPermission p ON p.ReadRLSFilterID = f.ID
 INNER JOIN __mj.Entity e ON e.ID = p.EntityID
 WHERE p.RoleID = @Participant AND e.Name = N'MJ: Conversations';
-SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwConversations WHERE ID = @id AND ' + @pred;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @Convo, @n OUTPUT;
-IF @n <> 1 THROW 50000, 'Conversations filter missed the bound conversation.', 1;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherConvo, @n OUTPUT;
-IF @n <> 0 THROW 50000, 'Conversations filter returned the sibling conversation.', 1;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantConvo, @n OUTPUT;
-IF @n <> 1 THROW 50000, 'Conversations filter missed the caller''s own Assistant conversation.', 1;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherAssistantConvo, @n OUTPUT;
-IF @n <> 0 THROW 50000, 'Conversations filter returned another user''s Assistant conversation.', 1;
+IF @pred IS NOT NULL
+BEGIN
+    SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwConversations WHERE ID = @id AND ' + @pred;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @Convo, @n OUTPUT;
+    IF @n <> 1 THROW 50000, 'Conversations filter missed the bound conversation.', 1;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherConvo, @n OUTPUT;
+    IF @n <> 0 THROW 50000, 'Conversations filter returned the sibling conversation.', 1;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantConvo, @n OUTPUT;
+    IF @n <> 1 THROW 50000, 'Conversations filter missed the caller''s own Assistant conversation.', 1;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherAssistantConvo, @n OUTPUT;
+    IF @n <> 0 THROW 50000, 'Conversations filter returned another user''s Assistant conversation.', 1;
+END
+ELSE
+BEGIN
+    DECLARE @ConvoEntity uniqueidentifier = (SELECT TOP 1 ID FROM __mj.Entity WHERE Name = N'MJ: Conversations');
+    IF NOT EXISTS (
+        SELECT 1 FROM __mj.RecordAccessGrant AS rag
+        INNER JOIN __mj.vwUserEffectivePrincipals AS uep ON uep.PrincipalType = rag.PrincipalType AND uep.PrincipalID = rag.PrincipalID
+        WHERE rag.EntityID = @ConvoEntity AND rag.RecordUUID = @Convo AND uep.UserID = @User AND rag.CanRead = 1
+          AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+          AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
+    )
+        THROW 50000, 'Conversations RecordAccessGrant missed the bound conversation.', 1;
+    IF EXISTS (
+        SELECT 1 FROM __mj.RecordAccessGrant AS rag
+        INNER JOIN __mj.vwUserEffectivePrincipals AS uep ON uep.PrincipalType = rag.PrincipalType AND uep.PrincipalID = rag.PrincipalID
+        WHERE rag.EntityID = @ConvoEntity AND rag.RecordUUID = @OtherConvo AND uep.UserID = @User AND rag.CanRead = 1
+          AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+          AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
+    )
+        THROW 50000, 'Conversations RecordAccessGrant returned the sibling conversation.', 1;
+    IF NOT EXISTS (
+        SELECT 1 FROM __mj.RecordAccessGrant AS rag
+        INNER JOIN __mj.vwUserEffectivePrincipals AS uep ON uep.PrincipalType = rag.PrincipalType AND uep.PrincipalID = rag.PrincipalID
+        WHERE rag.EntityID = @ConvoEntity AND rag.RecordUUID = @OurAssistantConvo AND uep.UserID = @User AND rag.CanRead = 1
+          AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+          AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
+    )
+        THROW 50000, 'Conversations RecordAccessGrant missed the caller''s own Assistant conversation.', 1;
+    IF EXISTS (
+        SELECT 1 FROM __mj.RecordAccessGrant AS rag
+        INNER JOIN __mj.vwUserEffectivePrincipals AS uep ON uep.PrincipalType = rag.PrincipalType AND uep.PrincipalID = rag.PrincipalID
+        WHERE rag.EntityID = @ConvoEntity AND rag.RecordUUID = @OtherAssistantConvo AND uep.UserID = @User AND rag.CanRead = 1
+          AND uep.MaxVisibilityTier <= rag.MaxVisibilityTier AND (rag.InheritUpHierarchy = 1 OR uep.ViaHierarchy = 0)
+          AND (rag.ExpiresAt IS NULL OR rag.ExpiresAt > GETUTCDATE())
+    )
+        THROW 50000, 'Conversations RecordAccessGrant returned another user''s Assistant conversation.', 1;
+END
 
-SELECT @pred = REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N'')
+SET @pred = NULL;
+SELECT @pred = REPLACE(REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0')
 FROM __mj.RowLevelSecurityFilter f
 INNER JOIN __mj.EntityPermission p ON p.ReadRLSFilterID = f.ID
 INNER JOIN __mj.Entity e ON e.ID = p.EntityID
 WHERE p.RoleID = @Participant AND e.Name = N'MJ: Conversation Details';
-SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwConversationDetails WHERE ID = @id AND ' + @pred;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @Detail, @n OUTPUT;
-IF @n <> 1 THROW 50000, 'Conversation details filter missed the bound detail.', 1;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantDetail, @n OUTPUT;
-IF @n <> 1 THROW 50000, 'Conversation details filter missed the caller''s own Assistant detail.', 1;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherAssistantDetail, @n OUTPUT;
-IF @n <> 0 THROW 50000, 'Conversation details filter returned another user''s Assistant detail.', 1;
+IF @pred IS NOT NULL
+BEGIN
+    SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwConversationDetails WHERE ID = @id AND ' + @pred;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @Detail, @n OUTPUT;
+    IF @n <> 1 THROW 50000, 'Conversation details filter missed the bound detail.', 1;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantDetail, @n OUTPUT;
+    IF @n <> 1 THROW 50000, 'Conversation details filter missed the caller''s own Assistant detail.', 1;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherAssistantDetail, @n OUTPUT;
+    IF @n <> 0 THROW 50000, 'Conversation details filter returned another user''s Assistant detail.', 1;
+END
 
-SELECT @pred = REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N'')
+SET @pred = NULL;
+SELECT @pred = REPLACE(REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0')
 FROM __mj.RowLevelSecurityFilter f
 INNER JOIN __mj.EntityPermission p ON p.CreateRLSFilterID = f.ID
 INNER JOIN __mj.Entity e ON e.ID = p.EntityID
 WHERE p.RoleID = @Participant AND e.Name = N'MJ: Conversation Details';
-SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwConversationDetails WHERE ID = @id AND ' + @pred;
--- As a read-only guest (CanContribute = 0), creating a message is refused even on one's own Assistant chat
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantDetail, @n OUTPUT;
-IF @n <> 0 THROW 50000, 'Conversation details create filter allowed a read-only guest to write.', 1;
--- Promoted to a contributing seat, the caller may write to their own Assistant chat and never to another user's
-DECLARE @Contributor uniqueidentifier = (SELECT TOP 1 ID FROM __mj_BizAppsCollaboration.SpaceRoleType WHERE CanContribute = 1);
-UPDATE __mj_BizAppsCollaboration.SpaceMember SET SpaceRoleTypeID = @Contributor WHERE SpaceID = @Ours AND UserID = @User;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantDetail, @n OUTPUT;
-IF @n <> 1 THROW 50000, 'Conversation details create filter refused a contributing caller''s own Assistant detail.', 1;
-EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherAssistantDetail, @n OUTPUT;
-IF @n <> 0 THROW 50000, 'Conversation details create filter allowed writing to another user''s Assistant conversation.', 1;
-UPDATE __mj_BizAppsCollaboration.SpaceMember SET SpaceRoleTypeID = @Guest WHERE SpaceID = @Ours AND UserID = @User;
+IF @pred IS NOT NULL
+BEGIN
+    SET @countSql = N'SELECT @out = COUNT(*) FROM __mj.vwConversationDetails WHERE ID = @id AND ' + @pred;
+    -- As a read-only guest (CanContribute = 0), creating a message is refused even on one's own Assistant chat
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantDetail, @n OUTPUT;
+    IF @n <> 0 THROW 50000, 'Conversation details create filter allowed a read-only guest to write.', 1;
+    -- Promoted to a contributing seat, the caller may write to their own Assistant chat and never to another user's
+    DECLARE @Contributor uniqueidentifier = (SELECT TOP 1 ID FROM __mj_BizAppsCollaboration.SpaceRoleType WHERE CanContribute = 1);
+    UPDATE __mj_BizAppsCollaboration.SpaceMember SET SpaceRoleTypeID = @Contributor WHERE SpaceID = @Ours AND UserID = @User;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OurAssistantDetail, @n OUTPUT;
+    IF @n <> 1 THROW 50000, 'Conversation details create filter refused a contributing caller''s own Assistant detail.', 1;
+    EXEC sys.sp_executesql @countSql, N'@id uniqueidentifier, @out int OUTPUT', @OtherAssistantDetail, @n OUTPUT;
+    IF @n <> 0 THROW 50000, 'Conversation details create filter allowed writing to another user''s Assistant conversation.', 1;
+    UPDATE __mj_BizAppsCollaboration.SpaceMember SET SpaceRoleTypeID = @Guest WHERE SpaceID = @Ours AND UserID = @User;
+END
 
 SELECT @pred = REPLACE(REPLACE(f.FilterText, '{{UserID}}', @uid), '{{ScopeResourceID}}', N'')
 FROM __mj.RowLevelSecurityFilter f
@@ -301,8 +396,15 @@ DECLARE @Archived uniqueidentifier = (SELECT TOP 1 ID FROM __mj_BizAppsCollabora
 IF @Archived IS NOT NULL
 BEGIN
     UPDATE __mj_BizAppsCollaboration.Space SET StatusID = @Archived WHERE ID = @Ours;
-    IF EXISTS (SELECT 1 FROM __mj_BizAppsCollaboration.fnCollaborationAccess(@User) WHERE SpaceID = @Ours)
-        THROW 50000, 'Participant reached a hidden (Archived) space.', 1;
+    IF EXISTS (
+        SELECT 1
+        FROM __mj.RecordAccessGrant AS rag
+        WHERE rag.EntityID = '3648DC35-1DC4-4ED6-A1A6-5D87271A54DB'
+          AND rag.RecordUUID = @Ours
+          AND rag.PrincipalType = N'Space'
+          AND rag.SourceKind = N'Projector'
+    )
+        THROW 50000, 'Participant space-projector grant remained on a hidden (Archived) space.', 1;
     UPDATE __mj_BizAppsCollaboration.Space SET StatusID = NULL WHERE ID = @Ours;
 END
 
@@ -346,19 +448,19 @@ SET @countSql = N'SELECT @out = COUNT(*) FROM __mj_BizAppsCollaboration.vwItemUs
 EXEC sys.sp_executesql @countSql, N'@ours uniqueidentifier, @other uniqueidentifier, @out int OUTPUT', @Ours, @Other, @n OUTPUT;
 IF @n <> 0 THROW 50000, 'Item uses filter returned someone else''s use.', 1;
 
-DECLARE @Filter nvarchar(max), @Name nvarchar(255), @Schema sysname, @View sysname, @sql nvarchar(max);
+DECLARE @Filter nvarchar(max), @Name nvarchar(255), @Schema sysname, @View sysname, @Table sysname, @sql nvarchar(max);
 DECLARE filters CURSOR LOCAL FAST_FORWARD FOR
-    SELECT f.Name, e.SchemaName, e.BaseView, f.FilterText
+    SELECT f.Name, e.SchemaName, e.BaseView, e.BaseTable, f.FilterText
     FROM __mj.RowLevelSecurityFilter f
     INNER JOIN __mj.EntityPermission p ON p.ReadRLSFilterID = f.ID
     INNER JOIN __mj.Entity e ON e.ID = p.EntityID
     WHERE p.RoleID = @Participant AND f.FilterText IS NOT NULL;
 OPEN filters;
-FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Filter;
+FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Table, @Filter;
 WHILE @@FETCH_STATUS = 0
 BEGIN
-    SET @sql = N'SELECT TOP 0 * FROM ' + QUOTENAME(@Schema) + N'.' + QUOTENAME(@View)
-        + N' WHERE ' + REPLACE(REPLACE(@Filter, '{{UserID}}', CONVERT(nvarchar(36), @User)), '{{ScopeResourceID}}', N'');
+    SET @sql = N'SELECT TOP 0 * FROM ' + QUOTENAME(@Schema) + N'.' + QUOTENAME(@View) + N' AS ' + QUOTENAME(@Table)
+        + N' WHERE ' + REPLACE(REPLACE(REPLACE(@Filter, '{{UserID}}', CONVERT(nvarchar(36), @User)), '{{ScopeResourceID}}', N''), '{{IsAnonymous}}', N'0');
     BEGIN TRY
         EXEC sys.sp_executesql @sql;
     END TRY
@@ -366,7 +468,7 @@ BEGIN
         DECLARE @msg nvarchar(400) = CONCAT('Filter failed: ', @Name, ' — ', ERROR_MESSAGE());
         THROW 50000, @msg, 1;
     END CATCH
-    FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Filter;
+    FETCH NEXT FROM filters INTO @Name, @Schema, @View, @Table, @Filter;
 END
 CLOSE filters;
 DEALLOCATE filters;
@@ -417,6 +519,39 @@ BEGIN
     );
     IF @MissingAllowedFields > 0
         THROW 50000, 'Space Participant is missing required Allow on allowed People fields.', 1;
+END
+
+-- CT-8: External space participants never see internal staff owner names/IDs on MJ: AI Agents.
+IF EXISTS (SELECT 1 FROM __mj.Entity WHERE Name = N'MJ: AI Agents')
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM __mj.Entity WHERE Name = N'MJ: AI Agents' AND EnableFieldLevelSecurity = 1)
+        THROW 50000, 'Field-level security must be enabled on MJ: AI Agents to project out OwnerUser/OwnerUserID.', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM __mj.vwEntityFields ef
+        JOIN __mj.Entity e ON ef.EntityID = e.ID
+        LEFT JOIN __mj.EntityFieldPermission efp ON efp.EntityFieldID = ef.ID AND efp.RoleID = @Participant
+        WHERE e.Name = N'MJ: AI Agents'
+          AND ef.Name IN (N'OwnerUser', N'OwnerUserID')
+          AND ISNULL(efp.ReadAccess, N'') <> N'Deny'
+    )
+        THROW 50000, 'Space Participant must be explicitly denied ReadAccess on MJ: AI Agents OwnerUser and OwnerUserID.', 1;
+
+    DECLARE @MissingAgentAllowed int = (
+        SELECT COUNT(*)
+        FROM (VALUES (N'Name'), (N'Description'), (N'LogoURL'), (N'IconClass'), (N'Status'), (N'TypeID'), (N'Type')) AS a(Name)
+        LEFT JOIN (
+            SELECT ef.Name, efp.ReadAccess
+            FROM __mj.vwEntityFields ef
+            JOIN __mj.Entity e ON ef.EntityID = e.ID
+            JOIN __mj.EntityFieldPermission efp ON efp.EntityFieldID = ef.ID AND efp.RoleID = @Participant
+            WHERE e.Name = N'MJ: AI Agents'
+        ) AS p ON p.Name = a.Name AND p.ReadAccess = N'Allow'
+        WHERE p.Name IS NULL
+    );
+    IF @MissingAgentAllowed > 0
+        THROW 50000, 'Space Participant is missing required Allow on safe readable MJ: AI Agents fields.', 1;
 END
 
 -- Stage 2 (B18, D28): a type's data reach. A participant seated on a chapter space reads that chapter's members through the

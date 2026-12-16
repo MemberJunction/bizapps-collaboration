@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/collaboration-entities",
   "type": "module",
-  "version": "0.1.0",
+  "version": "7.0.0",
   "description": "Generated entity classes and the shared Collaboration rules.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -15,18 +15,18 @@
     "build": "tsc",
     "test": "npm test --prefix ../Core"
   },
-  "license": "UNLICENSED",
+  "license": "BUSL-1.1",
   "peerDependencies": {
-    "@memberjunction/core": "6.2.1",
-    "@memberjunction/global": "6.2.1"
+    "@memberjunction/core": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0"
   },
   "dependencies": {
-    "@mj-biz-apps/collaboration-core": "0.1.0",
-    "zod": "3.25.76"
+    "@mj-biz-apps/collaboration-core": "7.0.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@memberjunction/core": "6.2.1",
-    "@memberjunction/global": "6.2.1",
+    "@memberjunction/core": "6.3.0-edge.4",
+    "@memberjunction/global": "6.3.0-edge.4",
     "typescript": "5.9.3"
   },
   "repository": {

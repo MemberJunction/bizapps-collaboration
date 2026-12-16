@@ -6,17 +6,23 @@
  * grants were cut to the audience first.
  */
 import { LogError, LogStatus, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { UUIDsEqual } from '@memberjunction/global';
+import type { ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import type { ActionChange } from '@memberjunction/ai-core-plus';
 import {
     agentGrantFor,
     agentRunSettingsFor,
     type AgentRunSettings,
+    type BoundActionPromptCatalogItem,
     type ChatAudience,
     type EffectiveGrant,
     type EffectiveSpaceConfiguration,
     turnToolsFor,
     type TurnTools,
 } from '@mj-biz-apps/collaboration-core';
+import { type BoundActionParamsMap, CollaborationBoundActionGrantRegistry } from './bound-agent-action-grants.js';
+import type { LoadedSpaceConfiguration } from './space-configuration.js';
+import { parseUuid } from './uuid.js';
 
 /** The shipped *Collaboration: Run Space Data* action, as `metadata/actions/` ships it. */
 export const RUN_SPACE_DATA_ACTION_ID = 'EAE6CFED-E2EB-4B6E-816D-6CFE5156A5F5';
@@ -38,6 +44,20 @@ export interface TurnSpaceDataGrant {
     Parameters: string[];
 }
 
+/** Validated/raw source hit emitted by an in-turn search or knowledge tool for receipt tracking (CT-2 / CT-3). */
+export interface TurnToolSourceHit {
+    sourceKind: 'SpaceItem' | 'KnowledgeSource';
+    spaceItemId?: string | null;
+    contentSourceId?: string | null;
+    entityName?: string | null;
+    recordId?: string | null;
+    title?: string | null;
+    score?: number | null;
+    rankingMode?: 'vector' | 'lexical' | 'grant' | 'none';
+    originatingScopeId?: string | null;
+    originatingScopeName?: string | null;
+}
+
 /** What *Run space data* reads from the run's context: the space, the conversation and the grants in force for this turn. */
 export interface SpaceTurnContext {
     spaceId: string;
@@ -46,6 +66,8 @@ export interface SpaceTurnContext {
     spaceData: TurnSpaceDataGrant[];
     /** Set once the run exists, so the action's log row names it (A2). */
     agentRunId?: string | null;
+    /** Sources returned by in-turn search/knowledge tools so cited items outside initial top-k are receipted. */
+    toolSourceHits?: TurnToolSourceHit[];
 }
 
 export interface ResolvedTurnTools {
@@ -59,6 +81,17 @@ export interface ResolvedTurnTools {
     agentGrant: EffectiveGrant | null;
     /** What was withheld and why, for the turn's result and the log. */
     withheld: string[];
+    /** Server-bound action parameter map passed to ExecuteAgentParams.boundActionParams (CX-3). */
+    boundActionParams?: BoundActionParamsMap;
+    /** Redacted unbound parameter catalog exposed to space agents (CX-3). */
+    boundActionCatalog?: BoundActionPromptCatalogItem[];
+}
+
+export interface ResolveTurnToolsOptions {
+    includeBoundActions?: boolean;
+    spaceId?: string;
+    callerUser?: UserInfo;
+    loadedConfiguration?: LoadedSpaceConfiguration;
 }
 
 const QUERIES = 'MJ: Queries';
@@ -79,8 +112,14 @@ export async function resolveTurnTools(
     configuration: EffectiveSpaceConfiguration,
     audience: ChatAudience,
     targetAgentId: string,
+    options?: ResolveTurnToolsOptions,
 ): Promise<ResolvedTurnTools> {
-    const tools = turnToolsFor(configuration, audience);
+    const includeBoundActions =
+        options?.includeBoundActions === true &&
+        Boolean(options?.spaceId) &&
+        Boolean(options?.callerUser) &&
+        Boolean(options?.loadedConfiguration);
+    const tools = turnToolsFor(configuration, audience, { includeBoundActions });
     const rv = RunView.FromMetadataProvider(provider);
     const withheld: string[] = [];
     for (const held of tools.WithheldActions) {
@@ -92,9 +131,35 @@ export async function resolveTurnTools(
 
     const spaceData = await describeDataGrants(rv, system, tools.DataGrants);
 
+    let boundActionParams: BoundActionParamsMap | undefined;
+    let boundActionCatalog: BoundActionPromptCatalogItem[] | undefined;
+    const given = new Set<string>();
+
+    if (includeBoundActions && options?.spaceId && options?.callerUser && options?.loadedConfiguration) {
+        const resolvedBound = await CollaborationBoundActionGrantRegistry.Instance.ResolveForTurn({
+            provider,
+            systemUser: system,
+            spaceId: options.spaceId,
+            audience,
+            loadedConfiguration: options.loadedConfiguration,
+            callerUser: options.callerUser,
+        });
+        for (const id of resolvedBound.actionIds) {
+            given.add(id.trim().toUpperCase());
+        }
+        boundActionParams = resolvedBound.boundActionParams;
+        boundActionCatalog = resolvedBound.promptCatalog;
+        for (const reason of resolvedBound.withheldReasons) {
+            withheld.push(reason);
+        }
+    } else {
+        for (const grant of tools.Actions) {
+            given.add(grant.TargetRecordID.trim().toUpperCase());
+        }
+    }
+
     // The agent's own configured actions: anything not granted here is removed for this run, so the agent holds only
     // Collaboration's action and the granted ones (B20, step 2)
-    const given = new Set<string>(tools.Actions.map((grant) => grant.TargetRecordID.trim().toUpperCase()));
     if (spaceData.length) given.add(RUN_SPACE_DATA_ACTION_ID);
     // The space's own search is Collaboration's too: the turn hands every agent the space scope (SearchScopeIDs), which
     // derives the space and the audience from the run's chat, so the model cannot widen it
@@ -104,7 +169,7 @@ export async function resolveTurnTools(
         ExtraFilter: `AgentID = '${esc(targetAgentId)}' AND Status = 'Active'`,
         Fields: ['ActionID'],
         ResultType: 'simple',
-        MaxRows: 500,
+        MaxRows: 500, // row-cap-ok: agent action assignments per agent
     }, system);
     if (!own.Success) LogError(`resolveTurnTools: the agent's own actions could not be read, so none is removed: ${own.ErrorMessage ?? 'unknown error'}`);
     const ownIds = new Set<string>((own.Results ?? []).map((row) => row.ActionID.trim().toUpperCase()));
@@ -120,7 +185,17 @@ export async function resolveTurnTools(
     for (const name of runSettings.closed) withheld.push(`agent grant ${agentGrant?.GrantID ?? ''} sets ${name}, which MJ's run takes no parameter for yet`);
     if (withheld.length) LogStatus(`resolveTurnTools: withheld this turn: ${withheld.join('; ')}`);
 
-    return { tools, spaceData, actionIds: [...given], actionChanges, runSettings, agentGrant, withheld };
+    return {
+        tools,
+        spaceData,
+        actionIds: [...given],
+        actionChanges,
+        runSettings,
+        agentGrant,
+        withheld,
+        ...(boundActionParams ? { boundActionParams } : {}),
+        ...(boundActionCatalog ? { boundActionCatalog } : {}),
+    };
 }
 
 
@@ -172,4 +247,103 @@ export function findSpaceDataGrant(spaceData: readonly TurnSpaceDataGrant[], nam
         ?? spaceData.find((g) => g.Name.toLowerCase() === wanted.toLowerCase())
         ?? spaceData.find((g) => g.GrantID.toLowerCase() === wanted.toLowerCase())
         ?? null;
+}
+
+interface ScopedSearchResultLike {
+    EntityName?: string | null;
+    RecordID?: string | null;
+    Title?: string | null;
+    RecordName?: string | null;
+    Score?: number | null;
+    SourceType?: string | null;
+    OriginatingScopeID?: string | null;
+    OriginatingScopeName?: string | null;
+    RawMetadata?: string | Record<string, string | number | boolean | null> | null;
+}
+
+interface TurnContextWithToolHits {
+    toolSourceHits?: TurnToolSourceHit[];
+}
+
+function readRawMetaContentSourceId(rawMeta: ScopedSearchResultLike['RawMetadata']): string | null {
+    if (!rawMeta) return null;
+    if (typeof rawMeta === 'string') {
+        try {
+            const parsed = JSON.parse(rawMeta) as Record<string, string | number | boolean | null>;
+            return typeof parsed['ContentSourceID'] === 'string' ? parseUuid(parsed['ContentSourceID']) : null;
+        } catch {
+            return null;
+        }
+    }
+    return typeof rawMeta['ContentSourceID'] === 'string' ? parseUuid(rawMeta['ContentSourceID']) : null;
+}
+
+/**
+ * Appends scoped-search result hits onto a `SpaceTurnContext.toolSourceHits` buffer when the run carries
+ * Collaboration's native space scope, preserving originating scope provenance for source receipt validation.
+ */
+export function recordScopedSearchHitsOnContext(
+    params: Pick<RunActionParams, 'Context' | 'RunScope'>,
+    result: ActionResultSimple,
+): void {
+    if (!result.Success || !params.RunScope?.SearchScopeIDs?.some((id) => UUIDsEqual(id, COLLABORATION_SPACE_SCOPE_ID))) {
+        return;
+    }
+    const ctx = params.Context as TurnContextWithToolHits | undefined;
+    if (!ctx || !Array.isArray(ctx.toolSourceHits)) {
+        return;
+    }
+    const resultsParam = result.Params?.find((p) => p.Name.trim().toLowerCase() === 'results');
+    if (!resultsParam || !Array.isArray(resultsParam.Value)) {
+        return;
+    }
+    for (const rawItem of resultsParam.Value as ScopedSearchResultLike[]) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        const entityName = typeof rawItem.EntityName === 'string' ? rawItem.EntityName.trim() : '';
+        const recordId = typeof rawItem.RecordID === 'string' ? rawItem.RecordID.trim() : '';
+        const title = (typeof rawItem.Title === 'string' && rawItem.Title.trim()) ||
+            (typeof rawItem.RecordName === 'string' && rawItem.RecordName.trim()) ||
+            null;
+        const score = typeof rawItem.Score === 'number' && Number.isFinite(rawItem.Score) ? rawItem.Score : null;
+        const rankingMode: TurnToolSourceHit['rankingMode'] = rawItem.SourceType === 'vector' ? 'vector' : 'lexical';
+        const contentSourceId = readRawMetaContentSourceId(rawItem.RawMetadata);
+        const originatingScopeId = typeof rawItem.OriginatingScopeID === 'string' ? parseUuid(rawItem.OriginatingScopeID) : null;
+        const originatingScopeName =
+            typeof rawItem.OriginatingScopeName === 'string' && rawItem.OriginatingScopeName.trim()
+                ? rawItem.OriginatingScopeName.trim()
+                : null;
+
+        if (entityName === 'MJ: Content Sources' || (contentSourceId && !recordId)) {
+            const cid = contentSourceId ?? parseUuid(recordId);
+            if (cid) {
+                ctx.toolSourceHits.push({
+                    sourceKind: 'KnowledgeSource',
+                    contentSourceId: cid,
+                    entityName: 'MJ: Content Sources',
+                    recordId: recordId || cid,
+                    title,
+                    score,
+                    rankingMode: 'grant',
+                    ...(originatingScopeId ? { originatingScopeId } : {}),
+                    ...(originatingScopeName ? { originatingScopeName } : {}),
+                });
+            }
+            continue;
+        }
+
+        if (recordId) {
+            ctx.toolSourceHits.push({
+                sourceKind: 'SpaceItem',
+                ...(entityName === 'MJ_BizApps_Collaboration: Space Items' ? { spaceItemId: parseUuid(recordId) } : {}),
+                ...(contentSourceId ? { contentSourceId } : {}),
+                entityName: entityName || null,
+                recordId,
+                title,
+                score,
+                rankingMode,
+                ...(originatingScopeId ? { originatingScopeId } : {}),
+                ...(originatingScopeName ? { originatingScopeName } : {}),
+            });
+        }
+    }
 }

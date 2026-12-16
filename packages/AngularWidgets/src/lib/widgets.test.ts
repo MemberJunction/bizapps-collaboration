@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { UserInfoEngine } from '@memberjunction/core-entities';
 import type { ConversationStreamingService } from '@memberjunction/ng-conversations';
 import { CollabAvatarComponent } from './avatar.component.ts';
 import { CollabAvatarStackComponent } from './avatar-stack.component.ts';
@@ -24,6 +25,12 @@ import { CollabSpaceChatComponent } from './space-chat.component.ts';
 import { CollabSpacePeopleComponent } from './space-people.component.ts';
 import { CollabSpaceSettingsComponent } from './space-settings.component.ts';
 import { CollabNewConversationDialogComponent, NewConversationSubmitPayload } from './new-conversation-dialog.component.ts';
+import {
+  SpaceMeetingsTabComponent,
+  meetingVisibilityToSpaceBand,
+  validateNewSpaceMeetingDraft,
+  type NewSpaceMeetingDraft,
+} from './space-meetings-tab.component.ts';
 import { SimpleChange, ElementRef } from '@angular/core';
 import { filterLibraryRows } from './library-filter.ts';
 import { taskPriorityClass, taskPriorityLabel, taskStatusClass, taskStatusLabel } from './task-status.ts';
@@ -186,21 +193,44 @@ describe('CollabSpaceTabsComponent', () => {
   });
 });
 
-describe('CollabSpaceRailComponent open conversation', () => {
+describe('CollabSpaceChatComponent conversation switcher', () => {
   const ID = 'A1B2C3D4-0000-4000-8000-000000000001';
 
-  it('is the open one when the URL and the row differ only in case', () => {
-    const comp = new CollabSpaceRailComponent();
+  it('matches the active conversation case-insensitively across UUID casing differences', () => {
+    const comp = new CollabSpaceChatComponent();
     comp.ActiveConversationId = ID.toLowerCase();
     expect(comp.IsActiveConversation(ID)).toBe(true);
   });
 
-  it('is not the open one for another conversation, or when none is open', () => {
-    const comp = new CollabSpaceRailComponent();
+  it('returns false for another conversation or when none is active', () => {
+    const comp = new CollabSpaceChatComponent();
     comp.ActiveConversationId = ID;
     expect(comp.IsActiveConversation('B1B2C3D4-0000-4000-8000-000000000002')).toBe(false);
     comp.ActiveConversationId = '';
     expect(comp.IsActiveConversation(ID)).toBe(false);
+  });
+
+  it('emits ConversationSelectRequested and NewConversationRequested', () => {
+    const comp = new CollabSpaceChatComponent();
+    const INTERNAL = 'B1B2C3D4-0000-4000-8000-00000000000B';
+    comp.Conversations = [
+      { id: ID, name: 'General', kind: 'General', band: 'Shared' },
+      { id: INTERNAL, name: 'Internal Sync', kind: 'Private', band: 'Team' },
+    ];
+    comp.ActiveConversationId = ID.toLowerCase();
+
+    let selectedConv = '';
+    let newConvoEmitted = false;
+    comp.ConversationSelectRequested.subscribe((id) => { selectedConv = id; });
+    comp.NewConversationRequested.subscribe(() => { newConvoEmitted = true; });
+
+    comp.onSelectConversation(INTERNAL);
+    comp.onNewConversation();
+
+    expect(selectedConv).toBe(INTERNAL);
+    expect(newConvoEmitted).toBe(true);
+    expect(comp.IsActiveConversation(comp.Conversations[0].id)).toBe(true);
+    expect(comp.IsActiveConversation(comp.Conversations[1].id)).toBe(false);
   });
 });
 
@@ -318,43 +348,71 @@ describe('CollabSpaceRailComponent', () => {
     expect(comp.visibleSpaces.map(s => s.id)).toEqual(['northwind', 'discovery', 'fieldnotes', 'delivery', 'closed', 'committee']);
   });
 
-  it('toggles collapsed rail state and emits NewConversationRequested', () => {
-    const comp = new CollabSpaceRailComponent();
-    expect(comp.isCollapsed).toBe(false);
-    comp.toggleCollapse();
-    expect(comp.isCollapsed).toBe(true);
-    comp.toggleCollapse();
-    expect(comp.isCollapsed).toBe(false);
-
-    let newConvoEmitted = false;
-    comp.NewConversationRequested.subscribe(() => {
-      newConvoEmitted = true;
-    });
-    comp.onNewConversation();
-    expect(newConvoEmitted).toBe(true);
+  it('toggles collapsed rail state and persists { width, collapsed, expandedIds } via UserInfoEngine', () => {
+    const setSpy = vi.spyOn(UserInfoEngine.Instance, 'SetSettingDebounced').mockImplementation(() => undefined);
+    const getSpy = vi.spyOn(UserInfoEngine.Instance, 'GetSetting').mockReturnValue(undefined);
+    try {
+      const comp = new CollabSpaceRailComponent();
+      comp.Spaces = [
+        { id: 'hub-1', name: 'Hub One', iconClass: 'fa-solid fa-building', level: 0, hasChildren: true, isExpanded: true },
+        { id: 'room-1', name: 'Room One', iconClass: 'fa-solid fa-rocket', level: 1, hasChildren: false, isExpanded: false },
+      ];
+      comp.ngOnInit();
+      expect(comp.isCollapsed).toBe(false);
+      comp.toggleCollapse();
+      expect(comp.isCollapsed).toBe(true);
+      expect(setSpy).toHaveBeenLastCalledWith(
+        'Collaboration.SpaceRailPrefs',
+        JSON.stringify({ width: 260, collapsed: true, expandedIds: ['hub-1'] }),
+      );
+      comp.toggleCollapse();
+      expect(comp.isCollapsed).toBe(false);
+    } finally {
+      setSpy.mockRestore();
+      getSpy.mockRestore();
+    }
   });
 
-  it('binds conversations with their bands, and highlights the open one when the URL differs in case', () => {
-    const comp = new CollabSpaceRailComponent();
-    const GENERAL = 'A1B2C3D4-0000-4000-8000-00000000000A';
-    const INTERNAL = 'B1B2C3D4-0000-4000-8000-00000000000B';
-    comp.Conversations = [
-      { id: GENERAL, name: 'General', kind: 'General', band: 'Shared' },
-      { id: INTERNAL, name: 'Internal Sync', kind: 'Private', band: 'Team' },
-    ];
-    comp.ActiveConversationId = GENERAL.toLowerCase();
+  it('auto-collapses when only 1 space is accessible and no explicit preference was saved, and respects saved preferences', () => {
+    const getSpy = vi.spyOn(UserInfoEngine.Instance, 'GetSetting').mockReturnValue(undefined);
+    try {
+      const comp = new CollabSpaceRailComponent();
+      comp.Spaces = [
+        { id: 'only-space', name: 'Solo Space', iconClass: 'fa-solid fa-compass', level: 0, hasChildren: false, isExpanded: false },
+      ];
+      comp.ngOnInit();
+      expect(comp.isCollapsed).toBe(true);
 
-    let selectedConv = '';
-    comp.ConversationSelectRequested.subscribe(id => {
-      selectedConv = id;
-    });
+      getSpy.mockReturnValue(JSON.stringify({ width: 310, collapsed: false, expandedIds: ['hub-a'] }));
+      const withPref = new CollabSpaceRailComponent();
+      withPref.Spaces = [
+        { id: 'only-space', name: 'Solo Space', iconClass: 'fa-solid fa-compass', level: 0, hasChildren: false, isExpanded: false },
+      ];
+      withPref.ngOnInit();
+      expect(withPref.isCollapsed).toBe(false);
+      expect(withPref.navWidth).toBe(310);
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
 
-    comp.onConversationClick(INTERNAL);
-    expect(selectedConv).toBe(INTERNAL);
-    expect(comp.Conversations[0].band).toBe('Shared');
-    expect(comp.Conversations[1].band).toBe('Team');
-    expect(comp.IsActiveConversation(comp.Conversations[0].id)).toBe(true);
-    expect(comp.IsActiveConversation(comp.Conversations[1].id)).toBe(false);
+  it('auto-expands the ancestor chain when ActiveSpaceId is a nested child space', () => {
+    const getSpy = vi.spyOn(UserInfoEngine.Instance, 'GetSetting').mockReturnValue(undefined);
+    try {
+      const comp = new CollabSpaceRailComponent();
+      const parent: RailSpaceNode = { id: 'hub-1', name: 'Parent Hub', iconClass: 'fa-solid fa-building', level: 0, hasChildren: true, isExpanded: false };
+      const child: RailSpaceNode = { id: 'room-1', name: 'Child Room', iconClass: 'fa-solid fa-rocket', level: 1, hasChildren: false, isExpanded: false };
+      comp.Spaces = [parent, child];
+      expect(comp.visibleSpaces.map((s) => s.id)).toEqual(['hub-1']);
+
+      comp.ActiveSpaceId = 'ROOM-1';
+      comp.ngOnChanges({ ActiveSpaceId: new SimpleChange('', 'ROOM-1', false) });
+      expect(comp.isNodeExpanded(parent)).toBe(true);
+      expect(comp.visibleSpaces.map((s) => s.id)).toEqual(['hub-1', 'room-1']);
+      expect(comp.IsActiveSpace(child.id)).toBe(true);
+    } finally {
+      getSpy.mockRestore();
+    }
   });
 });
 
@@ -979,6 +1037,65 @@ describe('the Work list follows the seat and the entity', () => {
     sharedOnly.newTaskBand = 'Team';
     sharedOnly.submitNewTask();
     expect(made).toHaveBeenCalledWith(expect.objectContaining({ band: 'Shared' }));
+  });
+
+  it('maps WBS hierarchy fields and strips Team tasks when CanSeeTeamSide is false', () => {
+    const comp = new CollabSpaceWorkComponent();
+    comp.CanSeeTeamSide = false;
+    comp.AllowedBands = ['Shared', 'Team'];
+    comp.Tasks = [
+      {
+        id: 'p1',
+        name: 'Phase 1',
+        status: 'InProgress',
+        priority: 'High',
+        band: 'Shared',
+        kindLabel: 'Phase',
+        sequence: 1,
+        percentComplete: null,
+      },
+      {
+        id: 'c1',
+        name: 'Client deliverable',
+        parentId: 'p1',
+        status: 'Blocked',
+        priority: 'Urgent',
+        band: 'Shared',
+        blockedReason: 'Waiting on sign-off',
+        assigneeNames: ['Ada Lovelace'],
+        sequence: 1,
+        percentComplete: 40,
+      },
+      {
+        id: 't1',
+        name: 'Internal margin review',
+        parentId: 'p1',
+        status: 'Open',
+        priority: 'Medium',
+        band: 'Team',
+        sequence: 2,
+      },
+    ];
+
+    expect(comp.TotalTasks).toBe(2);
+    expect(comp.hasHierarchy).toBe(true);
+    expect(comp.wbsTasks.map((t) => t.ID)).toEqual(['p1', 'c1']);
+    expect(comp.wbsTasks[1].ParentID).toBe('p1');
+    expect(comp.wbsTasks[1].Priority).toBe('Critical');
+    expect(comp.wbsTasks[1].BlockedReason).toBe('Waiting on sign-off');
+    expect(comp.wbsTasks[1].AssigneeNames).toEqual(['Ada Lovelace']);
+
+    // Even if someone forces bandFilter = 'Team', Team tasks stay hidden
+    comp.bandFilter = 'Team';
+    expect(comp.filteredTasks.map((t) => t.id)).toEqual(['p1', 'c1']);
+
+    // Quick-add enforces Shared when CanSeeTeamSide is false
+    const created = vi.fn();
+    comp.CreateTaskRequested.subscribe(created);
+    comp.newTaskName = 'External action';
+    comp.newTaskBand = 'Team';
+    comp.submitNewTask();
+    expect(created).toHaveBeenCalledWith(expect.objectContaining({ band: 'Shared' }));
   });
 });
 
@@ -1639,6 +1756,35 @@ describe('CollabSpaceNotesComponent (B21)', async () => {
     comp.openComposer(note({ band: 'Shared' }));
     expect(comp.draft).toEqual({ id: 'n1', title: 'Q3 plan', body: 'Call the lapsed members.', band: 'Shared', visibility: 'Space' });
   });
+  it('guards Turn into document against concurrent double-click and strips raw Markdown in card previews', async () => {
+    const { formatNotePreviewText } = await import('./space-notes.component.ts');
+    const comp = new CollabSpaceNotesComponent();
+    comp.CanWrite = true;
+    comp.IsReadOnly = false;
+    const requested: string[] = [];
+    comp.TurnIntoDocumentRequested.subscribe((n) => requested.push(n.id));
+    const n = note({ title: '   ', body: '### Summary\n**Bold** and `inline` text [link](https://example.test)' });
+    expect(comp.displayTitle(n)).toBe('Untitled Note');
+    const preview = comp.previewBody(n);
+    expect(preview).not.toContain('###');
+    expect(preview).not.toContain('**');
+    expect(preview).not.toContain('`');
+    expect(preview).toContain('Summary');
+    expect(preview).toContain('Bold');
+    expect(formatNotePreviewText('')).toBe('');
+
+    comp.turnIntoDocument(n);
+    expect(requested).toEqual(['n1']);
+
+    comp.TurningIntoDocumentNoteId = 'n1';
+    comp.turnIntoDocument(n);
+    expect(requested).toEqual(['n1']);
+
+    comp.TurningIntoDocumentNoteId = null;
+    comp.IsSaving = true;
+    comp.turnIntoDocument(n);
+    expect(requested).toEqual(['n1']);
+  });
 });
 
 describe('CollabSpaceDataComponent (B19)', async () => {
@@ -1854,5 +2000,79 @@ describe('Workstream actionable item linking & MJ PR #6176 multi-party chat UI',
     vi.advanceTimersByTime(150);
     expect(chat.pendingAgentPrompt).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe('SpaceMeetingsTabComponent & draft helpers', () => {
+  const validDraft: NewSpaceMeetingDraft = {
+    Name: 'Q4 Controls Review',
+    Description: 'Review evidence',
+    StartsAt: '2026-12-10T10:00',
+    EndsAt: '2026-12-10T11:00',
+    TimeZone: 'America/Chicago',
+    LocationType: 'Virtual',
+    Location: '',
+    VideoJoinURL: 'https://zoom.us/j/123',
+    Visibility: 'Standard',
+  };
+
+  it('validates new space meeting drafts and maps visibility to space bands', () => {
+    expect(validateNewSpaceMeetingDraft(validDraft)).toEqual({ valid: true });
+    expect(validateNewSpaceMeetingDraft({ ...validDraft, Name: '   ' })).toEqual({
+      valid: false,
+      error: 'Meeting title is required.',
+    });
+    expect(validateNewSpaceMeetingDraft({ ...validDraft, TimeZone: '' })).toEqual({
+      valid: false,
+      error: 'Time zone is required.',
+    });
+    expect(
+      validateNewSpaceMeetingDraft({
+        ...validDraft,
+        StartsAt: '2026-12-10T11:00',
+        EndsAt: '2026-12-10T10:00',
+      }),
+    ).toEqual({
+      valid: false,
+      error: 'End time must be after start time.',
+    });
+
+    expect(meetingVisibilityToSpaceBand('Standard')).toBe('Shared');
+    expect(meetingVisibilityToSpaceBand('Private')).toBe('Team');
+  });
+
+  it('opens the inline schedule dialog only when a host observes CreateMeetingRequested', () => {
+    const comp = new SpaceMeetingsTabComponent();
+    comp.SpaceId = 'space-1';
+    comp.CanSchedule = true;
+
+    const scheduled: string[] = [];
+    comp.ScheduleMeetingRequested.subscribe((id) => scheduled.push(id));
+
+    // Without a CreateMeetingRequested subscriber, clicking Schedule meeting emits ScheduleMeetingRequested but does not open the inline dialog
+    comp.onScheduleClick();
+    expect(scheduled).toEqual(['space-1']);
+    expect(comp.IsScheduleDialogOpen).toBe(false);
+
+    // Once a host subscribes to CreateMeetingRequested, clicking opens the dialog and submitting emits a normalized draft
+    const created: NewSpaceMeetingDraft[] = [];
+    comp.CreateMeetingRequested.subscribe((d) => created.push(d));
+    comp.onScheduleClick();
+    expect(comp.IsScheduleDialogOpen).toBe(true);
+
+    comp.Draft = { ...validDraft, Name: '  Q4 Controls Review  ' };
+    comp.submitScheduleDialog();
+    expect(comp.IsSubmitting).toBe(true);
+    expect(created).toHaveLength(1);
+    expect(created[0].Name).toBe('Q4 Controls Review');
+
+    comp.failSchedule('Server refused.');
+    expect(comp.IsSubmitting).toBe(false);
+    expect(comp.ScheduleError).toBe('Server refused.');
+    expect(comp.IsScheduleDialogOpen).toBe(true);
+
+    comp.completeSchedule();
+    expect(comp.IsScheduleDialogOpen).toBe(false);
+    expect(comp.ScheduleError).toBe('');
   });
 });

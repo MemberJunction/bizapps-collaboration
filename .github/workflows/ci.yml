@@ -2,9 +2,13 @@ name: ci
 
 on:
   pull_request:
-    branches: [next]
+    branches: [next, main, 'lts/**']
   push:
-    branches: [next, main]
+    branches: [next, main, 'lts/**']
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -12,24 +16,30 @@ jobs:
     # Not ubuntu-latest: it moved to 26.04, which the e2e suite's Playwright (1.58.1) can not install a browser on.
     # Move back when Playwright is bumped to a release that supports it.
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # PRs into next (and next itself) build against MJ next and the sibling apps' next, from
+      # source, in one generated pnpm workspace; release PRs and lts/* lines install the committed
+      # lockfile, i.e. the published versions. See .github/actions/ci-install/action.yml.
+      - name: Install dependencies
+        uses: ./.github/actions/ci-install
       # These three read the source and the installed packages, not a build, so they run before the build and are not held up by it
       - run: node scripts/strip-sync-blocks.mjs --check
       - run: node scripts/check-mj-tokens.mjs --self-test && node scripts/check-mj-tokens.mjs
-      - run: node scripts/check-downstream-names.mjs
+      - run: node scripts/check-strict-types.mjs --self-test && node scripts/check-strict-types.mjs
+      - run: node scripts/check-downstream-names.mjs && node --test scripts/check-downstream-names.test.mjs
       - run: node scripts/check-mj-inputs.mjs --self-test && node scripts/check-mj-inputs.mjs
       - run: node scripts/check-registered-exports.mjs --self-test && node scripts/check-registered-exports.mjs
+      - run: node scripts/check-row-caps.mjs --self-test && node scripts/check-row-caps.mjs
+      - run: node scripts/check-no-role-name-auth.mjs --self-test && node scripts/check-no-role-name-auth.mjs
       - name: Check adopted MJ standards
         run: pnpm exec mj standards check
       - run: pnpm run build
@@ -54,10 +64,10 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-    # The same procedure as docs/building-the-database.md, against a throwaway SQL Server: MemberJunction core at the
-    # v6.2.1 tag, bizapps-common at v5.65.0 and bizapps-tasks at v1.12.0 (the releases the package pins name, each checked
-    # out by its tag's commit), then this app's baseline, metadata, test metadata and world. The client harness needs an MJAPI with
-    # this app's packages loaded and is not run here.
+    # On `next` (PRs into next and pushes on next), ci-install builds against MemberJunction `next`
+    # and the sibling apps' `next` from source (../MJ, ../bizapps-common, ../bizapps-tasks). On
+    # published lines (main / lts/*), ci-install installs the committed lockfile and checks out the
+    # pinned upstream commits into .ci/*.
     env:
       DB_HOST: localhost
       DB_PORT: '1433'
@@ -69,7 +79,6 @@ jobs:
       DB_TRUST_SERVER_CERTIFICATE: '1'
       MJ_CORE_SCHEMA: __mj
       MJ_MIGRATION_REQUEST_TIMEOUT: '120000'
-      MJ_CLI: ${{ github.workspace }}/node_modules/@memberjunction/cli/bin/run.js
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
@@ -80,10 +89,19 @@ jobs:
           - 1433:1433
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        id: install
+        uses: ./.github/actions/ci-install
       - uses: actions/checkout@v4
+        if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/MJ
-          ref: 310a9c49bd832eaa22172f5061c0146806e8e861
+          ref: 62992f3c066b89768bd97a42b083af90e040de51
           path: .ci/MJ
           # MJ's prompt templates @include files under these generated-for-prompt folders, so the push needs them too.
           sparse-checkout: |
@@ -92,30 +110,49 @@ jobs:
             packages/AI/CorePlus/generated-for-prompt
             packages/AI/VideoStudio/Core/generated-for-prompt
       - uses: actions/checkout@v4
+        if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-common
-          ref: 5f1d764a153a17cb8f9bf48fed45cce06da39157
+          ref: 8499832642b1e4fc434a95128c3804a8b01a7944
           path: .ci/bizapps-common
           sparse-checkout: |
             migrations
             metadata
       - uses: actions/checkout@v4
+        if: steps.install.outputs.mode == 'published'
         with:
           repository: MemberJunction/bizapps-tasks
-          ref: c3475cb5c99451141d479a95b1ccd134abfddcbe
+          ref: 91966fa12f3d9ccb591ac1e0927a61516f20edea
           path: .ci/bizapps-tasks
           sparse-checkout: |
             migrations
             metadata
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+      - name: Configure upstream migration paths and CLI
+        run: |
+          if [ "${{ steps.install.outputs.mode }}" = "next" ]; then
+            echo "MJ_DIR=${{ github.workspace }}/../MJ" >> "$GITHUB_ENV"
+            echo "COMMON_DIR=${{ github.workspace }}/../bizapps-common" >> "$GITHUB_ENV"
+            echo "TASKS_DIR=${{ github.workspace }}/../bizapps-tasks" >> "$GITHUB_ENV"
+            echo "MJ_CLI=${{ github.workspace }}/../MJ/packages/MJCLI/bin/run.js" >> "$GITHUB_ENV"
+          else
+            echo "MJ_DIR=${{ github.workspace }}/.ci/MJ" >> "$GITHUB_ENV"
+            echo "COMMON_DIR=${{ github.workspace }}/.ci/bizapps-common" >> "$GITHUB_ENV"
+            echo "TASKS_DIR=${{ github.workspace }}/.ci/bizapps-tasks" >> "$GITHUB_ENV"
+            echo "MJ_CLI=${{ github.workspace }}/node_modules/@memberjunction/cli/bin/run.js" >> "$GITHUB_ENV"
+          fi
+      # Server harness only executes backend + integration packages (Angular packages build & test in the `build` job).
+      - run: >-
+          pnpm
+          --filter @mj-biz-apps/collaboration-core
+          --filter @mj-biz-apps/collaboration-entities
+          --filter @mj-biz-apps/collaboration-engine-base
+          --filter @mj-biz-apps/collaboration-core-entities-server
+          --filter @mj-biz-apps/collaboration-actions
+          --filter @mj-biz-apps/collaboration-server
+          --filter @mj-biz-apps/collaboration-example-space-types-entities
+          --filter @mj-biz-apps/collaboration-example-space-types-server
+          --filter @mj-biz-apps/collaboration-integration-tests
+          run build
       - name: Wait for SQL Server and create the database
         run: |
           node --input-type=module -e "
@@ -126,6 +163,7 @@ jobs:
                 const pool = await new sql.ConnectionPool({ ...cfg, database: 'master' }).connect();
                 await pool.request().query('SELECT 1');
                 await pool.request().query('CREATE DATABASE [collab_ci]');
+                await pool.request().query('ALTER DATABASE [collab_ci] SET READ_COMMITTED_SNAPSHOT ON');
                 await pool.close();
                 console.log('SQL Server ready, database created (attempt ' + attempt + ')');
                 break;
@@ -138,26 +176,49 @@ jobs:
         # The sample world saves an MJ Credentials row, whose Values field MJ encrypts with this key.
         run: echo "MJ_BASE_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - name: MemberJunction core, migrations and metadata
-        working-directory: .ci/MJ
         run: |
-          node "$MJ_CLI" migrate
-          node "$MJ_CLI" sync push --dir=metadata --ci
+          (cd "$MJ_DIR" && node "$MJ_CLI" migrate)
+          # Provision a dedicated non-dbo login (db_owner + mj_rls_bypass) so metadata sync push,
+          # migrations, and server harness queries run exempt from active SQL Server RLS policies.
+          node --input-type=module -e "
+            import sql from 'mssql';
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'master',
+              user: 'sa', password: process.env.DB_PASSWORD,
+              options: { encrypt: true, trustServerCertificate: true },
+            }).connect();
+            await pool.request().query(\`
+              IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'mj_rls_codegen')
+                CREATE LOGIN [mj_rls_codegen] WITH PASSWORD = N'MjCodegen!Str0ngP@ss1', CHECK_POLICY = OFF;
+              USE [collab_ci];
+              IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'mj_rls_codegen')
+                CREATE USER [mj_rls_codegen] FOR LOGIN [mj_rls_codegen];
+              ALTER ROLE [db_owner] ADD MEMBER [mj_rls_codegen];
+              IF DATABASE_PRINCIPAL_ID(N'mj_rls_bypass') IS NOT NULL
+                ALTER ROLE [mj_rls_bypass] ADD MEMBER [mj_rls_codegen];
+            \`);
+            await pool.close();
+          "
+          echo "DB_USERNAME=mj_rls_codegen" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=MjCodegen!Str0ngP@ss1" >> "$GITHUB_ENV"
+          echo "CODEGEN_DB_USERNAME=mj_rls_codegen" >> "$GITHUB_ENV"
+          echo "CODEGEN_DB_PASSWORD=MjCodegen!Str0ngP@ss1" >> "$GITHUB_ENV"
+          (cd "$MJ_DIR" && DB_USERNAME=mj_rls_codegen DB_PASSWORD='MjCodegen!Str0ngP@ss1' CODEGEN_DB_USERNAME=mj_rls_codegen CODEGEN_DB_PASSWORD='MjCodegen!Str0ngP@ss1' node "$MJ_CLI" sync push --dir=metadata --ci)
       - name: bizapps-common, with People field-level security
-        working-directory: .ci/bizapps-common
         run: |
-          node "$MJ_CLI" migrate --schema __mj_BizAppsCommon --dir ./migrations
-          node "$MJ_CLI" sync push --dir=metadata --include=entities --ci
+          (cd "$COMMON_DIR" && node "$MJ_CLI" migrate --schema __mj_BizAppsCommon --dir ./migrations)
+          (cd "$COMMON_DIR" && INCLUDE="entities" && if [ -d metadata/row-level-security-filters ]; then INCLUDE="row-level-security-filters,entities"; fi && node "$MJ_CLI" sync push --dir=metadata --include="$INCLUDE" --ci)
       - name: bizapps-tasks
-        working-directory: .ci/bizapps-tasks
-        run: node "$MJ_CLI" migrate --schema __mj_BizAppsTasks --dir ./migrations
+        run: (cd "$TASKS_DIR" && node "$MJ_CLI" migrate --schema __mj_BizAppsTasks --dir ./migrations)
       - name: This app's baseline and metadata
         run: |
-          pnpm run mj:migrate
-          pnpm exec mj sync push --dir=metadata --ci
+          node "$MJ_CLI" migrate --schema __mj_BizAppsCollaboration
+          node "$MJ_CLI" sync push --dir=metadata --ci
       - name: The example type and the test metadata
         run: |
-          pnpm run mj:migrate:examples
-          pnpm run mj:push:tests
+          node "$MJ_CLI" migrate --schema __mj_BizAppsCollabExamples --dir packages/ExampleSpaceTypes/migrations
+          node "$MJ_CLI" sync push --dir=metadata-tests --include=row-level-security-filters,entity-permissions,entity-fields,entity-field-permissions,entities,queries,actions --ci
+          node "$MJ_CLI" sync push --dir=metadata-tests --include=agents,space-types,space-type-statuses,space-grants --ci
       - name: The data-reach metadata is what the types declare (B18)
         run: node scripts/generate-data-reach-filters.mjs --check
       - name: The sample world
@@ -172,4 +233,238 @@ jobs:
         with:
           name: integration-server-log
           path: integration-server.log
+          retention-days: 14
+
+  database-client:
+    name: Build the database from empty and run the client harness (integration-client.mjs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    if: (github.event_name == 'pull_request' && github.base_ref == 'next') || github.ref == 'refs/heads/next'
+    permissions:
+      contents: read
+    env:
+      DB_HOST: localhost
+      DB_PORT: '1433'
+      DB_DATABASE: collab_ci
+      DB_USERNAME: sa
+      DB_PASSWORD: 'VeryStr0ngP@ssw0rd'
+      CODEGEN_DB_USERNAME: sa
+      CODEGEN_DB_PASSWORD: 'VeryStr0ngP@ssw0rd'
+      DB_TRUST_SERVER_CERTIFICATE: '1'
+      MJ_CORE_SCHEMA: __mj
+      MJ_MIGRATION_REQUEST_TIMEOUT: '120000'
+      MJ_API_KEY: mj-collab-ci-${{ github.run_id }}
+      GRAPHQL_PORT: '4000'
+      MJAPI_PUBLIC_URL: 'http://127.0.0.1:4000'
+      MJAPI_URL: 'http://127.0.0.1:4000'
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'VeryStr0ngP@ssw0rd'
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install joined workspace (MJ next + sibling apps)
+        uses: ./.github/actions/ci-install
+        env:
+          # Pin MJ to v6.3.0-edge.4 and bizapps-tasks to v7.0.0 while 6.3 releases directly from next
+          # (avoids unrelated next HEAD drift between MJ and sibling apps).
+          MJ_NEXT_REF: 62992f3c066b89768bd97a42b083af90e040de51
+          MJ_SIBLING_REFS: '{"bizapps-tasks":"v7.0.0"}'
+        with:
+          mode: next
+      - name: Build Collaboration, sibling server dependencies, and MJAPI
+        run: |
+          pnpm run build
+          (cd .. && \
+            node MJ/packages/MJAPI/scripts/ensure-manifest.mjs && \
+            pnpm --filter @mj-biz-apps/common-actions --filter @mj-biz-apps/common-activity-sync --filter @mj-biz-apps/common-core-entities-server --filter @mj-biz-apps/tasks-core --filter @mj-biz-apps/tasks-entities-server --filter @mj-biz-apps/tasks-actions run build && \
+            pnpm --filter @mj-biz-apps/common-server --filter @mj-biz-apps/tasks-server --filter mj_api... run build)
+      - name: Wait for SQL Server and create the database
+        run: |
+          node --input-type=module -e "
+            import sql from 'mssql';
+            const cfg = { server: 'localhost', port: 1433, user: 'sa', password: process.env.DB_PASSWORD, options: { encrypt: true, trustServerCertificate: true }, connectionTimeout: 5000 };
+            for (let attempt = 1; ; attempt += 1) {
+              try {
+                const pool = await new sql.ConnectionPool({ ...cfg, database: 'master' }).connect();
+                await pool.request().query('SELECT 1');
+                await pool.request().query('CREATE DATABASE [collab_ci]');
+                await pool.request().query('ALTER DATABASE [collab_ci] SET READ_COMMITTED_SNAPSHOT ON');
+                await pool.close();
+                console.log('SQL Server ready, database created (attempt ' + attempt + ')');
+                break;
+              } catch (error) {
+                if (attempt >= 40) throw error;
+                await new Promise((r) => setTimeout(r, 3000));
+              }
+            }"
+      - name: Throwaway encryption and magic-link keys for CI database
+        run: |
+          echo "MJ_BASE_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "MJ_MAGIC_LINK_PRIVATE_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | base64 | tr -d '\n')" >> "$GITHUB_ENV"
+      - name: MemberJunction core, migrations and metadata
+        run: |
+          (cd ../MJ && node packages/MJCLI/bin/run.js migrate)
+          # Provision a dedicated non-dbo login (db_owner + mj_rls_bypass) so sync push, app
+          # migrations, and load-world run exempt while MJ's native SQL Server RLS policies are active.
+          node --input-type=module -e "
+            import sql from 'mssql';
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'master',
+              user: 'sa', password: process.env.DB_PASSWORD,
+              options: { encrypt: true, trustServerCertificate: true },
+            }).connect();
+            await pool.request().query(\`
+              IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'mj_rls_codegen')
+                CREATE LOGIN [mj_rls_codegen] WITH PASSWORD = N'MjCodegen!Str0ngP@ss1', CHECK_POLICY = OFF;
+              USE [collab_ci];
+              IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'mj_rls_codegen')
+                CREATE USER [mj_rls_codegen] FOR LOGIN [mj_rls_codegen];
+              ALTER ROLE [db_owner] ADD MEMBER [mj_rls_codegen];
+              IF DATABASE_PRINCIPAL_ID(N'mj_rls_bypass') IS NOT NULL
+                ALTER ROLE [mj_rls_bypass] ADD MEMBER [mj_rls_codegen];
+            \`);
+            await pool.close();
+          "
+          echo "DB_USERNAME=mj_rls_codegen" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=MjCodegen!Str0ngP@ss1" >> "$GITHUB_ENV"
+          echo "CODEGEN_DB_USERNAME=mj_rls_codegen" >> "$GITHUB_ENV"
+          echo "CODEGEN_DB_PASSWORD=MjCodegen!Str0ngP@ss1" >> "$GITHUB_ENV"
+          (cd ../MJ && DB_USERNAME=mj_rls_codegen DB_PASSWORD='MjCodegen!Str0ngP@ss1' CODEGEN_DB_USERNAME=mj_rls_codegen CODEGEN_DB_PASSWORD='MjCodegen!Str0ngP@ss1' \
+            node packages/MJCLI/bin/run.js sync push --dir=metadata --ci)
+      - name: bizapps-common, with People field-level security
+        working-directory: ../bizapps-common
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCommon --dir ./migrations
+          INCLUDE="entities"
+          if [ -d metadata/row-level-security-filters ]; then INCLUDE="row-level-security-filters,entities"; fi
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --include="$INCLUDE" --ci
+      - name: bizapps-tasks
+        working-directory: ../bizapps-tasks
+        run: node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsTasks --dir ./migrations
+      - name: This app's baseline and metadata
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCollaboration
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+      - name: The example type and the test metadata
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCollabExamples --dir packages/ExampleSpaceTypes/migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata-tests --include=row-level-security-filters,entity-permissions,entity-fields,entity-field-permissions,entities,queries,actions --ci
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata-tests --include=agents,space-types,space-type-statuses,space-grants --ci
+      - name: Reconcile native SQL Server RLS policies after app metadata pushes
+        working-directory: ../MJ
+        run: node packages/MJCLI/bin/run.js rls reconcile --mode=sensitive --skip-classify
+      - name: The data-reach metadata is what the types declare (B18)
+        run: node scripts/generate-data-reach-filters.mjs --check
+      - name: The sample world
+        run: node packages/IntegrationTests/dist/world/load-world.js
+      - name: Provision non-exempt MJAPI service login (SQL Server)
+        run: |
+          node --input-type=module -e "
+            import sql from 'mssql';
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'master',
+              user: 'sa', password: 'VeryStr0ngP@ssw0rd',
+              options: { encrypt: true, trustServerCertificate: true },
+            }).connect();
+            await pool.request().query(\`
+              IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'mj_api_svc')
+                CREATE LOGIN [mj_api_svc] WITH PASSWORD = N'MjApiSvc!Str0ngP@ss1', CHECK_POLICY = OFF;
+              USE [collab_ci];
+              IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'mj_api_svc')
+                CREATE USER [mj_api_svc] FOR LOGIN [mj_api_svc];
+              GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, VIEW DEFINITION ON SCHEMA::[__mj] TO [mj_api_svc];
+              IF SCHEMA_ID(N'__mj_BizAppsCommon') IS NOT NULL
+                GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, VIEW DEFINITION ON SCHEMA::[__mj_BizAppsCommon] TO [mj_api_svc];
+              IF SCHEMA_ID(N'__mj_BizAppsTasks') IS NOT NULL
+                GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, VIEW DEFINITION ON SCHEMA::[__mj_BizAppsTasks] TO [mj_api_svc];
+              IF SCHEMA_ID(N'__mj_BizAppsCollaboration') IS NOT NULL
+                GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, VIEW DEFINITION ON SCHEMA::[__mj_BizAppsCollaboration] TO [mj_api_svc];
+              IF SCHEMA_ID(N'__mj_BizAppsCollabExamples') IS NOT NULL
+                GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, VIEW DEFINITION ON SCHEMA::[__mj_BizAppsCollabExamples] TO [mj_api_svc];
+              ALTER ROLE [cdp_UI] ADD MEMBER [mj_api_svc];
+              ALTER ROLE [cdp_Developer] ADD MEMBER [mj_api_svc];
+              ALTER ROLE [cdp_Integration] ADD MEMBER [mj_api_svc];
+            \`);
+            await pool.close();
+          "
+      - name: Configure and boot MJAPI with Collaboration and example server packages
+        env:
+          DB_USERNAME: mj_api_svc
+          DB_PASSWORD: MjApiSvc!Str0ngP@ss1
+          MJ_DISABLE_TASK_GRAPH_DISPATCHER: '1'
+        run: |
+          mkdir -p ../MJ/packages/MJAPI/node_modules/@mj-biz-apps
+          ln -sfn "${{ github.workspace }}/../bizapps-common/packages/Server" ../MJ/packages/MJAPI/node_modules/@mj-biz-apps/common-server
+          ln -sfn "${{ github.workspace }}/../bizapps-tasks/packages/Server" ../MJ/packages/MJAPI/node_modules/@mj-biz-apps/tasks-server
+          ln -sfn "${{ github.workspace }}/packages/Server" ../MJ/packages/MJAPI/node_modules/@mj-biz-apps/collaboration-server
+          ln -sfn "${{ github.workspace }}/packages/ExampleSpaceTypes/Server" ../MJ/packages/MJAPI/node_modules/@mj-biz-apps/collaboration-example-space-types-server
+          cat > ../MJ/packages/MJAPI/mj.config.cjs <<'EOF'
+          const base = require('../../mj.config.cjs');
+          module.exports = {
+            ...base,
+            apiKey: process.env.MJ_API_KEY,
+            magicLink: {
+              ...(base.magicLink || {}),
+              enabled: true,
+              grantableRoleNames: ['Space Participant'],
+              provisioningGuard: 'block',
+            },
+            dynamicPackages: {
+              server: [
+                { PackageName: '@mj-biz-apps/common-server', StartupExport: 'LoadBizAppsCommonServer', AppName: 'mj-bizapps-common', Enabled: true },
+                { PackageName: '@mj-biz-apps/tasks-server', StartupExport: 'LoadBizAppsTasksServer', AppName: 'mj-bizapps-tasks', Enabled: true },
+                { PackageName: '@mj-biz-apps/collaboration-server', StartupExport: 'LoadBizAppsCollaborationServer', AppName: 'mj-bizapps-collaboration', Enabled: true },
+                { PackageName: '@mj-biz-apps/collaboration-example-space-types-server', AppName: 'mj-bizapps-collaboration', Enabled: true },
+              ],
+            },
+          };
+          EOF
+          (cd ../MJ/packages/MJAPI && exec node \
+            --import "${{ github.workspace }}/packages/IntegrationTests/dist/world/local-directory-storage.js" \
+            --import "${{ github.workspace }}/packages/IntegrationTests/dist/agents/index.js" \
+            dist/index.js > /tmp/mjapi.log 2>&1) &
+          MJAPI_PID=$!
+          for attempt in $(seq 1 60); do
+            CODE="$(curl -sS -o /tmp/mjapi-health.json -w '%{http_code}' http://127.0.0.1:4000/healthcheck 2>/dev/null || true)"
+            if [ "$CODE" = "200" ]; then
+              echo "MJAPI is ready (attempt ${attempt})."
+              break
+            fi
+            if [ "$CODE" = "503" ] && grep -q '"status":"failed"' /tmp/mjapi-health.json 2>/dev/null; then
+              cat /tmp/mjapi-health.json
+              tail -200 /tmp/mjapi.log
+              exit 1
+            fi
+            if ! kill -0 "$MJAPI_PID" 2>/dev/null; then
+              echo "MJAPI exited early"
+              tail -200 /tmp/mjapi.log
+              exit 1
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "MJAPI timed out"
+              tail -200 /tmp/mjapi.log
+              exit 1
+            fi
+            sleep 5
+          done
+      - name: Client harness, every declared check (GraphQL wire)
+        run: pnpm run test:integration:client
+      - name: Upload client harness and MJAPI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-client-log
+          path: |
+            integration-client.log
+            /tmp/mjapi.log
           retention-days: 14

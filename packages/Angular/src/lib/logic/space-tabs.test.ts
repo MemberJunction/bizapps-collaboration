@@ -12,7 +12,8 @@ class MeetingsTab {}
 describe("a space's tabs", () => {
     it('offers the built-in tabs, in order, when the type has every panel', () => {
         const model = buildSpaceTabs({ panels: allPanels, finalize: identity, labelFor: keepLabel });
-        assert.deepEqual(model.tabs.map((t) => t.id), ['Overview', 'Library', 'Work', 'Notes', 'Chat', 'People', 'Settings']);
+        assert.deepEqual(model.tabs.map((t) => t.id), ['Overview', 'Library', 'Work', 'Chat', 'People', 'Settings']);
+        assert.equal(model.tabs.find((t) => t.id === 'Library')?.label, 'Files');
         assert.equal(model.contributed.size, 0);
     });
 
@@ -22,7 +23,7 @@ describe("a space's tabs", () => {
         const model = buildSpaceTabs({ panels: allPanels, finalize: stray, labelFor: keepLabel, onDropped: (key) => dropped.push(key) });
         assert.deepEqual(dropped, ['ghost']);
         assert.equal(model.tabs.some((t) => t.id === 'ghost'), false);
-        assert.equal(model.tabs.length, 7);
+        assert.equal(model.tabs.length, 6);
     });
 
     it('shows no Library for a type with LibraryPanel off, even when the driver names it', () => {
@@ -44,6 +45,22 @@ describe("a space's tabs", () => {
         assert.equal(model.tabs.find((t) => t.id === 'Overview')?.label, 'Board overview');
         assert.equal(model.contributed.get('papers'), PapersTab);
         assert.deepEqual(model.tabs.map((t) => t.id).slice(0, 3), ['Overview', 'Library', 'papers']);
+    });
+
+    it('records a custom component when a driver overrides a built-in tab key (Overview, Work, Library) while leaving non-overridden built-ins as defaults', () => {
+        class CustomOverviewTab {}
+        class CustomWorkTab {}
+        const driver = (defaults: SpaceTabDescriptor[]): SpaceTabDescriptor[] => [
+            ...defaults.filter((d) => tabKey(d.key) !== 'overview' && tabKey(d.key) !== 'work'),
+            { key: 'overview', label: 'Executive Hub', sortKey: 10, component: CustomOverviewTab as never },
+            { key: 'work', label: 'Work & Tracker', sortKey: 30, component: CustomWorkTab as never },
+        ];
+        const model = buildSpaceTabs({ panels: allPanels, finalize: driver, labelFor: keepLabel });
+        assert.equal(model.tabs.find((t) => t.id === 'Overview')?.label, 'Executive Hub');
+        assert.equal(model.tabs.find((t) => t.id === 'Work')?.label, 'Work & Tracker');
+        assert.equal(model.contributed.get('Overview'), CustomOverviewTab);
+        assert.equal(model.contributed.get('Work'), CustomWorkTab);
+        assert.equal(model.contributed.has('Library'), false);
     });
 
     it('drops a tab that names no built-in tab and brings nothing to draw', () => {
@@ -79,7 +96,7 @@ describe('a UI driver that throws', () => {
             labelFor: keepLabel,
         }, (e) => errors.push(e));
         assert.equal(errors.length, 1);
-        assert.deepEqual(model.tabs.map((tab) => tab.id), ['Overview', 'Library', 'Notes', 'Chat', 'People', 'Settings']);
+        assert.deepEqual(model.tabs.map((tab) => tab.id), ['Overview', 'Library', 'Chat', 'People', 'Settings']);
     });
 
     it('gives the driver its tabs when it does not throw', () => {
@@ -100,7 +117,7 @@ describe('the Data tab (B19)', () => {
         const without = buildSpaceTabs({ panels: allPanels, finalize: identity, labelFor: keepLabel });
         assert.ok(!without.tabs.some((tab) => tab.id === 'Data'));
         const withData = buildSpaceTabs({ panels: allPanels, offersData: true, finalize: identity, labelFor: keepLabel });
-        assert.deepEqual(withData.tabs.map((tab) => tab.id), ['Overview', 'Library', 'Data', 'Work', 'Notes', 'Chat', 'People', 'Settings']);
+        assert.deepEqual(withData.tabs.map((tab) => tab.id), ['Overview', 'Library', 'Data', 'Work', 'Chat', 'People', 'Settings']);
     });
     it('a driver naming Data cannot switch it on for a space with nothing to show', () => {
         const model = buildSpaceTabs({ panels: allPanels, finalize: (d) => [...d, { key: 'data', label: 'Reports' }], labelFor: keepLabel });

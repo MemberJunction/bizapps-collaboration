@@ -1,4 +1,4 @@
-import { BaseEntity, BaseEntityResult, CompositeKey, EntityPermissionType, LogError, RunView, ValidationErrorInfo, ValidationErrorType, type IMetadataProvider, type TransactionGroupBase, type UserInfo, type ValidationResult } from '@memberjunction/core';
+import { BaseEntity, BaseEntityResult, CompositeKey, EntityPermissionType, LogError, RunView, ServerOperationScopeManager, ValidationErrorInfo, ValidationErrorType, type IMetadataProvider, type TransactionGroupBase, type UserInfo, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { MJFileEntity } from '@memberjunction/core-entities';
 import { ContentUploadIngestor } from '@memberjunction/content-pipeline';
@@ -9,13 +9,22 @@ import { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 import {
     mjBizAppsCollaborationItemUseEntity,
     mjBizAppsCollaborationShareNoticeEntity,
+    mjBizAppsCollaborationSpaceAgentSourceReceiptEntity,
     mjBizAppsCollaborationSpaceItemEntity,
 } from '@mj-biz-apps/collaboration-entities';
+import { COLLABORATION_SOURCE_RECEIPT_ENTITY } from './ai-run-lockdown.js';
+import { deleteSpaceAgentSourceReceiptsForSpaceItem } from './space-agent-source-receipts.js';
 import { callerUuid, loadWriteContext, requireSystemUser } from './load-graph.js';
 import { refusalOf, resolveSpaceDriver, driverBaseContext, subtypeOf } from './space-driver-call.js';
 import type { ItemChangeKind } from './base-space-type-server-driver.js';
 import { ServerDriverRegistry } from './server-driver-registry.js';
 import { notifySpaceLifecycleSubscribers } from './space-lifecycle-subscribers.js';
+import {
+    resolveTranscriptOrNotetakerNoteEntityName,
+    syncTranscriptOrNoteResourcePermissions,
+    verifyOwnerCanShareTranscriptOrNote,
+} from './space-transcript-sharing.js';
+import { isPrivateWorkSurfaceEntity } from './space-work-activity.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
 const ENTITY = 'MJ_BizApps_Collaboration: Space Items';
@@ -45,10 +54,12 @@ export function decideItemKind(change: { isNew: boolean; spaceChanged: boolean; 
     return 'Update';
 }
 
+type SpaceItemFieldValue = string | number | boolean | Date | object | null | undefined;
+
 @RegisterClass(BaseEntity, ENTITY)
 export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity {
     /** What this save changes, read once. */
-    private readChange(): { kind: ItemChangeKind; oldValues: Record<string, unknown>; changed: boolean } {
+    private readChange(): { kind: ItemChangeKind; oldValues: Record<string, SpaceItemFieldValue>; changed: boolean } {
         const isNew = !this.IsSaved;
         return {
             kind: decideItemKind({
@@ -63,11 +74,11 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
     }
 
     /** What `Save` read, handed to validation so a save has one reading. Validation called on its own reads for itself. */
-    private readingForSave: { kind: ItemChangeKind; oldValues: Record<string, unknown>; changed: boolean } | null = null;
+    private readingForSave: { kind: ItemChangeKind; oldValues: Record<string, SpaceItemFieldValue>; changed: boolean } | null = null;
 
     /** What each changed field held before this save, by field name. System columns are left out. */
-    private dirtyOldValues(): Record<string, unknown> {
-        const old: Record<string, unknown> = {};
+    private dirtyOldValues(): Record<string, SpaceItemFieldValue> {
+        const old: Record<string, SpaceItemFieldValue> = {};
         for (const field of this.Fields) {
             if (field.Dirty && !field.Name.startsWith('__mj_')) old[field.Name] = field.OldValue;
         }
@@ -142,6 +153,81 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         if (!readable) {
             return fail(result, 'Item change refused: the signer cannot read the record this item points at.');
         }
+        const targetEntityMeta = asMetadata(this.ProviderToUse)?.Entities?.find(
+            (e) => e.ID.toLowerCase() === (this.EntityID ?? '').toLowerCase()
+        );
+        if (targetEntityMeta && isPrivateWorkSurfaceEntity(targetEntityMeta.Name)) {
+            return fail(result, 'Item change refused: private followed work-surface records cannot be filed into a shared space.');
+        }
+        const transcriptOrNoteEntity = resolveTranscriptOrNotetakerNoteEntityName(
+            asMetadata(this.ProviderToUse),
+            this.EntityID
+        );
+        if (transcriptOrNoteEntity) {
+            // ADV-3: Owner-only gate applies to creation, repointing, band promotion/demotion, AND cross-space moves
+            const isOwnershipGatedChange =
+                !this.IsSaved ||
+                this.Fields.some(
+                    (f) => f.Dirty && (f.Name === 'EntityID' || f.Name === 'RecordID' || f.Name === 'Band' || f.Name === 'SpaceID')
+                );
+            if (isOwnershipGatedChange) {
+                const providerMeta = asMetadata(this.ProviderToUse);
+                if (!providerMeta) {
+                    return fail(result, 'Item change refused: metadata provider is not available.');
+                }
+                const ownership = await verifyOwnerCanShareTranscriptOrNote(
+                    providerMeta,
+                    transcriptOrNoteEntity,
+                    this.RecordID,
+                    user
+                );
+                if (!ownership.ok) {
+                    return fail(result, ownership.message);
+                }
+            }
+        } else {
+            // ADV-5: Multi-space filing is permitted ONLY for owner-gated MJ: Transcripts & MJ: Notetaker Notes.
+            // Every other entity preserves single-space exclusivity so relaxing UQ_SpaceItem_Entity_Record cannot
+            // be used to file a Team-band record from Space A into Space B as Shared.
+            const isFilingTargetChanged =
+                !this.IsSaved ||
+                this.Fields.some((f) => f.Dirty && (f.Name === 'EntityID' || f.Name === 'RecordID' || f.Name === 'SpaceID'));
+            if (isFilingTargetChanged && this.EntityID && this.RecordID) {
+                const providerMeta = asMetadata(this.ProviderToUse);
+                const entityUuid = parseUuid(this.EntityID);
+                if (!providerMeta || !entityUuid) {
+                    return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
+                }
+                let sysUser: UserInfo | null = null;
+                try {
+                    sysUser = await requireSystemUser(this);
+                } catch {
+                    sysUser = null;
+                }
+                if (!sysUser) {
+                    return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
+                }
+                const escapedRec = this.RecordID.replace(/'/g, "''");
+                const selfId = this.IsSaved ? parseUuid(this.ID) : null;
+                const selfClause = selfId ? ` AND ID <> '${selfId}'` : '';
+                const existingRes = await RunView.FromMetadataProvider(providerMeta).RunView<{ ID: string; SpaceID: string }>(
+                    {
+                        EntityName: ENTITY,
+                        ExtraFilter: `EntityID = '${entityUuid}' AND RecordID = '${escapedRec}'${selfClause}`,
+                        Fields: ['ID', 'SpaceID'],
+                        MaxRows: 1,
+                        ResultType: 'simple',
+                    },
+                    sysUser
+                );
+                if (!existingRes.Success) {
+                    return fail(result, 'Item change refused: could not verify single-space uniqueness for this record.');
+                }
+                if ((existingRes.Results?.length ?? 0) > 0) {
+                    return fail(result, 'Item change refused: this record is already filed in another space.');
+                }
+            }
+        }
         const parented = await filedTaskHasParent(this, user);
         if (parented) {
             return fail(result, 'Item change refused: a subtask cannot be filed as a space root.');
@@ -187,9 +273,12 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         const provider = asMetadata(this.ProviderToUse);
         const filesEntity = provider?.EntityByName('MJ: Files');
         const oldEntityId = !wasNew ? String(own.oldValues.EntityID ?? this.EntityID ?? '') : '';
+        const oldTranscriptOrNoteEntity = !wasNew ? resolveTranscriptOrNotetakerNoteEntityName(provider, oldEntityId) : null;
+        const oldTranscriptOrNoteRecId = oldTranscriptOrNoteEntity ? String(own.oldValues.RecordID ?? this.RecordID ?? '') : '';
         const wasFileItem = !wasNew && !!filesEntity && oldEntityId.toLowerCase() === filesEntity.ID.toLowerCase();
         const oldRawRecId = wasFileItem ? String(own.oldValues.RecordID ?? this.RecordID ?? '') : '';
         const oldFileId = oldRawRecId ? parseUuid(oldRawRecId.toLowerCase().startsWith('id|') ? oldRawRecId.slice(3) : oldRawRecId) : null;
+        const previousSpaceId = parseUuid(String(this.Fields.find((field) => field.Name === 'SpaceID')?.OldValue ?? own.oldValues.SpaceID ?? this.SpaceID ?? ''));
         this.readingForSave = own;
         let ok = false;
         try {
@@ -207,6 +296,12 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
             if (!nowFileId || nowFileId.toLowerCase() !== oldFileId.toLowerCase()) {
                 await cleanupStoredFileIfUnreferenced(provider, this, oldFileId, filesEntity.ID, this.ID);
             }
+        }
+        const currentSpaceId = parseUuid(this.SpaceID);
+        const spaceChanged = !wasNew && (decided.kind === 'Move' || (!!previousSpaceId && !!currentSpaceId && previousSpaceId.toLowerCase() !== currentSpaceId.toLowerCase()));
+        const demotedToTeam = !wasNew && previousBand === 'Shared' && this.Band === 'Team';
+        if (provider && (spaceChanged || demotedToTeam)) {
+            await invalidateIncompatibleSourceReceipts(provider, this, this.ID, spaceChanged, this.TransactionGroup);
         }
         const becameShared = this.Band === 'Shared' && (wasNew || previousBand !== 'Shared');
         try {
@@ -244,6 +339,40 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 timestamp: new Date(),
                 data: { itemId: this.ID, entityId: this.EntityID, recordId: this.RecordID },
             });
+        }
+
+        if (provider && decided.changed) {
+            const transcriptOrNote = resolveTranscriptOrNotetakerNoteEntityName(provider, this.EntityID);
+            if (transcriptOrNote && this.RecordID) {
+                try {
+                    const permRes = await syncTranscriptOrNoteResourcePermissions(
+                        provider,
+                        transcriptOrNote,
+                        this.RecordID
+                    );
+                    if (!permRes.ok) {
+                        LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem save (${this.ID}): ${permRes.message ?? ''}`);
+                    }
+                } catch (permErr) {
+                    LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem save (${this.ID}): ${permErr instanceof Error ? permErr.message : String(permErr)}`);
+                }
+            }
+            // ADV-3: If repointed away from a previous transcript/note, reconcile the old record's grants too
+            if (
+                oldTranscriptOrNoteEntity &&
+                oldTranscriptOrNoteRecId &&
+                (oldTranscriptOrNoteEntity !== transcriptOrNote || oldTranscriptOrNoteRecId !== this.RecordID)
+            ) {
+                try {
+                    await syncTranscriptOrNoteResourcePermissions(
+                        provider,
+                        oldTranscriptOrNoteEntity,
+                        oldTranscriptOrNoteRecId
+                    );
+                } catch (oldPermErr) {
+                    LogError(`Previous Transcript/Note ResourcePermission sync failed on SpaceItem repoint (${this.ID}): ${oldPermErr instanceof Error ? oldPermErr.message : String(oldPermErr)}`);
+                }
+            }
         }
 
         return ok;
@@ -295,6 +424,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
         // because super.Delete clears this.RecordID and this.EntityID upon completion.
         const filesEntity = provider.EntityByName('MJ: Files');
         const isFile = !!filesEntity && !!this.EntityID && this.EntityID.toLowerCase() === filesEntity.ID.toLowerCase();
+        const transcriptOrNoteEntityName = resolveTranscriptOrNotetakerNoteEntityName(provider, this.EntityID);
         const rawRecId = this.RecordID;
         const rawId = isFile && rawRecId ? (rawRecId.toLowerCase().startsWith('id|') ? rawRecId.slice(3) : rawRecId) : null;
         const parsedFileId = rawId ? parseUuid(rawId) : null;
@@ -314,6 +444,7 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
 
         const loadedUses: mjBizAppsCollaborationItemUseEntity[] = [];
         const loadedNotices: mjBizAppsCollaborationShareNoticeEntity[] = [];
+        const loadedReceipts: mjBizAppsCollaborationSpaceAgentSourceReceiptEntity[] = [];
 
         try {
             const system = await requireSystemUser(this);
@@ -369,6 +500,14 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 }
             }
 
+            const receiptsDeleted = await deleteSpaceAgentSourceReceiptsForSpaceItem({
+                provider,
+                systemUser: system,
+                spaceItemId: currentItemId,
+                transactionGroup: tg,
+            });
+            loadedReceipts.push(...receiptsDeleted);
+
             this.TransactionGroup = tg;
             const itemQueued = await super.Delete(options);
             if (!itemQueued) {
@@ -400,6 +539,15 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                         }
                     });
                 }
+                if (transcriptOrNoteEntityName && rawRecId && typeof tg.TransactionNotifications$?.subscribe === 'function') {
+                    const targetEntityName = transcriptOrNoteEntityName;
+                    const targetRecordId = rawRecId;
+                    tg.TransactionNotifications$.subscribe(async (notification) => {
+                        if (notification?.success) {
+                            await syncTranscriptOrNoteResourcePermissions(provider, targetEntityName, targetRecordId);
+                        }
+                    });
+                }
                 return true;
             }
         } catch (error) {
@@ -415,12 +563,29 @@ export class SpaceItemEntityServer extends mjBizAppsCollaborationSpaceItemEntity
                 for (const n of loadedNotices) {
                     (n as { TransactionGroup?: TransactionGroupBase }).TransactionGroup = undefined;
                 }
+                for (const r of loadedReceipts) {
+                    r.TransactionGroup = null;
+                }
             }
         }
 
-        // 4. Stored file cleanup only runs AFTER the item delete transaction commits!
+        // 4. Stored file cleanup and transcript/note ResourcePermission reconciliation run AFTER commit!
         if (parsedFileId && filesEntity) {
             await cleanupStoredFileIfUnreferenced(provider, this, parsedFileId, filesEntity.ID, currentItemId);
+        }
+        if (transcriptOrNoteEntityName && rawRecId) {
+            try {
+                const permRes = await syncTranscriptOrNoteResourcePermissions(
+                    provider,
+                    transcriptOrNoteEntityName,
+                    rawRecId
+                );
+                if (!permRes.ok) {
+                    LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem delete (${currentItemId}): ${permRes.message ?? ''}`);
+                }
+            } catch (permErr) {
+                LogError(`Transcript/Note ResourcePermission sync failed on SpaceItem delete (${currentItemId}): ${permErr instanceof Error ? permErr.message : String(permErr)}`);
+            }
         }
 
         return true;
@@ -588,7 +753,7 @@ function removeSpaceFileFromContentPipeline(provider: IMetadataProvider, user: U
             RunNow: true,
             ContextUser: user,
             Provider: provider,
-        }).catch((error: unknown) => {
+        }).catch((error: Error | object | string | number | boolean | null | undefined) => {
             LogError(`Space item content pipeline cleanup: ${error instanceof Error ? error.message : String(error)}`);
         });
     } catch (error) {
@@ -679,6 +844,48 @@ async function isExternalUrlFile(item: SpaceItemEntityServer, user: NonNullable<
         LogError(`isExternalUrlFile check failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     return false;
+}
+
+async function invalidateIncompatibleSourceReceipts(
+    provider: NonNullable<ReturnType<typeof asMetadata>>,
+    contextEntity: SpaceItemEntityServer,
+    spaceItemId: string,
+    spaceChanged: boolean,
+    existingTg: TransactionGroupBase | null | undefined,
+): Promise<void> {
+    const cleanItemId = parseUuid(spaceItemId);
+    if (!cleanItemId) return;
+
+    const system = await requireSystemUser(contextEntity);
+    const isInitiator = !existingTg && typeof provider.CreateTransactionGroup === 'function';
+    const tg = existingTg ?? (isInitiator ? await provider.CreateTransactionGroup() : null);
+
+    let staleReceipts: mjBizAppsCollaborationSpaceAgentSourceReceiptEntity[] = [];
+    try {
+        staleReceipts = await deleteSpaceAgentSourceReceiptsForSpaceItem({
+            provider,
+            systemUser: system,
+            spaceItemId: cleanItemId,
+            sharedOnly: !spaceChanged,
+            transactionGroup: tg,
+        });
+        if (staleReceipts.length === 0) return;
+
+        if (isInitiator && tg) {
+            const committed = await tg.Submit();
+            if (!committed) {
+                const msg = `Space item receipt invalidation failed to commit transaction group for item ${cleanItemId}`;
+                LogError(msg);
+                throw new Error(msg);
+            }
+        }
+    } finally {
+        if (isInitiator) {
+            for (const r of staleReceipts) {
+                r.TransactionGroup = null;
+            }
+        }
+    }
 }
 
 function fail(result: ValidationResult, message: string): ValidationResult {
