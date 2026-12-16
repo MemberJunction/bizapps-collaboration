@@ -268,10 +268,18 @@ export {
 export {
     evaluateApprovalPromotionGate,
     evaluateDraftApprovalTaskVisibility,
+    evaluateGovernedApprovalAuthority,
+    evaluateGovernanceGateMutationAuthority,
+    type ApprovalAudienceBand,
     type ApprovalPromotionGateInput,
     type ApprovalPromotionGateVerdict,
     type ApprovalTaskStatus,
+    type AuthorizedSignatoryCapabilities,
     type DraftVisibilityDecision,
+    type GovernanceGateMutationInput,
+    type GovernanceGateMutationVerdict,
+    type GovernedApprovalAuthorityInput,
+    type GovernedApprovalAuthorityVerdict,
 } from './approval-promotion.js';
 export {
     evaluateSpaceDocAccess,
