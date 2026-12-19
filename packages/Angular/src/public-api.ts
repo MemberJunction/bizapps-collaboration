@@ -20,10 +20,55 @@ export { mjBizAppsCollaborationSpaceNoticeEventFormComponent } from './lib/gener
 export { mjBizAppsCollaborationSpaceNoticeWatermarkFormComponent } from './lib/generated/Entities/mjBizAppsCollaborationSpaceNoticeWatermark/mjbizappscollaborationspacenoticewatermark.form.component';
 export { mjBizAppsCollaborationSpaceDigestCheckpointFormComponent } from './lib/generated/Entities/mjBizAppsCollaborationSpaceDigestCheckpoint/mjbizappscollaborationspacedigestcheckpoint.form.component';
 
+import {
+    CollaborationMySpacesWidgetComponent,
+    CollaborationNeedsYouWidgetComponent,
+    CollaborationUpcomingMeetingsWidgetComponent,
+    CollaborationSpaceActivityWidgetComponent,
+    CollaborationSpaceItemsWidgetComponent,
+    CollaborationPrioritiesOverviewWidgetComponent,
+    CollaborationPendingApprovalsWidgetComponent,
+    LoadCollaborationDashboardWidgets,
+    LoadCollaborationMySpacesWidget,
+    LoadCollaborationNeedsYouWidget,
+    LoadCollaborationUpcomingMeetingsWidget,
+    LoadCollaborationSpaceActivityWidget,
+    LoadCollaborationSpaceItemsWidget,
+    LoadCollaborationPrioritiesOverviewWidget,
+    LoadCollaborationPendingApprovalsWidget,
+} from './lib/widgets/index';
+export {
+    CollaborationMySpacesWidgetComponent,
+    CollaborationNeedsYouWidgetComponent,
+    CollaborationUpcomingMeetingsWidgetComponent,
+    CollaborationSpaceActivityWidgetComponent,
+    CollaborationSpaceItemsWidgetComponent,
+    CollaborationPrioritiesOverviewWidgetComponent,
+    CollaborationPendingApprovalsWidgetComponent,
+    LoadCollaborationDashboardWidgets,
+    LoadCollaborationMySpacesWidget,
+    LoadCollaborationNeedsYouWidget,
+    LoadCollaborationUpcomingMeetingsWidget,
+    LoadCollaborationSpaceActivityWidget,
+    LoadCollaborationSpaceItemsWidget,
+    LoadCollaborationPrioritiesOverviewWidget,
+    LoadCollaborationPendingApprovalsWidget,
+};
+export {
+    COLLABORATION_MY_SPACES_WIDGET_CLASS,
+    COLLABORATION_NEEDS_YOU_WIDGET_CLASS,
+    COLLABORATION_UPCOMING_MEETINGS_WIDGET_CLASS,
+    COLLABORATION_SPACE_ACTIVITY_WIDGET_CLASS,
+    COLLABORATION_SPACE_ITEMS_WIDGET_CLASS,
+    COLLABORATION_PRIORITIES_OVERVIEW_WIDGET_CLASS,
+    COLLABORATION_PENDING_APPROVALS_WIDGET_CLASS,
+} from './lib/widgets/index';
+
 /** Startup export for MJExplorer. Referencing the classes keeps them in the bundle. */
 export function LoadBizAppsCollaborationClient(): void {
     LoadCollaborationPermissionProvider();
     LoadSpaceSubtypeResolver();
+    LoadCollaborationDashboardWidgets();
     void GeneratedFormsModule;
     void CollaborationSectionResource;
     void CollaborationNoAccessComponent;

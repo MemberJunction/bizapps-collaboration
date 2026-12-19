@@ -1,5 +1,12 @@
 # @mj-biz-apps/collaboration-ng-widgets
 
+## 7.3.0
+
+### Patch Changes
+
+- @mj-biz-apps/collaboration-core@7.3.0
+- @mj-biz-apps/collaboration-entities@7.3.0
+
 ## 7.2.0
 
 ### Patch Changes
