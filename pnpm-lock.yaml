@@ -143,6 +143,9 @@ importers:
       '@memberjunction/ng-conversations':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(7313d14cdcae3d4407cf35728e51f107)
+      '@memberjunction/ng-dashboard-viewer':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4(a47d9927e61d08de75dd11ab10427d30)
       '@memberjunction/ng-entity-viewer':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(9249e08e7dd9805fa79f018acacf5fa2)
@@ -170,6 +173,9 @@ importers:
       '@memberjunction/ng-ui-components':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(f5517fe63f1c615d5901e88463cf954b)
+      '@memberjunction/ui-primitives-core':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4(@angular/core@21.2.22(@angular/compiler@21.2.22)(rxjs@7.8.2))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@mj-biz-apps/common-entities':
         specifier: 7.0.2
         version: 7.0.2(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
