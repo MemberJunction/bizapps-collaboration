@@ -27,7 +27,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationMySpacesWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "My Spaces",
             "Description": "Your active collaboration spaces with quick access, status, and priority counts.",
@@ -41,7 +41,7 @@
             "SupportedSurfaces": "home,dashboard,desktop-widget",
             "Specification": {
               "name": "CollaborationMySpacesWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "My Spaces",
               "description": "Your active collaboration spaces with quick access, status, and priority counts.",
@@ -65,7 +65,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationNeedsYouWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "Needs You",
             "Description": "Cross-space seat invitations, approvals, mentions, replies, and new shares awaiting your attention.",
@@ -79,7 +79,7 @@
             "SupportedSurfaces": "home,dashboard,desktop-widget",
             "Specification": {
               "name": "CollaborationNeedsYouWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "Needs You",
               "description": "Cross-space seat invitations, approvals, mentions, replies, and new shares awaiting your attention.",
@@ -103,7 +103,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationUpcomingMeetingsWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "Upcoming Meetings",
             "Description": "Your next scheduled meetings across collaboration spaces with one-click join links.",
@@ -117,7 +117,7 @@
             "SupportedSurfaces": "home,dashboard,desktop-widget",
             "Specification": {
               "name": "CollaborationUpcomingMeetingsWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "Upcoming Meetings",
               "description": "Your next scheduled meetings across collaboration spaces with one-click join links.",
@@ -141,7 +141,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationSpaceActivityWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "Recent Space Activity",
             "Description": "Latest collaboration events across spaces including approvals, shares, mentions, and active chats.",
@@ -155,7 +155,7 @@
             "SupportedSurfaces": "home,dashboard,desktop-widget",
             "Specification": {
               "name": "CollaborationSpaceActivityWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "Recent Space Activity",
               "description": "Latest collaboration events across spaces including approvals, shares, mentions, and active chats.",
@@ -179,7 +179,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationSpaceItemsWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "Shared Space Library",
             "Description": "Recently updated files, linked records, and notes across collaboration spaces by Shared or Team band.",
@@ -193,7 +193,7 @@
             "SupportedSurfaces": "home,dashboard",
             "Specification": {
               "name": "CollaborationSpaceItemsWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "Shared Space Library",
               "description": "Recently updated files, linked records, and notes across collaboration spaces by Shared or Team band.",
@@ -216,7 +216,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationPrioritiesOverviewWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "Space Priorities & OKRs",
             "Description": "Critical and high-priority spaces with objective/KPI summaries and task completion progress.",
@@ -230,7 +230,7 @@
             "SupportedSurfaces": "home,dashboard",
             "Specification": {
               "name": "CollaborationPrioritiesOverviewWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "Space Priorities & OKRs",
               "description": "Critical and high-priority spaces with objective/KPI summaries and task completion progress.",
@@ -253,7 +253,7 @@
           "fields": {
             "ApplicationID": "@parent:ID",
             "Name": "CollaborationPendingApprovalsWidget",
-            "Namespace": "MJ/BizApps/Collaboration",
+            "Namespace": "Collaboration/Widgets",
             "Version": "1.0.0",
             "Title": "Pending Approvals",
             "Description": "Governed operational flow approvals and space sign-off requests with risk and impact summaries.",
@@ -267,7 +267,7 @@
             "SupportedSurfaces": "home,dashboard",
             "Specification": {
               "name": "CollaborationPendingApprovalsWidget",
-              "namespace": "MJ/BizApps/Collaboration",
+              "namespace": "Collaboration/Widgets",
               "version": "1.0.0",
               "title": "Pending Approvals",
               "description": "Governed operational flow approvals and space sign-off requests with risk and impact summaries.",
