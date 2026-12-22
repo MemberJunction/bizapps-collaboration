@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
+import { AIEngineBase } from '@memberjunction/ai-engine-base';
 import { RunView, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, type UserInfo } from '@memberjunction/core';
-import { resolveTurnAgentViaDecision } from '../dist/index.js';
+import { resolveRoutingPromptName, resolveTurnAgentViaDecision } from '../dist/index.js';
 
 const SPACE_ID = '11111111-1111-4111-8111-111111111111';
 const CONVERSATION_ID = '22222222-2222-4222-8222-222222222222';
@@ -293,4 +294,23 @@ describe('resolveTurnAgentViaDecision (multi-party / multi-agent routing)', () =
             assert.equal(res.outcome?.Verdict, 'NoAgent');
         }
     });
+});
+
+describe('resolveRoutingPromptName', () => {
+    for (const [label, names, expected] of [
+        ['asks Calibrated Decision when the host has it', ['Default Decision', 'Calibrated Decision'], 'Calibrated Decision'],
+        ['leaves the default on an MJ without the calibrated prompt', ['Default Decision'], undefined],
+    ] as const) {
+        it(label, async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => undefined);
+            const prompts = mock.getter(engine, 'Prompts', () => names.map((Name) => ({ Name })) as unknown as typeof engine.Prompts);
+            try {
+                assert.equal(await resolveRoutingPromptName(systemUser), expected);
+            } finally {
+                config.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    }
 });

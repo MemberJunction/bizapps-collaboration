@@ -33,6 +33,21 @@ const SPACE_MEMBERS_ENTITY = 'MJ_BizApps_Collaboration: Space Members';
 export const SERVER_DECISION_ROUTING_TIMEOUT_MS = 5_000;
 
 /**
+ * MJ's decision prompt for calibrated consumers: it binds only models with a routing calibration,
+ * unlike `Default Decision`, whose first model may have none. MJ releases before it was added do not
+ * have it, and there `Default Decision` is still correct.
+ */
+export const CALIBRATED_DECISION_PROMPT = 'Calibrated Decision';
+
+/** The calibrated prompt's name when this host has it, else undefined (`Ask` then uses `Default Decision`). */
+export async function resolveRoutingPromptName(system: UserInfo): Promise<string | undefined> {
+    await AIEngineBase.Instance.Config(false, system);
+    return AIEngineBase.Instance.Prompts.some((p) => p.Name === CALIBRATED_DECISION_PROMPT)
+        ? CALIBRATED_DECISION_PROMPT
+        : undefined;
+}
+
+/**
  * Seam for unit tests to supply deterministic decision answers without a live model call.
  * Production callers omit this and run through `AgentDecisionService` (`AIDecisionRunner` + `Default Decision`).
  */
@@ -131,8 +146,7 @@ export type ResolveTurnAgentViaDecisionResult =
 /**
  * Evaluates an unmentioned message in a `MentionOnly` space conversation on the server using
  * MemberJunction's typed routing decision (`AllowNoAgentOption: true`) over `AgentDecisionService`
- * (`AIDecisionRunner` + the `Default Decision` prompt, which selects whichever `Decision` model is
- * configured and credentialed on the host).
+ * (`AIDecisionRunner` + the `Calibrated Decision` prompt, or `Default Decision` on an MJ without it).
  *
  * - If no allowed agent has replied in the visible conversation history yet, refuses immediately.
  * - If no decision model is configured and no test `decisionRunner` is provided, refuses immediately.
@@ -253,7 +267,7 @@ export async function resolveTurnAgentViaDecision(
     const state = BuildRoutingState(routingInput);
     const questions = BuildRoutingQuestions(routingInput);
 
-    // 5. Run the decision through the injected test seam or AgentDecisionService (AIDecisionRunner + Default Decision)
+    // 5. Run the decision through the injected test seam or AgentDecisionService (AIDecisionRunner + the calibrated prompt)
     const timeoutMs = params.timeoutMs ?? SERVER_DECISION_ROUTING_TIMEOUT_MS;
     let decisionAnswers: RoutingDecisionAnswers;
     if (decisionRunner) {
@@ -280,6 +294,7 @@ export async function resolveTurnAgentViaDecision(
             const runResult = await service.Ask({
                 State: state,
                 Questions: questions,
+                PromptName: await resolveRoutingPromptName(system),
                 ContextUser: system,
                 CancellationToken: controller.signal,
             });
