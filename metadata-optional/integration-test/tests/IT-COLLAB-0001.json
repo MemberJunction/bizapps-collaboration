@@ -1,0 +1,33 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "IT-COLLAB-0001 - Collaboration World Seed & Manifest",
+    "Description": "Seed and verify the canonical COLLAB-WORLD dataset (spaces, seats, library items, and Sage agent grant) with noTeardown enabled, and emit the PascalCase world-manifest.collaboration.json merging upstream bizapps-common and bizapps-tasks manifests.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "COLLAB-WORLD passes CW1-CW4, all canonical IDs match hardcoded RFC-4122 UUIDs, and world-manifest.collaboration.json is emitted."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "noTeardown": true,
+      "checks": [
+        {
+          "type": "collab-world"
+        }
+      ],
+      "worldManifest": {
+        "emitter": "packages/IntegrationTests/dist/world/export-world-manifest.js",
+        "outputPath": "world-manifest.collaboration.json",
+        "upstreamManifestPaths": [
+          "world-manifest.common.json",
+          "world-manifest.tasks.json"
+        ]
+      }
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "469B9C95-41B8-4011-A9BB-90E1EA8C8B05"
+  }
+}

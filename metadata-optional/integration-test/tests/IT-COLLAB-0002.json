@@ -1,0 +1,36 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "IT-COLLAB-0002 - Core Security, Room & Write-Gate Bundles",
+    "Description": "Execute Collaboration server integration bundles against the persisted COLLAB-WORLD: people-fls, parent-assignees, room, write-gates, and extensions.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "All checks pass across people-fls, parent-assignees, room, write-gates, and extensions bundles with Band isolation and write gates enforced."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "checks": [
+        {
+          "type": "people-fls"
+        },
+        {
+          "type": "parent-assignees"
+        },
+        {
+          "type": "room"
+        },
+        {
+          "type": "write-gates"
+        },
+        {
+          "type": "extensions"
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "13460DA2-9EED-4C2B-8049-D3C0C97882CD"
+  }
+}

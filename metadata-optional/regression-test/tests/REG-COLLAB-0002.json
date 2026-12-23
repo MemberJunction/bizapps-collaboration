@@ -1,0 +1,39 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
+    "Name": "REG-COLLAB-0002 - Space Detail, Library & Band Isolation",
+    "Description": "Verify Space detail views, library artifacts, and Team vs. Shared band navigation using canonical COLLAB-WORLD records.",
+    "InputDefinition": {
+      "goal": "Navigate to {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.discovery}}) and confirm the Library and Space details load cleanly, then open {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.committee}}) and verify members and band indicators render without errors.",
+      "startUrl": "{{baseUrl}}/app/collaboration/spaces/{{world.records.bizapps-collaboration.spaces.discovery}}"
+    },
+    "ExpectedOutcomes": {
+      "summary": "Space detail views render library items, seats, and Team/Shared band indicators for Discovery and Audit committee without errors.",
+      "judgeValidationCriteria": [
+        "The space detail view opens for {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} and displays its library items.",
+        "Navigating to {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}} renders the space workspace and member roster.",
+        "No Team-only controls leak into Shared-only participant views and zero browser console errors occur."
+      ]
+    },
+    "Configuration": {
+      "worldManifestPath": "world-manifest.collaboration.json",
+      "playwrightBridge": {
+        "config": "e2e/playwright.config.ts"
+      },
+      "oracles": [
+        {
+          "type": "llm-judge",
+          "criteria": "Both {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} and {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}} render details, library content, and band indicators cleanly."
+        },
+        {
+          "type": "console-errors",
+          "maxErrors": 0
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "89555764-94FC-4D0E-85A9-F368D0BA1A2C"
+  }
+}

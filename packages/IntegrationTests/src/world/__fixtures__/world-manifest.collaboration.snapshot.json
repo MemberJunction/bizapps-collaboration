@@ -1,0 +1,541 @@
+{
+  "SchemaVersion": 1,
+  "GeneratedAt": "2026-12-22T00:00:00.000Z",
+  "Layer": {
+    "AppSlug": "bizapps-collaboration",
+    "Version": "7.2.0",
+    "GitSha": "0000000000000000000000000000000000000000",
+    "HasNewCommitsSincePriorEdge": true,
+    "DependsOn": [
+      "core-mj",
+      "bizapps-common",
+      "bizapps-tasks"
+    ]
+  },
+  "Layers": [
+    {
+      "AppSlug": "bizapps-collaboration",
+      "Version": "7.2.0",
+      "GitSha": "0000000000000000000000000000000000000000",
+      "HasNewCommitsSincePriorEdge": true,
+      "DependsOn": [
+        "core-mj",
+        "bizapps-common",
+        "bizapps-tasks"
+      ]
+    }
+  ],
+  "Identities": {
+    "ada": "D2000001-0000-4000-8000-000000000001",
+    "bea": "D2000001-0000-4000-8000-000000000004",
+    "casey": "D2000001-0000-4000-8000-000000000003",
+    "dana": "D2000001-0000-4000-8000-000000000005",
+    "dev": "D2000001-0000-4000-8000-000000000013",
+    "harbor": "D2000001-0000-4000-8000-000000000009",
+    "harper": "D2000001-0000-4000-8000-000000000010",
+    "lee": "D2000001-0000-4000-8000-000000000006",
+    "lena": "D2000001-0000-4000-8000-000000000014",
+    "marco": "D2000001-0000-4000-8000-000000000015",
+    "nico": "D2000001-0000-4000-8000-000000000016",
+    "nora": "D2000001-0000-4000-8000-000000000008",
+    "pat": "D2000001-0000-4000-8000-000000000011",
+    "remy": "D2000001-0000-4000-8000-000000000012",
+    "rio": "D2000001-0000-4000-8000-000000000007",
+    "sam": "D2000001-0000-4000-8000-000000000002"
+  },
+  "Records": {
+    "bizapps-collaboration.components.example-chapter-banner": {
+      "Entity": "MJ: Components",
+      "Id": "C7B2A1E4-5D3F-4A6B-9C8D-1E2F3A4B5C6D",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Example: Chapter Banner",
+        "Namespace": "Collaboration/Examples",
+        "Version": "1.0.0"
+      }
+    },
+    "bizapps-collaboration.enterprise-companies.meridian": {
+      "Entity": "MJ: Companies",
+      "Id": "E9000004-0000-4000-8000-000000000001",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Meridian Advisory Group"
+      }
+    },
+    "bizapps-collaboration.enterprise-companies.northstar": {
+      "Entity": "MJ: Companies",
+      "Id": "E9000004-0000-4000-8000-000000000002",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Northstar Manufacturing Corp"
+      }
+    },
+    "bizapps-collaboration.enterprise-companies.solstice": {
+      "Entity": "MJ: Companies",
+      "Id": "E9000004-0000-4000-8000-000000000003",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Solstice Logistics Ltd"
+      }
+    },
+    "bizapps-collaboration.enterprise-organizations.meridian": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "E9000001-0000-4000-8000-000000000001",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Meridian Advisory Group"
+      }
+    },
+    "bizapps-collaboration.enterprise-organizations.northstar": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "E9000001-0000-4000-8000-000000000002",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Northstar Manufacturing Corp"
+      }
+    },
+    "bizapps-collaboration.enterprise-organizations.solstice": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "E9000001-0000-4000-8000-000000000003",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Solstice Logistics Ltd"
+      }
+    },
+    "bizapps-collaboration.enterprise-tasks.northstar-phase1": {
+      "Entity": "MJ_BizApps_Tasks: Tasks",
+      "Id": "E9000002-0000-4000-8000-000000000002",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Northstar Phase 1 Cutover Readiness",
+        "Organization": "northstar"
+      }
+    },
+    "bizapps-collaboration.enterprise-tasks.northstar-program": {
+      "Entity": "MJ_BizApps_Tasks: Tasks",
+      "Id": "E9000002-0000-4000-8000-000000000001",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Northstar ERP Modernization Program",
+        "Organization": "northstar"
+      }
+    },
+    "bizapps-collaboration.enterprise-tasks.northstar-signoff": {
+      "Entity": "MJ_BizApps_Tasks: Tasks",
+      "Id": "E9000002-0000-4000-8000-000000000003",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Warehouse Integration Sign-Off",
+        "Organization": "northstar"
+      }
+    },
+    "bizapps-collaboration.enterprise-tasks.solstice-calibration": {
+      "Entity": "MJ_BizApps_Tasks: Tasks",
+      "Id": "E9000002-0000-4000-8000-000000000012",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Cold-Chain Sensor Calibration",
+        "Organization": "solstice"
+      }
+    },
+    "bizapps-collaboration.enterprise-tasks.solstice-program": {
+      "Entity": "MJ_BizApps_Tasks: Tasks",
+      "Id": "E9000002-0000-4000-8000-000000000011",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Solstice Fleet Telemetry Rollout",
+        "Organization": "solstice"
+      }
+    },
+    "bizapps-collaboration.example-chapter-members.ivy-twelve": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
+      "Id": "F2000001-0000-4000-8000-000000000001",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Chapter": "chapter-12",
+        "Email": "ivy.twelve@collab-world.example",
+        "Name": "Ivy Twelve",
+        "Status": "Active"
+      }
+    },
+    "bizapps-collaboration.example-chapter-members.jun-twelve": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
+      "Id": "F2000001-0000-4000-8000-000000000002",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Chapter": "chapter-12",
+        "Email": "jun.twelve@collab-world.example",
+        "Name": "Jun Twelve",
+        "Status": "Active"
+      }
+    },
+    "bizapps-collaboration.example-chapter-members.kai-twelve": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
+      "Id": "F2000001-0000-4000-8000-000000000003",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Chapter": "chapter-12",
+        "Email": "kai.twelve@collab-world.example",
+        "Name": "Kai Twelve",
+        "Status": "Lapsed"
+      }
+    },
+    "bizapps-collaboration.example-chapter-members.lou-forty": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
+      "Id": "F2000001-0000-4000-8000-000000000004",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Chapter": "chapter-40",
+        "Email": "lou.forty@collab-world.example",
+        "Name": "Lou Forty",
+        "Status": "Active"
+      }
+    },
+    "bizapps-collaboration.example-chapter-members.mo-forty": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
+      "Id": "F2000001-0000-4000-8000-000000000005",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Chapter": "chapter-40",
+        "Email": "mo.forty@collab-world.example",
+        "Name": "Mo Forty",
+        "Status": "Active"
+      }
+    },
+    "bizapps-collaboration.example-chapters.chapter-12": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapters",
+      "Id": "F1000001-0000-4000-8000-000000000012",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Chapter 12",
+        "Region": "West",
+        "Status": "Active"
+      }
+    },
+    "bizapps-collaboration.example-chapters.chapter-40": {
+      "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapters",
+      "Id": "F1000001-0000-4000-8000-000000000040",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Name": "Chapter 40",
+        "Region": "East",
+        "Status": "Active"
+      }
+    },
+    "bizapps-collaboration.space-grants.example-chapter-banner": {
+      "Entity": "MJ_BizApps_Collaboration: Space Grants",
+      "Id": "5B7D9E2A-3C4F-4E6A-8B1D-7F2E9C4A6D18",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Band": "Team",
+        "Kind": "Component",
+        "Name": "Chapter banner"
+      }
+    },
+    "bizapps-collaboration.space-types.committee": {
+      "Entity": "MJ_BizApps_Collaboration: Space Types",
+      "Id": "E1000001-0000-4000-8000-000000000002",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Code": "world-committee",
+        "InviteApproval": "Approve",
+        "Name": "Committee"
+      }
+    },
+    "bizapps-collaboration.space-types.workshop": {
+      "Entity": "MJ_BizApps_Collaboration: Space Types",
+      "Id": "E1000001-0000-4000-8000-000000000001",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "Code": "world-workshop",
+        "InviteApproval": "AutoApprove",
+        "Name": "Workshop"
+      }
+    },
+    "bizapps-collaboration.spaces.chapter-12": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000016",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Chapter 12",
+        "Owner": "nico",
+        "Parent": null,
+        "SpaceType": "example-chapter"
+      }
+    },
+    "bizapps-collaboration.spaces.chapter-12-outreach": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000018",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Chapter 12 outreach",
+        "Owner": "nico",
+        "Parent": "chapter-12",
+        "SpaceType": "example-chapter"
+      }
+    },
+    "bizapps-collaboration.spaces.chapter-12-staff": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000019",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Chapter 12 staff",
+        "Owner": "nico",
+        "Parent": "chapter-12",
+        "SpaceType": "example-chapter-staff"
+      }
+    },
+    "bizapps-collaboration.spaces.chapter-40": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000017",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Chapter 40",
+        "Owner": "nico",
+        "Parent": null,
+        "SpaceType": "example-chapter"
+      }
+    },
+    "bizapps-collaboration.spaces.closed-open": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000009",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Closed indefinite",
+        "Owner": "ada",
+        "Parent": "northwind",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.closed-past": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000008",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "ExcludedEntirely",
+        "Name": "Closed last year",
+        "Owner": "ada",
+        "Parent": "northwind",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.closed-recent": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000007",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Closed this month",
+        "Owner": "ada",
+        "Parent": "northwind",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.cohort": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000005",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Spring cohort",
+        "Owner": "ada",
+        "Parent": null,
+        "SpaceType": "cohort"
+      }
+    },
+    "bizapps-collaboration.spaces.cohort-archive": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000013",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Cohort archive",
+        "Owner": "ada",
+        "Parent": null,
+        "SpaceType": "cohort"
+      }
+    },
+    "bizapps-collaboration.spaces.committee": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000004",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Audit committee",
+        "Owner": "ada",
+        "Parent": null,
+        "SpaceType": "committee"
+      }
+    },
+    "bizapps-collaboration.spaces.delivery": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000003",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "ExcludedFromParentScope",
+        "Name": "Delivery",
+        "Owner": "ada",
+        "Parent": "northwind",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.delivery-room": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000012",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Delivery room",
+        "Owner": "ada",
+        "Parent": "delivery",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.discovery": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000002",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Discovery",
+        "Owner": "ada",
+        "Parent": "northwind",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.field-notes": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000011",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Field notes",
+        "Owner": "ada",
+        "Parent": "discovery",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.harbor": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000006",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Harbor relationship",
+        "Owner": "harbor",
+        "Parent": null,
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.northwind": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000001",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Northwind relationship",
+        "Owner": "ada",
+        "Parent": null,
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.sealed-branch": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000014",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Sealed branch",
+        "Owner": "sam",
+        "Parent": "northwind",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.sealed-child": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000015",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Sealed child",
+        "Owner": "sam",
+        "Parent": "sealed-branch",
+        "SpaceType": "workspace"
+      }
+    },
+    "bizapps-collaboration.spaces.studio": {
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Id": "C1000001-0000-4000-8000-000000000010",
+      "AppSlug": "bizapps-collaboration",
+      "KeyFields": {
+        "AgentRetrieval": "Included",
+        "Name": "Studio",
+        "Owner": "ada",
+        "Parent": null,
+        "SpaceType": "workshop"
+      }
+    }
+  },
+  "SecurityExpectations": [
+    {
+      "Identity": "bea",
+      "Entity": "MJ_BizApps_Common: People",
+      "Operation": "read",
+      "Expect": "allow",
+      "Field": "Email"
+    },
+    {
+      "Identity": "bea",
+      "Entity": "MJ_BizApps_Common: People",
+      "Operation": "read",
+      "Expect": "deny",
+      "Field": "Phone"
+    },
+    {
+      "Identity": "bea",
+      "Entity": "MJ_BizApps_Common: People",
+      "Operation": "read",
+      "Expect": "deny",
+      "Field": "DateOfBirth"
+    },
+    {
+      "Identity": "bea",
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Operation": "read",
+      "Expect": "allow"
+    },
+    {
+      "Identity": "harper",
+      "Entity": "MJ_BizApps_Collaboration: Spaces",
+      "Operation": "read",
+      "Expect": "allow"
+    },
+    {
+      "Identity": "remy",
+      "Entity": "MJ_BizApps_Collaboration: Space Items",
+      "Operation": "read",
+      "Expect": "deny"
+    },
+    {
+      "Identity": "pat",
+      "Entity": "MJ_BizApps_Collaboration: Space Items",
+      "Operation": "read",
+      "Expect": "deny"
+    }
+  ],
+  "UiCoverageMap": [
+    {
+      "AppName": "Collaboration",
+      "RequiredTestIds": [
+        "REG-COLLAB-0001",
+        "REG-COLLAB-0002"
+      ],
+      "DashboardOrResource": "Spaces"
+    }
+  ]
+}
