@@ -91,7 +91,6 @@
       "BizApps Collaboration Release Fortress Integration"
     ],
     "testMetadataDirs": [
-      "metadata-tests",
       "metadata-optional/integration-test",
       "metadata-optional/regression-test"
     ],

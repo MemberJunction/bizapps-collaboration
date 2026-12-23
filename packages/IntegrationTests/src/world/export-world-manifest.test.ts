@@ -499,7 +499,6 @@ describe('export-world-manifest (mj-bizapps-collaboration)', () => {
                 'BizApps Collaboration Release Fortress Integration',
             ],
             testMetadataDirs: [
-                'metadata-tests',
                 'metadata-optional/integration-test',
                 'metadata-optional/regression-test',
             ],
@@ -510,6 +509,9 @@ describe('export-world-manifest (mj-bizapps-collaboration)', () => {
         });
 
         const cert = mjApp.certification!;
+        // metadata-tests depends on __mj_BizAppsCollabExamples and must be pushed by
+        // worldSeedScript after migrating that schema — never prematurely via testMetadataDirs.
+        expect(cert.testMetadataDirs).not.toContain('metadata-tests');
         const seedScriptPath = resolve(repoRoot, cert.worldSeedScript!);
         expect(existsSync(seedScriptPath)).toBe(true);
 
@@ -527,7 +529,10 @@ describe('export-world-manifest (mj-bizapps-collaboration)', () => {
         expect(missingDistRun.stderr).toContain('Missing compiled world loader');
 
         const suitesByName = new Map<string, { dir: string; testNames: string[]; primaryKeys: string[] }>();
-        for (const relDir of cert.testMetadataDirs ?? []) {
+        // Validate suites across both estate-certify testMetadataDirs and metadata-tests
+        // (pushed by seed-world.mjs after provisioning __mj_BizAppsCollabExamples).
+        const allSuiteMetadataDirs = [...(cert.testMetadataDirs ?? []), 'metadata-tests'];
+        for (const relDir of allSuiteMetadataDirs) {
             const absDir = join(repoRoot, relDir);
             expect(existsSync(absDir)).toBe(true);
             const syncCfg = JSON.parse(readFileSync(join(absDir, '.mj-sync.json'), 'utf8')) as {
