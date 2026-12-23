@@ -15,6 +15,31 @@ All regression test definitions consume the persisted PascalCase `world-manifest
 - Record ID: `{{world.records.bizapps-collaboration.<bucket>.<slug>}}`
 - Record Name: `{{world.records.bizapps-collaboration.<bucket>.<slug>.KeyFields.Name}}`
 
+## Deep Links & `baseUrl`
+
+The Collaboration app's default navigation item (`metadata/applications/.applications.json`) is `Spaces` under path `collaboration`, and space deep links use query parameters:
+
+- Directory: `{{baseUrl}}/app/collaboration/Spaces`
+- Space detail: `{{baseUrl}}/app/collaboration/Spaces?view=space&space={{world.records.bizapps-collaboration.spaces.discovery}}`
+
+The runner must substitute `{{baseUrl}}` and `{{world.*}}` placeholders before invoking `ComputerUseTestDriver`.
+
+## Regression User Provisioning (`cu-reg-collab-*@regression.test`)
+
+Each `REG-COLLAB-*.json` test authenticates via MemberJunction's local dev-auth-proxy header (`InputDefinition.auth.bindings` with `Type: "APIKey"`, `HeaderName: "X-MJ-Dev-User"`, domain `"localhost"`, and `allowedDomains: ["localhost"]`) using a dedicated `@regression.test` identity:
+
+| Test | `X-MJ-Dev-User` Email | Persona | Required MJ Role | Required Space Seats (`Active`) |
+|---|---|---|---|---|
+| `REG-COLLAB-0001` | `cu-reg-collab-0001@regression.test` | Staff viewer | `UI` (grants `Collaboration` app access) | `Team`-band seat (e.g., `Member`) on `Northwind relationship` (`C1000001-0000-4000-8000-000000000001`); `Discovery` inherits membership from `Northwind relationship` |
+| `REG-COLLAB-0002` | `cu-reg-collab-0002@regression.test` | Shared-band participant (Band isolation) | `Space Participant` **only** (no `UI` or `Developer` role) | `Shared`-band seats (e.g., `Outside member` or `Guest`, with `CanSeeTeamBand: false` and `CanPromoteBand: false`) on both `Discovery` (`C1000001-0000-4000-8000-000000000002`) and `Audit committee` (`C1000001-0000-4000-8000-000000000004`) |
+
+Notes:
+
+- Both accounts are distinct from the seeded canonical `COLLAB-WORLD` personas (`*@collab-world.example`) and are **not** created by `IT-COLLAB-0001`.
+- Before running `ComputerUseTestDriver`, the Release Fortress runner (or local dev-auth stack) must provision each `cu-reg-collab-*@regression.test` row in `MJ: Users` with `Type = 'User'`, `IsActive = true`, the MJ role above, and the listed `MJ_BizApps_Collaboration: Space Members` seats (backed by a corresponding `MJ_BizApps_Common: People` record as required by the Collaboration schema).
+- Keep `REG-COLLAB-0002` strictly on `Space Participant` with `Shared`-band-only seats (no `Team`-band membership and no `CanSeeTeamBand` / `CanPromoteBand` role type) so the test genuinely verifies that no `Team`-only controls leak into Shared participant views.
+- `X-MJ-Dev-User` is strictly for local and ephemeral CI dev-auth environments. Never hardcode passwords or API keys in test metadata.
+
 ## Playwright Bridge Target
 
 Deterministic browser gallery / visual regression specs live alongside this suite and execute via MemberJunction's `PlaywrightTestDriver` targeting:

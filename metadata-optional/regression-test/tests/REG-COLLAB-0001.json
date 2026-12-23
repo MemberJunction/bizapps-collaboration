@@ -5,7 +5,24 @@
     "Description": "Verify the Collaboration Spaces directory loads and displays canonical hierarchy records from the persisted COLLAB-WORLD manifest.",
     "InputDefinition": {
       "goal": "Open the Collaboration application, verify the Spaces directory renders {{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.northwind}}) and its child space {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.discovery}}), and navigate into the parent space without console errors.",
-      "startUrl": "{{baseUrl}}/app/collaboration/spaces"
+      "startUrl": "{{baseUrl}}/app/collaboration/Spaces",
+      "allowedDomains": [
+        "localhost"
+      ],
+      "auth": {
+        "bindings": [
+          {
+            "domains": [
+              "localhost"
+            ],
+            "method": {
+              "Type": "APIKey",
+              "Key": "cu-reg-collab-0001@regression.test",
+              "HeaderName": "X-MJ-Dev-User"
+            }
+          }
+        ]
+      }
     },
     "ExpectedOutcomes": {
       "summary": "Spaces directory renders Northwind relationship and Discovery with correct parent-child navigation and zero console errors.",

@@ -5,7 +5,24 @@
     "Description": "Verify Space detail views, library artifacts, and Team vs. Shared band navigation using canonical COLLAB-WORLD records.",
     "InputDefinition": {
       "goal": "Navigate to {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.discovery}}) and confirm the Library and Space details load cleanly, then open {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.committee}}) and verify members and band indicators render without errors.",
-      "startUrl": "{{baseUrl}}/app/collaboration/spaces/{{world.records.bizapps-collaboration.spaces.discovery}}"
+      "startUrl": "{{baseUrl}}/app/collaboration/Spaces?view=space&space={{world.records.bizapps-collaboration.spaces.discovery}}",
+      "allowedDomains": [
+        "localhost"
+      ],
+      "auth": {
+        "bindings": [
+          {
+            "domains": [
+              "localhost"
+            ],
+            "method": {
+              "Type": "APIKey",
+              "Key": "cu-reg-collab-0002@regression.test",
+              "HeaderName": "X-MJ-Dev-User"
+            }
+          }
+        ]
+      }
     },
     "ExpectedOutcomes": {
       "summary": "Space detail views render library items, seats, and Team/Shared band indicators for Discovery and Audit committee without errors.",

@@ -149,9 +149,25 @@ function createRunViewsMock(omitIds: ReadonlySet<string> = new Set()) {
     );
 }
 
+interface TestAuthBinding {
+    domains?: string[];
+    method?: {
+        Type?: string;
+        Key?: string;
+        HeaderName?: string;
+    };
+}
+
 interface TestJsonDoc {
     fields?: {
-        InputDefinition?: Record<string, string>;
+        InputDefinition?: {
+            goal?: string;
+            startUrl?: string;
+            allowedDomains?: string[];
+            auth?: {
+                bindings?: TestAuthBinding[];
+            };
+        };
         ExpectedOutcomes?: {
             summary?: string;
             judgeValidationCriteria?: string[];
@@ -498,6 +514,11 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             }),
         );
         const repoRoot = resolveRepoRoot();
+        const authKeys = new Set<string>();
+        const expectedAuthKeys: Record<string, string> = {
+            'REG-COLLAB-0001.json': 'cu-reg-collab-0001@regression.test',
+            'REG-COLLAB-0002.json': 'cu-reg-collab-0002@regression.test',
+        };
         for (const filename of ['REG-COLLAB-0001.json', 'REG-COLLAB-0002.json']) {
             const raw = readFileSync(join(repoRoot, 'metadata-optional/regression-test/tests', filename), 'utf8');
             const parsed = JSON.parse(raw) as TestJsonDoc;
@@ -512,9 +533,20 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
                     expect((oracle.config?.criteria?.length ?? 0)).toBeGreaterThan(0);
                 }
             }
+            const inputDef = parsed.fields?.InputDefinition;
+            expect(inputDef?.allowedDomains).toContain('localhost');
+            const bindings = inputDef?.auth?.bindings ?? [];
+            expect(bindings.length).toBe(1);
+            expect(bindings[0]?.domains).toContain('localhost');
+            expect(bindings[0]?.method?.Type).toBe('APIKey');
+            expect(bindings[0]?.method?.HeaderName).toBe('X-MJ-Dev-User');
+            expect(bindings[0]?.method?.Key).toBe(expectedAuthKeys[filename]);
+            expect(bindings[0]?.method?.Key).toMatch(/@regression\.test$/);
+            authKeys.add(bindings[0]?.method?.Key ?? '');
+
             const texts: string[] = [
-                parsed.fields?.InputDefinition?.goal ?? '',
-                parsed.fields?.InputDefinition?.startUrl ?? '',
+                inputDef?.goal ?? '',
+                inputDef?.startUrl ?? '',
                 parsed.fields?.ExpectedOutcomes?.summary ?? '',
                 ...(parsed.fields?.ExpectedOutcomes?.judgeValidationCriteria ?? []),
                 ...oracles.flatMap((o) => o.config?.criteria ?? []),
@@ -523,7 +555,25 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
                 const resolved = resolveWorldVariables(text, manifest);
                 expect(resolved).not.toMatch(/\{\{world\./);
             }
+
+            if (filename === 'REG-COLLAB-0001.json') {
+                const resolvedStartUrl = resolveWorldVariables(inputDef?.startUrl ?? '', manifest);
+                const parsedUrl = new URL(resolvedStartUrl.replace('{{baseUrl}}', 'http://localhost:4200'));
+                expect(parsedUrl.pathname).toBe('/app/collaboration/Spaces');
+            }
+            if (filename === 'REG-COLLAB-0002.json') {
+                const discoveryId = manifest.Records['bizapps-collaboration.spaces.discovery']?.Id;
+                const resolvedStartUrl = resolveWorldVariables(inputDef?.startUrl ?? '', manifest);
+                expect(resolvedStartUrl).toBe(
+                    `{{baseUrl}}/app/collaboration/Spaces?view=space&space=${discoveryId}`,
+                );
+                const parsedUrl = new URL(resolvedStartUrl.replace('{{baseUrl}}', 'http://localhost:4200'));
+                expect(parsedUrl.pathname).toBe('/app/collaboration/Spaces');
+                expect(parsedUrl.searchParams.get('view')).toBe('space');
+                expect(parsedUrl.searchParams.get('space')).toBe(discoveryId);
+            }
         }
+        expect(authKeys.size).toBe(2);
 
         expect(resolveWorldVariables('{{world.identities.ada}}', manifest)).toBe('D2000001-0000-4000-8000-000000000001');
         expect(resolveWorldVariables('{{world.identities.ada.Email}}', manifest)).toBe('ada.owner@collab-world.example');
