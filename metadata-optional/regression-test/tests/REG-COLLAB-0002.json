@@ -4,8 +4,8 @@
     "Name": "REG-COLLAB-0002 - Space Detail, Library & Band Isolation",
     "Description": "Verify Space detail views, library artifacts, and Team vs. Shared band navigation using canonical COLLAB-WORLD records.",
     "InputDefinition": {
-      "goal": "Navigate to {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.discovery}}) as a Shared-only participant and confirm the Space details and Library load cleanly with site-photo.png visible and discovery-brief.pdf NOT visible. Then open {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.committee}}) and confirm the workspace opens cleanly with audit-committee-charter.pdf, q3-audit-findings.pdf, and sox-compliance-checklist.txt NOT listed (an empty committee library is the expected passing isolation result because all committee files are Team-band), with no Team-only controls and zero browser console errors.",
-      "startUrl": "{{baseUrl}}/app/collaboration/Spaces?view=space&space={{world.records.bizapps-collaboration.spaces.discovery}}",
+      "goal": "Navigate to {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.mj-bizapps-collaboration.spaces.discovery}}) as a Shared-only participant and confirm the Space details and Library load cleanly with site-photo.png visible and discovery-brief.pdf NOT visible. Then open {{world.records.mj-bizapps-collaboration.spaces.committee.KeyFields.Name}} (ID {{world.records.mj-bizapps-collaboration.spaces.committee}}) and confirm the workspace opens cleanly with audit-committee-charter.pdf, q3-audit-findings.pdf, and sox-compliance-checklist.txt NOT listed (an empty committee library is the expected passing isolation result because all committee files are Team-band), with no Team-only controls and zero browser console errors.",
+      "startUrl": "{{baseUrl}}/app/collaboration/Spaces?view=space&space={{world.records.mj-bizapps-collaboration.spaces.discovery}}",
       "allowedDomains": [
         "localhost"
       ],
@@ -27,8 +27,8 @@
     "ExpectedOutcomes": {
       "summary": "As a Shared-only participant, Discovery shows Shared-band site-photo.png and hides Team-band discovery-brief.pdf; Audit committee opens cleanly with an empty library (audit-committee-charter.pdf, q3-audit-findings.pdf, and sox-compliance-checklist.txt are NOT listed); no Team-only controls leak and zero console errors occur.",
       "judgeValidationCriteria": [
-        "The space detail view opens for {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} and its library shows site-photo.png while NOT showing discovery-brief.pdf.",
-        "Navigating to {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}} opens the space workspace cleanly and does NOT list audit-committee-charter.pdf, q3-audit-findings.pdf, or sox-compliance-checklist.txt; an empty library is the expected passing isolation result.",
+        "The space detail view opens for {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} and its library shows site-photo.png while NOT showing discovery-brief.pdf.",
+        "Navigating to {{world.records.mj-bizapps-collaboration.spaces.committee.KeyFields.Name}} opens the space workspace cleanly and does NOT list audit-committee-charter.pdf, q3-audit-findings.pdf, or sox-compliance-checklist.txt; an empty library is the expected passing isolation result.",
         "No Team-only controls leak into Shared-only participant views and zero browser console errors occur."
       ]
     },
@@ -42,8 +42,8 @@
           "type": "llm-judge",
           "config": {
             "criteria": [
-              "For {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}}, Shared-band file site-photo.png is visible and Team-band file discovery-brief.pdf is NOT visible.",
-              "For {{world.records.bizapps-collaboration.spaces.committee.KeyFields.Name}}, the workspace opens cleanly and none of the Team-band files (audit-committee-charter.pdf, q3-audit-findings.pdf, sox-compliance-checklist.txt) are listed; an empty committee library is the expected passing isolation result.",
+              "For {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}}, Shared-band file site-photo.png is visible and Team-band file discovery-brief.pdf is NOT visible.",
+              "For {{world.records.mj-bizapps-collaboration.spaces.committee.KeyFields.Name}}, the workspace opens cleanly and none of the Team-band files (audit-committee-charter.pdf, q3-audit-findings.pdf, sox-compliance-checklist.txt) are listed; an empty committee library is the expected passing isolation result.",
               "No Team-only controls leak into Shared-only participant views."
             ]
           }

@@ -1,21 +1,21 @@
 {
   "SchemaVersion": 1,
   "Layer": {
-    "AppSlug": "bizapps-tasks",
+    "AppSlug": "mj-bizapps-tasks",
     "Version": "7.1.0",
     "GitSha": "1111111111111111111111111111111111111111",
     "HasNewCommitsSincePriorEdge": true,
     "DependsOn": [
       "core-mj",
-      "bizapps-common"
+      "mj-bizapps-common"
     ]
   },
   "Identities": {},
   "Records": {
-    "bizapps-tasks.companies.apex-cloud-systems": {
+    "mj-bizapps-tasks.companies.apex-cloud-systems": {
       "Entity": "MJ: Companies",
       "Id": "D4657C14-0291-4323-9B48-5CB59450632F",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Apex Cloud Systems",
         "NaturalKey": "Apex Cloud Systems"
@@ -23,10 +23,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.employees.alex-chentask-world-test": {
+    "mj-bizapps-tasks.employees.alex-chentask-world-test": {
       "Entity": "MJ: Employees",
       "Id": "5048D8B3-118A-4E21-BA7D-1CC376A54B9F",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "alex.chen@task-world.test",
         "Name": "alex.chen@task-world.test",
@@ -35,10 +35,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.employees.sarah-connortask-world-test": {
+    "mj-bizapps-tasks.employees.sarah-connortask-world-test": {
       "Entity": "MJ: Employees",
       "Id": "D47044A9-F75A-4529-A47C-BBD3CDD4065C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "sarah.connor@task-world.test",
         "Name": "sarah.connor@task-world.test",
@@ -47,10 +47,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.meetingAttendees.q4-executive-alignment-syncsarah-connortask-world-test": {
+    "mj-bizapps-tasks.meetingAttendees.q4-executive-alignment-syncsarah-connortask-world-test": {
       "Entity": "MJ_BizApps_Tasks: Meeting Attendees",
       "Id": "9DC22DD7-9BCE-47AC-807C-84D856035243",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Q4 Executive Alignment Sync|sarah.connor@task-world.test",
         "NaturalKey": "Q4 Executive Alignment Sync|sarah.connor@task-world.test"
@@ -58,10 +58,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.meetingNotes.q4-executive-alignment-sync-executive-notes": {
+    "mj-bizapps-tasks.meetingNotes.q4-executive-alignment-sync-executive-notes": {
       "Entity": "MJ_BizApps_Tasks: Meeting Notes",
       "Id": "57517A4D-E1AB-47BA-B86B-65BEE77A2EC9",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Q4 Executive Alignment Sync — Executive Notes",
         "NaturalKey": "Q4 Executive Alignment Sync — Executive Notes"
@@ -69,10 +69,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.meetings.q4-executive-alignment-sync": {
+    "mj-bizapps-tasks.meetings.q4-executive-alignment-sync": {
       "Entity": "MJ_BizApps_Tasks: Meetings",
       "Id": "FE2B4F12-7809-40D5-8A84-6A7335DCE91F",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Q4 Executive Alignment Sync",
         "NaturalKey": "Q4 Executive Alignment Sync"
@@ -80,10 +80,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.organizations.acme-enterprise-corp": {
+    "mj-bizapps-tasks.organizations.acme-enterprise-corp": {
       "Entity": "MJ_BizApps_Common: Organizations",
       "Id": "B84984BF-D7B0-4B6D-A36F-F41BB3A54AA6",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Acme Enterprise Corp",
         "NaturalKey": "Acme Enterprise Corp"
@@ -91,10 +91,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.organizations.apex-cloud-systems": {
+    "mj-bizapps-tasks.organizations.apex-cloud-systems": {
       "Entity": "MJ_BizApps_Common: Organizations",
       "Id": "80A55E34-2504-4105-8D52-93CBB9CC134F",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Apex Cloud Systems",
         "NaturalKey": "Apex Cloud Systems"
@@ -102,10 +102,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.alex-chen": {
+    "mj-bizapps-tasks.people.alex-chen": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "0584AED5-2F72-4B6A-A1C6-5F46A05D2A90",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "alex.chen@task-world.test",
         "FirstName": "Alex",
@@ -117,10 +117,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.claire-bennett": {
+    "mj-bizapps-tasks.people.claire-bennett": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "1275435A-1B49-4CF8-B6BD-DDD1932896F0",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "claire.bennett@task-world.test",
         "FirstName": "Claire",
@@ -132,10 +132,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.david-miller": {
+    "mj-bizapps-tasks.people.david-miller": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "B4305F1D-1246-4E05-9C52-933331F4278A",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "david.miller@task-world.test",
         "FirstName": "David",
@@ -147,10 +147,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.elena-rostova": {
+    "mj-bizapps-tasks.people.elena-rostova": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "364C7971-21E3-4219-BB77-2321995A7F52",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "elena.rostova@task-world.test",
         "FirstName": "Elena",
@@ -162,10 +162,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.marcus-vance": {
+    "mj-bizapps-tasks.people.marcus-vance": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "A616858D-F3DB-4717-A328-2F78D25A030C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "marcus.vance@task-world.test",
         "FirstName": "Marcus",
@@ -177,10 +177,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.maya-lin": {
+    "mj-bizapps-tasks.people.maya-lin": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "C8A4AAB7-DF7D-4F49-91E2-D592C11BFC7C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "maya.lin@task-world.test",
         "FirstName": "Maya",
@@ -192,10 +192,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.robert-hayes": {
+    "mj-bizapps-tasks.people.robert-hayes": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "E969D3DE-2569-469E-9FDB-B86493416F43",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "robert.hayes@task-world.test",
         "FirstName": "Robert",
@@ -207,10 +207,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.people.sarah-connor": {
+    "mj-bizapps-tasks.people.sarah-connor": {
       "Entity": "MJ_BizApps_Common: People",
       "Id": "0EC4A1D0-5425-4FB9-BB4C-664730464EEB",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Email": "sarah.connor@task-world.test",
         "FirstName": "Sarah",
@@ -222,10 +222,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskAssignments.acme-q4-enterprise-renewal-reviewsarah-connortask-world-test": {
+    "mj-bizapps-tasks.taskAssignments.acme-q4-enterprise-renewal-reviewsarah-connortask-world-test": {
       "Entity": "MJ_BizApps_Tasks: Task Assignments",
       "Id": "243D533B-0F1D-4B49-9DE4-E3EFDD5C279D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Acme Q4 Enterprise Renewal Review|sarah.connor@task-world.test",
         "NaturalKey": "Acme Q4 Enterprise Renewal Review|sarah.connor@task-world.test"
@@ -233,10 +233,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskAssignments.acme-security-compliance-sign-offsarah-connortask-world-test": {
+    "mj-bizapps-tasks.taskAssignments.acme-security-compliance-sign-offsarah-connortask-world-test": {
       "Entity": "MJ_BizApps_Tasks: Task Assignments",
       "Id": "463C7638-7B90-4B67-9C00-F9C7031D50E8",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Acme Security Compliance Sign-Off|sarah.connor@task-world.test",
         "NaturalKey": "Acme Security Compliance Sign-Off|sarah.connor@task-world.test"
@@ -244,10 +244,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.architecture-civil-engineering": {
+    "mj-bizapps-tasks.taskCategories.architecture-civil-engineering": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "1EF429BD-8057-4632-A6E0-134BDC09BEC5",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Architecture & Civil Engineering",
         "NaturalKey": "Architecture & Civil Engineering"
@@ -255,10 +255,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.client-delivery-acme-enterprise": {
+    "mj-bizapps-tasks.taskCategories.client-delivery-acme-enterprise": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "5A5D4DF9-DC60-4B19-8C4C-12E8020AAFD7",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Client Delivery — Acme Enterprise",
         "NaturalKey": "Client Delivery — Acme Enterprise"
@@ -266,10 +266,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.core-platform-api": {
+    "mj-bizapps-tasks.taskCategories.core-platform-api": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "64FC2203-853B-49F7-8556-8F17C5A66F59",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Core Platform & API",
         "NaturalKey": "Core Platform & API"
@@ -277,10 +277,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.corporate-real-estate-facilities": {
+    "mj-bizapps-tasks.taskCategories.corporate-real-estate-facilities": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "9C2904F7-F0BF-4FF5-A968-FC5A786866E7",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Corporate Real Estate & Facilities",
         "NaturalKey": "Corporate Real Estate & Facilities"
@@ -288,10 +288,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.database-migrations": {
+    "mj-bizapps-tasks.taskCategories.database-migrations": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "60C039FD-FBF5-4A3A-A21B-89644D25102A",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Database & Migrations",
         "NaturalKey": "Database & Migrations"
@@ -299,10 +299,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.design-systems-tokens": {
+    "mj-bizapps-tasks.taskCategories.design-systems-tokens": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "C5BE91DE-0B9D-46A3-A94A-320C3136C690",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Design Systems & Tokens",
         "NaturalKey": "Design Systems & Tokens"
@@ -310,10 +310,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.devops-quality-engineering": {
+    "mj-bizapps-tasks.taskCategories.devops-quality-engineering": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "244E8EA2-6660-4F12-B6B6-790621CCB0EB",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "DevOps & Quality Engineering",
         "NaturalKey": "DevOps & Quality Engineering"
@@ -321,10 +321,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.distribution-premiere-broadcast": {
+    "mj-bizapps-tasks.taskCategories.distribution-premiere-broadcast": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "B4A07822-8F9E-4B28-A09D-BA6E526BA7B6",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Distribution & Premiere Broadcast",
         "NaturalKey": "Distribution & Premiere Broadcast"
@@ -332,10 +332,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.engineering-development": {
+    "mj-bizapps-tasks.taskCategories.engineering-development": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "A884BE90-A098-42AC-8CC5-140BC806F746",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Engineering & Development",
         "NaturalKey": "Engineering & Development"
@@ -343,10 +343,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.explorer-shell": {
+    "mj-bizapps-tasks.taskCategories.explorer-shell": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "BB4E4F8F-17F0-4B45-BB9B-242AE847893D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Explorer Shell",
         "NaturalKey": "Explorer Shell"
@@ -354,10 +354,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.finance-accounting-operations": {
+    "mj-bizapps-tasks.taskCategories.finance-accounting-operations": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "D3032873-2257-4304-8A3C-D83EDCA31C77",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Finance & Accounting Operations",
         "NaturalKey": "Finance & Accounting Operations"
@@ -365,10 +365,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.frontend-applications": {
+    "mj-bizapps-tasks.taskCategories.frontend-applications": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "51D72BA7-54C8-417D-A75A-DE96CC9A38A9",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Frontend Applications",
         "NaturalKey": "Frontend Applications"
@@ -376,10 +376,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.general-contracting-construction": {
+    "mj-bizapps-tasks.taskCategories.general-contracting-construction": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "4145FFCF-C3FB-4663-A6C1-30459BF01483",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "General Contracting & Construction",
         "NaturalKey": "General Contracting & Construction"
@@ -387,10 +387,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.graphql-services": {
+    "mj-bizapps-tasks.taskCategories.graphql-services": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "C6F6166D-BCFF-4846-8560-7202720D10BA",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "GraphQL Services",
         "NaturalKey": "GraphQL Services"
@@ -398,10 +398,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.historical-archives-rights-research": {
+    "mj-bizapps-tasks.taskCategories.historical-archives-rights-research": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "A24F699B-D288-448A-B74D-2800FAAB578E",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Historical Archives & Rights Research",
         "NaturalKey": "Historical Archives & Rights Research"
@@ -409,10 +409,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.information-security-compliance": {
+    "mj-bizapps-tasks.taskCategories.information-security-compliance": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "276EDECA-D3C9-49B3-ADC0-926594D09A0D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Information Security & Compliance",
         "NaturalKey": "Information Security & Compliance"
@@ -420,10 +420,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.interior-architecture-workplace-design": {
+    "mj-bizapps-tasks.taskCategories.interior-architecture-workplace-design": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "514FC184-6C53-445B-94BF-651842AFA090",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Interior Architecture & Workplace Design",
         "NaturalKey": "Interior Architecture & Workplace Design"
@@ -431,10 +431,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.media-creative-production": {
+    "mj-bizapps-tasks.taskCategories.media-creative-production": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "9F52E43C-BF09-4B81-A4CA-223FFAB8D9B7",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Media & Creative Production",
         "NaturalKey": "Media & Creative Production"
@@ -442,10 +442,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.operations-legal": {
+    "mj-bizapps-tasks.taskCategories.operations-legal": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "0820B7E7-47FC-4E3F-84FD-7CE54868EC90",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Operations & Legal",
         "NaturalKey": "Operations & Legal"
@@ -453,10 +453,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.permitting-municipal-inspections": {
+    "mj-bizapps-tasks.taskCategories.permitting-municipal-inspections": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "36F64F15-B3C2-4162-A41B-296DA920D5F3",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Permitting & Municipal Inspections",
         "NaturalKey": "Permitting & Municipal Inspections"
@@ -464,10 +464,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.post-production-vfx-color": {
+    "mj-bizapps-tasks.taskCategories.post-production-vfx-color": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "35000567-6DB2-48BD-87A7-D35096F6BEC7",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Post-Production, VFX & Color",
         "NaturalKey": "Post-Production, VFX & Color"
@@ -475,10 +475,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.principal-photography-sound": {
+    "mj-bizapps-tasks.taskCategories.principal-photography-sound": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "D19F5A3D-A510-46A5-823B-8D9588F50BC0",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Principal Photography & Sound",
         "NaturalKey": "Principal Photography & Sound"
@@ -486,10 +486,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.product-design": {
+    "mj-bizapps-tasks.taskCategories.product-design": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "3F5E4E7D-535A-4285-91BB-43345CC5C743",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Product & Design",
         "NaturalKey": "Product & Design"
@@ -497,10 +497,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.shared-component-library": {
+    "mj-bizapps-tasks.taskCategories.shared-component-library": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "3C920C4E-6DD3-4D89-BB42-57B34924FB51",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Shared Component Library",
         "NaturalKey": "Shared Component Library"
@@ -508,10 +508,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskCategories.user-experience-research": {
+    "mj-bizapps-tasks.taskCategories.user-experience-research": {
       "Entity": "MJ_BizApps_Tasks: Task Categories",
       "Id": "B1A3B273-2093-43C9-A884-EB53C46395C0",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "User Experience & Research",
         "NaturalKey": "User Experience & Research"
@@ -519,10 +519,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskDecisionOutcomes.approved": {
+    "mj-bizapps-tasks.taskDecisionOutcomes.approved": {
       "Entity": "MJ_BizApps_Tasks: Task Decision Outcomes",
       "Id": "17597703-5724-4FC8-8A13-28CF5BA96E05",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Approved",
         "NaturalKey": "Approved"
@@ -530,10 +530,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskDecisionOutcomes.approved-with-conditions": {
+    "mj-bizapps-tasks.taskDecisionOutcomes.approved-with-conditions": {
       "Entity": "MJ_BizApps_Tasks: Task Decision Outcomes",
       "Id": "06C79086-AC2D-4E54-ADDB-CCAFC46D0DB7",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Approved With Conditions",
         "NaturalKey": "Approved With Conditions"
@@ -541,10 +541,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskDecisionOutcomes.rejected": {
+    "mj-bizapps-tasks.taskDecisionOutcomes.rejected": {
       "Entity": "MJ_BizApps_Tasks: Task Decision Outcomes",
       "Id": "94C600A5-2CAB-4B52-A9D2-995768EAABD5",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Rejected",
         "NaturalKey": "Rejected"
@@ -552,10 +552,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskRoles.observer": {
+    "mj-bizapps-tasks.taskRoles.observer": {
       "Entity": "MJ_BizApps_Tasks: Task Roles",
       "Id": "561A6B4A-8FC4-42EA-9B47-C80E4E9F65D4",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Observer",
         "NaturalKey": "Observer"
@@ -563,10 +563,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskRoles.primary": {
+    "mj-bizapps-tasks.taskRoles.primary": {
       "Entity": "MJ_BizApps_Tasks: Task Roles",
       "Id": "E1DFE8EA-3A94-45BC-9E7E-7421CC4E8235",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Primary",
         "NaturalKey": "Primary"
@@ -574,10 +574,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskRoles.reviewer": {
+    "mj-bizapps-tasks.taskRoles.reviewer": {
       "Entity": "MJ_BizApps_Tasks: Task Roles",
       "Id": "D682BD3B-213D-4239-9FBA-4E28F60EC763",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Reviewer",
         "NaturalKey": "Reviewer"
@@ -585,10 +585,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.50-year-company-heritage-documentary-film": {
+    "mj-bizapps-tasks.tasks.50-year-company-heritage-documentary-film": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "09542882-AC8E-4549-A244-5FF32C579499",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "50-Year Company Heritage Documentary Film",
         "NaturalKey": "50-Year Company Heritage Documentary Film"
@@ -596,10 +596,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.acme-q4-enterprise-renewal-review": {
+    "mj-bizapps-tasks.tasks.acme-q4-enterprise-renewal-review": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "368CBC3E-4431-4FCE-A94D-1E05932F1C26",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Acme Q4 Enterprise Renewal Review",
         "NaturalKey": "Acme Q4 Enterprise Renewal Review"
@@ -607,10 +607,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.acme-security-compliance-sign-off": {
+    "mj-bizapps-tasks.tasks.acme-security-compliance-sign-off": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "526F1B7B-C06A-41A7-86C1-4369AB4B3830",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Acme Security Compliance Sign-Off",
         "NaturalKey": "Acme Security Compliance Sign-Off"
@@ -618,10 +618,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.angular-explorer-shell-dashboard": {
+    "mj-bizapps-tasks.tasks.angular-explorer-shell-dashboard": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "326D4FD0-E5AD-4B95-B4F9-97474A655578",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Angular Explorer Shell Dashboard",
         "NaturalKey": "Angular Explorer Shell Dashboard",
@@ -630,10 +630,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.architectural-blueprints-structural-engineering": {
+    "mj-bizapps-tasks.tasks.architectural-blueprints-structural-engineering": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "0B9D6922-2DCF-4EB3-9A7A-3C5C475BEE89",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Architectural Blueprints & Structural Engineering",
         "NaturalKey": "Architectural Blueprints & Structural Engineering",
@@ -642,10 +642,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.assembly-edit-storyline-rough-cut": {
+    "mj-bizapps-tasks.tasks.assembly-edit-storyline-rough-cut": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "3E3EFB49-798B-47EF-B03F-5D0497DD3A5D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Assembly Edit & Storyline Rough Cut",
         "NaturalKey": "Assembly Edit & Storyline Rough Cut",
@@ -654,10 +654,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.corporate-hq-campus-construction-relocation": {
+    "mj-bizapps-tasks.tasks.corporate-hq-campus-construction-relocation": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "D56CE1FB-D5CE-4E63-8079-81CA4D337F25",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Corporate HQ Campus Construction & Relocation",
         "NaturalKey": "Corporate HQ Campus Construction & Relocation"
@@ -665,10 +665,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.final-fire-life-safety-certificate-of-occupancy": {
+    "mj-bizapps-tasks.tasks.final-fire-life-safety-certificate-of-occupancy": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "51DDD7A6-FA21-4E9F-9B7C-EF02E6BC4303",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Final Fire, Life Safety & Certificate of Occupancy",
         "NaturalKey": "Final Fire, Life Safety & Certificate of Occupancy",
@@ -677,10 +677,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.founder-early-pioneer-4k-on-camera-interviews": {
+    "mj-bizapps-tasks.tasks.founder-early-pioneer-4k-on-camera-interviews": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "8E1F10A1-0A56-437D-B16B-8BBB32E3CD2D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Founder & Early Pioneer 4K On-Camera Interviews",
         "NaturalKey": "Founder & Early Pioneer 4K On-Camera Interviews",
@@ -689,10 +689,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.global-employee-townhall-premiere-stream-broadcast": {
+    "mj-bizapps-tasks.tasks.global-employee-townhall-premiere-stream-broadcast": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "C5AA70D2-A297-49AE-8C5C-ED2094732C50",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Global Employee Townhall Premiere & Stream Broadcast",
         "NaturalKey": "Global Employee Townhall Premiere & Stream Broadcast",
@@ -701,10 +701,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.graphql-api-resolvers": {
+    "mj-bizapps-tasks.tasks.graphql-api-resolvers": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "05B4EB17-D86B-4B45-8A78-4053BE8F884D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "GraphQL API Resolvers",
         "NaturalKey": "GraphQL API Resolvers",
@@ -713,10 +713,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.historical-archival-research-rights-clearances": {
+    "mj-bizapps-tasks.tasks.historical-archival-research-rights-clearances": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "D2E94EC2-1305-4836-B0AD-11F0CD53418F",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Historical Archival Research & Rights Clearances",
         "NaturalKey": "Historical Archival Research & Rights Clearances",
@@ -725,10 +725,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.master-color-grading-dolby-vision-4k-hdr-export": {
+    "mj-bizapps-tasks.tasks.master-color-grading-dolby-vision-4k-hdr-export": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "A760E63D-7010-4BBA-929A-55902A5D56A3",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Master Color Grading & Dolby Vision 4K HDR Export",
         "NaturalKey": "Master Color Grading & Dolby Vision 4K HDR Export",
@@ -737,10 +737,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.mep-rough-in-mechanical-electrical-plumbing": {
+    "mj-bizapps-tasks.tasks.mep-rough-in-mechanical-electrical-plumbing": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "729640C8-2FE8-41B3-8119-336CCC1CA26D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "MEP Rough-in (Mechanical, Electrical, Plumbing)",
         "NaturalKey": "MEP Rough-in (Mechanical, Electrical, Plumbing)",
@@ -749,10 +749,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.municipal-zoning-variance-building-permits": {
+    "mj-bizapps-tasks.tasks.municipal-zoning-variance-building-permits": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "EB511827-229E-4522-912D-2BC1420F7D65",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Municipal Zoning Variance & Building Permits",
         "NaturalKey": "Municipal Zoning Variance & Building Permits",
@@ -761,10 +761,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.original-cinematic-score-recording-sound-mix": {
+    "mj-bizapps-tasks.tasks.original-cinematic-score-recording-sound-mix": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "0A88E0CD-F777-4F97-8A1A-E00CDABDDA2D",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Original Cinematic Score Recording & Sound Mix",
         "NaturalKey": "Original Cinematic Score Recording & Sound Mix",
@@ -773,10 +773,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.production-cicd-deploy": {
+    "mj-bizapps-tasks.tasks.production-cicd-deploy": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "C4D6A5DE-BF1D-41F4-AD2E-154EDDE17C9C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Production CI/CD Deploy",
         "NaturalKey": "Production CI/CD Deploy",
@@ -785,10 +785,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.security-review": {
+    "mj-bizapps-tasks.tasks.security-review": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "0C788E9C-FCCC-4BCD-BF1B-9C813AC4D83B",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Security Review",
         "NaturalKey": "Security Review",
@@ -797,10 +797,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.site-excavation-deep-foundation-concrete-pour": {
+    "mj-bizapps-tasks.tasks.site-excavation-deep-foundation-concrete-pour": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "BF841949-7CA6-497D-867A-052597C75753",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Site Excavation & Deep Foundation Concrete Pour",
         "NaturalKey": "Site Excavation & Deep Foundation Concrete Pour",
@@ -809,10 +809,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.structural-steel-erection-building-envelope": {
+    "mj-bizapps-tasks.tasks.structural-steel-erection-building-envelope": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "EFA10548-0FD0-4BDF-ABF0-29DD5DEF6091",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Structural Steel Erection & Building Envelope",
         "NaturalKey": "Structural Steel Erection & Building Envelope",
@@ -821,10 +821,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.website-redesign-portal-launch": {
+    "mj-bizapps-tasks.tasks.website-redesign-portal-launch": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "66F75A14-AB15-41F5-BD0B-36429289959C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Website Redesign & Portal Launch",
         "NaturalKey": "Website Redesign & Portal Launch"
@@ -832,10 +832,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.tasks.workplace-smart-office-interior-fit-out": {
+    "mj-bizapps-tasks.tasks.workplace-smart-office-interior-fit-out": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "84353BBE-276D-4C7D-8271-2B1C2067D4ED",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Workplace Smart-Office Interior Fit-out",
         "NaturalKey": "Workplace Smart-Office Interior Fit-out",
@@ -844,10 +844,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTemplateItems.close-sub-ledger-reconcile-bank-accounts": {
+    "mj-bizapps-tasks.taskTemplateItems.close-sub-ledger-reconcile-bank-accounts": {
       "Entity": "MJ_BizApps_Tasks: Task Template Items",
       "Id": "B8C0CD2C-440C-40EC-8DE3-AEF7FADF52CF",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Close Sub-Ledger & Reconcile Bank Accounts",
         "NaturalKey": "Close Sub-Ledger & Reconcile Bank Accounts"
@@ -855,10 +855,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTemplateItems.publish-monthly-financial-close-package-to-executive-leadership": {
+    "mj-bizapps-tasks.taskTemplateItems.publish-monthly-financial-close-package-to-executive-leadership": {
       "Entity": "MJ_BizApps_Tasks: Task Template Items",
       "Id": "2DC2F7CC-15AD-497C-B1B0-2813C86F0CED",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Publish Monthly Financial Close Package to Executive Leadership",
         "NaturalKey": "Publish Monthly Financial Close Package to Executive Leadership"
@@ -866,10 +866,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTemplateItems.review-accruals-deferred-revenue-intercompany-eliminations": {
+    "mj-bizapps-tasks.taskTemplateItems.review-accruals-deferred-revenue-intercompany-eliminations": {
       "Entity": "MJ_BizApps_Tasks: Task Template Items",
       "Id": "4B7BBA61-2EEA-49F8-8557-41D1C62539E5",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Review Accruals, Deferred Revenue & Intercompany Eliminations",
         "NaturalKey": "Review Accruals, Deferred Revenue & Intercompany Eliminations"
@@ -877,10 +877,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTemplates.monthly-financial-close": {
+    "mj-bizapps-tasks.taskTemplates.monthly-financial-close": {
       "Entity": "MJ_BizApps_Tasks: Task Templates",
       "Id": "C027F266-949C-460C-BE7F-DA50E39D9F9A",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Monthly Financial Close",
         "NaturalKey": "Monthly Financial Close"
@@ -888,10 +888,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.action-item": {
+    "mj-bizapps-tasks.taskTypes.action-item": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "EA525DE3-B4A9-471C-AD13-1881E2055121",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "ACTION_ITEM",
         "Name": "ACTION_ITEM",
@@ -900,10 +900,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.agent-task": {
+    "mj-bizapps-tasks.taskTypes.agent-task": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "665697FE-9B18-4691-B40C-BE849FE60216",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "AGENT_TASK",
         "Name": "AGENT_TASK",
@@ -912,10 +912,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.approval-request": {
+    "mj-bizapps-tasks.taskTypes.approval-request": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "5961EDE5-B996-4083-BE48-64634B4D8D1C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "APPROVAL_REQUEST",
         "Name": "APPROVAL_REQUEST",
@@ -924,10 +924,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.construction-milestone": {
+    "mj-bizapps-tasks.taskTypes.construction-milestone": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "0D1D6BC0-B698-45E5-BC6D-5ED8B4127B18",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE",
         "Name": "CONSTRUCTION_MILESTONE",
@@ -936,10 +936,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.deliverable": {
+    "mj-bizapps-tasks.taskTypes.deliverable": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "3F002EBA-0F6A-4433-BD98-83BC5982E916",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "DELIVERABLE",
         "Name": "DELIVERABLE",
@@ -948,10 +948,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.follow-up": {
+    "mj-bizapps-tasks.taskTypes.follow-up": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "EE1A6B5A-A5AD-4A62-89DB-D16FFD2A415C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "FOLLOW_UP",
         "Name": "FOLLOW_UP",
@@ -960,10 +960,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.general": {
+    "mj-bizapps-tasks.taskTypes.general": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "F7C1E8DE-8DAC-4BF8-943E-3D5A1210BE82",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL",
         "Name": "GENERAL",
@@ -972,10 +972,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.media-production": {
+    "mj-bizapps-tasks.taskTypes.media-production": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "608F5520-7954-4280-9247-1C9C8BA6267F",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION",
         "Name": "MEDIA_PRODUCTION",
@@ -984,10 +984,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypes.timesheet-approval": {
+    "mj-bizapps-tasks.taskTypes.timesheet-approval": {
       "Entity": "MJ_BizApps_Tasks: Task Types",
       "Id": "A1B2C3D4-4444-4A44-8444-444444444401",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "TIMESHEET_APPROVAL",
         "Name": "TIMESHEET_APPROVAL",
@@ -996,10 +996,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.action-item-done": {
+    "mj-bizapps-tasks.taskTypeStatuses.action-item-done": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "96437D14-4D44-4914-99D5-19F0D02BC6F6",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "ACTION_ITEM.DONE",
         "Name": "ACTION_ITEM.DONE",
@@ -1008,10 +1008,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.action-item-in-progress": {
+    "mj-bizapps-tasks.taskTypeStatuses.action-item-in-progress": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "CCB6C567-83B0-400B-803D-54C2F1F5C464",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "ACTION_ITEM.IN_PROGRESS",
         "Name": "ACTION_ITEM.IN_PROGRESS",
@@ -1020,10 +1020,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.action-item-todo": {
+    "mj-bizapps-tasks.taskTypeStatuses.action-item-todo": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "E89A8CAF-599D-412B-B008-DEE7FC1EF0DB",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "ACTION_ITEM.TODO",
         "Name": "ACTION_ITEM.TODO",
@@ -1032,10 +1032,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.approval-request-approved": {
+    "mj-bizapps-tasks.taskTypeStatuses.approval-request-approved": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "FD8924DF-4C2F-4C6A-8C85-8436A8431E0C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "APPROVAL_REQUEST.APPROVED",
         "Name": "APPROVAL_REQUEST.APPROVED",
@@ -1044,10 +1044,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.approval-request-rejected": {
+    "mj-bizapps-tasks.taskTypeStatuses.approval-request-rejected": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "452F9DC1-E817-4162-9718-21774E573783",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "APPROVAL_REQUEST.REJECTED",
         "Name": "APPROVAL_REQUEST.REJECTED",
@@ -1056,10 +1056,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.approval-request-submitted": {
+    "mj-bizapps-tasks.taskTypeStatuses.approval-request-submitted": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "87E1936B-4604-4DAC-BBF6-6816404F5CFF",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "APPROVAL_REQUEST.SUBMITTED",
         "Name": "APPROVAL_REQUEST.SUBMITTED",
@@ -1068,10 +1068,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.approval-request-under-review": {
+    "mj-bizapps-tasks.taskTypeStatuses.approval-request-under-review": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "DF05B30B-B8A6-4C2E-8B8C-3ECBB6D077CF",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "APPROVAL_REQUEST.UNDER_REVIEW",
         "Name": "APPROVAL_REQUEST.UNDER_REVIEW",
@@ -1080,10 +1080,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.construction-milestone-failed-inspection": {
+    "mj-bizapps-tasks.taskTypeStatuses.construction-milestone-failed-inspection": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "5F9645EE-6208-41EA-B2E5-AB01577D8074",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE.FAILED_INSPECTION",
         "Name": "CONSTRUCTION_MILESTONE.FAILED_INSPECTION",
@@ -1092,10 +1092,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.construction-milestone-inspection-passed": {
+    "mj-bizapps-tasks.taskTypeStatuses.construction-milestone-inspection-passed": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "E6C6E8A3-A338-4BCE-9633-5D46A81475F5",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE.INSPECTION_PASSED",
         "Name": "CONSTRUCTION_MILESTONE.INSPECTION_PASSED",
@@ -1104,10 +1104,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.construction-milestone-inspection-pending": {
+    "mj-bizapps-tasks.taskTypeStatuses.construction-milestone-inspection-pending": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "75257222-F2AD-4B02-8224-421E9893204B",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE.INSPECTION_PENDING",
         "Name": "CONSTRUCTION_MILESTONE.INSPECTION_PENDING",
@@ -1116,10 +1116,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.construction-milestone-permitting": {
+    "mj-bizapps-tasks.taskTypeStatuses.construction-milestone-permitting": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "2C1A7076-F56E-4F29-90DF-006DE728401C",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE.PERMITTING",
         "Name": "CONSTRUCTION_MILESTONE.PERMITTING",
@@ -1128,10 +1128,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.construction-milestone-planning": {
+    "mj-bizapps-tasks.taskTypeStatuses.construction-milestone-planning": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "90089C41-8131-44A9-B0BA-F0D228DA5C42",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE.PLANNING",
         "Name": "CONSTRUCTION_MILESTONE.PLANNING",
@@ -1140,10 +1140,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.construction-milestone-under-construction": {
+    "mj-bizapps-tasks.taskTypeStatuses.construction-milestone-under-construction": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "3A55530A-FBD6-4E1D-9AB9-4E8A97ED2905",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE.UNDER_CONSTRUCTION",
         "Name": "CONSTRUCTION_MILESTONE.UNDER_CONSTRUCTION",
@@ -1152,10 +1152,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.deliverable-approved": {
+    "mj-bizapps-tasks.taskTypeStatuses.deliverable-approved": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "DCFE7075-B59D-4E46-8681-C1007DA16A60",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "DELIVERABLE.APPROVED",
         "Name": "DELIVERABLE.APPROVED",
@@ -1164,10 +1164,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.deliverable-draft": {
+    "mj-bizapps-tasks.taskTypeStatuses.deliverable-draft": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "ABF55CB5-C056-4E45-B116-0EF15C457B6B",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "DELIVERABLE.DRAFT",
         "Name": "DELIVERABLE.DRAFT",
@@ -1176,10 +1176,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.deliverable-in-review": {
+    "mj-bizapps-tasks.taskTypeStatuses.deliverable-in-review": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "AC3E2EAD-DB35-4CCA-B982-DF38A696650B",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "DELIVERABLE.IN_REVIEW",
         "Name": "DELIVERABLE.IN_REVIEW",
@@ -1188,10 +1188,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.general-blocked": {
+    "mj-bizapps-tasks.taskTypeStatuses.general-blocked": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "86678720-BCAB-46CC-9302-C33BEBF3ABB5",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL.BLOCKED",
         "Name": "GENERAL.BLOCKED",
@@ -1200,10 +1200,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.general-cancelled": {
+    "mj-bizapps-tasks.taskTypeStatuses.general-cancelled": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "1F813221-D1F0-4668-80F4-AEC3BE6E61CB",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL.CANCELLED",
         "Name": "GENERAL.CANCELLED",
@@ -1212,10 +1212,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.general-completed": {
+    "mj-bizapps-tasks.taskTypeStatuses.general-completed": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "F5C73CBE-5B7D-42C5-AD00-39DAB9AF6130",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL.COMPLETED",
         "Name": "GENERAL.COMPLETED",
@@ -1224,10 +1224,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.general-in-progress": {
+    "mj-bizapps-tasks.taskTypeStatuses.general-in-progress": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "5EC0DB21-461B-425C-AEB1-16298A55645A",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL.IN_PROGRESS",
         "Name": "GENERAL.IN_PROGRESS",
@@ -1236,10 +1236,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.general-open": {
+    "mj-bizapps-tasks.taskTypeStatuses.general-open": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "4232AF0C-31EF-401A-879F-AECC7BCD7BC0",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL.OPEN",
         "Name": "GENERAL.OPEN",
@@ -1248,10 +1248,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.media-production-color-and-sound": {
+    "mj-bizapps-tasks.taskTypeStatuses.media-production-color-and-sound": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "2B00454F-3D71-4971-BCA2-87BA97E85464",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION.COLOR_AND_SOUND",
         "Name": "MEDIA_PRODUCTION.COLOR_AND_SOUND",
@@ -1260,10 +1260,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.media-production-pre-production": {
+    "mj-bizapps-tasks.taskTypeStatuses.media-production-pre-production": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "4917CFB3-50DC-49B2-B3A0-6BBFCB4CC1F9",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION.PRE_PRODUCTION",
         "Name": "MEDIA_PRODUCTION.PRE_PRODUCTION",
@@ -1272,10 +1272,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.media-production-principal-photography": {
+    "mj-bizapps-tasks.taskTypeStatuses.media-production-principal-photography": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "6AE0E662-4EC5-4B9D-AAA2-DBE75B235CF9",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION.PRINCIPAL_PHOTOGRAPHY",
         "Name": "MEDIA_PRODUCTION.PRINCIPAL_PHOTOGRAPHY",
@@ -1284,10 +1284,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.media-production-released": {
+    "mj-bizapps-tasks.taskTypeStatuses.media-production-released": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "7D3B2D68-3CBC-4E43-87F8-35AC8F4C2216",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION.RELEASED",
         "Name": "MEDIA_PRODUCTION.RELEASED",
@@ -1296,10 +1296,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.taskTypeStatuses.media-production-rough-cut": {
+    "mj-bizapps-tasks.taskTypeStatuses.media-production-rough-cut": {
       "Entity": "MJ_BizApps_Tasks: Task Type Status",
       "Id": "3A953102-1D97-4DF0-AC93-3F94B5AF2BA9",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION.ROUGH_CUT",
         "Name": "MEDIA_PRODUCTION.ROUGH_CUT",
@@ -1308,10 +1308,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.workReportItems.1": {
+    "mj-bizapps-tasks.workReportItems.1": {
       "Entity": "MJ_BizApps_Tasks: Work Report Items",
       "Id": "1F65FEF5-72CE-42E3-ADE7-D834E1E157AF",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Completed — GraphQL API Resolvers",
         "NaturalKey": "1",
@@ -1320,10 +1320,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.workReportItems.2": {
+    "mj-bizapps-tasks.workReportItems.2": {
       "Entity": "MJ_BizApps_Tasks: Work Report Items",
       "Id": "B61968A2-0401-4EF8-A378-5F3BE2894DEA",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Blockers — Security Review",
         "NaturalKey": "2",
@@ -1332,10 +1332,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.workReportItems.3": {
+    "mj-bizapps-tasks.workReportItems.3": {
       "Entity": "MJ_BizApps_Tasks: Work Report Items",
       "Id": "383456DA-DA48-4396-BA45-BDD09A3F10B5",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Next — Production CI/CD Deploy",
         "NaturalKey": "3",
@@ -1344,10 +1344,10 @@
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
     },
-    "bizapps-tasks.workReports.weekly-work-report-platform-client-delivery": {
+    "mj-bizapps-tasks.workReports.weekly-work-report-platform-client-delivery": {
       "Entity": "MJ_BizApps_Tasks: Work Reports",
       "Id": "7C86C11B-259D-4D27-AE5B-F7970D8C5C85",
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "KeyFields": {
         "Name": "Weekly Work Report — Platform & Client Delivery",
         "NaturalKey": "Weekly Work Report — Platform & Client Delivery"
@@ -1451,13 +1451,13 @@
   ],
   "Layers": [
     {
-      "AppSlug": "bizapps-tasks",
+      "AppSlug": "mj-bizapps-tasks",
       "Version": "7.1.0",
       "GitSha": "1111111111111111111111111111111111111111",
       "HasNewCommitsSincePriorEdge": true,
       "DependsOn": [
         "core-mj",
-        "bizapps-common"
+        "mj-bizapps-common"
       ]
     }
   ],

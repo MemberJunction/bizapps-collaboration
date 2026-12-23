@@ -12,15 +12,15 @@ mj sync push --dir=metadata-optional/regression-test
 
 All regression test definitions consume the persisted PascalCase `world-manifest.collaboration.json` emitted by `IT-COLLAB-0001` (`noTeardown: true`) using MemberJunction's `ResolveWorldVariables` grammar:
 
-- Record ID: `{{world.records.bizapps-collaboration.<bucket>.<slug>}}`
-- Record Name: `{{world.records.bizapps-collaboration.<bucket>.<slug>.KeyFields.Name}}`
+- Record ID: `{{world.records.mj-bizapps-collaboration.<bucket>.<slug>}}`
+- Record Name: `{{world.records.mj-bizapps-collaboration.<bucket>.<slug>.KeyFields.Name}}`
 
 ## Deep Links & `baseUrl`
 
 The Collaboration app's default navigation item (`metadata/applications/.applications.json`) is `Spaces` under path `collaboration`, and space deep links use query parameters:
 
 - Directory: `{{baseUrl}}/app/collaboration/Spaces`
-- Space detail: `{{baseUrl}}/app/collaboration/Spaces?view=space&space={{world.records.bizapps-collaboration.spaces.discovery}}`
+- Space detail: `{{baseUrl}}/app/collaboration/Spaces?view=space&space={{world.records.mj-bizapps-collaboration.spaces.discovery}}`
 
 The runner must substitute `{{baseUrl}}` and `{{world.*}}` placeholders before invoking `ComputerUseTestDriver`.
 

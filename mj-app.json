@@ -84,5 +84,14 @@
     "space",
     "membership",
     "permissions"
-  ]
+  ],
+  "certification": {
+    "suiteNames": [
+      "BizApps Collaboration Integration"
+    ],
+    "worldSeedScript": "pnpm --filter @mj-biz-apps/collaboration-integration-tests load",
+    "worldManifestPath": "world-manifest.collaboration.json",
+    "regressionSuiteName": "BizApps Collaboration Regression",
+    "uiRegressionEnabled": true
+  }
 }

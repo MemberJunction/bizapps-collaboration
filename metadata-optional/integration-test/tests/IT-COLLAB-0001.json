@@ -2,12 +2,12 @@
   "fields": {
     "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
     "Name": "IT-COLLAB-0001 - Collaboration World Verification & Manifest Emission",
-    "Description": "Verifies the pre-seeded canonical COLLAB-WORLD dataset (prerequisite: pnpm --filter @mj-biz-apps/collaboration-integration-tests load) with noTeardown enabled, checks every canonical RFC-4122 UUID in the live database via collab-world.CW5, and emits the PascalCase world-manifest.collaboration.json merging available upstream core-mj, bizapps-common, and bizapps-tasks manifests.",
+    "Description": "Verifies the pre-seeded canonical COLLAB-WORLD dataset (prerequisite: pnpm --filter @mj-biz-apps/collaboration-integration-tests load) with noTeardown enabled, checks every canonical RFC-4122 UUID in the live database via collab-world.CW5, and emits the PascalCase world-manifest.collaboration.json merging available upstream core-mj, mj-bizapps-common, and mj-bizapps-tasks manifests.",
     "InputDefinition": {
       "prerequisite": "pnpm --filter @mj-biz-apps/collaboration-integration-tests load"
     },
     "ExpectedOutcomes": {
-      "summary": "COLLAB-WORLD passes CW1-CW5, all canonical bizapps-collaboration identity and record IDs match hardcoded RFC-4122 UUIDs in the live database, and world-manifest.collaboration.json is emitted."
+      "summary": "COLLAB-WORLD passes CW1-CW5, all canonical mj-bizapps-collaboration identity and record IDs match hardcoded RFC-4122 UUIDs in the live database, and world-manifest.collaboration.json is emitted."
     },
     "Configuration": {
       "tier": "deterministic",

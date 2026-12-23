@@ -2,26 +2,26 @@
   "SchemaVersion": 1,
   "GeneratedAt": "2026-12-22T00:00:00.000Z",
   "Layer": {
-    "AppSlug": "bizapps-collaboration",
+    "AppSlug": "mj-bizapps-collaboration",
     "Version": "7.2.0",
     "GitSha": "0000000000000000000000000000000000000000",
     "HasNewCommitsSincePriorEdge": true,
     "DependsOn": [
       "core-mj",
-      "bizapps-common",
-      "bizapps-tasks"
+      "mj-bizapps-common",
+      "mj-bizapps-tasks"
     ]
   },
   "Layers": [
     {
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Version": "7.2.0",
       "GitSha": "0000000000000000000000000000000000000000",
       "HasNewCommitsSincePriorEdge": true,
       "DependsOn": [
         "core-mj",
-        "bizapps-common",
-        "bizapps-tasks"
+        "mj-bizapps-common",
+        "mj-bizapps-tasks"
       ]
     }
   ],
@@ -29,7 +29,7 @@
     "ada": {
       "UserId": "D2000001-0000-4000-8000-000000000001",
       "Email": "ada.owner@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Ada Owner (staff)",
       "RoleNames": [
         "UI"
@@ -38,7 +38,7 @@
     "bea": {
       "UserId": "D2000001-0000-4000-8000-000000000004",
       "Email": "bea.member@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Bea Member (client)",
       "RoleNames": [
         "Space Participant"
@@ -47,7 +47,7 @@
     "casey": {
       "UserId": "D2000001-0000-4000-8000-000000000003",
       "Email": "casey.admin@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Casey Admin (client)",
       "RoleNames": [
         "Space Participant"
@@ -56,7 +56,7 @@
     "dana": {
       "UserId": "D2000001-0000-4000-8000-000000000005",
       "Email": "dana.director@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Dana Director (director)",
       "RoleNames": [
         "Space Participant"
@@ -65,7 +65,7 @@
     "dev": {
       "UserId": "D2000001-0000-4000-8000-000000000013",
       "Email": "dev.admin@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Dev Admin (staff)",
       "RoleNames": [
         "Developer"
@@ -74,7 +74,7 @@
     "harbor": {
       "UserId": "D2000001-0000-4000-8000-000000000009",
       "Email": "harbor.owner@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Harbor Owner (staff)",
       "RoleNames": [
         "UI"
@@ -83,7 +83,7 @@
     "harper": {
       "UserId": "D2000001-0000-4000-8000-000000000010",
       "Email": "harper.member@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Harper Member (client)",
       "RoleNames": [
         "Space Participant"
@@ -92,7 +92,7 @@
     "lee": {
       "UserId": "D2000001-0000-4000-8000-000000000006",
       "Email": "lee.learner@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Lee Learner (learner)",
       "RoleNames": [
         "Space Participant"
@@ -101,7 +101,7 @@
     "lena": {
       "UserId": "D2000001-0000-4000-8000-000000000014",
       "Email": "lena.leader@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Lena Leader (client)",
       "RoleNames": [
         "Space Participant"
@@ -110,7 +110,7 @@
     "marco": {
       "UserId": "D2000001-0000-4000-8000-000000000015",
       "Email": "marco.leader@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Marco Leader (client)",
       "RoleNames": [
         "Space Participant"
@@ -119,7 +119,7 @@
     "nico": {
       "UserId": "D2000001-0000-4000-8000-000000000016",
       "Email": "nico.national@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Nico National (staff)",
       "RoleNames": [
         "UI"
@@ -128,7 +128,7 @@
     "nora": {
       "UserId": "D2000001-0000-4000-8000-000000000008",
       "Email": "nora.none@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Nora None (staff)",
       "RoleNames": [
         "UI"
@@ -137,7 +137,7 @@
     "pat": {
       "UserId": "D2000001-0000-4000-8000-000000000011",
       "Email": "pat.invited@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Pat Invited (director)",
       "RoleNames": [
         "Space Participant"
@@ -146,7 +146,7 @@
     "remy": {
       "UserId": "D2000001-0000-4000-8000-000000000012",
       "Email": "remy.removed@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Remy Removed (client)",
       "RoleNames": [
         "Space Participant"
@@ -155,7 +155,7 @@
     "rio": {
       "UserId": "D2000001-0000-4000-8000-000000000007",
       "Email": "rio.learner@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Rio Learner (learner)",
       "RoleNames": [
         "Space Participant"
@@ -164,7 +164,7 @@
     "sam": {
       "UserId": "D2000001-0000-4000-8000-000000000002",
       "Email": "sam.member@collab-world.example",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "Description": "Sam Member (staff)",
       "RoleNames": [
         "UI"
@@ -172,113 +172,113 @@
     }
   },
   "Records": {
-    "bizapps-collaboration.components.example-chapter-banner": {
+    "mj-bizapps-collaboration.components.example-chapter-banner": {
       "Entity": "MJ: Components",
       "Id": "C7B2A1E4-5D3F-4A6B-9C8D-1E2F3A4B5C6D",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Example: Chapter Banner",
         "Namespace": "Collaboration/Examples",
         "Version": "1.0.0"
       }
     },
-    "bizapps-collaboration.enterprise-companies.meridian": {
+    "mj-bizapps-collaboration.enterprise-companies.meridian": {
       "Entity": "MJ: Companies",
       "Id": "E9000004-0000-4000-8000-000000000001",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Meridian Advisory Group"
       }
     },
-    "bizapps-collaboration.enterprise-companies.northstar": {
+    "mj-bizapps-collaboration.enterprise-companies.northstar": {
       "Entity": "MJ: Companies",
       "Id": "E9000004-0000-4000-8000-000000000002",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Northstar Manufacturing Corp"
       }
     },
-    "bizapps-collaboration.enterprise-companies.solstice": {
+    "mj-bizapps-collaboration.enterprise-companies.solstice": {
       "Entity": "MJ: Companies",
       "Id": "E9000004-0000-4000-8000-000000000003",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Solstice Logistics Ltd"
       }
     },
-    "bizapps-collaboration.enterprise-organizations.meridian": {
+    "mj-bizapps-collaboration.enterprise-organizations.meridian": {
       "Entity": "MJ_BizApps_Common: Organizations",
       "Id": "E9000001-0000-4000-8000-000000000001",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Meridian Advisory Group"
       }
     },
-    "bizapps-collaboration.enterprise-organizations.northstar": {
+    "mj-bizapps-collaboration.enterprise-organizations.northstar": {
       "Entity": "MJ_BizApps_Common: Organizations",
       "Id": "E9000001-0000-4000-8000-000000000002",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Northstar Manufacturing Corp"
       }
     },
-    "bizapps-collaboration.enterprise-organizations.solstice": {
+    "mj-bizapps-collaboration.enterprise-organizations.solstice": {
       "Entity": "MJ_BizApps_Common: Organizations",
       "Id": "E9000001-0000-4000-8000-000000000003",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Solstice Logistics Ltd"
       }
     },
-    "bizapps-collaboration.enterprise-tasks.northstar-phase1": {
+    "mj-bizapps-collaboration.enterprise-tasks.northstar-phase1": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "E9000002-0000-4000-8000-000000000002",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Northstar Phase 1 Cutover Readiness",
         "Organization": "northstar"
       }
     },
-    "bizapps-collaboration.enterprise-tasks.northstar-program": {
+    "mj-bizapps-collaboration.enterprise-tasks.northstar-program": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "E9000002-0000-4000-8000-000000000001",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Northstar ERP Modernization Program",
         "Organization": "northstar"
       }
     },
-    "bizapps-collaboration.enterprise-tasks.northstar-signoff": {
+    "mj-bizapps-collaboration.enterprise-tasks.northstar-signoff": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "E9000002-0000-4000-8000-000000000003",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Warehouse Integration Sign-Off",
         "Organization": "northstar"
       }
     },
-    "bizapps-collaboration.enterprise-tasks.solstice-calibration": {
+    "mj-bizapps-collaboration.enterprise-tasks.solstice-calibration": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "E9000002-0000-4000-8000-000000000012",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Cold-Chain Sensor Calibration",
         "Organization": "solstice"
       }
     },
-    "bizapps-collaboration.enterprise-tasks.solstice-program": {
+    "mj-bizapps-collaboration.enterprise-tasks.solstice-program": {
       "Entity": "MJ_BizApps_Tasks: Tasks",
       "Id": "E9000002-0000-4000-8000-000000000011",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Solstice Fleet Telemetry Rollout",
         "Organization": "solstice"
       }
     },
-    "bizapps-collaboration.example-chapter-members.ivy-twelve": {
+    "mj-bizapps-collaboration.example-chapter-members.ivy-twelve": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
       "Id": "F2000001-0000-4000-8000-000000000001",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Chapter": "chapter-12",
         "Email": "ivy.twelve@collab-world.example",
@@ -286,10 +286,10 @@
         "Status": "Active"
       }
     },
-    "bizapps-collaboration.example-chapter-members.jun-twelve": {
+    "mj-bizapps-collaboration.example-chapter-members.jun-twelve": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
       "Id": "F2000001-0000-4000-8000-000000000002",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Chapter": "chapter-12",
         "Email": "jun.twelve@collab-world.example",
@@ -297,10 +297,10 @@
         "Status": "Active"
       }
     },
-    "bizapps-collaboration.example-chapter-members.kai-twelve": {
+    "mj-bizapps-collaboration.example-chapter-members.kai-twelve": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
       "Id": "F2000001-0000-4000-8000-000000000003",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Chapter": "chapter-12",
         "Email": "kai.twelve@collab-world.example",
@@ -308,10 +308,10 @@
         "Status": "Lapsed"
       }
     },
-    "bizapps-collaboration.example-chapter-members.lou-forty": {
+    "mj-bizapps-collaboration.example-chapter-members.lou-forty": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
       "Id": "F2000001-0000-4000-8000-000000000004",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Chapter": "chapter-40",
         "Email": "lou.forty@collab-world.example",
@@ -319,10 +319,10 @@
         "Status": "Active"
       }
     },
-    "bizapps-collaboration.example-chapter-members.mo-forty": {
+    "mj-bizapps-collaboration.example-chapter-members.mo-forty": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapter Members",
       "Id": "F2000001-0000-4000-8000-000000000005",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Chapter": "chapter-40",
         "Email": "mo.forty@collab-world.example",
@@ -330,60 +330,60 @@
         "Status": "Active"
       }
     },
-    "bizapps-collaboration.example-chapters.chapter-12": {
+    "mj-bizapps-collaboration.example-chapters.chapter-12": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapters",
       "Id": "F1000001-0000-4000-8000-000000000012",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Chapter 12",
         "Region": "West",
         "Status": "Active"
       }
     },
-    "bizapps-collaboration.example-chapters.chapter-40": {
+    "mj-bizapps-collaboration.example-chapters.chapter-40": {
       "Entity": "MJ_BizApps_Collaboration_Examples: Example Chapters",
       "Id": "F1000001-0000-4000-8000-000000000040",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Name": "Chapter 40",
         "Region": "East",
         "Status": "Active"
       }
     },
-    "bizapps-collaboration.space-grants.example-chapter-banner": {
+    "mj-bizapps-collaboration.space-grants.example-chapter-banner": {
       "Entity": "MJ_BizApps_Collaboration: Space Grants",
       "Id": "5B7D9E2A-3C4F-4E6A-8B1D-7F2E9C4A6D18",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Band": "Team",
         "Kind": "Component",
         "Name": "Chapter banner"
       }
     },
-    "bizapps-collaboration.space-types.committee": {
+    "mj-bizapps-collaboration.space-types.committee": {
       "Entity": "MJ_BizApps_Collaboration: Space Types",
       "Id": "E1000001-0000-4000-8000-000000000002",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Code": "world-committee",
         "InviteApproval": "Approve",
         "Name": "Committee"
       }
     },
-    "bizapps-collaboration.space-types.workshop": {
+    "mj-bizapps-collaboration.space-types.workshop": {
       "Entity": "MJ_BizApps_Collaboration: Space Types",
       "Id": "E1000001-0000-4000-8000-000000000001",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "Code": "world-workshop",
         "InviteApproval": "AutoApprove",
         "Name": "Workshop"
       }
     },
-    "bizapps-collaboration.spaces.chapter-12": {
+    "mj-bizapps-collaboration.spaces.chapter-12": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000016",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Chapter 12",
@@ -392,10 +392,10 @@
         "SpaceType": "example-chapter"
       }
     },
-    "bizapps-collaboration.spaces.chapter-12-outreach": {
+    "mj-bizapps-collaboration.spaces.chapter-12-outreach": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000018",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Chapter 12 outreach",
@@ -404,10 +404,10 @@
         "SpaceType": "example-chapter"
       }
     },
-    "bizapps-collaboration.spaces.chapter-12-staff": {
+    "mj-bizapps-collaboration.spaces.chapter-12-staff": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000019",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Chapter 12 staff",
@@ -416,10 +416,10 @@
         "SpaceType": "example-chapter-staff"
       }
     },
-    "bizapps-collaboration.spaces.chapter-40": {
+    "mj-bizapps-collaboration.spaces.chapter-40": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000017",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Chapter 40",
@@ -428,10 +428,10 @@
         "SpaceType": "example-chapter"
       }
     },
-    "bizapps-collaboration.spaces.closed-open": {
+    "mj-bizapps-collaboration.spaces.closed-open": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000009",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Closed indefinite",
@@ -440,10 +440,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.closed-past": {
+    "mj-bizapps-collaboration.spaces.closed-past": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000008",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "ExcludedEntirely",
         "Name": "Closed last year",
@@ -452,10 +452,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.closed-recent": {
+    "mj-bizapps-collaboration.spaces.closed-recent": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000007",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Closed this month",
@@ -464,10 +464,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.cohort": {
+    "mj-bizapps-collaboration.spaces.cohort": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000005",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Spring cohort",
@@ -476,10 +476,10 @@
         "SpaceType": "cohort"
       }
     },
-    "bizapps-collaboration.spaces.cohort-archive": {
+    "mj-bizapps-collaboration.spaces.cohort-archive": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000013",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Cohort archive",
@@ -488,10 +488,10 @@
         "SpaceType": "cohort"
       }
     },
-    "bizapps-collaboration.spaces.committee": {
+    "mj-bizapps-collaboration.spaces.committee": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000004",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Audit committee",
@@ -500,10 +500,10 @@
         "SpaceType": "committee"
       }
     },
-    "bizapps-collaboration.spaces.delivery": {
+    "mj-bizapps-collaboration.spaces.delivery": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000003",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "ExcludedFromParentScope",
         "Name": "Delivery",
@@ -512,10 +512,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.delivery-room": {
+    "mj-bizapps-collaboration.spaces.delivery-room": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000012",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Delivery room",
@@ -524,10 +524,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.discovery": {
+    "mj-bizapps-collaboration.spaces.discovery": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000002",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Discovery",
@@ -536,10 +536,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.field-notes": {
+    "mj-bizapps-collaboration.spaces.field-notes": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000011",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Field notes",
@@ -548,10 +548,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.harbor": {
+    "mj-bizapps-collaboration.spaces.harbor": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000006",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Harbor relationship",
@@ -560,10 +560,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.northwind": {
+    "mj-bizapps-collaboration.spaces.northwind": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000001",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Northwind relationship",
@@ -572,10 +572,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.sealed-branch": {
+    "mj-bizapps-collaboration.spaces.sealed-branch": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000014",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Sealed branch",
@@ -584,10 +584,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.sealed-child": {
+    "mj-bizapps-collaboration.spaces.sealed-child": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000015",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Sealed child",
@@ -596,10 +596,10 @@
         "SpaceType": "workspace"
       }
     },
-    "bizapps-collaboration.spaces.studio": {
+    "mj-bizapps-collaboration.spaces.studio": {
       "Entity": "MJ_BizApps_Collaboration: Spaces",
       "Id": "C1000001-0000-4000-8000-000000000010",
-      "AppSlug": "bizapps-collaboration",
+      "AppSlug": "mj-bizapps-collaboration",
       "KeyFields": {
         "AgentRetrieval": "Included",
         "Name": "Studio",

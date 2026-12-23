@@ -1,7 +1,7 @@
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { AI_AGENT_ENTITY, SPACE_ENTITY, SPACE_GRANT_ENTITY, SPACE_ITEM_ENTITY, SPACE_MEMBER_ENTITY } from '../entity-names.js';
 import { FindRows } from '../wire.js';
-import { verifyAndEmitCollaborationWorldManifest } from '../world/export-world-manifest.js';
+import { COLLABORATION_APP_SLUG, verifyAndEmitCollaborationWorldManifest } from '../world/export-world-manifest.js';
 import { registerChecks } from './cleanup-helpers.js';
 
 const checks: NamedCheck[] = [
@@ -105,8 +105,8 @@ const checks: NamedCheck[] = [
         RequiresMutation: false,
         Fn: async (ctx: IntegrationCheckContext) => {
             const { manifest, outputPath } = await verifyAndEmitCollaborationWorldManifest(ctx);
-            const ownRecords = Object.values(manifest.Records).filter((r) => r.AppSlug === 'bizapps-collaboration');
-            Assert(ownRecords.length >= 39, `Expected at least 39 bizapps-collaboration records in manifest, found ${ownRecords.length}`);
+            const ownRecords = Object.values(manifest.Records).filter((r) => r.AppSlug === COLLABORATION_APP_SLUG);
+            Assert(ownRecords.length >= 39, `Expected at least 39 ${COLLABORATION_APP_SLUG} records in manifest, found ${ownRecords.length}`);
             Assert(outputPath.endsWith('.json'), `Expected JSON manifest output path, got ${outputPath}`);
         },
     },

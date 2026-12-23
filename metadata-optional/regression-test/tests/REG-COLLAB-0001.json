@@ -4,7 +4,7 @@
     "Name": "REG-COLLAB-0001 - Spaces Directory & Hierarchy Smoke",
     "Description": "Verify the Collaboration Spaces directory loads and displays canonical hierarchy records from the persisted COLLAB-WORLD manifest.",
     "InputDefinition": {
-      "goal": "Open the Collaboration application, verify the Spaces directory renders {{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.northwind}}) and its child space {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.bizapps-collaboration.spaces.discovery}}), and navigate into the parent space without console errors.",
+      "goal": "Open the Collaboration application, verify the Spaces directory renders {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}} (ID {{world.records.mj-bizapps-collaboration.spaces.northwind}}) and its child space {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.mj-bizapps-collaboration.spaces.discovery}}), and navigate into the parent space without console errors.",
       "startUrl": "{{baseUrl}}/app/collaboration/Spaces",
       "allowedDomains": [
         "localhost"
@@ -27,9 +27,9 @@
     "ExpectedOutcomes": {
       "summary": "Spaces directory renders Northwind relationship and Discovery with correct parent-child navigation and zero console errors.",
       "judgeValidationCriteria": [
-        "The Spaces directory loads cleanly and shows {{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}}.",
-        "The child space {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} is visible under {{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}}.",
-        "Opening {{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}} renders the space workspace with zero browser console or uncaught network errors."
+        "The Spaces directory loads cleanly and shows {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}}.",
+        "The child space {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} is visible under {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}}.",
+        "Opening {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}} renders the space workspace with zero browser console or uncaught network errors."
       ]
     },
     "Configuration": {
@@ -42,7 +42,7 @@
           "type": "llm-judge",
           "config": {
             "criteria": [
-              "Spaces directory displays {{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}} and {{world.records.bizapps-collaboration.spaces.discovery.KeyFields.Name}} with healthy navigation."
+              "Spaces directory displays {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}} and {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} with healthy navigation."
             ]
           }
         },

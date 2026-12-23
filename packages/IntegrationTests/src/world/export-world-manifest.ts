@@ -1,6 +1,6 @@
 /**
  * Canonical PascalCase `WorldManifest` emitter, validator, upstream DAG merger,
- * and live-database UUID verifier for `bizapps-collaboration`.
+ * and live-database UUID verifier for `mj-bizapps-collaboration`.
  *
  * Strictly conforms to MemberJunction's locked PascalCase `WorldManifest`
  * contract (`RF-MJ-1b` and `RF-COMMON-1` / `bizapps-common#574`):
@@ -13,6 +13,7 @@
  *   - `SecurityExpectations: WorldManifestSecurityExpectation[]`
  *   - `UiCoverageMap: WorldManifestUiCoverageEntry[]`
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,9 +35,10 @@ import {
     SOLSTICE_PROGRAM_TASK_ID,
 } from './enterprise-ids.js';
 
-export const COLLABORATION_APP_SLUG = 'bizapps-collaboration';
-export const COLLABORATION_DEPENDS_ON: readonly string[] = ['core-mj', 'bizapps-common', 'bizapps-tasks'];
+export const COLLABORATION_APP_SLUG = 'mj-bizapps-collaboration';
+export const COLLABORATION_DEPENDS_ON: readonly string[] = ['core-mj', 'mj-bizapps-common', 'mj-bizapps-tasks'];
 export const DEFAULT_WORLD_MANIFEST_FILENAME = 'world-manifest.collaboration.json';
+export const GIT_SHA_RE = /^[0-9a-fA-F]{40}$/;
 
 /** Canonical fixed IDs from `load-world.ts` for the example chapter banner component & grant. */
 export const EXAMPLE_COMPONENT_ID = 'C7B2A1E4-5D3F-4A6B-9C8D-1E2F3A4B5C6D';
@@ -250,13 +252,40 @@ export function readAppVersion(repoRoot?: string): string {
     return version;
 }
 
-function resolveGitSha(explicitGitSha?: string): string {
-    const candidate = explicitGitSha?.trim() || process.env.GIT_SHA?.trim() || '';
-    if (!candidate) {
-        console.warn('[export-world-manifest] GIT_SHA is not set; using "unknown" for Layer.GitSha.');
-        return 'unknown';
+export function isValidGitSha(value: string): boolean {
+    return GIT_SHA_RE.test(value.trim());
+}
+
+export function assertValidGitSha(value: string, label: string): string {
+    const trimmed = value.trim();
+    if (!isValidGitSha(trimmed)) {
+        throw new Error(
+            `Invalid GitSha for ${label}: expected strict 40-hex commit SHA (/^[0-9a-fA-F]{40}$/), received "${value}".`,
+        );
     }
-    return candidate;
+    return trimmed;
+}
+
+function resolveGitSha(explicitGitSha?: string): string {
+    if (explicitGitSha !== undefined) {
+        return assertValidGitSha(explicitGitSha, 'Layer.GitSha');
+    }
+    const envSha = process.env.GIT_SHA;
+    if (envSha !== undefined && envSha.trim().length > 0) {
+        return assertValidGitSha(envSha, 'GIT_SHA');
+    }
+    try {
+        const headSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+            cwd: resolveRepoRoot(),
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+        return assertValidGitSha(headSha, 'git rev-parse HEAD');
+    } catch {
+        throw new Error(
+            'Could not resolve a valid 40-hex Layer.GitSha. Pass gitSha explicitly or set GIT_SHA to a 40-character hexadecimal commit SHA.',
+        );
+    }
 }
 
 function slugifyMemberName(firstName: string, lastName: string): string {
@@ -292,8 +321,8 @@ function parseLayer(raw: object | string | number | boolean | null | undefined, 
     if (typeof version !== 'string' || !version.trim()) {
         errors.push(`${label}.Version must be a non-empty string.`);
     }
-    if (typeof gitSha !== 'string' || !gitSha.trim()) {
-        errors.push(`${label}.GitSha must be a non-empty string.`);
+    if (typeof gitSha !== 'string' || !isValidGitSha(gitSha)) {
+        errors.push(`${label}.GitSha must be a strict 40-hex commit SHA (/^[0-9a-fA-F]{40}$/), received "${String(gitSha)}".`);
     }
     if (typeof hasNew !== 'boolean') {
         errors.push(`${label}.HasNewCommitsSincePriorEdge must be a boolean.`);
@@ -304,7 +333,7 @@ function parseLayer(raw: object | string | number | boolean | null | undefined, 
     if (
         typeof appSlug !== 'string' || !appSlug.trim() ||
         typeof version !== 'string' || !version.trim() ||
-        typeof gitSha !== 'string' || !gitSha.trim() ||
+        typeof gitSha !== 'string' || !isValidGitSha(gitSha) ||
         typeof hasNew !== 'boolean' ||
         !Array.isArray(dependsOn) || !dependsOn.every((item): item is string => typeof item === 'string')
     ) {
@@ -1000,7 +1029,7 @@ export function buildCollaborationWorldManifest(options: BuildManifestOptions = 
 
 /**
  * Verifies in a single batched `RunViews` round-trip that every canonical
- * `bizapps-collaboration` identity (`MJ: Users`) and record exists in the live
+ * `mj-bizapps-collaboration` identity (`MJ: Users`) and record exists in the live
  * database with its exact hardcoded RFC-4122 UUID.
  */
 export async function verifyLiveWorldIds(
@@ -1189,7 +1218,7 @@ function readConfigStringArray(config: IntegrationCheckContext['Config'], key: s
  * reads upstream and output manifest paths from `ctx.Config` (falling back to
  * `*_WORLD_MANIFEST_PATH` / `WORLD_MANIFEST_OUTPUT` env vars), builds the
  * composed PascalCase `WorldManifest`, verifies every canonical
- * `bizapps-collaboration` identity and record UUID against the live database
+ * `mj-bizapps-collaboration` identity and record UUID against the live database
  * in a single batched `RunViews` call, and writes the emitted JSON file.
  */
 export async function verifyAndEmitCollaborationWorldManifest(
@@ -1229,7 +1258,12 @@ export async function verifyAndEmitCollaborationWorldManifest(
     }
 
     const version = readConfigString(ctx.Config, 'version') ?? readConfigString(ctx.Config, 'worldManifestVersion') ?? readAppVersion();
-    const gitSha = readConfigString(ctx.Config, 'gitSha');
+    const hasExplicitGitSha = ctx.Config !== undefined && Object.prototype.hasOwnProperty.call(ctx.Config, 'gitSha');
+    const rawGitSha = hasExplicitGitSha ? ctx.Config?.gitSha : undefined;
+    if (hasExplicitGitSha && typeof rawGitSha !== 'string') {
+        throw new Error('Config.gitSha must be a 40-character hexadecimal string when provided.');
+    }
+    const gitSha = typeof rawGitSha === 'string' ? rawGitSha : undefined;
     const generatedAt = readConfigString(ctx.Config, 'generatedAt');
     const hasNewCommits = readConfigBoolean(ctx.Config, 'hasNewCommitsSincePriorEdge');
     const outputPath =

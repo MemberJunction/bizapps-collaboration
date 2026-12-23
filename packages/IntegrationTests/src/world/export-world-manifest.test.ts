@@ -11,6 +11,8 @@ import {
     EXAMPLE_COMPONENT_GRANT_ID,
     EXAMPLE_COMPONENT_ID,
     exportWorldManifest,
+    GIT_SHA_RE,
+    isValidGitSha,
     isValidRfc4122Uuid,
     readAppVersion,
     resolveRepoRoot,
@@ -59,7 +61,7 @@ function assertMatchesMjWorldManifestContract(manifest: WorldManifest): void {
         expect(typeof layer.Version).toBe('string');
         expect(layer.Version.trim().length).toBeGreaterThan(0);
         expect(typeof layer.GitSha).toBe('string');
-        expect(layer.GitSha.trim().length).toBeGreaterThan(0);
+        expect(GIT_SHA_RE.test(layer.GitSha), `${layer.AppSlug}.GitSha must be 40-hex`).toBe(true);
         expect(typeof layer.HasNewCommitsSincePriorEdge).toBe('boolean');
         expect(Array.isArray(layer.DependsOn)).toBe(true);
         for (const dep of layer.DependsOn) {
@@ -197,7 +199,7 @@ afterEach(() => {
     }
 });
 
-describe('export-world-manifest (bizapps-collaboration)', () => {
+describe('export-world-manifest (mj-bizapps-collaboration)', () => {
     it('matches the committed byte-for-byte snapshot fixture with pinned version and cleared env', () => {
         const actual = withClearedManifestEnv(() => {
             const manifest = buildCollaborationWorldManifest({
@@ -226,7 +228,7 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             Version: readAppVersion(),
             GitSha: FIXED_GIT_SHA,
             HasNewCommitsSincePriorEdge: true,
-            DependsOn: ['core-mj', 'bizapps-common', 'bizapps-tasks'],
+            DependsOn: ['core-mj', 'mj-bizapps-common', 'mj-bizapps-tasks'],
         });
         expect(manifest.Layers).toEqual([manifest.Layer]);
 
@@ -285,16 +287,16 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         assertMatchesMjWorldManifestContract(manifest);
         expect(outputPath).toBe(outPath);
         expect(manifest.Layers.map((l) => l.AppSlug)).toEqual([
-            'bizapps-common',
-            'bizapps-tasks',
-            'bizapps-collaboration',
+            'mj-bizapps-common',
+            'mj-bizapps-tasks',
+            'mj-bizapps-collaboration',
         ]);
-        // Real camelCase keys from bizapps-common and bizapps-tasks fixtures
-        expect(manifest.Records['bizapps-common.addressLinks.bcp-hq']?.Id).toBe('F597E0D6-C85C-4EA1-9381-84E999D63C03');
-        expect(manifest.Records['bizapps-tasks.meetingAttendees.q4-executive-alignment-syncsarah-connortask-world-test']?.Id).toBe(
+        // Real camelCase keys from mj-bizapps-common and mj-bizapps-tasks fixtures
+        expect(manifest.Records['mj-bizapps-common.addressLinks.bcp-hq']?.Id).toBe('F597E0D6-C85C-4EA1-9381-84E999D63C03');
+        expect(manifest.Records['mj-bizapps-tasks.meetingAttendees.q4-executive-alignment-syncsarah-connortask-world-test']?.Id).toBe(
             '9DC22DD7-9BCE-47AC-807C-84D856035243',
         );
-        expect(manifest.Records['bizapps-collaboration.spaces.northwind']?.Id).toBe('C1000001-0000-4000-8000-000000000001');
+        expect(manifest.Records['mj-bizapps-collaboration.spaces.northwind']?.Id).toBe('C1000001-0000-4000-8000-000000000001');
         expect(manifest.Identities.ada?.UserId).toBe('D2000001-0000-4000-8000-000000000001');
         expect(manifest.UiCoverageMap.some((u) => u.AppName === 'Common')).toBe(true);
         expect(manifest.UiCoverageMap.some((u) => u.AppName === 'Tasks')).toBe(true);
@@ -374,8 +376,8 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             gitSha: FIXED_GIT_SHA,
             generatedAt: FIXED_GENERATED_AT,
         });
-        duplicateEntityId.Records['bizapps-collaboration.spaces.discovery'].Id =
-            duplicateEntityId.Records['bizapps-collaboration.spaces.northwind'].Id;
+        duplicateEntityId.Records['mj-bizapps-collaboration.spaces.discovery'].Id =
+            duplicateEntityId.Records['mj-bizapps-collaboration.spaces.northwind'].Id;
         const dupResult = validateWorldManifest(duplicateEntityId);
         expect(dupResult.valid).toBe(false);
         expect(dupResult.errors.some((e) => e.includes('Duplicate record UUID'))).toBe(true);
@@ -385,7 +387,7 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             gitSha: FIXED_GIT_SHA,
             generatedAt: FIXED_GENERATED_AT,
         });
-        nonUuidCollabRecord.Records['bizapps-collaboration.spaces.northwind'].Id = 'not-a-uuid';
+        nonUuidCollabRecord.Records['mj-bizapps-collaboration.spaces.northwind'].Id = 'not-a-uuid';
         expect(validateWorldManifest(nonUuidCollabRecord).valid).toBe(false);
 
         const conflictingUpstream: WorldManifest = {
@@ -394,7 +396,7 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
                 ada: {
                     UserId: 'A9999999-0000-4000-8000-000000000099',
                     Email: 'ada.conflict@example.test',
-                    AppSlug: 'bizapps-common',
+                    AppSlug: 'mj-bizapps-common',
                 },
             },
         };
@@ -408,23 +410,101 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         ).toThrow(/Conflicting identity UUID/);
     });
 
-    it('warns and defaults Layer.GitSha to "unknown" when GIT_SHA is unset', () => {
+    it('enforces strict 40-hex GitSha across emitters, validators, and env vars', () => {
+        const badShas = ['', 'unknown', 'abc1234', 'a'.repeat(39), 'a'.repeat(41), 'z'.repeat(40)];
+        for (const badSha of badShas) {
+            expect(isValidGitSha(badSha), `isValidGitSha("${badSha}")`).toBe(false);
+            expect(() =>
+                buildCollaborationWorldManifest({
+                    version: FIXED_VERSION,
+                    gitSha: badSha,
+                    generatedAt: FIXED_GENERATED_AT,
+                }),
+            ).toThrow(/40-hex/);
+        }
+
+        const upperSha = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
+        expect(isValidGitSha(upperSha)).toBe(true);
+        const upperManifest = buildCollaborationWorldManifest({
+            version: FIXED_VERSION,
+            gitSha: upperSha,
+            generatedAt: FIXED_GENERATED_AT,
+        });
+        expect(upperManifest.Layer.GitSha).toBe(upperSha);
+
+        const badLayerManifest = buildCollaborationWorldManifest({
+            version: FIXED_VERSION,
+            gitSha: FIXED_GIT_SHA,
+            generatedAt: FIXED_GENERATED_AT,
+        });
+        badLayerManifest.Layer.GitSha = 'unknown';
+        expect(validateWorldManifest(badLayerManifest).valid).toBe(false);
+
+        const badLayersEntry = buildCollaborationWorldManifest({
+            version: FIXED_VERSION,
+            gitSha: FIXED_GIT_SHA,
+            generatedAt: FIXED_GENERATED_AT,
+        });
+        badLayersEntry.Layers[0].GitSha = 'deadbeef';
+        expect(validateWorldManifest(badLayersEntry).valid).toBe(false);
+
         const previousSha = process.env.GIT_SHA;
-        delete process.env.GIT_SHA;
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
-            const manifest = buildCollaborationWorldManifest({
+            process.env.GIT_SHA = 'not-a-40-hex-sha';
+            expect(() =>
+                buildCollaborationWorldManifest({
+                    version: FIXED_VERSION,
+                    generatedAt: FIXED_GENERATED_AT,
+                }),
+            ).toThrow(/40-hex/);
+
+            delete process.env.GIT_SHA;
+            const resolvedManifest = buildCollaborationWorldManifest({
                 version: FIXED_VERSION,
                 generatedAt: FIXED_GENERATED_AT,
             });
-            expect(manifest.Layer.GitSha).toBe('unknown');
-            expect(manifest.Layer.HasNewCommitsSincePriorEdge).toBe(true);
-            expect(warnSpy).toHaveBeenCalledOnce();
+            expect(resolvedManifest.Layer.GitSha).toMatch(GIT_SHA_RE);
+            expect(resolvedManifest.Layer.HasNewCommitsSincePriorEdge).toBe(true);
         } finally {
             if (previousSha !== undefined) {
                 process.env.GIT_SHA = previousSha;
+            } else {
+                delete process.env.GIT_SHA;
             }
         }
+    });
+
+    it('declares canonical AppSlug and certification metadata in mj-app.json with zero stale short slugs in snapshot', () => {
+        const mjAppRaw = readFileSync(join(resolveRepoRoot(), 'mj-app.json'), 'utf8');
+        const mjApp = JSON.parse(mjAppRaw) as {
+            name: string;
+            dependencies?: Record<string, { version: string; repository: string }>;
+            certification?: {
+                suiteNames?: string[];
+                worldSeedScript?: string;
+                worldManifestPath?: string;
+                regressionSuiteName?: string;
+                uiRegressionEnabled?: boolean;
+            };
+        };
+        expect(mjApp.name).toBe('mj-bizapps-collaboration');
+        expect(COLLABORATION_APP_SLUG).toBe(mjApp.name);
+        expect(Object.keys(mjApp.dependencies ?? {})).toEqual(['mj-bizapps-common', 'mj-bizapps-tasks']);
+        expect(mjApp.certification).toEqual({
+            suiteNames: ['BizApps Collaboration Integration'],
+            worldSeedScript: 'pnpm --filter @mj-biz-apps/collaboration-integration-tests load',
+            worldManifestPath: 'world-manifest.collaboration.json',
+            regressionSuiteName: 'BizApps Collaboration Regression',
+            uiRegressionEnabled: true,
+        });
+
+        const snapshot = JSON.parse(readFileSync(SNAPSHOT_PATH, 'utf8')) as WorldManifest;
+        expect(snapshot.Layer.AppSlug).toBe(mjApp.name);
+        expect(snapshot.Layers.every((l) => l.AppSlug === mjApp.name)).toBe(true);
+        expect(snapshot.Layer.DependsOn).toEqual(['core-mj', 'mj-bizapps-common', 'mj-bizapps-tasks']);
+        expect(Object.keys(snapshot.Records).every((k) => k.startsWith(`${mjApp.name}.`))).toBe(true);
+        expect(Object.values(snapshot.Records).every((r) => r.AppSlug === mjApp.name)).toBe(true);
+        expect(Object.values(snapshot.Identities).every((i) => i.AppSlug === mjApp.name)).toBe(true);
     });
 
     it('verifies live database IDs via a single batched RunViews call and skips non-collab upstream entries', async () => {
@@ -485,9 +565,9 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         expect(runViewsMock).toHaveBeenCalledOnce();
         expect(warnSpy).toHaveBeenCalled();
         expect(result.manifest.Layers.map((l) => l.AppSlug)).toEqual([
-            'bizapps-common',
-            'bizapps-tasks',
-            'bizapps-collaboration',
+            'mj-bizapps-common',
+            'mj-bizapps-tasks',
+            'mj-bizapps-collaboration',
         ]);
 
         const written = JSON.parse(readFileSync(outPath, 'utf8')) as WorldManifest;
@@ -503,6 +583,24 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         await expect(verifyAndEmitCollaborationWorldManifest(strictCtx)).rejects.toThrow(
             /Required upstream WorldManifest not found/,
         );
+
+        const invalidShaCtx = {
+            ...ctx,
+            Config: {
+                ...ctx.Config,
+                gitSha: 'unknown',
+            },
+        } as IntegrationCheckContext;
+        await expect(verifyAndEmitCollaborationWorldManifest(invalidShaCtx)).rejects.toThrow(/40-hex/);
+
+        const emptyShaCtx = {
+            ...ctx,
+            Config: {
+                ...ctx.Config,
+                gitSha: '',
+            },
+        } as IntegrationCheckContext;
+        await expect(verifyAndEmitCollaborationWorldManifest(emptyShaCtx)).rejects.toThrow(/40-hex/);
     });
 
     it('resolves {{world.identities.*}} and {{world.records.*}} placeholders and validates REG-COLLAB oracles', () => {
@@ -562,7 +660,7 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
                 expect(parsedUrl.pathname).toBe('/app/collaboration/Spaces');
             }
             if (filename === 'REG-COLLAB-0002.json') {
-                const discoveryId = manifest.Records['bizapps-collaboration.spaces.discovery']?.Id;
+                const discoveryId = manifest.Records['mj-bizapps-collaboration.spaces.discovery']?.Id;
                 const resolvedStartUrl = resolveWorldVariables(inputDef?.startUrl ?? '', manifest);
                 expect(resolvedStartUrl).toBe(
                     `{{baseUrl}}/app/collaboration/Spaces?view=space&space=${discoveryId}`,
@@ -578,13 +676,13 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         expect(resolveWorldVariables('{{world.identities.ada}}', manifest)).toBe('D2000001-0000-4000-8000-000000000001');
         expect(resolveWorldVariables('{{world.identities.ada.Email}}', manifest)).toBe('ada.owner@collab-world.example');
         expect(
-            resolveWorldVariables('{{world.records.bizapps-collaboration.spaces.northwind}}', manifest),
+            resolveWorldVariables('{{world.records.mj-bizapps-collaboration.spaces.northwind}}', manifest),
         ).toBe('C1000001-0000-4000-8000-000000000001');
         expect(
-            resolveWorldVariables('{{world.records.bizapps-collaboration.spaces.northwind.KeyFields.Name}}', manifest),
+            resolveWorldVariables('{{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}}', manifest),
         ).toBe('Northwind relationship');
         expect(() =>
-            resolveWorldVariables('{{world.records.bizapps-collaboration.spaces.does-not-exist}}', manifest),
+            resolveWorldVariables('{{world.records.mj-bizapps-collaboration.spaces.does-not-exist}}', manifest),
         ).toThrow(/Unknown WorldManifest record placeholder/);
     });
 
