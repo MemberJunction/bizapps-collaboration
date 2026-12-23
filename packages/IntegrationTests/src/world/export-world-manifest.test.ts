@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { IMetadataProvider, RunViewResult, UserInfo } from '@memberjunction/core';
@@ -475,12 +476,14 @@ describe('export-world-manifest (mj-bizapps-collaboration)', () => {
     });
 
     it('declares canonical AppSlug and certification metadata in mj-app.json with zero stale short slugs in snapshot', () => {
-        const mjAppRaw = readFileSync(join(resolveRepoRoot(), 'mj-app.json'), 'utf8');
+        const repoRoot = resolveRepoRoot();
+        const mjAppRaw = readFileSync(join(repoRoot, 'mj-app.json'), 'utf8');
         const mjApp = JSON.parse(mjAppRaw) as {
             name: string;
             dependencies?: Record<string, { version: string; repository: string }>;
             certification?: {
                 suiteNames?: string[];
+                testMetadataDirs?: string[];
                 worldSeedScript?: string;
                 worldManifestPath?: string;
                 regressionSuiteName?: string;
@@ -491,12 +494,115 @@ describe('export-world-manifest (mj-bizapps-collaboration)', () => {
         expect(COLLABORATION_APP_SLUG).toBe(mjApp.name);
         expect(Object.keys(mjApp.dependencies ?? {})).toEqual(['mj-bizapps-common', 'mj-bizapps-tasks']);
         expect(mjApp.certification).toEqual({
-            suiteNames: ['BizApps Collaboration Integration'],
-            worldSeedScript: 'pnpm --filter @mj-biz-apps/collaboration-integration-tests load',
+            suiteNames: [
+                'BizApps Collaboration Integration',
+                'BizApps Collaboration Release Fortress Integration',
+            ],
+            testMetadataDirs: [
+                'metadata-tests',
+                'metadata-optional/integration-test',
+                'metadata-optional/regression-test',
+            ],
+            worldSeedScript: 'test-harnesses/seed-world.mjs',
             worldManifestPath: 'world-manifest.collaboration.json',
             regressionSuiteName: 'BizApps Collaboration Regression',
             uiRegressionEnabled: true,
         });
+
+        const cert = mjApp.certification!;
+        const seedScriptPath = resolve(repoRoot, cert.worldSeedScript!);
+        expect(existsSync(seedScriptPath)).toBe(true);
+
+        const isolatedRoot = mkdtempSync(join(tmpdir(), 'rf-collab-seed-missing-'));
+        tempDirs.push(isolatedRoot);
+        const isolatedHarnessDir = join(isolatedRoot, 'test-harnesses');
+        mkdirSync(isolatedHarnessDir, { recursive: true });
+        const isolatedWrapper = join(isolatedHarnessDir, 'seed-world.mjs');
+        copyFileSync(seedScriptPath, isolatedWrapper);
+        const missingDistRun = spawnSync(process.execPath, [isolatedWrapper], {
+            cwd: isolatedRoot,
+            encoding: 'utf8',
+        });
+        expect(missingDistRun.status).toBe(1);
+        expect(missingDistRun.stderr).toContain('Missing compiled world loader');
+
+        const suitesByName = new Map<string, { dir: string; testNames: string[]; primaryKeys: string[] }>();
+        for (const relDir of cert.testMetadataDirs ?? []) {
+            const absDir = join(repoRoot, relDir);
+            expect(existsSync(absDir)).toBe(true);
+            const syncCfg = JSON.parse(readFileSync(join(absDir, '.mj-sync.json'), 'utf8')) as {
+                directoryOrder?: string[];
+            };
+            const order = syncCfg.directoryOrder ?? [];
+            const testsIdx = order.indexOf('tests');
+            const suitesIdx = order.indexOf('test-suites');
+            expect(testsIdx).toBeGreaterThanOrEqual(0);
+            expect(suitesIdx).toBeGreaterThan(testsIdx);
+
+            const localTestNames = new Set<string>();
+            const testsDir = join(absDir, 'tests');
+            for (const file of readdirSync(testsDir)) {
+                if (!file.endsWith('.json') || file === '.mj-sync.json') continue;
+                const rec = JSON.parse(readFileSync(join(testsDir, file), 'utf8')) as {
+                    fields?: { Name?: string };
+                };
+                if (rec.fields?.Name) {
+                    localTestNames.add(rec.fields.Name);
+                }
+            }
+
+            const suitesDir = join(absDir, 'test-suites');
+            for (const file of readdirSync(suitesDir)) {
+                if (!file.endsWith('.json') || file === '.mj-sync.json') continue;
+                const parsed = JSON.parse(readFileSync(join(suitesDir, file), 'utf8')) as Array<{
+                    primaryKey?: { ID?: string };
+                    fields?: { Name?: string };
+                    relatedEntities?: {
+                        'MJ: Test Suite Tests'?: Array<{
+                            primaryKey?: { ID?: string };
+                            fields?: { TestID?: string };
+                        }>;
+                    };
+                }>;
+                for (const suite of parsed) {
+                    const suiteName = suite.fields?.Name ?? '';
+                    const suitePk = suite.primaryKey?.ID ?? '';
+                    expect(isValidRfc4122Uuid(suitePk)).toBe(true);
+                    const children = suite.relatedEntities?.['MJ: Test Suite Tests'] ?? [];
+                    const primaryKeys = [suitePk];
+                    const testNames: string[] = [];
+                    for (const child of children) {
+                        const childPk = child.primaryKey?.ID ?? '';
+                        expect(isValidRfc4122Uuid(childPk)).toBe(true);
+                        primaryKeys.push(childPk);
+                        const lookup = child.fields?.TestID ?? '';
+                        const prefix = '@lookup:MJ: Tests.Name=';
+                        expect(lookup.startsWith(prefix)).toBe(true);
+                        const targetName = lookup.slice(prefix.length);
+                        expect(localTestNames.has(targetName)).toBe(true);
+                        testNames.push(targetName);
+                    }
+                    expect(suitesByName.has(suiteName)).toBe(false);
+                    suitesByName.set(suiteName, { dir: relDir, testNames, primaryKeys });
+                }
+            }
+        }
+
+        const integrationTestNames = new Set<string>();
+        for (const name of cert.suiteNames ?? []) {
+            const suite = suitesByName.get(name);
+            expect(suite).toBeDefined();
+            for (const testName of suite?.testNames ?? []) {
+                integrationTestNames.add(testName);
+            }
+        }
+        expect([...integrationTestNames].some((n) => n.startsWith('IT-COLLAB-0001 '))).toBe(true);
+        expect([...integrationTestNames].some((n) => n.startsWith('IT-COLLAB-0002 '))).toBe(true);
+
+        const regressionSuite = suitesByName.get(cert.regressionSuiteName ?? '');
+        expect(regressionSuite).toBeDefined();
+        expect(regressionSuite?.testNames.some((n) => n.startsWith('REG-COLLAB-0001 '))).toBe(true);
+        expect(regressionSuite?.testNames.some((n) => n.startsWith('REG-COLLAB-0002 '))).toBe(true);
 
         const snapshot = JSON.parse(readFileSync(SNAPSHOT_PATH, 'utf8')) as WorldManifest;
         expect(snapshot.Layer.AppSlug).toBe(mjApp.name);

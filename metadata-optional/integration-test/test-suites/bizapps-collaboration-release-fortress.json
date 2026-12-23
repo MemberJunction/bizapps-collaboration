@@ -1,0 +1,38 @@
+[
+  {
+    "fields": {
+      "Name": "BizApps Collaboration Release Fortress Integration",
+      "Description": "Release Fortress Layer 3 integration suite for mj-bizapps-collaboration. Verifies canonical COLLAB-WORLD UUIDs and emits world-manifest.collaboration.json (IT-COLLAB-0001), then runs core security, room, and write-gate server bundles (IT-COLLAB-0002).",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "7AD05372-502D-4A06-AE3B-3FCD3928D1CF"
+    },
+    "relatedEntities": {
+      "MJ: Test Suite Tests": [
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=IT-COLLAB-0001 - Collaboration World Verification & Manifest Emission",
+            "Sequence": 0,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "D6A654C8-5751-4884-8F1E-7DD6CC07A3D9"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=IT-COLLAB-0002 - Core Security, Room & Write-Gate Bundles",
+            "Sequence": 1,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "EBF9432A-B8DD-48E6-89CB-8C4188649250"
+          }
+        }
+      ]
+    }
+  }
+]
