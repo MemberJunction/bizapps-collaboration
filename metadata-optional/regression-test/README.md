@@ -36,6 +36,7 @@ Each `REG-COLLAB-*.json` test authenticates via MemberJunction's local dev-auth-
 Notes:
 
 - Both accounts are distinct from the seeded canonical `COLLAB-WORLD` personas (`*@collab-world.example`) and are **not** created by `IT-COLLAB-0001`.
+- **Provisioning timing:** Provision `cu-reg-collab-*` users and their `Space Members` seats **after** `load` (`packages/IntegrationTests/src/world/load-world.ts`) and the `IT-COLLAB` integration runs complete. They must be removed (or the database recreated) before re-running `load`, because `assertCatalog` requires an exact seat count match against `packages/IntegrationTests/src/world/data/members.csv`.
 - Before running `ComputerUseTestDriver`, the Release Fortress runner (or local dev-auth stack) must provision each `cu-reg-collab-*@regression.test` row in `MJ: Users` with `Type = 'User'`, `IsActive = true`, the MJ role above, and the listed `MJ_BizApps_Collaboration: Space Members` seats (backed by a corresponding `MJ_BizApps_Common: People` record as required by the Collaboration schema).
 - Keep `REG-COLLAB-0002` strictly on `Space Participant` with `Shared`-band-only seats (no `Team`-band membership and no `CanSeeTeamBand` / `CanPromoteBand` role type) so the test genuinely verifies that no `Team`-only controls leak into Shared participant views.
 - `X-MJ-Dev-User` is strictly for local and ephemeral CI dev-auth environments. Never hardcode passwords or API keys in test metadata.

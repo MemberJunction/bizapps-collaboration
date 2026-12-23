@@ -587,4 +587,79 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             resolveWorldVariables('{{world.records.bizapps-collaboration.spaces.does-not-exist}}', manifest),
         ).toThrow(/Unknown WorldManifest record placeholder/);
     });
+
+    it('aligns REG-COLLAB-0002 Shared-only visibility criteria with data/files.csv Band column', () => {
+        const repoRoot = resolveRepoRoot();
+        const csvLines = readFileSync(
+            join(repoRoot, 'packages/IntegrationTests/src/world/data/files.csv'),
+            'utf8',
+        )
+            .trim()
+            .split(/\r?\n/);
+        const header = csvLines[0]?.split(',') ?? [];
+        const spaceIdx = header.indexOf('Space');
+        const fileNameIdx = header.indexOf('FileName');
+        const bandIdx = header.indexOf('Band');
+        expect(spaceIdx).toBeGreaterThanOrEqual(0);
+        expect(fileNameIdx).toBeGreaterThanOrEqual(0);
+        expect(bandIdx).toBeGreaterThanOrEqual(0);
+
+        const filesBySpaceAndBand = (space: string, band: 'Shared' | 'Team'): string[] =>
+            csvLines
+                .slice(1)
+                .map((line) => line.split(','))
+                .filter((cols) => cols[spaceIdx] === space && cols[bandIdx] === band)
+                .map((cols) => cols[fileNameIdx]);
+
+        const discoveryShared = filesBySpaceAndBand('discovery', 'Shared');
+        const discoveryTeam = filesBySpaceAndBand('discovery', 'Team');
+        const committeeShared = filesBySpaceAndBand('committee', 'Shared');
+        const committeeTeam = filesBySpaceAndBand('committee', 'Team');
+
+        expect(discoveryShared).toEqual(['site-photo.png']);
+        expect(discoveryTeam).toEqual(['discovery-brief.pdf']);
+        expect(committeeShared).toEqual([]);
+        expect(committeeTeam).toEqual([
+            'audit-committee-charter.pdf',
+            'q3-audit-findings.pdf',
+            'sox-compliance-checklist.txt',
+        ]);
+
+        const raw = readFileSync(
+            join(repoRoot, 'metadata-optional/regression-test/tests/REG-COLLAB-0002.json'),
+            'utf8',
+        );
+        const parsed = JSON.parse(raw) as TestJsonDoc;
+        const goal = parsed.fields?.InputDefinition?.goal ?? '';
+        const summary = parsed.fields?.ExpectedOutcomes?.summary ?? '';
+        const judgeCriteria = (parsed.fields?.ExpectedOutcomes?.judgeValidationCriteria ?? []).join(' ');
+        const oracleCriteria = (parsed.fields?.Configuration?.oracles ?? [])
+            .filter((o) => o.type === 'llm-judge')
+            .flatMap((o) => o.config?.criteria ?? [])
+            .join(' ');
+
+        const surfaces = [
+            { name: 'InputDefinition.goal', text: goal },
+            { name: 'ExpectedOutcomes.summary', text: summary },
+            { name: 'ExpectedOutcomes.judgeValidationCriteria', text: judgeCriteria },
+            { name: 'oracles[llm-judge].config.criteria', text: oracleCriteria },
+        ];
+        const expectedMentionedFiles = [...discoveryShared, ...discoveryTeam, ...committeeTeam];
+
+        for (const { name, text } of surfaces) {
+            for (const fileName of expectedMentionedFiles) {
+                expect(text, `${name} must mention ${fileName}`).toContain(fileName);
+            }
+            expect(text, `${name} must not require band indicators`).not.toMatch(/band indicators/i);
+            expect(text, `${name} must not require committee library content`).not.toMatch(/library content/i);
+        }
+
+        // Verify visible vs hidden polarity in judge and oracle criteria
+        expect(judgeCriteria).toMatch(/shows\s+site-photo\.png.*NOT\s+showing\s+discovery-brief\.pdf/i);
+        expect(judgeCriteria).toMatch(/NOT\s+list\s+audit-committee-charter\.pdf,\s*q3-audit-findings\.pdf,\s*or\s*sox-compliance-checklist\.txt/i);
+        expect(judgeCriteria).toMatch(/empty\s+library/i);
+        expect(oracleCriteria).toMatch(/site-photo\.png\s+is\s+visible.*discovery-brief\.pdf\s+is\s+NOT\s+visible/i);
+        expect(oracleCriteria).toMatch(/none\s+of\s+the\s+Team-band\s+files\s+\(audit-committee-charter\.pdf,\s*q3-audit-findings\.pdf,\s*sox-compliance-checklist\.txt\)/i);
+        expect(oracleCriteria).toMatch(/empty\s+committee\s+library/i);
+    });
 });
