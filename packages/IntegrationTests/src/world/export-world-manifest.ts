@@ -8,8 +8,8 @@
  *   - `GeneratedAt`
  *   - `Layer: { AppSlug, Version, GitSha, HasNewCommitsSincePriorEdge, DependsOn }`
  *   - `Layers: WorldManifestLayer[]`
- *   - `Identities: Record<string, string>` (real `MJ: Users` RFC-4122 UUIDs only)
- *   - `Records: Record<string, WorldManifestRecord>` (flat map keyed `<app>.<bucket>.<slug>`)
+ *   - `Identities: Record<string, WorldManifestIdentity>` (real `MJ: Users` UUID objects with Email, AppSlug, RoleNames, Description)
+ *   - `Records: Record<string, WorldManifestRecord>` (flat map keyed by dotted identifier)
  *   - `SecurityExpectations: WorldManifestSecurityExpectation[]`
  *   - `UiCoverageMap: WorldManifestUiCoverageEntry[]`
  */
@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import type { IntegrationCheckContext } from '@memberjunction/testing-integration/registry';
 import { readCsv } from './csv.js';
 import {
     ENTERPRISE_ORG_NAMES,
@@ -53,8 +54,9 @@ const ORGANIZATIONS_ENTITY = 'MJ_BizApps_Common: Organizations';
 const TASKS_ENTITY = 'MJ_BizApps_Tasks: Tasks';
 
 const RFC4122_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const GENERAL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-const RECORD_KEY_PREFIX_RE = /^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+$/;
+const RECORD_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export type WorldManifestKeyValue = string | number | boolean | null;
 
@@ -66,6 +68,15 @@ export interface WorldManifestLayer {
     DependsOn: string[];
 }
 
+export interface WorldManifestIdentity {
+    UserId: string;
+    Email: string;
+    AppSlug: string;
+    Description?: string;
+    RoleNames?: string[];
+    TenantKey?: string;
+}
+
 export interface WorldManifestRecord {
     Entity: string;
     Id: string;
@@ -75,7 +86,7 @@ export interface WorldManifestRecord {
     Scratch?: boolean;
 }
 
-export type WorldManifestOperation = 'read' | 'create' | 'update' | 'delete';
+export type WorldManifestOperation = 'read' | 'create' | 'update' | 'delete' | 'execute';
 
 export interface WorldManifestSecurityExpectation {
     Identity: string;
@@ -96,7 +107,7 @@ export interface WorldManifest {
     GeneratedAt: string;
     Layer: WorldManifestLayer;
     Layers: WorldManifestLayer[];
-    Identities: Record<string, string>;
+    Identities: Record<string, WorldManifestIdentity>;
     Records: Record<string, WorldManifestRecord>;
     SecurityExpectations: WorldManifestSecurityExpectation[];
     UiCoverageMap: WorldManifestUiCoverageEntry[];
@@ -149,6 +160,31 @@ function isRecordValue(value: object | string | number | boolean | null | undefi
 
 function normalizeUuid(value: string): string {
     return value.trim().toUpperCase();
+}
+
+function isGeneralUuid(value: string): boolean {
+    return GENERAL_UUID_RE.test(value.trim());
+}
+
+function normalizeRecordId(value: string): string {
+    const trimmed = value.trim();
+    return isGeneralUuid(trimmed) ? trimmed.toUpperCase() : trimmed;
+}
+
+function recordIdsEqual(a: string, b: string): boolean {
+    if (isGeneralUuid(a) && isGeneralUuid(b)) {
+        return normalizeUuid(a) === normalizeUuid(b);
+    }
+    return a.trim() === b.trim();
+}
+
+function getCaseInsensitiveProp(obj: Record<string, object | string | number | boolean | string[] | null | undefined>, key: string): object | string | number | boolean | string[] | null | undefined {
+    if (Object.prototype.hasOwnProperty.call(obj, key)) {
+        return obj[key];
+    }
+    const lower = key.toLowerCase();
+    const matched = Object.keys(obj).find((k) => k.toLowerCase() === lower);
+    return matched !== undefined ? obj[matched] : undefined;
 }
 
 export function isValidRfc4122Uuid(value: string): boolean {
@@ -310,8 +346,8 @@ function parseSecurityExpectation(
         errors.push(`${label}.Field must be a string when provided.`);
         return null;
     }
-    if (operation !== 'read' && operation !== 'create' && operation !== 'update' && operation !== 'delete') {
-        errors.push(`${label}.Operation must be one of read | create | update | delete.`);
+    if (operation !== 'read' && operation !== 'create' && operation !== 'update' && operation !== 'delete' && operation !== 'execute') {
+        errors.push(`${label}.Operation must be one of read | create | update | delete | execute.`);
         return null;
     }
     if (expect !== 'allow' && expect !== 'deny') {
@@ -392,24 +428,85 @@ export function validateWorldManifest(input: WorldManifest | object | string | n
         errors.push('Layers must be an array when provided.');
     }
 
-    const identities: Record<string, string> = {};
-    const seenIdentityIds = new Map<string, string>();
+    const identities: Record<string, WorldManifestIdentity> = {};
+    const seenCollabIdentityIds = new Map<string, string>();
     if (!isPlainObject(input.Identities)) {
         errors.push('Identities must be an object.');
     } else {
-        for (const [key, value] of Object.entries(input.Identities)) {
-            if (typeof value !== 'string' || !isValidRfc4122Uuid(value)) {
-                errors.push(`Identities.${key} must be a valid non-nil RFC-4122 UUID, received "${String(value)}".`);
+        for (const [key, rawIdentity] of Object.entries(input.Identities)) {
+            const prefix = `Identities.${key}`;
+            if (!isPlainObject(rawIdentity)) {
+                errors.push(`${prefix} must be an object.`);
                 continue;
             }
-            const normalized = normalizeUuid(value);
-            const prevKey = seenIdentityIds.get(normalized);
-            if (prevKey) {
-                errors.push(`Duplicate identity UUID ${normalized} used by both "${prevKey}" and "${key}".`);
+            const userId = rawIdentity.UserId;
+            const email = rawIdentity.Email;
+            const appSlug = rawIdentity.AppSlug;
+            const roleNames = rawIdentity.RoleNames;
+            const tenantKey = rawIdentity.TenantKey;
+            const description = rawIdentity.Description;
+
+            if (typeof appSlug !== 'string' || !appSlug.trim()) {
+                errors.push(`${prefix}.AppSlug must be a non-empty string.`);
                 continue;
             }
-            seenIdentityIds.set(normalized, key);
-            identities[key] = normalized;
+            const trimmedAppSlug = appSlug.trim();
+            const isCollabOwned = trimmedAppSlug === COLLABORATION_APP_SLUG;
+
+            if (typeof userId !== 'string' || !userId.trim()) {
+                errors.push(`${prefix}.UserId must be a non-empty string.`);
+                continue;
+            }
+            if (isCollabOwned ? !isValidRfc4122Uuid(userId) : !isGeneralUuid(userId)) {
+                errors.push(
+                    isCollabOwned
+                        ? `${prefix}.UserId must be a valid non-nil RFC-4122 UUID, received "${userId}".`
+                        : `${prefix}.UserId must be a valid UUID, received "${userId}".`,
+                );
+                continue;
+            }
+            if (typeof email !== 'string' || !email.trim()) {
+                errors.push(`${prefix}.Email must be a non-empty string.`);
+                continue;
+            }
+            if (roleNames !== undefined && (!Array.isArray(roleNames) || !roleNames.every((r): r is string => typeof r === 'string' && r.trim().length > 0))) {
+                errors.push(`${prefix}.RoleNames must be an array of non-empty strings.`);
+                continue;
+            }
+            if (tenantKey !== undefined && typeof tenantKey !== 'string') {
+                errors.push(`${prefix}.TenantKey must be a string.`);
+                continue;
+            }
+            if (description !== undefined && typeof description !== 'string') {
+                errors.push(`${prefix}.Description must be a string.`);
+                continue;
+            }
+
+            const normalizedUserId = normalizeUuid(userId);
+            if (isCollabOwned) {
+                const prevKey = seenCollabIdentityIds.get(normalizedUserId);
+                if (prevKey) {
+                    errors.push(`Duplicate identity UUID ${normalizedUserId} used by both "${prevKey}" and "${key}".`);
+                    continue;
+                }
+                seenCollabIdentityIds.set(normalizedUserId, key);
+            }
+
+            const parsedIdentity: WorldManifestIdentity = {
+                UserId: normalizedUserId,
+                Email: email.trim(),
+                AppSlug: trimmedAppSlug,
+            };
+            if (typeof description === 'string' && description.trim()) {
+                parsedIdentity.Description = description.trim();
+            }
+            if (Array.isArray(roleNames)) {
+                parsedIdentity.RoleNames = roleNames.map((r) => r.trim());
+            }
+            if (typeof tenantKey === 'string') {
+                parsedIdentity.TenantKey = tenantKey;
+            }
+            identities[key] = parsedIdentity;
         }
     }
 
@@ -419,8 +516,8 @@ export function validateWorldManifest(input: WorldManifest | object | string | n
         errors.push('Records must be an object.');
     } else {
         for (const [key, rawRecord] of Object.entries(input.Records)) {
-            if (!RECORD_KEY_PREFIX_RE.test(key)) {
-                errors.push(`Records key "${key}" must match "<app-slug>.<bucket>.<slug>".`);
+            if (!RECORD_KEY_RE.test(key)) {
+                errors.push(`Records key "${key}" must be a non-empty dotted identifier.`);
             }
             if (!isPlainObject(rawRecord)) {
                 errors.push(`Records["${key}"] must be an object.`);
@@ -434,12 +531,18 @@ export function validateWorldManifest(input: WorldManifest | object | string | n
                 errors.push(`Records["${key}"].Entity must be a non-empty string.`);
                 continue;
             }
-            if (typeof id !== 'string' || !isValidRfc4122Uuid(id)) {
-                errors.push(`Records["${key}"].Id must be a valid non-nil RFC-4122 UUID, received "${String(id)}".`);
-                continue;
-            }
             if (typeof appSlug !== 'string' || !appSlug.trim()) {
                 errors.push(`Records["${key}"].AppSlug must be a non-empty string.`);
+                continue;
+            }
+            const trimmedAppSlug = appSlug.trim();
+            const isCollabOwned = trimmedAppSlug === COLLABORATION_APP_SLUG;
+            if (typeof id !== 'string' || !id.trim()) {
+                errors.push(`Records["${key}"].Id must be a non-empty string.`);
+                continue;
+            }
+            if (isCollabOwned && !isValidRfc4122Uuid(id)) {
+                errors.push(`Records["${key}"].Id must be a valid non-nil RFC-4122 UUID, received "${id}".`);
                 continue;
             }
             const keyFields: Record<string, WorldManifestKeyValue> = {};
@@ -456,24 +559,26 @@ export function validateWorldManifest(input: WorldManifest | object | string | n
                     keyFields[kfKey] = kfValue;
                 }
             }
-            const normalizedId = normalizeUuid(id);
-            const entityKey = entity.trim().toLowerCase();
-            let entityMap = seenIdsByEntity.get(entityKey);
-            if (!entityMap) {
-                entityMap = new Map<string, string>();
-                seenIdsByEntity.set(entityKey, entityMap);
+            const normalizedId = normalizeRecordId(id);
+            if (isCollabOwned) {
+                const entityKey = entity.trim().toLowerCase();
+                let entityMap = seenIdsByEntity.get(entityKey);
+                if (!entityMap) {
+                    entityMap = new Map<string, string>();
+                    seenIdsByEntity.set(entityKey, entityMap);
+                }
+                const prevRecordKey = entityMap.get(normalizedId);
+                if (prevRecordKey) {
+                    errors.push(`Duplicate record UUID ${normalizedId} for entity "${entity.trim()}" on both "${prevRecordKey}" and "${key}".`);
+                    continue;
+                }
+                entityMap.set(normalizedId, key);
             }
-            const prevRecordKey = entityMap.get(normalizedId);
-            if (prevRecordKey) {
-                errors.push(`Duplicate record UUID ${normalizedId} for entity "${entity.trim()}" on both "${prevRecordKey}" and "${key}".`);
-                continue;
-            }
-            entityMap.set(normalizedId, key);
 
             const parsedRecord: WorldManifestRecord = {
                 Entity: entity.trim(),
                 Id: normalizedId,
-                AppSlug: appSlug.trim(),
+                AppSlug: trimmedAppSlug,
                 KeyFields: sortObjectKeys(keyFields),
             };
             if (typeof rawRecord.CreatedByTestId === 'string' && rawRecord.CreatedByTestId.trim()) {
@@ -569,15 +674,36 @@ export function resolveUpstreamManifestPaths(options: BuildManifestOptions): str
     return collected;
 }
 
-function buildCanonicalCollaborationIdentities(dataDir: string): Record<string, string> {
+function buildCanonicalCollaborationIdentities(dataDir: string): Record<string, WorldManifestIdentity> {
     const personas = readCsv(join(dataDir, 'personas.csv'));
-    const identities: Record<string, string> = {};
+    const identities: Record<string, WorldManifestIdentity> = {};
     for (const row of personas) {
         const key = row.Key?.trim();
         if (!key) {
             throw new Error('personas.csv contains a row with an empty Key.');
         }
-        identities[key] = assertValidRfc4122Uuid(row.ID ?? '', `personas.${key}`);
+        const email = row.Email?.trim();
+        if (!email) {
+            throw new Error(`personas.csv row "${key}" has an empty Email.`);
+        }
+        const userId = assertValidRfc4122Uuid(row.ID ?? '', `personas.${key}`);
+        const firstName = row.FirstName?.trim() ?? '';
+        const lastName = row.LastName?.trim() ?? '';
+        const kind = row.Kind?.trim() ?? '';
+        const mjRole = row.MjRole?.trim() ?? '';
+        const identity: WorldManifestIdentity = {
+            UserId: userId,
+            Email: email,
+            AppSlug: COLLABORATION_APP_SLUG,
+        };
+        const fullName = `${firstName} ${lastName}`.trim();
+        if (fullName) {
+            identity.Description = kind ? `${fullName} (${kind})` : fullName;
+        }
+        if (mjRole) {
+            identity.RoleNames = [mjRole];
+        }
+        identities[key] = identity;
     }
     return sortObjectKeys(identities);
 }
@@ -730,7 +856,7 @@ const COLLABORATION_UI_COVERAGE_MAP: readonly WorldManifestUiCoverageEntry[] = [
 function mergeManifests(upstreams: readonly WorldManifest[], self: WorldManifest): WorldManifest {
     const mergedLayers: WorldManifestLayer[] = [];
     const seenLayers = new Map<string, WorldManifestLayer>();
-    const mergedIdentities: Record<string, string> = {};
+    const mergedIdentities: Record<string, WorldManifestIdentity> = {};
     const mergedRecords: Record<string, WorldManifestRecord> = {};
     const mergedSecurity: WorldManifestSecurityExpectation[] = [];
     const seenSecurityKeys = new Set<string>();
@@ -779,24 +905,34 @@ function mergeManifests(upstreams: readonly WorldManifest[], self: WorldManifest
         }
         pushLayer(manifest.Layer);
 
-        for (const [identityKey, id] of Object.entries(manifest.Identities)) {
+        for (const [identityKey, identity] of Object.entries(manifest.Identities)) {
             const existing = mergedIdentities[identityKey];
-            if (existing && normalizeUuid(existing) !== normalizeUuid(id)) {
+            if (existing && normalizeUuid(existing.UserId) !== normalizeUuid(identity.UserId)) {
                 throw new Error(
-                    `Conflicting identity UUID for "${identityKey}": upstream ${existing} vs ${manifest.Layer.AppSlug} ${id}`,
+                    `Conflicting identity UUID for "${identityKey}": upstream ${existing.UserId} vs ${manifest.Layer.AppSlug} ${identity.UserId}`,
                 );
             }
-            mergedIdentities[identityKey] = normalizeUuid(id);
+            if (!existing) {
+                mergedIdentities[identityKey] = {
+                    ...identity,
+                    ...(identity.RoleNames ? { RoleNames: [...identity.RoleNames] } : {}),
+                };
+            }
         }
 
         for (const [recordKey, record] of Object.entries(manifest.Records)) {
             const existing = mergedRecords[recordKey];
-            if (existing && (existing.Entity !== record.Entity || normalizeUuid(existing.Id) !== normalizeUuid(record.Id))) {
+            if (existing && (existing.Entity !== record.Entity || !recordIdsEqual(existing.Id, record.Id))) {
                 throw new Error(
                     `Conflicting record "${recordKey}": (${existing.Entity}, ${existing.Id}) vs (${record.Entity}, ${record.Id})`,
                 );
             }
-            mergedRecords[recordKey] = record;
+            if (!existing) {
+                mergedRecords[recordKey] = {
+                    ...record,
+                    KeyFields: { ...record.KeyFields },
+                };
+            }
         }
 
         for (const expectation of manifest.SecurityExpectations) {
@@ -882,8 +1018,11 @@ export async function verifyLiveWorldIds(
         bucket.push({ label, id: assertValidRfc4122Uuid(id, label) });
     };
 
-    for (const [identityKey, id] of Object.entries(manifest.Identities)) {
-        enqueue(USERS_ENTITY, `Identities.${identityKey}`, id);
+    for (const [identityKey, identity] of Object.entries(manifest.Identities)) {
+        if (identity.AppSlug !== COLLABORATION_APP_SLUG) {
+            continue;
+        }
+        enqueue(USERS_ENTITY, `Identities.${identityKey}`, identity.UserId);
     }
     for (const [recordKey, record] of Object.entries(manifest.Records)) {
         if (record.AppSlug !== COLLABORATION_APP_SLUG) {
@@ -940,12 +1079,27 @@ export function resolveWorldVariables(template: string, manifest: WorldManifest)
             }
         }
         if (rawPath.startsWith('world.identities.')) {
-            const identityKey = rawPath.slice('world.identities.'.length);
-            const value = manifest.Identities[identityKey];
-            if (!value) {
-                throw new Error(`Unknown WorldManifest identity placeholder: {{${rawPath}}}`);
+            const remainder = rawPath.slice('world.identities.'.length);
+            const exact = manifest.Identities[remainder];
+            if (exact) {
+                return exact.UserId;
             }
-            return value;
+            const lastDot = remainder.lastIndexOf('.');
+            if (lastDot !== -1) {
+                const identityKey = remainder.slice(0, lastDot);
+                const fieldName = remainder.slice(lastDot + 1);
+                const identity = manifest.Identities[identityKey];
+                if (identity) {
+                    const value = getCaseInsensitiveProp(
+                        identity as object as Record<string, object | string | number | boolean | string[] | null | undefined>,
+                        fieldName,
+                    );
+                    if (value !== undefined && value !== null) {
+                        return Array.isArray(value) ? JSON.stringify(value) : String(value);
+                    }
+                }
+            }
+            throw new Error(`Unknown WorldManifest identity placeholder: {{${rawPath}}}`);
         }
         if (rawPath.startsWith('world.records.')) {
             const remainder = rawPath.slice('world.records.'.length);
@@ -1002,6 +1156,98 @@ export function exportWorldManifest(options: ExportManifestOptions = {}): {
 } {
     const manifest = buildCollaborationWorldManifest(options);
     const outputPath = options.outputPath ?? options.config?.worldManifestPath ?? join(resolveRepoRoot(), DEFAULT_WORLD_MANIFEST_FILENAME);
+    const writtenPath = writeWorldManifestFile(outputPath, manifest);
+    return { manifest, outputPath: writtenPath };
+}
+
+function readConfigString(config: IntegrationCheckContext['Config'], key: string): string | undefined {
+    const value = config?.[key];
+    if (typeof value !== 'string') {
+        return undefined;
+    }
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function readConfigBoolean(config: IntegrationCheckContext['Config'], key: string): boolean | undefined {
+    const value = config?.[key];
+    return typeof value === 'boolean' ? value : undefined;
+}
+
+function readConfigStringArray(config: IntegrationCheckContext['Config'], key: string): string[] {
+    const value = config?.[key];
+    if (!Array.isArray(value)) {
+        return [];
+    }
+    return value
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((item) => item.trim());
+}
+
+/**
+ * Integration-check entry point (`collab-world.CW5`):
+ * reads upstream and output manifest paths from `ctx.Config` (falling back to
+ * `*_WORLD_MANIFEST_PATH` / `WORLD_MANIFEST_OUTPUT` env vars), builds the
+ * composed PascalCase `WorldManifest`, verifies every canonical
+ * `bizapps-collaboration` identity and record UUID against the live database
+ * in a single batched `RunViews` call, and writes the emitted JSON file.
+ */
+export async function verifyAndEmitCollaborationWorldManifest(
+    ctx: IntegrationCheckContext,
+): Promise<{ manifest: WorldManifest; outputPath: string }> {
+    const requireUpstreams = readConfigBoolean(ctx.Config, 'requireUpstreamManifests') === true;
+    const candidateUpstreamPaths: string[] = [];
+    const seen = new Set<string>();
+    const addCandidate = (rawPath?: string): void => {
+        const trimmed = rawPath?.trim();
+        if (!trimmed) {
+            return;
+        }
+        const resolved = resolve(trimmed);
+        if (!seen.has(resolved)) {
+            seen.add(resolved);
+            candidateUpstreamPaths.push(resolved);
+        }
+    };
+
+    for (const path of readConfigStringArray(ctx.Config, 'upstreamManifestPaths')) {
+        addCandidate(path);
+    }
+    addCandidate(readConfigString(ctx.Config, 'coreMjManifestPath') ?? process.env.CORE_MJ_WORLD_MANIFEST_PATH);
+    addCandidate(readConfigString(ctx.Config, 'commonManifestPath') ?? process.env.COMMON_WORLD_MANIFEST_PATH);
+    addCandidate(readConfigString(ctx.Config, 'tasksManifestPath') ?? process.env.TASKS_WORLD_MANIFEST_PATH);
+
+    const existingUpstreamPaths: string[] = [];
+    for (const candidate of candidateUpstreamPaths) {
+        if (existsSync(candidate)) {
+            existingUpstreamPaths.push(candidate);
+        } else if (requireUpstreams) {
+            throw new Error(`Required upstream WorldManifest not found at ${candidate}`);
+        } else {
+            console.warn(`[verifyAndEmitCollaborationWorldManifest] Optional upstream manifest not found; skipping: ${candidate}`);
+        }
+    }
+
+    const version = readConfigString(ctx.Config, 'version') ?? readConfigString(ctx.Config, 'worldManifestVersion') ?? readAppVersion();
+    const gitSha = readConfigString(ctx.Config, 'gitSha');
+    const generatedAt = readConfigString(ctx.Config, 'generatedAt');
+    const hasNewCommits = readConfigBoolean(ctx.Config, 'hasNewCommitsSincePriorEdge');
+    const outputPath =
+        readConfigString(ctx.Config, 'worldManifestOutput') ??
+        readConfigString(ctx.Config, 'outputPath') ??
+        readConfigString(ctx.Config, 'worldManifestPath') ??
+        process.env.WORLD_MANIFEST_OUTPUT?.trim() ??
+        join(resolveRepoRoot(), DEFAULT_WORLD_MANIFEST_FILENAME);
+
+    const manifest = buildCollaborationWorldManifest({
+        version,
+        gitSha,
+        generatedAt,
+        hasNewCommitsSincePriorEdge: hasNewCommits,
+        upstreamManifestPaths: existingUpstreamPaths,
+    });
+
+    await verifyLiveWorldIds(ctx.Provider, ctx.User, manifest);
     const writtenPath = writeWorldManifestFile(outputPath, manifest);
     return { manifest, outputPath: writtenPath };
 }

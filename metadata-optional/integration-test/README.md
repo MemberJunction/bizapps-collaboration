@@ -8,10 +8,18 @@ Push manually when needed:
 mj sync push --dir=metadata-optional/integration-test
 ```
 
+## Prerequisites
+
+`collab-world` verifies an already-seeded COLLAB-WORLD dataset; it does not seed rows during test execution. Before running `IT-COLLAB-0001` or `IT-COLLAB-0002`, load the world:
+
+```bash
+pnpm --filter @mj-biz-apps/collaboration-integration-tests load
+```
+
 ## Included Tests
 
-- **`IT-COLLAB-0001`**: Verifies `collab-world` with `noTeardown: true` so the canonical dataset persists for downstream checks and UI regression tests, and declares the PascalCase `world-manifest.collaboration.json` emitter (`packages/IntegrationTests/dist/world/export-world-manifest.js`) merging upstream `bizapps-common` and `bizapps-tasks` manifests.
-- **`IT-COLLAB-0002`**: Runs server harness bundles `people-fls`, `parent-assignees`, `room`, `write-gates`, and `extensions` (bundle names match `test-harnesses/integration.mjs`).
+- **`IT-COLLAB-0001`**: Verifies `collab-world` (`CW1`-`CW5`) with `noTeardown: true` so the canonical dataset persists for downstream checks and UI regression tests. `collab-world.CW5` verifies every canonical `bizapps-collaboration` identity and record RFC-4122 UUID in the live database via a batched `RunViews` call and emits PascalCase `world-manifest.collaboration.json` (merging any available upstream `core-mj`, `bizapps-common`, and `bizapps-tasks` manifests configured on the selector's `config`).
+- **`IT-COLLAB-0002`**: Runs server harness bundles `people-fls`, `parent-assignees`, `room`, `write-gates`, and `extensions` (bundle names match `test-harnesses/integration.mjs`). Mutating bundles (`parent-assignees`, `room`, `write-gates`, `extensions`) explicitly enable `"config": { "runMutationTests": true }`.
 
 ## World Lifecycle & `CK_Test_Status`
 

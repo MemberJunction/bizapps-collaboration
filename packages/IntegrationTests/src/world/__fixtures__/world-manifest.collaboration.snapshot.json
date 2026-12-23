@@ -26,22 +26,150 @@
     }
   ],
   "Identities": {
-    "ada": "D2000001-0000-4000-8000-000000000001",
-    "bea": "D2000001-0000-4000-8000-000000000004",
-    "casey": "D2000001-0000-4000-8000-000000000003",
-    "dana": "D2000001-0000-4000-8000-000000000005",
-    "dev": "D2000001-0000-4000-8000-000000000013",
-    "harbor": "D2000001-0000-4000-8000-000000000009",
-    "harper": "D2000001-0000-4000-8000-000000000010",
-    "lee": "D2000001-0000-4000-8000-000000000006",
-    "lena": "D2000001-0000-4000-8000-000000000014",
-    "marco": "D2000001-0000-4000-8000-000000000015",
-    "nico": "D2000001-0000-4000-8000-000000000016",
-    "nora": "D2000001-0000-4000-8000-000000000008",
-    "pat": "D2000001-0000-4000-8000-000000000011",
-    "remy": "D2000001-0000-4000-8000-000000000012",
-    "rio": "D2000001-0000-4000-8000-000000000007",
-    "sam": "D2000001-0000-4000-8000-000000000002"
+    "ada": {
+      "UserId": "D2000001-0000-4000-8000-000000000001",
+      "Email": "ada.owner@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Ada Owner (staff)",
+      "RoleNames": [
+        "UI"
+      ]
+    },
+    "bea": {
+      "UserId": "D2000001-0000-4000-8000-000000000004",
+      "Email": "bea.member@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Bea Member (client)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "casey": {
+      "UserId": "D2000001-0000-4000-8000-000000000003",
+      "Email": "casey.admin@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Casey Admin (client)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "dana": {
+      "UserId": "D2000001-0000-4000-8000-000000000005",
+      "Email": "dana.director@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Dana Director (director)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "dev": {
+      "UserId": "D2000001-0000-4000-8000-000000000013",
+      "Email": "dev.admin@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Dev Admin (staff)",
+      "RoleNames": [
+        "Developer"
+      ]
+    },
+    "harbor": {
+      "UserId": "D2000001-0000-4000-8000-000000000009",
+      "Email": "harbor.owner@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Harbor Owner (staff)",
+      "RoleNames": [
+        "UI"
+      ]
+    },
+    "harper": {
+      "UserId": "D2000001-0000-4000-8000-000000000010",
+      "Email": "harper.member@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Harper Member (client)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "lee": {
+      "UserId": "D2000001-0000-4000-8000-000000000006",
+      "Email": "lee.learner@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Lee Learner (learner)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "lena": {
+      "UserId": "D2000001-0000-4000-8000-000000000014",
+      "Email": "lena.leader@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Lena Leader (client)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "marco": {
+      "UserId": "D2000001-0000-4000-8000-000000000015",
+      "Email": "marco.leader@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Marco Leader (client)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "nico": {
+      "UserId": "D2000001-0000-4000-8000-000000000016",
+      "Email": "nico.national@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Nico National (staff)",
+      "RoleNames": [
+        "UI"
+      ]
+    },
+    "nora": {
+      "UserId": "D2000001-0000-4000-8000-000000000008",
+      "Email": "nora.none@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Nora None (staff)",
+      "RoleNames": [
+        "UI"
+      ]
+    },
+    "pat": {
+      "UserId": "D2000001-0000-4000-8000-000000000011",
+      "Email": "pat.invited@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Pat Invited (director)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "remy": {
+      "UserId": "D2000001-0000-4000-8000-000000000012",
+      "Email": "remy.removed@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Remy Removed (client)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "rio": {
+      "UserId": "D2000001-0000-4000-8000-000000000007",
+      "Email": "rio.learner@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Rio Learner (learner)",
+      "RoleNames": [
+        "Space Participant"
+      ]
+    },
+    "sam": {
+      "UserId": "D2000001-0000-4000-8000-000000000002",
+      "Email": "sam.member@collab-world.example",
+      "AppSlug": "bizapps-collaboration",
+      "Description": "Sam Member (staff)",
+      "RoleNames": [
+        "UI"
+      ]
+    }
   },
   "Records": {
     "bizapps-collaboration.components.example-chapter-banner": {

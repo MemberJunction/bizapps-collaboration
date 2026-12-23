@@ -15,16 +15,28 @@
           "type": "people-fls"
         },
         {
-          "type": "parent-assignees"
+          "type": "parent-assignees",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "room"
+          "type": "room",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "write-gates"
+          "type": "write-gates",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "extensions"
+          "type": "extensions",
+          "config": {
+            "runMutationTests": true
+          }
         }
       ]
     },

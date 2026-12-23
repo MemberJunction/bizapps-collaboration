@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { IMetadataProvider, RunViewResult, UserInfo } from '@memberjunction/core';
 import { RunView } from '@memberjunction/core';
+import type { IntegrationCheckContext } from '@memberjunction/testing-integration/registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     buildCollaborationWorldManifest,
@@ -16,93 +17,137 @@ import {
     resolveWorldVariables,
     serializeWorldManifest,
     validateWorldManifest,
+    verifyAndEmitCollaborationWorldManifest,
     verifyLiveWorldIds,
     type WorldManifest,
 } from './export-world-manifest.js';
 
+const FIXED_VERSION = '7.2.0';
 const FIXED_GIT_SHA = '0000000000000000000000000000000000000000';
 const FIXED_GENERATED_AT = '2026-12-22T00:00:00.000Z';
 
-const SNAPSHOT_PATH = resolve(
+const FIXTURES_DIR = resolve(
     resolveRepoRoot(),
-    'packages/IntegrationTests/src/world/__fixtures__/world-manifest.collaboration.snapshot.json',
+    'packages/IntegrationTests/src/world/__fixtures__',
 );
+const SNAPSHOT_PATH = join(FIXTURES_DIR, 'world-manifest.collaboration.snapshot.json');
+const COMMON_FIXTURE_PATH = join(FIXTURES_DIR, 'world-manifest.common.fixture.json');
+const TASKS_FIXTURE_PATH = join(FIXTURES_DIR, 'world-manifest.tasks.fixture.json');
 
-const EMBEDDED_COMMON_MANIFEST: WorldManifest = {
-    SchemaVersion: 1,
-    GeneratedAt: '2026-12-22T00:00:00.000Z',
-    Layer: {
-        AppSlug: 'bizapps-common',
-        Version: '7.0.2',
-        GitSha: '1111111111111111111111111111111111111111',
-        HasNewCommitsSincePriorEdge: true,
-        DependsOn: ['core-mj'],
-    },
-    Layers: [
-        {
-            AppSlug: 'bizapps-common',
-            Version: '7.0.2',
-            GitSha: '1111111111111111111111111111111111111111',
-            HasNewCommitsSincePriorEdge: true,
-            DependsOn: ['core-mj'],
-        },
-    ],
-    Identities: {
-        commonViewer: 'A1000001-0000-4000-8000-000000000001',
-    },
-    Records: {
-        'bizapps-common.people.alice': {
-            Entity: 'MJ_BizApps_Common: People',
-            Id: 'A2000001-0000-4000-8000-000000000001',
-            AppSlug: 'bizapps-common',
-            KeyFields: { Name: 'Alice Example' },
-        },
-    },
-    SecurityExpectations: [
-        { Identity: 'commonViewer', Entity: 'MJ_BizApps_Common: People', Field: 'Phone', Operation: 'read', Expect: 'deny' },
-    ],
-    UiCoverageMap: [
-        { AppName: 'Common', DashboardOrResource: 'People', RequiredTestIds: ['REG-COMMON-0001'] },
-    ],
-};
+const MANIFEST_ENV_KEYS = [
+    'CORE_MJ_WORLD_MANIFEST_PATH',
+    'COMMON_WORLD_MANIFEST_PATH',
+    'TASKS_WORLD_MANIFEST_PATH',
+    'WORLD_MANIFEST_OUTPUT',
+] as const;
 
-const EMBEDDED_TASKS_MANIFEST: WorldManifest = {
-    SchemaVersion: 1,
-    GeneratedAt: '2026-12-22T00:00:00.000Z',
-    Layer: {
-        AppSlug: 'bizapps-tasks',
-        Version: '7.0.0',
-        GitSha: '2222222222222222222222222222222222222222',
-        HasNewCommitsSincePriorEdge: true,
-        DependsOn: ['core-mj', 'bizapps-common'],
-    },
-    Layers: [
-        {
-            AppSlug: 'bizapps-tasks',
-            Version: '7.0.0',
-            GitSha: '2222222222222222222222222222222222222222',
-            HasNewCommitsSincePriorEdge: true,
-            DependsOn: ['core-mj', 'bizapps-common'],
-        },
-    ],
-    Identities: {
-        tasksAdmin: 'B1000001-0000-4000-8000-000000000001',
-    },
-    Records: {
-        'bizapps-tasks.tasks.launch-plan': {
-            Entity: 'MJ_BizApps_Tasks: Tasks',
-            Id: 'B2000001-0000-4000-8000-000000000001',
-            AppSlug: 'bizapps-tasks',
-            KeyFields: { Name: 'Launch Plan' },
-        },
-    },
-    SecurityExpectations: [
-        { Identity: 'tasksAdmin', Entity: 'MJ_BizApps_Tasks: Tasks', Operation: 'read', Expect: 'allow' },
-    ],
-    UiCoverageMap: [
-        { AppName: 'Tasks', DashboardOrResource: 'Tasks', RequiredTestIds: ['REG-TASKS-0001'] },
-    ],
-};
+const MJ_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MJ_VALID_OPS = new Set(['read', 'create', 'update', 'delete', 'execute']);
+
+/**
+ * Mirrors MemberJunction's `ValidateWorldManifest` (`@memberjunction/testing-engine`)
+ * so tests catch any drift from the locked PascalCase contract immediately.
+ */
+function assertMatchesMjWorldManifestContract(manifest: WorldManifest): void {
+    expect(manifest.SchemaVersion).toBe(1);
+    expect(typeof manifest.GeneratedAt).toBe('string');
+    expect(Number.isNaN(Date.parse(manifest.GeneratedAt))).toBe(false);
+
+    const checkLayer = (layer: WorldManifest['Layer']): void => {
+        expect(typeof layer.AppSlug).toBe('string');
+        expect(layer.AppSlug.trim().length).toBeGreaterThan(0);
+        expect(typeof layer.Version).toBe('string');
+        expect(layer.Version.trim().length).toBeGreaterThan(0);
+        expect(typeof layer.GitSha).toBe('string');
+        expect(layer.GitSha.trim().length).toBeGreaterThan(0);
+        expect(typeof layer.HasNewCommitsSincePriorEdge).toBe('boolean');
+        expect(Array.isArray(layer.DependsOn)).toBe(true);
+        for (const dep of layer.DependsOn) {
+            expect(typeof dep).toBe('string');
+            expect(dep.trim().length).toBeGreaterThan(0);
+        }
+    };
+
+    checkLayer(manifest.Layer);
+    expect(Array.isArray(manifest.Layers)).toBe(true);
+    for (const layer of manifest.Layers) {
+        checkLayer(layer);
+    }
+
+    for (const [key, identity] of Object.entries(manifest.Identities)) {
+        expect(typeof identity, `Identities.${key} must be an object`).toBe('object');
+        expect(identity).not.toBeNull();
+        expect(MJ_UUID_RE.test(identity.UserId), `Identities.${key}.UserId must be a UUID`).toBe(true);
+        expect(identity.Email.trim().length, `Identities.${key}.Email must be non-empty`).toBeGreaterThan(0);
+        expect(identity.AppSlug.trim().length, `Identities.${key}.AppSlug must be non-empty`).toBeGreaterThan(0);
+        if (identity.RoleNames !== undefined) {
+            expect(Array.isArray(identity.RoleNames)).toBe(true);
+            for (const role of identity.RoleNames) {
+                expect(role.trim().length).toBeGreaterThan(0);
+            }
+        }
+    }
+
+    for (const [key, record] of Object.entries(manifest.Records)) {
+        expect(record.Entity.trim().length, `Records.${key}.Entity must be non-empty`).toBeGreaterThan(0);
+        expect(record.Id.trim().length, `Records.${key}.Id must be non-empty`).toBeGreaterThan(0);
+        expect(record.AppSlug.trim().length, `Records.${key}.AppSlug must be non-empty`).toBeGreaterThan(0);
+    }
+
+    for (const exp of manifest.SecurityExpectations) {
+        expect(exp.Identity.trim().length).toBeGreaterThan(0);
+        expect(exp.Entity.trim().length).toBeGreaterThan(0);
+        expect(MJ_VALID_OPS.has(exp.Operation)).toBe(true);
+        expect(exp.Expect === 'allow' || exp.Expect === 'deny').toBe(true);
+    }
+
+    for (const ui of manifest.UiCoverageMap) {
+        expect(ui.AppName.trim().length).toBeGreaterThan(0);
+        expect(Array.isArray(ui.RequiredTestIds)).toBe(true);
+        for (const id of ui.RequiredTestIds) {
+            expect(id.trim().length).toBeGreaterThan(0);
+        }
+    }
+}
+
+function withClearedManifestEnv<T>(fn: () => T): T {
+    const saved = new Map<string, string | undefined>();
+    for (const key of MANIFEST_ENV_KEYS) {
+        saved.set(key, process.env[key]);
+        delete process.env[key];
+    }
+    try {
+        return fn();
+    } finally {
+        for (const [key, val] of saved) {
+            if (val === undefined) {
+                delete process.env[key];
+            } else {
+                process.env[key] = val;
+            }
+        }
+    }
+}
+
+function createRunViewsMock(omitIds: ReadonlySet<string> = new Set()) {
+    return vi.fn(
+        async (params: Array<{ EntityName: string; ExtraFilter?: string }>): Promise<Array<RunViewResult<{ ID: string }>>> =>
+            params.map((p) => {
+                const matches = [...(p.ExtraFilter ?? '').matchAll(/'([0-9A-Fa-f-]{36})'/g)]
+                    .filter((m) => !omitIds.has(m[1].toUpperCase()))
+                    .map((m) => ({ ID: m[1] }));
+                return {
+                    Success: true,
+                    Results: matches,
+                    UserViewRunID: 'mock-run-id',
+                    RowCount: matches.length,
+                    TotalRowCount: matches.length,
+                    ExecutionTime: 1,
+                    ErrorMessage: '',
+                };
+            }),
+    );
+}
 
 interface TestJsonDoc {
     fields?: {
@@ -112,7 +157,14 @@ interface TestJsonDoc {
             judgeValidationCriteria?: string[];
         };
         Configuration?: {
-            oracles?: Array<{ type: string; criteria?: string }>;
+            oracles?: Array<{
+                type: string;
+                criteria?: string;
+                maxErrors?: number;
+                config?: {
+                    criteria?: string[];
+                };
+            }>;
         };
     };
 }
@@ -130,21 +182,28 @@ afterEach(() => {
 });
 
 describe('export-world-manifest (bizapps-collaboration)', () => {
-    it('matches the committed byte-for-byte snapshot fixture', () => {
-        const manifest = buildCollaborationWorldManifest({
-            gitSha: FIXED_GIT_SHA,
-            generatedAt: FIXED_GENERATED_AT,
+    it('matches the committed byte-for-byte snapshot fixture with pinned version and cleared env', () => {
+        const actual = withClearedManifestEnv(() => {
+            const manifest = buildCollaborationWorldManifest({
+                version: FIXED_VERSION,
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+            });
+            assertMatchesMjWorldManifestContract(manifest);
+            return serializeWorldManifest(manifest);
         });
-        const actual = serializeWorldManifest(manifest);
         const expected = readFileSync(SNAPSHOT_PATH, 'utf8');
         expect(actual).toBe(expected);
     });
 
-    it('emits strict PascalCase WorldManifest matching mj-app.json version and RFC-4122 UUIDs', () => {
-        const manifest = buildCollaborationWorldManifest({
-            gitSha: FIXED_GIT_SHA,
-            generatedAt: FIXED_GENERATED_AT,
-        });
+    it('emits strict PascalCase WorldManifest matching mj-app.json version, identity objects, and RFC-4122 UUIDs', () => {
+        const manifest = withClearedManifestEnv(() =>
+            buildCollaborationWorldManifest({
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+            }),
+        );
+        assertMatchesMjWorldManifestContract(manifest);
         expect(manifest.SchemaVersion).toBe(1);
         expect(manifest.Layer).toEqual({
             AppSlug: COLLABORATION_APP_SLUG,
@@ -157,9 +216,19 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
 
         const identities = Object.entries(manifest.Identities);
         expect(identities.length).toBe(16);
-        for (const [key, id] of identities) {
-            expect(isValidRfc4122Uuid(id), `Identity ${key} must be valid RFC-4122 UUID`).toBe(true);
+        for (const [key, identity] of identities) {
+            expect(isValidRfc4122Uuid(identity.UserId), `Identity ${key} must be valid RFC-4122 UUID`).toBe(true);
+            expect(identity.Email).toContain('@collab-world.example');
+            expect(identity.AppSlug).toBe(COLLABORATION_APP_SLUG);
+            expect(identity.RoleNames?.length).toBe(1);
         }
+        expect(manifest.Identities.ada).toEqual({
+            UserId: 'D2000001-0000-4000-8000-000000000001',
+            Email: 'ada.owner@collab-world.example',
+            AppSlug: COLLABORATION_APP_SLUG,
+            Description: 'Ada Owner (staff)',
+            RoleNames: ['UI'],
+        });
 
         const records = Object.entries(manifest.Records);
         expect(records.length).toBeGreaterThanOrEqual(39);
@@ -171,7 +240,6 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             expect(typeof record.KeyFields.Name).toBe('string');
         }
 
-        // Cross-check hardcoded example component IDs against load-world.ts
         const loadWorldSource = readFileSync(
             resolve(resolveRepoRoot(), 'packages/IntegrationTests/src/world/load-world.ts'),
             'utf8',
@@ -180,52 +248,113 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         expect(loadWorldSource).toContain(EXAMPLE_COMPONENT_GRANT_ID);
     });
 
-    it('merges upstream bizapps-common and bizapps-tasks PascalCase manifests via config paths', () => {
+    it('merges the real RF-COMMON-1 and RF-TASKS-1 upstream fixtures cleanly via config paths', () => {
         const dir = mkdtempSync(join(tmpdir(), 'rf-collab-manifest-'));
         tempDirs.push(dir);
-        const commonPath = join(dir, 'world-manifest.common.json');
-        const tasksPath = join(dir, 'world-manifest.tasks.json');
         const outPath = join(dir, 'world-manifest.collaboration.json');
-        writeFileSync(commonPath, JSON.stringify(EMBEDDED_COMMON_MANIFEST, null, 2), 'utf8');
-        writeFileSync(tasksPath, JSON.stringify(EMBEDDED_TASKS_MANIFEST, null, 2), 'utf8');
 
-        const { manifest, outputPath } = exportWorldManifest({
-            gitSha: FIXED_GIT_SHA,
-            generatedAt: FIXED_GENERATED_AT,
-            outputPath: outPath,
-            config: {
-                commonManifestPath: commonPath,
-                tasksManifestPath: tasksPath,
-            },
-        });
+        const { manifest, outputPath } = withClearedManifestEnv(() =>
+            exportWorldManifest({
+                version: FIXED_VERSION,
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+                outputPath: outPath,
+                config: {
+                    commonManifestPath: COMMON_FIXTURE_PATH,
+                    tasksManifestPath: TASKS_FIXTURE_PATH,
+                },
+            }),
+        );
 
+        assertMatchesMjWorldManifestContract(manifest);
         expect(outputPath).toBe(outPath);
         expect(manifest.Layers.map((l) => l.AppSlug)).toEqual([
             'bizapps-common',
             'bizapps-tasks',
             'bizapps-collaboration',
         ]);
-        expect(manifest.Identities.commonViewer).toBe('A1000001-0000-4000-8000-000000000001');
-        expect(manifest.Identities.tasksAdmin).toBe('B1000001-0000-4000-8000-000000000001');
-        expect(manifest.Identities.ada).toBe('D2000001-0000-4000-8000-000000000001');
-        expect(manifest.Records['bizapps-common.people.alice']?.Id).toBe('A2000001-0000-4000-8000-000000000001');
-        expect(manifest.Records['bizapps-tasks.tasks.launch-plan']?.Id).toBe('B2000001-0000-4000-8000-000000000001');
+        // Real camelCase keys from bizapps-common and bizapps-tasks fixtures
+        expect(manifest.Records['bizapps-common.addressLinks.bcp-hq']?.Id).toBe('F597E0D6-C85C-4EA1-9381-84E999D63C03');
+        expect(manifest.Records['bizapps-tasks.meetingAttendees.q4-executive-alignment-syncsarah-connortask-world-test']?.Id).toBe(
+            '9DC22DD7-9BCE-47AC-807C-84D856035243',
+        );
         expect(manifest.Records['bizapps-collaboration.spaces.northwind']?.Id).toBe('C1000001-0000-4000-8000-000000000001');
-        expect(manifest.UiCoverageMap.map((u) => u.AppName)).toEqual(['Common', 'Tasks', 'Collaboration']);
-        expect(manifest.SecurityExpectations.some((s) => s.Identity === 'commonViewer')).toBe(true);
-        expect(manifest.SecurityExpectations.some((s) => s.Identity === 'tasksAdmin')).toBe(true);
-        expect(manifest.SecurityExpectations.some((s) => s.Identity === 'bea')).toBe(true);
+        expect(manifest.Identities.ada?.UserId).toBe('D2000001-0000-4000-8000-000000000001');
+        expect(manifest.UiCoverageMap.some((u) => u.AppName === 'Common')).toBe(true);
+        expect(manifest.UiCoverageMap.some((u) => u.AppName === 'Tasks')).toBe(true);
+        expect(manifest.UiCoverageMap.some((u) => u.AppName === 'Collaboration')).toBe(true);
     });
 
-    it('rejects nil UUIDs, duplicate IDs per entity, and conflicting upstream identities', () => {
+    it('accepts upstream execute security expectations, non-UUID record IDs, and identity objects while keeping strict UUID rules for collab', () => {
+        const coreMjUpstream: WorldManifest = {
+            SchemaVersion: 1,
+            GeneratedAt: FIXED_GENERATED_AT,
+            Layer: {
+                AppSlug: 'core-mj',
+                Version: '6.3.0',
+                GitSha: '3333333333333333333333333333333333333333',
+                HasNewCommitsSincePriorEdge: false,
+                DependsOn: [],
+            },
+            Layers: [
+                {
+                    AppSlug: 'core-mj',
+                    Version: '6.3.0',
+                    GitSha: '3333333333333333333333333333333333333333',
+                    HasNewCommitsSincePriorEdge: false,
+                    DependsOn: [],
+                },
+            ],
+            Identities: {
+                systemOwner: {
+                    UserId: 'ECAFCCEC-6A37-EF11-86D4-000D3A4E707E',
+                    Email: 'owner@core-mj.test',
+                    AppSlug: 'core-mj',
+                    RoleNames: ['Developer'],
+                    TenantKey: 'default',
+                },
+            },
+            Records: {
+                'world.mj.queries.revenueByRegion': {
+                    Entity: 'MJ: Queries',
+                    Id: 'revenue-by-region-slug',
+                    AppSlug: 'core-mj',
+                    KeyFields: { Name: 'Revenue By Region' },
+                },
+            },
+            SecurityExpectations: [
+                { Identity: 'systemOwner', Entity: 'MJ: Actions', Operation: 'execute', Expect: 'allow' },
+            ],
+            UiCoverageMap: [
+                { AppName: 'Explorer', RequiredTestIds: ['T001'] },
+            ],
+        };
+
+        const composed = withClearedManifestEnv(() =>
+            buildCollaborationWorldManifest({
+                version: FIXED_VERSION,
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+                upstreamManifests: [coreMjUpstream],
+            }),
+        );
+        assertMatchesMjWorldManifestContract(composed);
+        expect(composed.Records['world.mj.queries.revenueByRegion']?.Id).toBe('revenue-by-region-slug');
+        expect(composed.Identities.systemOwner?.UserId).toBe('ECAFCCEC-6A37-EF11-86D4-000D3A4E707E');
+        expect(composed.SecurityExpectations.some((s) => s.Operation === 'execute')).toBe(true);
+    });
+
+    it('rejects nil UUIDs, duplicate collab IDs per entity, and conflicting upstream identities', () => {
         const invalidNil = buildCollaborationWorldManifest({
+            version: FIXED_VERSION,
             gitSha: FIXED_GIT_SHA,
             generatedAt: FIXED_GENERATED_AT,
         });
-        invalidNil.Identities.ada = '00000000-0000-0000-0000-000000000000';
+        invalidNil.Identities.ada.UserId = '00000000-0000-0000-0000-000000000000';
         expect(validateWorldManifest(invalidNil).valid).toBe(false);
 
         const duplicateEntityId = buildCollaborationWorldManifest({
+            version: FIXED_VERSION,
             gitSha: FIXED_GIT_SHA,
             generatedAt: FIXED_GENERATED_AT,
         });
@@ -235,14 +364,27 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         expect(dupResult.valid).toBe(false);
         expect(dupResult.errors.some((e) => e.includes('Duplicate record UUID'))).toBe(true);
 
+        const nonUuidCollabRecord = buildCollaborationWorldManifest({
+            version: FIXED_VERSION,
+            gitSha: FIXED_GIT_SHA,
+            generatedAt: FIXED_GENERATED_AT,
+        });
+        nonUuidCollabRecord.Records['bizapps-collaboration.spaces.northwind'].Id = 'not-a-uuid';
+        expect(validateWorldManifest(nonUuidCollabRecord).valid).toBe(false);
+
         const conflictingUpstream: WorldManifest = {
-            ...EMBEDDED_COMMON_MANIFEST,
+            ...JSON.parse(readFileSync(COMMON_FIXTURE_PATH, 'utf8')) as WorldManifest,
             Identities: {
-                ada: 'A9999999-0000-4000-8000-000000000099',
+                ada: {
+                    UserId: 'A9999999-0000-4000-8000-000000000099',
+                    Email: 'ada.conflict@example.test',
+                    AppSlug: 'bizapps-common',
+                },
             },
         };
         expect(() =>
             buildCollaborationWorldManifest({
+                version: FIXED_VERSION,
                 gitSha: FIXED_GIT_SHA,
                 generatedAt: FIXED_GENERATED_AT,
                 upstreamManifests: [conflictingUpstream],
@@ -256,6 +398,7 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
             const manifest = buildCollaborationWorldManifest({
+                version: FIXED_VERSION,
                 generatedAt: FIXED_GENERATED_AT,
             });
             expect(manifest.Layer.GitSha).toBe('unknown');
@@ -268,30 +411,17 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         }
     });
 
-    it('verifies live database IDs via a single batched RunViews call and fails on mismatch', async () => {
-        const manifest = buildCollaborationWorldManifest({
-            gitSha: FIXED_GIT_SHA,
-            generatedAt: FIXED_GENERATED_AT,
-        });
-
-        const runViewsMock = vi.fn(
-            async (params: Array<{ EntityName: string; ExtraFilter?: string }>): Promise<Array<RunViewResult<{ ID: string }>>> =>
-                params.map((p) => {
-                    const matches = [...(p.ExtraFilter ?? '').matchAll(/'([0-9A-Fa-f-]{36})'/g)].map((m) => ({
-                        ID: m[1],
-                    }));
-                    return {
-                        Success: true,
-                        Results: matches,
-                        UserViewRunID: 'mock-run-id',
-                        RowCount: matches.length,
-                        TotalRowCount: matches.length,
-                        ExecutionTime: 1,
-                        ErrorMessage: '',
-                    };
-                }),
+    it('verifies live database IDs via a single batched RunViews call and skips non-collab upstream entries', async () => {
+        const manifest = withClearedManifestEnv(() =>
+            buildCollaborationWorldManifest({
+                version: FIXED_VERSION,
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+                upstreamManifestPaths: [COMMON_FIXTURE_PATH, TASKS_FIXTURE_PATH],
+            }),
         );
 
+        const runViewsMock = createRunViewsMock();
         const stubView = Object.assign(new RunView(), { RunViews: runViewsMock });
         vi.spyOn(RunView, 'FromMetadataProvider').mockReturnValue(stubView);
 
@@ -301,43 +431,93 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
         await expect(verifyLiveWorldIds(fakeProvider, fakeUser, manifest)).resolves.toBeUndefined();
         expect(runViewsMock).toHaveBeenCalledOnce();
 
-        // Simulate missing/mismatched Northwind space row
-        runViewsMock.mockImplementationOnce(
-            async (params: Array<{ EntityName: string; ExtraFilter?: string }>): Promise<Array<RunViewResult<{ ID: string }>>> =>
-                params.map((p) => {
-                    const matches = [...(p.ExtraFilter ?? '').matchAll(/'([0-9A-Fa-f-]{36})'/g)]
-                        .filter((m) => m[1].toUpperCase() !== 'C1000001-0000-4000-8000-000000000001')
-                        .map((m) => ({ ID: m[1] }));
-                    return {
-                        Success: true,
-                        Results: matches,
-                        UserViewRunID: 'mock-run-id',
-                        RowCount: matches.length,
-                        TotalRowCount: matches.length,
-                        ExecutionTime: 1,
-                        ErrorMessage: '',
-                    };
-                }),
+        const failMock = createRunViewsMock(new Set(['C1000001-0000-4000-8000-000000000001']));
+        vi.spyOn(RunView, 'FromMetadataProvider').mockReturnValue(
+            Object.assign(new RunView(), { RunViews: failMock }),
         );
-
         await expect(verifyLiveWorldIds(fakeProvider, fakeUser, manifest)).rejects.toThrow(/Live ID mismatch.*northwind/);
     });
 
-    it('resolves every {{world.*}} placeholder in REG-COLLAB-0001.json and REG-COLLAB-0002.json', () => {
-        const manifest = buildCollaborationWorldManifest({
-            gitSha: FIXED_GIT_SHA,
-            generatedAt: FIXED_GENERATED_AT,
-        });
+    it('verifies live IDs and emits world-manifest.collaboration.json via verifyAndEmitCollaborationWorldManifest(ctx)', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'rf-collab-cw5-'));
+        tempDirs.push(dir);
+        const outPath = join(dir, 'world-manifest.collaboration.json');
+        const runViewsMock = createRunViewsMock();
+        vi.spyOn(RunView, 'FromMetadataProvider').mockReturnValue(
+            Object.assign(new RunView(), { RunViews: runViewsMock }),
+        );
+
+        const ctx: IntegrationCheckContext = {
+            Provider: {} as IMetadataProvider,
+            User: { ID: 'D2000001-0000-4000-8000-000000000001' } as UserInfo,
+            Storage: {} as IntegrationCheckContext['Storage'],
+            Config: {
+                worldManifestOutput: outPath,
+                commonManifestPath: COMMON_FIXTURE_PATH,
+                tasksManifestPath: TASKS_FIXTURE_PATH,
+                coreMjManifestPath: join(dir, 'missing-core.json'),
+                version: FIXED_VERSION,
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+            },
+        };
+
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const result = await verifyAndEmitCollaborationWorldManifest(ctx);
+        expect(result.outputPath).toBe(outPath);
+        expect(existsSync(outPath)).toBe(true);
+        expect(runViewsMock).toHaveBeenCalledOnce();
+        expect(warnSpy).toHaveBeenCalled();
+        expect(result.manifest.Layers.map((l) => l.AppSlug)).toEqual([
+            'bizapps-common',
+            'bizapps-tasks',
+            'bizapps-collaboration',
+        ]);
+
+        const written = JSON.parse(readFileSync(outPath, 'utf8')) as WorldManifest;
+        assertMatchesMjWorldManifestContract(written);
+
+        const strictCtx = {
+            ...ctx,
+            Config: {
+                ...ctx.Config,
+                requireUpstreamManifests: true,
+            },
+        } as IntegrationCheckContext;
+        await expect(verifyAndEmitCollaborationWorldManifest(strictCtx)).rejects.toThrow(
+            /Required upstream WorldManifest not found/,
+        );
+    });
+
+    it('resolves {{world.identities.*}} and {{world.records.*}} placeholders and validates REG-COLLAB oracles', () => {
+        const manifest = withClearedManifestEnv(() =>
+            buildCollaborationWorldManifest({
+                version: FIXED_VERSION,
+                gitSha: FIXED_GIT_SHA,
+                generatedAt: FIXED_GENERATED_AT,
+            }),
+        );
         const repoRoot = resolveRepoRoot();
         for (const filename of ['REG-COLLAB-0001.json', 'REG-COLLAB-0002.json']) {
             const raw = readFileSync(join(repoRoot, 'metadata-optional/regression-test/tests', filename), 'utf8');
             const parsed = JSON.parse(raw) as TestJsonDoc;
+            const oracles = parsed.fields?.Configuration?.oracles ?? [];
+            expect(oracles.some((o) => o.type === 'no-console-errors')).toBe(true);
+            expect(oracles.some((o) => o.type === 'console-errors')).toBe(false);
+            for (const oracle of oracles) {
+                expect(oracle.maxErrors).toBeUndefined();
+                expect(oracle.criteria).toBeUndefined();
+                if (oracle.type === 'llm-judge') {
+                    expect(Array.isArray(oracle.config?.criteria)).toBe(true);
+                    expect((oracle.config?.criteria?.length ?? 0)).toBeGreaterThan(0);
+                }
+            }
             const texts: string[] = [
                 parsed.fields?.InputDefinition?.goal ?? '',
                 parsed.fields?.InputDefinition?.startUrl ?? '',
                 parsed.fields?.ExpectedOutcomes?.summary ?? '',
                 ...(parsed.fields?.ExpectedOutcomes?.judgeValidationCriteria ?? []),
-                ...(parsed.fields?.Configuration?.oracles?.map((o) => o.criteria ?? '') ?? []),
+                ...oracles.flatMap((o) => o.config?.criteria ?? []),
             ];
             for (const text of texts) {
                 const resolved = resolveWorldVariables(text, manifest);
@@ -345,6 +525,8 @@ describe('export-world-manifest (bizapps-collaboration)', () => {
             }
         }
 
+        expect(resolveWorldVariables('{{world.identities.ada}}', manifest)).toBe('D2000001-0000-4000-8000-000000000001');
+        expect(resolveWorldVariables('{{world.identities.ada.Email}}', manifest)).toBe('ada.owner@collab-world.example');
         expect(
             resolveWorldVariables('{{world.records.bizapps-collaboration.spaces.northwind}}', manifest),
         ).toBe('C1000001-0000-4000-8000-000000000001');
