@@ -35,7 +35,9 @@
     "chief-of-staff-skills",
     "search-scopes",
     "agents",
-    "task-types"
+    "task-types",
+    "user-views",
+    "resource-permissions"
   ],
   "emitSyncNotes": false,
   "sqlLogging": {
