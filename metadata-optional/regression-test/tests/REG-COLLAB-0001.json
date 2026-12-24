@@ -1,0 +1,59 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
+    "Name": "REG-COLLAB-0001 - Spaces Directory & Hierarchy Smoke",
+    "Description": "Verify the Collaboration Spaces directory loads and displays canonical hierarchy records from the persisted COLLAB-WORLD manifest.",
+    "InputDefinition": {
+      "goal": "Open the Collaboration application, verify the Spaces directory renders {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}} (ID {{world.records.mj-bizapps-collaboration.spaces.northwind}}) and its child space {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} (ID {{world.records.mj-bizapps-collaboration.spaces.discovery}}), and navigate into the parent space without console errors.",
+      "startUrl": "{{baseUrl}}/app/collaboration/Spaces",
+      "allowedDomains": [
+        "localhost"
+      ],
+      "auth": {
+        "bindings": [
+          {
+            "domains": [
+              "localhost"
+            ],
+            "method": {
+              "Type": "APIKey",
+              "Key": "cu-reg-collab-0001@regression.test",
+              "HeaderName": "X-MJ-Dev-User"
+            }
+          }
+        ]
+      }
+    },
+    "ExpectedOutcomes": {
+      "summary": "Spaces directory renders Northwind relationship and Discovery with correct parent-child navigation and zero console errors.",
+      "judgeValidationCriteria": [
+        "The Spaces directory loads cleanly and shows {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}}.",
+        "The child space {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} is visible under {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}}.",
+        "Opening {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}} renders the space workspace with zero browser console or uncaught network errors."
+      ]
+    },
+    "Configuration": {
+      "worldManifestPath": "world-manifest.collaboration.json",
+      "playwrightBridge": {
+        "config": "e2e/playwright.config.ts"
+      },
+      "oracles": [
+        {
+          "type": "llm-judge",
+          "config": {
+            "criteria": [
+              "Spaces directory displays {{world.records.mj-bizapps-collaboration.spaces.northwind.KeyFields.Name}} and {{world.records.mj-bizapps-collaboration.spaces.discovery.KeyFields.Name}} with healthy navigation."
+            ]
+          }
+        },
+        {
+          "type": "no-console-errors"
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "3A52FCA2-3E68-4E25-A6B1-8428A2AB35F3"
+  }
+}

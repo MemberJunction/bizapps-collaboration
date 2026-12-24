@@ -84,5 +84,19 @@
     "space",
     "membership",
     "permissions"
-  ]
+  ],
+  "certification": {
+    "suiteNames": [
+      "BizApps Collaboration Integration",
+      "BizApps Collaboration Release Fortress Integration"
+    ],
+    "testMetadataDirs": [
+      "metadata-optional/integration-test",
+      "metadata-optional/regression-test"
+    ],
+    "worldSeedScript": "test-harnesses/seed-world.mjs",
+    "worldManifestPath": "world-manifest.collaboration.json",
+    "regressionSuiteName": "BizApps Collaboration Regression",
+    "uiRegressionEnabled": true
+  }
 }

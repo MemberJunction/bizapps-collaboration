@@ -30,6 +30,7 @@
     "mj:push": "mj sync push --dir=metadata",
     "mj:push:tests": "mj sync push --dir=metadata-tests --include=row-level-security-filters,entity-permissions,entity-fields,entity-field-permissions,entities,queries,actions && mj sync push --dir=metadata-tests --include=agents,space-types,space-type-statuses,space-grants",
     "mj:standards": "mj standards check",
+    "check:test-ids": "node ./.github/scripts/check-test-ids.mjs",
     "test:e2e": "pnpm --filter @mj-biz-apps/collaboration-e2e test",
     "build:packages": "pnpm run build",
     "change": "changeset",
