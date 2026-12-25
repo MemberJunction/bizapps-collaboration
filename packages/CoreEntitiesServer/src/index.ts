@@ -229,7 +229,7 @@ export {
 } from './space-work-activity.js';
 export { EXPLICIT_ASK_MARKER, executeSpaceChatTurn } from './execute-space-chat-turn.js';
 export type { ExecuteSpaceChatTurnInput, ExecuteSpaceChatTurnResult, SpaceAgentCitation, TurnObserver, TurnOutcome } from './execute-space-chat-turn.js';
-export { isDecisionRoutingAvailable, resolveTurnAgentViaDecision, SERVER_DECISION_ROUTING_TIMEOUT_MS } from './space-chat-decision-routing.js';
+export { isDecisionRoutingAvailable, resolveRoutingPromptName, resolveTurnAgentViaDecision, CALIBRATED_DECISION_PROMPT, SERVER_DECISION_ROUTING_TIMEOUT_MS } from './space-chat-decision-routing.js';
 export type { SpaceChatDecisionRunner, ResolveTurnAgentViaDecisionParams, ResolveTurnAgentViaDecisionResult } from './space-chat-decision-routing.js';
 export { resolveSpaceChatHostRules } from './resolve-space-chat-host-rules.js';
 export { createSpace, type CreateSpaceInput, type CreateSpaceResult } from './create-space.js';

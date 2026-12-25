@@ -192,7 +192,7 @@ export interface ExecuteSpaceChatTurnInput {
      */
     background?: boolean;
     observer?: TurnObserver;
-    /** Optional unit-test seam for server-side decision routing; production uses AgentDecisionService (Default Decision). */
+    /** Optional unit-test seam for server-side decision routing; production uses AgentDecisionService (Calibrated Decision when the host has it). */
     decisionRunner?: SpaceChatDecisionRunner;
     /** Optional Platt calibration override for unit tests using `decisionRunner` without a loaded `AIEngineBase` cache. */
     decisionCalibration?: ResolveTurnAgentViaDecisionParams['decisionCalibration'];
