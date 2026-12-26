@@ -1,5 +1,21 @@
 # @mj-biz-apps/collaboration-ng
 
+## 7.3.0
+
+### Minor Changes
+
+- b8bacd0: Expose 7 compiled Home and metadata dashboard widgets (`CollaborationMySpacesWidget`, `CollaborationNeedsYouWidget`, `CollaborationUpcomingMeetingsWidget`, `CollaborationSpaceActivityWidget`, `CollaborationSpaceItemsWidget`, `CollaborationPrioritiesOverviewWidget`, and `CollaborationPendingApprovalsWidget`) registered under `BaseDashboardPart` with `WidgetDiscoveryMetadata`, retention helpers exported from `public-api.ts`, and `MJ: Components` metadata entries under `metadata/applications/.applications.json`.
+- 625b0f8: Normalize the Collaboration widget `Namespace` from `MJ/BizApps/Collaboration` to `Collaboration/Widgets` across all 7 widgets in `metadata/applications/.applications.json` (both `fields.Namespace` and `Specification.namespace`) to match the `<App>/Widgets` BizApps convention.
+
+### Patch Changes
+
+- f302fe3: Show a first-run Collaboration setup screen when no spaces are visible and the signed-in person can create one, and center the access-restricted state in the workspace.
+- Updated dependencies [82be2ea]
+  - @mj-biz-apps/collaboration-entities@7.3.0
+  - @mj-biz-apps/collaboration-ng-widgets@7.3.0
+  - @mj-biz-apps/collaboration-engine-base@7.3.0
+  - @mj-biz-apps/collaboration-core@7.3.0
+
 ## 7.2.0
 
 ### Patch Changes
