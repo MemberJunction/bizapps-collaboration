@@ -4,7 +4,7 @@
   "name": "mj-bizapps-collaboration",
   "displayName": "BizApps Collaboration",
   "description": "Spaces: the permission boundary and the agent retrieval boundary for collaborative team and outside work.",
-  "version": "7.2.0",
+  "version": "7.3.0",
   "license": "BUSL-1.1",
   "publisher": {
     "name": "MemberJunction",
@@ -84,5 +84,19 @@
     "space",
     "membership",
     "permissions"
-  ]
+  ],
+  "certification": {
+    "suiteNames": [
+      "BizApps Collaboration Integration",
+      "BizApps Collaboration Release Fortress Integration"
+    ],
+    "testMetadataDirs": [
+      "metadata-optional/integration-test",
+      "metadata-optional/regression-test"
+    ],
+    "worldSeedScript": "test-harnesses/seed-world.mjs",
+    "worldManifestPath": "world-manifest.collaboration.json",
+    "regressionSuiteName": "BizApps Collaboration Regression",
+    "uiRegressionEnabled": true
+  }
 }

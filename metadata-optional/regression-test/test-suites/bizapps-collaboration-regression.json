@@ -1,0 +1,38 @@
+[
+  {
+    "fields": {
+      "Name": "BizApps Collaboration Regression",
+      "Description": "Release Fortress Layer 3 UI regression suite for mj-bizapps-collaboration. Verifies Spaces directory and hierarchy navigation (REG-COLLAB-0001) and Space detail, library, and Shared-band isolation (REG-COLLAB-0002).",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "64CC3A10-900B-476D-8E03-FBA4794255EE"
+    },
+    "relatedEntities": {
+      "MJ: Test Suite Tests": [
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=REG-COLLAB-0001 - Spaces Directory & Hierarchy Smoke",
+            "Sequence": 0,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "657266DC-E2D0-49EA-AECA-207DBF28FF05"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=REG-COLLAB-0002 - Space Detail, Library & Band Isolation",
+            "Sequence": 1,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "B18B78E1-4997-4BD3-9C43-483175B7AEBB"
+          }
+        }
+      ]
+    }
+  }
+]

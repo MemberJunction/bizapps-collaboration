@@ -1,0 +1,476 @@
+[
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces",
+      "Name": "Spaces — Organization Hierarchy Tree",
+      "Description": "Interactive left-to-right hierarchy tree mapping root Collaboration Spaces and nested sealed or inheriting sub-spaces, with instant switch to Master-Detail roster and item inspection.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"ParentIDDepth\",\"direction\":\"asc\"},{\"field\":\"Name\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Hierarchy",
+      "GridState": {
+        "sortSettings": [
+          { "field": "ParentIDDepth", "dir": "asc" },
+          { "field": "Name", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Space", "orderIndex": 0, "width": 250, "pinned": "left" },
+          { "Name": "SpaceType", "DisplayName": "Space Type", "orderIndex": 1, "width": 150 },
+          { "Name": "Parent", "DisplayName": "Parent Space", "orderIndex": 2, "width": 210 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 115 },
+          { "Name": "InheritsMembership", "DisplayName": "Inherits", "orderIndex": 4, "width": 95, "format": { "type": "boolean", "booleanDisplay": "icon" } },
+          { "Name": "AgentRetrieval", "DisplayName": "AI Scope", "orderIndex": 5, "width": 165 },
+          { "Name": "Owner", "DisplayName": "Owner", "orderIndex": 6, "width": 160 },
+          { "Name": "ParentIDDepth", "DisplayName": "Depth", "orderIndex": 7, "width": 80, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "ParentIDChildCount", "DisplayName": "Sub-Spaces", "orderIndex": 8, "width": 105, "format": { "type": "number", "decimals": 0, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Hierarchy",
+            "config": {
+              "parentField": "ParentID",
+              "nameField": "Name",
+              "subtitleField": "SpaceType",
+              "iconField": "IconClass",
+              "colorField": "Color",
+              "orientation": "left-to-right",
+              "nodeStyle": "card",
+              "initialExpandDepth": 3,
+              "allowDragDropReparent": false,
+              "showSearch": true
+            }
+          },
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 4,
+                "panels": [
+                  {
+                    "id": "hier-subspaces",
+                    "type": "self-hierarchy",
+                    "title": "Sub-Spaces",
+                    "parentKeyField": "ParentID",
+                    "showEmptyChildrenState": true,
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "hier-members",
+                    "type": "related-view",
+                    "title": "Space Members",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Members",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 100
+                  },
+                  {
+                    "id": "hier-items",
+                    "type": "related-view",
+                    "title": "Space Items",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Items",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 100
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "5ECADDFB-2F6D-4D44-8A6E-75DCF00E57E4"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Spaces",
+      "Name": "Spaces — Directory & Operations Console",
+      "Description": "Operational Master-Detail console for Collaboration Spaces expanding into Sub-Spaces, Space Members, Dual-Band Space Items, Space Chats, Space Grants, and Space Notes, plus a grouped Cards directory mode.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"SpaceType\",\"direction\":\"asc\"},{\"field\":\"Name\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
+      "GridState": {
+        "sortSettings": [
+          { "field": "SpaceType", "dir": "asc" },
+          { "field": "Name", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Space", "orderIndex": 0, "width": 250, "pinned": "left" },
+          { "Name": "SpaceType", "DisplayName": "Space Type", "orderIndex": 1, "width": 150 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 2, "width": 115 },
+          { "Name": "PriorityLevel", "DisplayName": "Priority", "orderIndex": 3, "width": 105 },
+          { "Name": "Owner", "DisplayName": "Owner", "orderIndex": 4, "width": 160 },
+          { "Name": "Organization", "DisplayName": "Organization", "orderIndex": 5, "width": 180 },
+          { "Name": "InheritsMembership", "DisplayName": "Inherits", "orderIndex": 6, "width": 95, "format": { "type": "boolean", "booleanDisplay": "icon" } },
+          { "Name": "AgentRetrieval", "DisplayName": "AI Retrieval", "orderIndex": 7, "width": 165 },
+          { "Name": "ContactPrivacyLevel", "DisplayName": "Privacy", "orderIndex": 8, "width": 115 },
+          { "Name": "ParentIDChildCount", "DisplayName": "Sub-Spaces", "orderIndex": 9, "width": 105, "format": { "type": "number", "decimals": 0, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "Name": "count",
+                "ParentIDChildCount": "sum"
+              },
+              "conditionalFormatRules": [
+                { "id": "sp-prio-critical", "field": "PriorityLevel", "style": "badge", "op": "eq", "value": "Critical", "tone": "error" },
+                { "id": "sp-prio-high", "field": "PriorityLevel", "style": "badge", "op": "eq", "value": "High", "tone": "warning" },
+                { "id": "sp-prio-normal", "field": "PriorityLevel", "style": "badge", "op": "eq", "value": "Normal", "tone": "info" },
+                { "id": "sp-prio-low", "field": "PriorityLevel", "style": "badge", "op": "eq", "value": "Low", "tone": "neutral" },
+                { "id": "sp-ai-included", "field": "AgentRetrieval", "style": "badge", "op": "eq", "value": "Included", "tone": "success" },
+                { "id": "sp-ai-parent-excl", "field": "AgentRetrieval", "style": "badge", "op": "eq", "value": "ExcludedFromParentScope", "tone": "warning" },
+                { "id": "sp-ai-excluded", "field": "AgentRetrieval", "style": "badge", "op": "eq", "value": "ExcludedEntirely", "tone": "error" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 3,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "sp-overview",
+                    "type": "record-overview",
+                    "title": "Space Summary",
+                    "fields": ["Name", "SpaceType", "Parent", "Status", "PriorityLevel", "Owner", "Organization", "InheritsMembership", "AgentRetrieval", "ContactPrivacyLevel", "ObjectiveSummary", "KpiTargetSummary"],
+                    "columns": 3,
+                    "showOpenRecordButton": true,
+                    "mode": "summary"
+                  },
+                  {
+                    "id": "sp-subspaces",
+                    "type": "self-hierarchy",
+                    "title": "Sub-Spaces",
+                    "parentKeyField": "ParentID",
+                    "showEmptyChildrenState": true,
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "sp-members",
+                    "type": "related-view",
+                    "title": "Space Members",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Members",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 100
+                  },
+                  {
+                    "id": "sp-items",
+                    "type": "related-view",
+                    "title": "Space Items",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Items",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 100
+                  },
+                  {
+                    "id": "sp-chats",
+                    "type": "related-view",
+                    "title": "Space Chats",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Chats",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "sp-grants",
+                    "type": "related-view",
+                    "title": "Space Grants",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Grants",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "sp-notes",
+                    "type": "related-view",
+                    "title": "Space Notes",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Space Notes",
+                    "foreignKeyField": "SpaceID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Cards",
+            "config": {
+              "layout": "masonry",
+              "coverField": "ImageURL",
+              "titleField": "Name",
+              "subtitleField": "SpaceType",
+              "descriptionField": "Description",
+              "badgeField": "PriorityLevel",
+              "footerFields": ["Status", "Owner", "InheritsMembership"],
+              "groupByField": "SpaceType",
+              "showQuickActions": true,
+              "enableMultiSelect": false
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "197076B3-E2AB-44A3-8C90-57710DDBBBD2"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Notice Events",
+      "Name": "Space Notice Events — Activity Feed",
+      "Description": "Chronological cross-space activity timeline covering announcements, approvals, mentions, replies, document shares, status changes, and task updates segmented by day.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"EventTimestamp\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Timeline",
+      "GridState": {
+        "sortSettings": [
+          { "field": "EventTimestamp", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "EventTimestamp", "DisplayName": "When", "orderIndex": 0, "width": 165, "format": { "type": "datetime", "dateFormat": "medium" } },
+          { "Name": "Space", "DisplayName": "Space", "orderIndex": 1, "width": 210 },
+          { "Name": "EventKind", "DisplayName": "Event", "orderIndex": 2, "width": 130 },
+          { "Name": "Band", "DisplayName": "Band", "orderIndex": 3, "width": 95 },
+          { "Name": "Title", "DisplayName": "Title", "orderIndex": 4, "width": 260 },
+          { "Name": "ActorUser", "DisplayName": "Actor", "orderIndex": 5, "width": 160 },
+          { "Name": "TargetEntity", "DisplayName": "Target Entity", "orderIndex": 6, "width": 185 },
+          { "Name": "Body", "DisplayName": "Details", "orderIndex": 7, "width": 300 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "timeline",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Timeline",
+            "config": {
+              "layoutMode": "feed",
+              "dateFieldName": "EventTimestamp",
+              "colorByField": "EventKind",
+              "orientation": "vertical",
+              "sortOrder": "desc",
+              "segmentGrouping": "day"
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "34BF8E51-EC6A-4A84-A6A4-E5632D62A1C3"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Members",
+      "Name": "Space Members — Seat & Band Coverage Matrix",
+      "Description": "Active Space → Role × Band Pivot table with per-column data bars comparing Team (internal) vs. Shared (external/member) seat allocation across every reachable space.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "eq", "value": "Active" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"Space\",\"direction\":\"asc\"},{\"field\":\"Band\",\"direction\":\"asc\"},{\"field\":\"User\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Pivot",
+      "GridState": {
+        "sortSettings": [
+          { "field": "Space", "dir": "asc" },
+          { "field": "Band", "dir": "asc" },
+          { "field": "User", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Space", "DisplayName": "Space", "orderIndex": 0, "width": 220, "pinned": "left" },
+          { "Name": "User", "DisplayName": "User", "orderIndex": 1, "width": 175 },
+          { "Name": "Person", "DisplayName": "Person", "orderIndex": 2, "width": 175 },
+          { "Name": "SpaceRoleType", "DisplayName": "Role", "orderIndex": 3, "width": 160 },
+          { "Name": "Band", "DisplayName": "Band", "orderIndex": 4, "width": 95 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 5, "width": 100 },
+          { "Name": "ContactPrivacyMode", "DisplayName": "Privacy", "orderIndex": 6, "width": 115 },
+          { "Name": "SyncSource", "DisplayName": "Sync Source", "orderIndex": 7, "width": 150 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Pivot",
+            "config": {
+              "rowFields": ["Space", "SpaceRoleType"],
+              "columnFields": ["Band"],
+              "values": [
+                { "field": "ID", "op": "count", "label": "Active Seats", "format": "integer" },
+                { "field": "ID", "op": "count", "label": "Band Share", "showAs": "percent_of_row", "format": "percent", "decimals": 1 }
+              ],
+              "showGrandTotals": true,
+              "showSubtotals": true,
+              "cellVisualization": "databars",
+              "colorScale": "distinct-columns",
+              "colorByColumn": true,
+              "iconSet": "dots"
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "2E5D0981-5ADD-47C0-A42A-9070673EB711"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Collaboration: Space Items",
+      "Name": "Space Items — Semantic Content Cluster Map",
+      "Description": "2D K-Means semantic cluster map of vectorized Space Items with convex hulls, semantic cluster labels, outlier callouts, and switchable Master-Detail inspection of Item Uses and Share Notices.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"__mj_CreatedAt\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Cluster",
+      "GridState": {
+        "sortSettings": [
+          { "field": "__mj_CreatedAt", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "Space", "DisplayName": "Space", "orderIndex": 0, "width": 220, "pinned": "left" },
+          { "Name": "Entity", "DisplayName": "Item Type", "orderIndex": 1, "width": 190 },
+          { "Name": "Band", "DisplayName": "Band", "orderIndex": 2, "width": 95 },
+          { "Name": "Folder", "DisplayName": "Folder", "orderIndex": 3, "width": 170 },
+          { "Name": "ArtifactVersion", "DisplayName": "Artifact Version", "orderIndex": 4, "width": 165 },
+          { "Name": "PromotedAt", "DisplayName": "Promoted At", "orderIndex": 5, "width": 165, "format": { "type": "datetime", "dateFormat": "medium" } },
+          { "Name": "PromotedByUser", "DisplayName": "Promoted By", "orderIndex": 6, "width": 160 },
+          { "Name": "__mj_CreatedAt", "DisplayName": "Filed At", "orderIndex": 7, "width": 165, "format": { "type": "datetime", "dateFormat": "medium" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Cluster",
+            "config": {
+              "algorithm": "kmeans",
+              "k": 5,
+              "dimensions": 2,
+              "colorBy": "cluster",
+              "maxRecords": 500,
+              "nameClusters": true,
+              "showConvexHulls": true,
+              "showOutlierCallouts": true,
+              "showSemanticLabels": true
+            }
+          },
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "conditionalFormatRules": [
+                { "id": "si-shared", "field": "Band", "style": "badge", "op": "eq", "value": "Shared", "tone": "success" },
+                { "id": "si-team", "field": "Band", "style": "badge", "op": "eq", "value": "Team", "tone": "warning" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 2,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "si-uses",
+                    "type": "related-view",
+                    "title": "Item Uses",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Item Uses",
+                    "foreignKeyField": "ItemID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "si-notices",
+                    "type": "related-view",
+                    "title": "Share Notices",
+                    "relatedEntityName": "MJ_BizApps_Collaboration: Share Notices",
+                    "foreignKeyField": "ItemID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "E1805959-A0A6-4F73-B412-B199BDE591F7"
+    }
+  }
+]

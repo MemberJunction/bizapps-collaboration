@@ -17,6 +17,273 @@
       "Color": "#264FAF",
       "NavigationStyle": "App Switcher",
       "DefaultNavItems": "[{\"Label\":\"Spaces\",\"Icon\":\"fa-solid fa-people-group\",\"ResourceType\":\"Custom\",\"DriverClass\":\"CollaborationSectionResource\",\"isDefault\":true}]"
+    },
+    "relatedEntities": {
+      "MJ: Components": [
+        {
+          "primaryKey": {
+            "ID": "7FA5E248-5FE2-4F23-A55C-B45544C17290"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationMySpacesWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "My Spaces",
+            "Description": "Your active collaboration spaces with quick access, status, and priority counts.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationMySpacesWidget",
+            "Icon": "fa-solid fa-people-group",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "CollaborationMySpacesWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "My Spaces",
+              "description": "Your active collaboration spaces with quick access, status, and priority counts.",
+              "type": "widget",
+              "driverClass": "CollaborationMySpacesWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ],
+              "selfHeaded": true
+            }
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "490F6F3E-76C4-4BA4-ACBB-B56E66776D3B"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationNeedsYouWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "Needs You",
+            "Description": "Cross-space seat invitations, approvals, mentions, replies, and new shares awaiting your attention.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationNeedsYouWidget",
+            "Icon": "fa-solid fa-bell-concierge",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "CollaborationNeedsYouWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "Needs You",
+              "description": "Cross-space seat invitations, approvals, mentions, replies, and new shares awaiting your attention.",
+              "type": "widget",
+              "driverClass": "CollaborationNeedsYouWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ],
+              "selfHeaded": true
+            }
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "CFBEA026-A956-4E79-B438-1CE2764BDCC7"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationUpcomingMeetingsWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "Upcoming Meetings",
+            "Description": "Your next scheduled meetings across collaboration spaces with one-click join links.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationUpcomingMeetingsWidget",
+            "Icon": "fa-solid fa-calendar-check",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "CollaborationUpcomingMeetingsWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "Upcoming Meetings",
+              "description": "Your next scheduled meetings across collaboration spaces with one-click join links.",
+              "type": "widget",
+              "driverClass": "CollaborationUpcomingMeetingsWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ],
+              "selfHeaded": true
+            }
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "57411BB5-F0F8-4E58-9BDB-A9AEC2616218"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationSpaceActivityWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "Recent Space Activity",
+            "Description": "Latest collaboration events across spaces including approvals, shares, mentions, and active chats.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationSpaceActivityWidget",
+            "Icon": "fa-solid fa-clock-rotate-left",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "CollaborationSpaceActivityWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "Recent Space Activity",
+              "description": "Latest collaboration events across spaces including approvals, shares, mentions, and active chats.",
+              "type": "widget",
+              "driverClass": "CollaborationSpaceActivityWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ],
+              "selfHeaded": true
+            }
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "F8ED600C-3C9D-48A5-ADA8-3A1152FD80B1"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationSpaceItemsWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "Shared Space Library",
+            "Description": "Recently updated files, linked records, and notes across collaboration spaces by Shared or Team band.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationSpaceItemsWidget",
+            "Icon": "fa-solid fa-folder-open",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "CollaborationSpaceItemsWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "Shared Space Library",
+              "description": "Recently updated files, linked records, and notes across collaboration spaces by Shared or Team band.",
+              "type": "widget",
+              "driverClass": "CollaborationSpaceItemsWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ],
+              "selfHeaded": true
+            }
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "4CF91DFC-27FD-4BEE-886C-BF81866215FB"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationPrioritiesOverviewWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "Space Priorities & OKRs",
+            "Description": "Critical and high-priority spaces with objective/KPI summaries and task completion progress.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationPrioritiesOverviewWidget",
+            "Icon": "fa-solid fa-bullseye",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "CollaborationPrioritiesOverviewWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "Space Priorities & OKRs",
+              "description": "Critical and high-priority spaces with objective/KPI summaries and task completion progress.",
+              "type": "widget",
+              "driverClass": "CollaborationPrioritiesOverviewWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ],
+              "selfHeaded": true
+            }
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "9DB43268-218F-46AB-BFD5-0222D058FAC7"
+          },
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "CollaborationPendingApprovalsWidget",
+            "Namespace": "Collaboration/Widgets",
+            "Version": "1.0.0",
+            "Title": "Pending Approvals",
+            "Description": "Governed operational flow approvals and space sign-off requests with risk and impact summaries.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "CollaborationPendingApprovalsWidget",
+            "Icon": "fa-solid fa-file-signature",
+            "Category": "Collaboration",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "CollaborationPendingApprovalsWidget",
+              "namespace": "Collaboration/Widgets",
+              "version": "1.0.0",
+              "title": "Pending Approvals",
+              "description": "Governed operational flow approvals and space sign-off requests with risk and impact summaries.",
+              "type": "widget",
+              "driverClass": "CollaborationPendingApprovalsWidget",
+              "defaultColSpan": 6,
+              "defaultRowSpan": 3,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ],
+              "selfHeaded": true
+            }
+          }
+        }
+      ]
     }
   }
 ]

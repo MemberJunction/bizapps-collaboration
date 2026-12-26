@@ -1,5 +1,15 @@
 # @mj-biz-apps/collaboration-core-entities-server
 
+## 7.3.0
+
+### Patch Changes
+
+- ca0aa43: Prevent `TypeError: Cyclic __proto__ value` and ClassFactory priority ping-ponging in `syncPromptRunBasePrototype()` when multiple physical copies of `@mj-biz-apps/collaboration-core-entities-server` are loaded in the same Node process.
+- Updated dependencies [82be2ea]
+  - @mj-biz-apps/collaboration-entities@7.3.0
+  - @mj-biz-apps/collaboration-engine-base@7.3.0
+  - @mj-biz-apps/collaboration-core@7.3.0
+
 ## 7.2.0
 
 ### Minor Changes
