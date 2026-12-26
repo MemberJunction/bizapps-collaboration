@@ -156,31 +156,100 @@ function recordAIRunLockdownRefusal(entity: BaseEntity, action: 'save' | 'delete
     return false;
 }
 
+/**
+ * Cross-module symbol identifying {@link CollaborationAIPromptRunEntityServer} across duplicate
+ * package copies loaded in the same Node process (for example in multi-version pnpm workspaces).
+ */
+export const COLLABORATION_PROMPT_RUN_SERVER_MARKER = Symbol.for(
+    'mj.bizapps.collaboration.CollaborationAIPromptRunEntityServer'
+);
+
+const COLLABORATION_PROMPT_RUN_SERVER_CLASS_NAME = 'CollaborationAIPromptRunEntityServer';
+
 interface PrototypeBearingClass {
-    prototype?: object;
+    readonly name?: string;
+    readonly prototype?: object;
+    readonly [COLLABORATION_PROMPT_RUN_SERVER_MARKER]?: boolean;
+}
+
+function isCollaborationPromptRunServer(candidate: PrototypeBearingClass | undefined): boolean {
+    let current: PrototypeBearingClass | null | undefined = candidate;
+    while (current && (typeof current === 'function' || typeof current === 'object')) {
+        if (
+            current === CollaborationAIPromptRunEntityServer ||
+            current[COLLABORATION_PROMPT_RUN_SERVER_MARKER] === true ||
+            current.name === COLLABORATION_PROMPT_RUN_SERVER_CLASS_NAME
+        ) {
+            return true;
+        }
+        current = Object.getPrototypeOf(current) as PrototypeBearingClass | null;
+    }
+    return false;
+}
+
+/**
+ * Returns `true` when {@link target} already appears in {@link candidate}'s prototype chain
+ * (including `candidate === target`), meaning `Object.setPrototypeOf(target, candidate)`
+ * would throw `TypeError: Cyclic __proto__ value`.
+ */
+function isInPrototypeChain(target: object, candidate: object): boolean {
+    let current: object | null = candidate;
+    while (current !== null) {
+        if (current === target) {
+            return true;
+        }
+        current = Object.getPrototypeOf(current);
+    }
+    return false;
 }
 
 /**
  * Ensures {@link CollaborationAIPromptRunEntityServer} chains to `@memberjunction/core-entities-server`'s
  * `MJAIPromptRunEntityServer` (cost calculation) when that package is also loaded in ClassFactory.
+ *
+ * Filters out every copy of `CollaborationAIPromptRunEntityServer` (by reference, cross-module symbol,
+ * or class name) and verifies no prototype cycle can be formed before calling `Object.setPrototypeOf`.
  */
 export function syncPromptRunBasePrototype(): void {
     const registrations = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs');
     const others = registrations
-        .filter((reg) => reg.SubClass !== CollaborationAIPromptRunEntityServer)
-        .sort((a, b) => b.Priority - a.Priority);
-    const fallbackReg = others[0];
-    const subClass: PrototypeBearingClass | undefined = fallbackReg?.SubClass;
+        .map((reg, index) => ({ reg, index }))
+        .filter(({ reg }) => {
+            const candidate: PrototypeBearingClass | undefined = reg.SubClass;
+            return !isCollaborationPromptRunServer(candidate);
+        })
+        .sort((a, b) => b.reg.Priority - a.reg.Priority || b.index - a.index);
+
+    const fallbackEntry = others.find(({ reg }) => {
+        const candidate: PrototypeBearingClass | undefined = reg.SubClass;
+        const candidateProto = candidate?.prototype;
+        if (typeof candidate !== 'function' || !candidateProto || typeof candidateProto !== 'object') {
+            return false;
+        }
+        return (
+            !isInPrototypeChain(CollaborationAIPromptRunEntityServer.prototype, candidateProto) &&
+            !isInPrototypeChain(CollaborationAIPromptRunEntityServer, candidate)
+        );
+    });
+
+    const subClass: PrototypeBearingClass | undefined = fallbackEntry?.reg.SubClass;
     const baseProto = subClass?.prototype;
-    if (subClass && baseProto && typeof baseProto === 'object') {
+    if (typeof subClass === 'function' && baseProto && typeof baseProto === 'object') {
         if (Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype) !== baseProto) {
             Object.setPrototypeOf(CollaborationAIPromptRunEntityServer.prototype, baseProto);
+        }
+        if (Object.getPrototypeOf(CollaborationAIPromptRunEntityServer) !== subClass) {
             Object.setPrototypeOf(CollaborationAIPromptRunEntityServer, subClass);
         }
     }
+
     const activeReg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseEntity, 'MJ: AI Prompt Runs');
-    if (activeReg && activeReg.SubClass !== CollaborationAIPromptRunEntityServer) {
-        const highestPriority = registrations.reduce((max, reg) => (reg.Priority > max ? reg.Priority : max), 0);
+    const activeSubClass: PrototypeBearingClass | undefined = activeReg?.SubClass;
+    if (activeReg && !isCollaborationPromptRunServer(activeSubClass)) {
+        const highestPriority = registrations.reduce(
+            (max, reg) => (reg.Priority > max ? reg.Priority : max),
+            activeReg.Priority
+        );
         MJGlobal.Instance.ClassFactory.Register(
             BaseEntity,
             CollaborationAIPromptRunEntityServer,
@@ -240,6 +309,8 @@ export class CollaborationAIAgentRunStepEntityServer extends MJAIAgentRunStepEnt
  */
 @RegisterClass(BaseEntity, 'MJ: AI Prompt Runs', 100)
 export class CollaborationAIPromptRunEntityServer extends MJAIPromptRunEntityExtended {
+    public static readonly [COLLABORATION_PROMPT_RUN_SERVER_MARKER] = true;
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         const refusal = evaluateParticipantAIRunWriteAccess('MJ: AI Prompt Runs', 'save', this.ContextCurrentUser);
         if (refusal) {
