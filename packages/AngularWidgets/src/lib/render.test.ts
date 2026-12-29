@@ -1525,12 +1525,14 @@ describe('SpaceMeetingsTabComponent, rendered', () => {
     fixture.componentRef.setInput('SpaceId', 'space-audit');
     fixture.componentRef.setInput('SpaceName', 'Audit Committee');
     fixture.componentRef.setInput('CanSchedule', false);
+    const upcomingStart = new Date(Date.now() + 15 * 86_400_000);
+    const upcomingEnd = new Date(upcomingStart.getTime() + 75 * 60_000);
     fixture.componentRef.setInput('Meetings', [
       {
         ID: 'm-1',
         Name: 'Internal controls walkthrough',
-        StartsAt: '2026-12-05T20:30:00.000Z',
-        EndsAt: '2026-12-05T21:45:00.000Z',
+        StartsAt: upcomingStart.toISOString(),
+        EndsAt: upcomingEnd.toISOString(),
         Status: 'Scheduled',
         VideoJoinURL: 'https://zoom.us/j/123',
         Visibility: 'Standard',
