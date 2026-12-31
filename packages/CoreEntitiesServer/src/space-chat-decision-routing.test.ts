@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
+import { AgentDecisionService } from '@memberjunction/ai-agents';
+import { MJAIPromptEntityExtended } from '@memberjunction/ai-core-plus';
 import { AIEngineBase } from '@memberjunction/ai-engine-base';
 import { RunView, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type RunViewResult, type UserInfo } from '@memberjunction/core';
-import { resolveRoutingPromptName, resolveTurnAgentViaDecision } from '../dist/index.js';
+import { CALIBRATED_DECISION_PROMPT, resolveRoutingPromptName, resolveTurnAgentViaDecision } from '../dist/index.js';
+
+type AskArgs = Parameters<AgentDecisionService['Ask']>[0];
+type AskResult = Awaited<ReturnType<AgentDecisionService['Ask']>>;
 
 const SPACE_ID = '11111111-1111-4111-8111-111111111111';
 const CONVERSATION_ID = '22222222-2222-4222-8222-222222222222';
@@ -296,21 +301,468 @@ describe('resolveTurnAgentViaDecision (multi-party / multi-agent routing)', () =
     });
 });
 
+function makePromptStub(name: string, status: MJAIPromptEntityExtended['Status']): MJAIPromptEntityExtended {
+    const stub: MJAIPromptEntityExtended = Object.create(MJAIPromptEntityExtended.prototype);
+    Object.defineProperties(stub, {
+        Name: { value: name, enumerable: true },
+        Status: { value: status, enumerable: true },
+    });
+    return stub;
+}
+
 describe('resolveRoutingPromptName', () => {
-    for (const [label, names, expected] of [
-        ['asks Calibrated Decision when the host has it', ['Default Decision', 'Calibrated Decision'], 'Calibrated Decision'],
-        ['leaves the default on an MJ without the calibrated prompt', ['Default Decision'], undefined],
-    ] as const) {
-        it(label, async () => {
+    it('asks Calibrated Decision when the host has an Active prompt', async () => {
+        const engine = AIEngineBase.Instance;
+        const config = mock.method(engine, 'Config', async () => undefined);
+        const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+        const prompts = mock.getter(engine, 'Prompts', () => [
+            makePromptStub('Default Decision', 'Active'),
+            makePromptStub('Calibrated Decision', 'Active'),
+        ]);
+        try {
+            assert.equal(await resolveRoutingPromptName(systemUser), CALIBRATED_DECISION_PROMPT);
+        } finally {
+            config.mock.restore();
+            loaded.mock.restore();
+            prompts.mock.restore();
+        }
+    });
+
+    it('matches Calibrated Decision trimmed and case-insensitively like MJ', async () => {
+        const engine = AIEngineBase.Instance;
+        const config = mock.method(engine, 'Config', async () => undefined);
+        const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+        const prompts = mock.getter(engine, 'Prompts', () => [
+            makePromptStub('Default Decision', 'Active'),
+            makePromptStub('  calibrated decision  ', 'Active'),
+        ]);
+        try {
+            assert.equal(await resolveRoutingPromptName(systemUser), CALIBRATED_DECISION_PROMPT);
+        } finally {
+            config.mock.restore();
+            loaded.mock.restore();
+            prompts.mock.restore();
+        }
+    });
+
+    it('leaves the default on an MJ without the calibrated prompt', async () => {
+        const engine = AIEngineBase.Instance;
+        const config = mock.method(engine, 'Config', async () => undefined);
+        const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+        const prompts = mock.getter(engine, 'Prompts', () => [
+            makePromptStub('Default Decision', 'Active'),
+        ]);
+        try {
+            assert.equal(await resolveRoutingPromptName(systemUser), undefined);
+        } finally {
+            config.mock.restore();
+            loaded.mock.restore();
+            prompts.mock.restore();
+        }
+    });
+
+    for (const status of ['Disabled', 'Pending'] as const) {
+        it(`throws when Calibrated Decision exists with status ${status}`, async () => {
             const engine = AIEngineBase.Instance;
             const config = mock.method(engine, 'Config', async () => undefined);
-            const prompts = mock.getter(engine, 'Prompts', () => names.map((Name) => ({ Name })) as unknown as typeof engine.Prompts);
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+                makePromptStub('Calibrated Decision', status),
+            ]);
             try {
-                assert.equal(await resolveRoutingPromptName(systemUser), expected);
+                await assert.rejects(
+                    () => resolveRoutingPromptName(systemUser),
+                    new RegExp(`status "${status}"`),
+                );
             } finally {
                 config.mock.restore();
+                loaded.mock.restore();
                 prompts.mock.restore();
             }
         });
     }
+
+    it('throws when the prompt catalog did not load successfully', async () => {
+        const engine = AIEngineBase.Instance;
+        const config = mock.method(engine, 'Config', async () => undefined);
+        const loaded = mock.method(engine, 'IsPropertyLoaded', () => false);
+        const prompts = mock.getter(engine, 'Prompts', () => []);
+        try {
+            await assert.rejects(
+                () => resolveRoutingPromptName(systemUser),
+                /prompt catalog is not loaded/i,
+            );
+        } finally {
+            config.mock.restore();
+            loaded.mock.restore();
+            prompts.mock.restore();
+        }
+    });
+});
+
+function makeAskResult(answers: AskResult['Answers'], resolvedModel?: string): AskResult {
+    const now = new Date();
+    const result: AskResult = {
+        success: true,
+        modelInfo: { modelId: '00000000-0000-4000-8000-000000000010', modelName: 'Jev' },
+        Answers: answers,
+        ...(resolvedModel
+            ? {
+                  DecisionResult: {
+                      Answers: answers,
+                      ResolvedModel: resolvedModel,
+                      success: true,
+                      startTime: now,
+                      endTime: now,
+                      timeElapsed: 1,
+                      errorMessage: '',
+                      exception: null,
+                  },
+              }
+            : {}),
+    };
+    return result;
+}
+
+describe('resolveTurnAgentViaDecision (production AgentDecisionService integration)', () => {
+    const historyWithActiveAgent = [
+        {
+            ID: 'd-1',
+            Role: 'User',
+            UserID: ADA_ID,
+            User: 'Ada Lovelace',
+            Message: `@{"type":"agent","id":"${SPACE_AGENT_ID}","name":"Collaboration Space Agent"} list the shared files.`,
+            __mj_CreatedAt: '2026-10-30T10:00:00Z',
+        },
+        {
+            ID: 'd-2',
+            Role: 'AI',
+            AgentID: SPACE_AGENT_ID,
+            Message: 'Discovery shares site-photo.png and the onboarding checklist.',
+            __mj_CreatedAt: '2026-10-30T10:00:05Z',
+        },
+    ];
+
+    async function withDecisionCredential<T>(fn: () => Promise<T>): Promise<T> {
+        const prev = process.env.AI_VENDOR_API_KEY__OPENROUTERDECISION;
+        process.env.AI_VENDOR_API_KEY__OPENROUTERDECISION = 'unit-test-placeholder';
+        try {
+            return await fn();
+        } finally {
+            if (prev === undefined) {
+                delete process.env.AI_VENDOR_API_KEY__OPENROUTERDECISION;
+            } else {
+                process.env.AI_VENDOR_API_KEY__OPENROUTERDECISION = prev;
+            }
+        }
+    }
+
+    it('passes PromptName="Calibrated Decision" to AgentDecisionService.Ask when active', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => undefined);
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+                makePromptStub('Calibrated Decision', 'Active'),
+            ]);
+            let capturedArgs: AskArgs | undefined;
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async (args: AskArgs): Promise<AskResult> => {
+                capturedArgs = args;
+                return makeAskResult(
+                    {
+                        route: {
+                            Kind: 'Choice',
+                            Value: SPACE_AGENT_ID,
+                            Confidence: 0.98,
+                            Probabilities: { [SPACE_AGENT_ID]: 0.98, no_agent: 0.02 },
+                        },
+                        continues: {
+                            Kind: 'Likelihood',
+                            Probability: 0.96,
+                        },
+                    },
+                    'typesafe/jev-1.13-20260917',
+                );
+            });
+            try {
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                assert.equal(ask.mock.callCount(), 1);
+                assert.equal(capturedArgs?.PromptName, CALIBRATED_DECISION_PROMPT);
+                assert.equal(res.ok, true);
+                if (res.ok) {
+                    assert.equal(res.agentId.toLowerCase(), SPACE_AGENT_ID.toLowerCase());
+                }
+            } finally {
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
+
+    it('passes PromptName=undefined to AgentDecisionService.Ask on a legacy MJ without Calibrated Decision', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => undefined);
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+            ]);
+            let capturedArgs: AskArgs | undefined;
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async (args: AskArgs): Promise<AskResult> => {
+                capturedArgs = args;
+                return makeAskResult({
+                    route: {
+                        Kind: 'Choice',
+                        Value: SPACE_AGENT_ID,
+                        Confidence: 0.97,
+                        Probabilities: { [SPACE_AGENT_ID]: 0.97, no_agent: 0.03 },
+                    },
+                    continues: {
+                        Kind: 'Likelihood',
+                        Probability: 0.95,
+                    },
+                });
+            });
+            try {
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                assert.equal(ask.mock.callCount(), 1);
+                assert.equal(capturedArgs?.PromptName, undefined);
+                assert.equal(res.ok, true);
+            } finally {
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
+
+    it('refuses without calling AgentDecisionService.Ask when Calibrated Decision is Disabled', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => undefined);
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+                makePromptStub('Calibrated Decision', 'Disabled'),
+            ]);
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async () => {
+                throw new Error('Ask should not be invoked for a disabled calibrated prompt');
+            });
+            try {
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                assert.equal(ask.mock.callCount(), 0);
+                assert.equal(res.ok, false);
+            } finally {
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
+
+    it('refuses without calling AgentDecisionService.Ask when prompt metadata failed to load', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => undefined);
+            const loaded = mock.method(engine, 'IsPropertyLoaded', () => false);
+            const prompts = mock.getter(engine, 'Prompts', () => []);
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async () => {
+                throw new Error('Ask should not be invoked when prompt catalog failed to load');
+            });
+            try {
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                assert.equal(ask.mock.callCount(), 0);
+                assert.equal(res.ok, false);
+            } finally {
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
+
+    it('bounds slow prompt discovery by timeoutMs and skips AgentDecisionService.Ask after deadline', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            let releaseConfig!: () => void;
+            const configGate = new Promise<void>((resolve) => {
+                releaseConfig = resolve;
+            });
+            const config = mock.method(engine, 'Config', async () => {
+                await configGate;
+            });
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+                makePromptStub('Calibrated Decision', 'Active'),
+            ]);
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async () => {
+                throw new Error('Ask should not be invoked after deadline expires');
+            });
+            try {
+                const started = Date.now();
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    timeoutMs: 30,
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                const elapsedMs = Date.now() - started;
+                assert.equal(res.ok, false);
+                assert.ok(elapsedMs < 500, `Expected timeout around 30ms, took ${elapsedMs}ms`);
+
+                // Release the hanging Config() and yield so the continuation sees controller.signal.aborted
+                releaseConfig();
+                await new Promise((r) => setTimeout(r, 20));
+                assert.equal(ask.mock.callCount(), 0);
+            } finally {
+                releaseConfig();
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
+
+    it('skips AgentDecisionService.Ask when synchronous work during prompt discovery exceeds timeoutMs', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => {
+                const end = performance.now() + 45;
+                while (performance.now() < end) {
+                    // Simulate synchronous CPU overrun delaying the setTimeout callback
+                }
+            });
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+                makePromptStub('Calibrated Decision', 'Active'),
+            ]);
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async () => {
+                throw new Error('Ask should not be invoked after synchronous discovery overrun');
+            });
+            try {
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    timeoutMs: 20,
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                assert.equal(res.ok, false);
+                assert.equal(ask.mock.callCount(), 0);
+            } finally {
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
+
+    it('ignores an answer when synchronous work inside AgentDecisionService.Ask exceeds timeoutMs', async () => {
+        await withDecisionCredential(async () => {
+            const engine = AIEngineBase.Instance;
+            const config = mock.method(engine, 'Config', async () => undefined);
+            const loaded = mock.method(engine, 'IsPropertyLoaded', (prop: string) => prop === '_prompts');
+            const prompts = mock.getter(engine, 'Prompts', () => [
+                makePromptStub('Default Decision', 'Active'),
+                makePromptStub('Calibrated Decision', 'Active'),
+            ]);
+            const ask = mock.method(AgentDecisionService.prototype, 'Ask', async (): Promise<AskResult> => {
+                const end = performance.now() + 45;
+                while (performance.now() < end) {
+                    // Simulate synchronous overrun inside Ask before timer fires
+                }
+                return makeAskResult(
+                    {
+                        route: {
+                            Kind: 'Choice',
+                            Value: SPACE_AGENT_ID,
+                            Confidence: 0.98,
+                            Probabilities: { [SPACE_AGENT_ID]: 0.98, no_agent: 0.02 },
+                        },
+                        continues: {
+                            Kind: 'Likelihood',
+                            Probability: 0.96,
+                        },
+                    },
+                    'typesafe/jev-1.13-20260917',
+                );
+            });
+            try {
+                const res = await resolveTurnAgentViaDecision({
+                    view: createMockView(historyWithActiveAgent),
+                    system: systemUser,
+                    spaceId: SPACE_ID,
+                    conversationId: CONVERSATION_ID,
+                    userMessageId: USER_MSG_ID,
+                    messageText: 'Which one was uploaded most recently?',
+                    allowedAgentIds: [SPACE_AGENT_ID],
+                    timeoutMs: 20,
+                    decisionCalibration: IDENTITY_CALIBRATION,
+                });
+                assert.equal(res.ok, false);
+                assert.equal(ask.mock.callCount(), 1);
+            } finally {
+                ask.mock.restore();
+                config.mock.restore();
+                loaded.mock.restore();
+                prompts.mock.restore();
+            }
+        });
+    });
 });
