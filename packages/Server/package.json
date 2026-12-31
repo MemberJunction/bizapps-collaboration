@@ -20,6 +20,7 @@
     "@mj-biz-apps/collaboration-actions": "7.2.0",
     "@mj-biz-apps/collaboration-core": "7.2.0",
     "@mj-biz-apps/collaboration-core-entities-server": "7.2.0",
+    "@mj-biz-apps/collaboration-engine-base": "7.2.0",
     "@mj-biz-apps/collaboration-entities": "7.2.0",
     "class-validator": "^0.14.3"
   },

@@ -649,6 +649,24 @@ export {
     type SpaceAgentContextMessageParams,
 } from './space-agent-artifact-content.js';
 export {
+    BizAppsTasksMeetingCalendarSyncDelegate,
+    ClearUnresolvedPartialCalendarSync,
+    CollaborationPartialCalendarSyncGuard,
+    EnsureCollaborationMeetingCalendarBridgeRegistered,
+    InstallMeetingCalendarPartialSyncGuard,
+    IsMeetingCalendarGuardHealthy,
+    MeetingCalendarSyncGuardInstaller,
+    ResetUnresolvedPartialCalendarSyncs,
+    resolveTasksDefaultCalendarProviderName,
+    TasksCalendarProviderResolver,
+    type BizAppsTasksMeetingCalendarSyncDelegateOptions,
+    type MeetingCalendarDefaultProviderResolver,
+    type MeetingCalendarLinkedEventResultLike,
+    type MeetingCalendarSyncEnqueueFn,
+    type MeetingCalendarSyncServiceFactory,
+    type MeetingCalendarSyncServiceLike,
+} from './tasks-meeting-calendar-bridge.js';
+export {
     type CommsV2DirectMessageDispatcher,
     type CommsV2DirectMessagePayload,
     EnsureCollaborationCommsV2TransportRegistered,

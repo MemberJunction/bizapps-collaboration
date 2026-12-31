@@ -62,6 +62,7 @@ import {
     CollabUploadDialogComponent,
     type CollabMeetingDrawerItem,
     type LibraryRowModel,
+    type NewSpaceMeetingDraft,
     type SpaceConversationItem,
     type TabItem,
     type TaskItemModel,
@@ -2579,5 +2580,174 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         await new Promise((r) => setTimeout(r, 10));
         expect((comp as unknown as Record<string, unknown>)['loadedPrioritiesForSpace']).toBe(SPACE_1_ID);
         expect(remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.GetSpacePrioritiesAndKpis')).toHaveLength(2);
+    });
+
+    it('M3: onCreateSpaceMeeting invokes post-creation ProvisionMeetingJoinLink only when deferredToPostCreate is true, preserving single invocation for legacy overrides and honoring calendarSynced/icsFallbackAvailable', async () => {
+        const SPACE_ID = '11111111-1111-4111-8111-111111111111';
+        const CREATED_MEETING_ID = '22222222-2222-4222-8222-222222222222';
+
+        const provisionCalls: Array<Record<string, string | null | undefined>> = [];
+        let mode: 'canonical-deferred' | 'legacy-manual-fallback' | 'legacy-no-fallback' = 'canonical-deferred';
+
+        const { currentUser } = createHarnessProvider({
+            routeOpHandler: async (key, input) => {
+                if (key === 'Collaboration.ProvisionMeetingJoinLink') {
+                    const payload = input as Record<string, string | null | undefined>;
+                    provisionCalls.push(payload);
+                    if (mode === 'canonical-deferred') {
+                        if (!payload['MeetingID']) {
+                            return {
+                                Success: true,
+                                Output: {
+                                    joinUrl: null,
+                                    provider: 'Manual',
+                                    calendarSynced: false,
+                                    icsFallbackAvailable: true,
+                                    deferredToPostCreate: true,
+                                    reason: 'Deferred to post-create',
+                                },
+                            };
+                        }
+                        return {
+                            Success: true,
+                            Output: {
+                                joinUrl: 'https://teams.microsoft.com/l/meetup-join/post-create-room',
+                                provider: 'Teams',
+                                calendarSynced: true,
+                                icsFallbackAvailable: true,
+                                reason: 'Synced via MeetingCalendarSyncService',
+                            },
+                        };
+                    }
+                    if (mode === 'legacy-no-fallback') {
+                        return {
+                            Success: true,
+                            Output: {
+                                joinUrl: null,
+                                provider: 'Manual',
+                                calendarSynced: false,
+                                icsFallbackAvailable: false,
+                                reason: 'Do not emit fallback .ics',
+                            },
+                        };
+                    }
+                    return {
+                        Success: true,
+                        Output: {
+                            joinUrl: null,
+                            provider: 'Manual',
+                            calendarSynced: false,
+                            icsFallbackAvailable: true,
+                            reason: 'Legacy override returned manual fallback',
+                        },
+                    };
+                }
+                return { Success: true, Output: { Success: true } };
+            },
+            gqlHandler: async () => ({
+                CreateSpaceMeeting: {
+                    Success: true,
+                    MeetingID: CREATED_MEETING_ID,
+                    ErrorMessage: null,
+                },
+            }),
+        });
+
+        configureSectionTestBed();
+        const fixture = TestBed.createComponent(CollaborationSectionResource);
+        const comp = fixture.componentInstance;
+        comp.currentUser = currentUser;
+        comp.activeSpaceId = SPACE_ID;
+        const spaceRow: Partial<(typeof comp.rawSpaces)[number]> = {
+            ID: SPACE_ID,
+            Name: 'Active Space',
+            SpaceTypeID: '44444444-4444-4444-8444-444444444444',
+        };
+        comp.rawSpaces = [spaceRow as (typeof comp.rawSpaces)[number]];
+        comp.calendarPrefs = {
+            ...createDefaultCalendarConnectionPreferences(),
+            outlookConnected: true,
+            teamsAutoLink: true,
+            provider: 'Teams',
+        };
+        Reflect.set(comp, 'callerSeat', {
+            role: { canContribute: true, canSeeTeamBand: true },
+        });
+        comp.spaceMembers = [];
+        const loadSpaceItemsSpy = vi.fn(async () => {});
+        const dispatchSpy = vi.fn(
+            async (
+                _spaceId: string,
+                _meetingId: string,
+                _draft: NewSpaceMeetingDraft,
+                _joinUrl: string | null,
+                _invitedCount: number,
+                _syncState?: { calendarSynced: boolean; icsFallbackAvailable: boolean },
+            ) => {},
+        );
+        Reflect.set(comp, 'loadSpaceItems', loadSpaceItemsSpy);
+        Reflect.set(comp, 'dispatchMeetingCalendarInvite', dispatchSpy);
+
+        const draft: NewSpaceMeetingDraft = {
+            Name: 'Board Review',
+            Description: '',
+            StartsAt: '2026-12-14T15:00:00.000Z',
+            EndsAt: '2026-12-14T15:30:00.000Z',
+            TimeZone: 'UTC',
+            LocationType: 'Virtual',
+            Location: '',
+            VideoJoinURL: '',
+            Visibility: 'Standard',
+            SendCalendarInvites: true,
+        };
+        const tabInstance = {
+            completeSchedule: vi.fn(),
+            failSchedule: vi.fn(),
+            loadForSpace: vi.fn(async () => {}),
+        };
+
+        // 1. Canonical bridge (deferredToPostCreate: true) runs pre-create + ONE post-create call with MeetingID
+        mode = 'canonical-deferred';
+        await comp.onCreateSpaceMeeting(draft, tabInstance);
+        expect(provisionCalls).toHaveLength(2);
+        expect(provisionCalls[0]['MeetingID']).toBeUndefined();
+        expect(provisionCalls[1]['MeetingID']).toBe(CREATED_MEETING_ID);
+        expect(dispatchSpy).toHaveBeenLastCalledWith(
+            SPACE_ID,
+            CREATED_MEETING_ID,
+            expect.objectContaining({ Name: 'Board Review' }),
+            'https://teams.microsoft.com/l/meetup-join/post-create-room',
+            0,
+            { calendarSynced: true, icsFallbackAvailable: true },
+        );
+
+        // 2. Legacy host override omitting deferredToPostCreate is invoked ONLY ONCE (never twice!)
+        provisionCalls.length = 0;
+        mode = 'legacy-manual-fallback';
+        await comp.onCreateSpaceMeeting(draft, tabInstance);
+        expect(provisionCalls).toHaveLength(1);
+        expect(provisionCalls[0]['MeetingID']).toBeUndefined();
+        expect(dispatchSpy).toHaveBeenLastCalledWith(
+            SPACE_ID,
+            CREATED_MEETING_ID,
+            expect.objectContaining({ Name: 'Board Review' }),
+            null,
+            0,
+            { calendarSynced: false, icsFallbackAvailable: true },
+        );
+
+        // 3. Legacy/override returning icsFallbackAvailable: false is invoked ONLY ONCE and honors icsFallbackAvailable: false
+        provisionCalls.length = 0;
+        mode = 'legacy-no-fallback';
+        await comp.onCreateSpaceMeeting(draft, tabInstance);
+        expect(provisionCalls).toHaveLength(1);
+        expect(dispatchSpy).toHaveBeenLastCalledWith(
+            SPACE_ID,
+            CREATED_MEETING_ID,
+            expect.objectContaining({ Name: 'Board Review' }),
+            null,
+            0,
+            { calendarSynced: false, icsFallbackAvailable: false },
+        );
     });
 });

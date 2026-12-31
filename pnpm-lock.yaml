@@ -331,6 +331,12 @@ importers:
       '@memberjunction/ai-engine-base':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4
+      '@memberjunction/communication-engine':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.20.0)(chokidar@5.0.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.1)(zod@3.25.76)
+      '@memberjunction/communication-types':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4
       '@memberjunction/content-pipeline':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.20.0)(encoding@0.1.13)(playwright@1.58.1)(typescript@5.9.3)(ws@8.22.1)(zod@3.25.76)
@@ -344,6 +350,9 @@ importers:
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.20.0)(encoding@0.1.13)(typescript@5.9.3)
       '@memberjunction/core-entities':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4
+      '@memberjunction/credentials':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4
       '@memberjunction/global':
@@ -634,6 +643,9 @@ importers:
       '@mj-biz-apps/collaboration-core-entities-server':
         specifier: 7.2.0
         version: link:../CoreEntitiesServer
+      '@mj-biz-apps/collaboration-engine-base':
+        specifier: 7.2.0
+        version: link:../EngineBase
       '@mj-biz-apps/collaboration-entities':
         specifier: 7.2.0
         version: link:../Entities
