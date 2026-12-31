@@ -41,6 +41,7 @@ import {
     LoadSpaceAudienceActions,
 } from '@mj-biz-apps/collaboration-core-entities-server';
 import { InstallCollaborationCommsV2Bridge } from './comms-v2-bridge.js';
+import { InstallCollaborationMeetingCalendarBridge } from './tasks-meeting-calendar-bridge.js';
 import './generated/generated.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -125,6 +126,7 @@ export function LoadBizAppsCollaborationServer(): void {
     LoadCollaborationDigestOperations();
     LoadCollaborationContactPrivacyOperations();
     LoadCollaborationCalendarOperations();
+    InstallCollaborationMeetingCalendarBridge();
     LoadCollaborationShareCheckOperations();
     LoadCollaborationPrioritiesOperations();
     InstallCollaborationCommsV2Bridge();

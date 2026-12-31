@@ -6933,6 +6933,9 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             this.effectiveCanSeeTeamSide && !this.isClientPreview ? draft.Visibility : 'Standard';
         try {
             let resolvedJoinUrl = sanitizeMeetingJoinUrl(draft.VideoJoinURL);
+            let calendarSyncedByBridge = false;
+            let icsFallbackAvailable = true;
+            let deferredToPostCreate = false;
             if (!resolvedJoinUrl && this.calendarPrefs.outlookConnected && this.calendarPrefs.teamsAutoLink && this.currentUser) {
                 try {
                     const provisioned = await invokeCollaborationCalendarOperation<
@@ -6942,6 +6945,7 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                         PROVISION_MEETING_JOIN_LINK_OPERATION_KEY,
                         {
                             SpaceID: spaceId,
+                            TimeZone: draft.TimeZone,
                             MeetingTitle: draft.Name,
                             StartsAtIso: draft.StartsAt,
                             EndsAtIso: draft.EndsAt,
@@ -6951,6 +6955,15 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     );
                     if (provisioned?.joinUrl) {
                         resolvedJoinUrl = sanitizeMeetingJoinUrl(provisioned.joinUrl);
+                    }
+                    if (provisioned?.calendarSynced) {
+                        calendarSyncedByBridge = true;
+                    }
+                    if (provisioned?.icsFallbackAvailable === false) {
+                        icsFallbackAvailable = false;
+                    }
+                    if (provisioned?.deferredToPostCreate === true) {
+                        deferredToPostCreate = true;
                     }
                 } catch (provErr) {
                     LogError(
@@ -6992,8 +7005,58 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             }
             if (res.MeetingID) {
                 const invitedCount = await this.saveNewMeetingAttendees(res.MeetingID, { ...draft, Visibility: safeVisibility });
+                if (
+                    deferredToPostCreate &&
+                    !resolvedJoinUrl &&
+                    !calendarSyncedByBridge &&
+                    this.calendarPrefs.outlookConnected &&
+                    this.calendarPrefs.teamsAutoLink &&
+                    this.currentUser &&
+                    !this.destroyed &&
+                    isCurrent()
+                ) {
+                    try {
+                        const synced = await invokeCollaborationCalendarOperation<
+                            ProvisionMeetingJoinLinkInput,
+                            ProvisionMeetingLinkResult
+                        >(
+                            PROVISION_MEETING_JOIN_LINK_OPERATION_KEY,
+                            {
+                                SpaceID: spaceId,
+                                MeetingID: res.MeetingID,
+                                TimeZone: draft.TimeZone,
+                                MeetingTitle: draft.Name,
+                                StartsAtIso: draft.StartsAt,
+                                EndsAtIso: draft.EndsAt,
+                            },
+                            this.ProviderToUse,
+                            this.currentUser,
+                        );
+                        if (synced?.joinUrl) {
+                            resolvedJoinUrl = sanitizeMeetingJoinUrl(synced.joinUrl);
+                        }
+                        if (synced?.calendarSynced) {
+                            calendarSyncedByBridge = true;
+                        }
+                        if (synced?.icsFallbackAvailable === false) {
+                            icsFallbackAvailable = false;
+                        }
+                    } catch (syncErr) {
+                        LogError(
+                            'Canonical meeting calendar sync fallback to manual/.ics: ' +
+                                (syncErr instanceof Error ? syncErr.message : String(syncErr)),
+                        );
+                    }
+                }
                 if (draft.SendCalendarInvites !== false && !this.destroyed && isCurrent()) {
-                    void this.dispatchMeetingCalendarInvite(spaceId, res.MeetingID, { ...draft, Visibility: safeVisibility }, resolvedJoinUrl, invitedCount);
+                    void this.dispatchMeetingCalendarInvite(
+                        spaceId,
+                        res.MeetingID,
+                        { ...draft, Visibility: safeVisibility },
+                        resolvedJoinUrl,
+                        invitedCount,
+                        { calendarSynced: calendarSyncedByBridge, icsFallbackAvailable },
+                    );
                 }
             }
             if (this.destroyed || !isCurrent()) {
@@ -7067,13 +7130,14 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         return savedCount;
     }
 
-    /** Publishes a space meeting notice and downloads an RFC 5545 .ics calendar invite when SendCalendarInvites is enabled. */
+    /** Publishes a space meeting notice and downloads an RFC 5545 .ics calendar invite when SendCalendarInvites is enabled and not already synced by the calendar bridge. */
     private async dispatchMeetingCalendarInvite(
         spaceId: string,
         meetingId: string,
         draft: NewSpaceMeetingDraft,
         joinUrl: string | null,
         invitedCount: number,
+        syncState?: { calendarSynced: boolean; icsFallbackAvailable: boolean },
     ): Promise<void> {
         if (!this.currentUser) return;
         const band: SpaceBand = draft.Visibility === 'Private' || draft.Audience === 'staff' ? 'Team' : 'Shared';
@@ -7093,6 +7157,19 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
             );
         } catch (err) {
             LogError('Failed to publish meeting invite notice: ' + (err instanceof Error ? err.message : String(err)));
+        }
+        const suffix = invitedCount > 0 ? ` for ${invitedCount} ${invitedCount === 1 ? 'person' : 'people'}` : '';
+        if (syncState?.calendarSynced) {
+            this.toasts.Show(
+                syncState.icsFallbackAvailable
+                    ? `Calendar event synced${suffix}`
+                    : `Calendar event created${suffix}; check your calendar before sending another invite`,
+            );
+            return;
+        }
+        if (syncState?.icsFallbackAvailable === false) {
+            this.toasts.Show(`Meeting scheduled${suffix}; automatic calendar invite fallback is disabled`);
+            return;
         }
         try {
             if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
@@ -7121,7 +7198,6 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         } catch (err) {
             LogError('Failed to generate calendar invite .ics: ' + (err instanceof Error ? err.message : String(err)));
         }
-        const suffix = invitedCount > 0 ? ` for ${invitedCount} ${invitedCount === 1 ? 'person' : 'people'}` : '';
         this.toasts.Show(`Calendar invite (.ics) downloaded${suffix}`);
     }
 

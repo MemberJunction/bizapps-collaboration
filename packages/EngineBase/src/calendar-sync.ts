@@ -35,22 +35,37 @@ import {
     resolveEffectiveCalendarMode,
     serializeCalendarConnectionPreferences,
 } from '@mj-biz-apps/collaboration-core';
-import type { mjBizAppsCollaborationSpaceEntity } from '@mj-biz-apps/collaboration-entities';
+import type {
+    mjBizAppsCollaborationSpaceEntity,
+    mjBizAppsCollaborationSpaceItemEntity,
+} from '@mj-biz-apps/collaboration-entities';
 import { CollaborationEngineBase } from './CollaborationEngineBase.js';
 import {
     USER_SETTINGS_ENTITY,
     type UserInfoEnginePreferenceBridge,
 } from './notifications.js';
 import {
+    buildBatchedInFilter,
     buildStringEqualsFilter,
     buildUuidEqualsFilter,
     detectAuditSqlDialect,
+    extractRecordUuid,
+    quoteAuditIdentifier,
 } from './security-audit-types.js';
 import { resolveCollaborationSpaceAccess } from './share-check.js';
 
 const SPACES_ENTITY = 'MJ_BizApps_Collaboration: Spaces';
+const SPACE_ITEMS_ENTITY = 'MJ_BizApps_Collaboration: Space Items';
+const COLLABORATION_SPACES_ENTITY_ID = '3648dc35-1dc4-4ed6-a1a6-5d87271a54db';
 export const COMPANY_INTEGRATIONS_ENTITY = 'MJ: Company Integrations';
 export const CREDENTIALS_ENTITY = 'MJ: Credentials';
+export const MEETINGS_ENTITY = 'MJ_BizApps_Tasks: Meetings';
+export const MEETING_SERIES_ENTITY = 'MJ_BizApps_Tasks: Meeting Series';
+export const MEETING_LINKS_ENTITY = 'MJ_BizApps_Tasks: Meeting Links';
+export const PEOPLE_ENTITY = 'MJ_BizApps_Common: People';
+
+const MAX_CALENDAR_PROVIDER_NAME_LENGTH = 200;
+const MAX_TIME_ZONE_LENGTH = 100;
 
 export const GET_CALENDAR_CONNECTION_OPERATION_KEY = 'Collaboration.GetCalendarConnection';
 export const UPDATE_CALENDAR_CONNECTION_OPERATION_KEY = 'Collaboration.UpdateCalendarConnection';
@@ -60,11 +75,23 @@ export interface ProvisionTeamsMeetingHookRequest {
     User: UserInfo;
     Provider: IMetadataProvider;
     SpaceID: string | null;
+    /** Optional canonical `MJ_BizApps_Tasks: Meetings` ID for direct sync correlation. */
+    MeetingID?: string | null;
+    /** Optional expected calendar communication provider name for canonical sync (must match Tasks' configured default; custom provisioners may interpret independently). */
+    CalendarProviderName?: string | null;
+    /** Optional IANA or Windows time-zone identifier hint. */
+    TimeZone?: string | null;
     MeetingTitle: string;
     StartsAtIso: string;
     EndsAtIso: string;
     AccountEmail: string | null;
     OAuthCredentialID: string | null;
+    /**
+     * Optional callback allowing serialized server delegates (such as `enqueueSync`) to
+     * revalidate Space access, meeting status, band, and organizer authority immediately
+     * before executing external calendar mutations.
+     */
+    RevalidateAuthorization?: () => Promise<void>;
 }
 
 export interface CalendarTeamsMeetingProvisioner {
@@ -73,12 +100,301 @@ export interface CalendarTeamsMeetingProvisioner {
 }
 
 /**
+ * Request payload handed to the canonical BizApps Tasks `MeetingCalendarSyncService`
+ * delegate when provisioning or refreshing a meeting join link.
+ */
+export interface TasksMeetingCalendarSyncRequest {
+    MeetingID: string;
+    User: UserInfo;
+    Provider: IMetadataProvider;
+    OAuthCredentialID: string | null;
+    ProviderName: string | null;
+    /**
+     * Optional callback revalidating Space access, meeting status, band, and organizer
+     * authority inside `MeetingCalendarSyncService.enqueueSync` immediately before syncing.
+     */
+    RevalidateAuthorization?: () => Promise<void>;
+}
+
+/**
+ * Normalized outcome returned by the canonical BizApps Tasks `MeetingCalendarSyncService`
+ * delegate so browser-safe `EngineBase` stays decoupled from server-only Tasks packages.
+ */
+export interface TasksMeetingCalendarSyncOutcome {
+    Success: boolean;
+    ErrorMessage?: string | null;
+    OnlineMeetingUrl?: string | null;
+    CalendarSynced: boolean;
+    /**
+     * True when the external calendar event was created/updated (and invitations may already
+     * have been sent), even though persisting local sync metadata failed (`Success: false`).
+     */
+    PartialCalendarSync?: boolean;
+    /**
+     * True when the external calendar event synced, but the returned `OnlineMeetingUrl` used
+     * an unsupported/unsafe scheme and was withheld before persistence onto `Meeting.VideoJoinURL`.
+     */
+    WithheldUnsafeJoinUrl?: boolean;
+}
+
+/**
+ * Injectable delegate contract backed on the server by BizApps Tasks'
+ * `MeetingCalendarSyncService` (`@mj-biz-apps/tasks-entities-server`).
+ */
+export interface TasksMeetingCalendarSyncDelegate {
+    readonly Name: string;
+    /**
+     * Synchronizes a canonical `MJ_BizApps_Tasks: Meetings` record via
+     * `MeetingCalendarSyncService.syncMeeting(...)`. Returns `null` when no
+     * calendar communication provider is configured or the meeting is still a `Draft`.
+     */
+    SyncMeeting(request: TasksMeetingCalendarSyncRequest): Promise<TasksMeetingCalendarSyncOutcome | null>;
+    /**
+     * Optional standalone join-link hook for hosts that support pre-creation link
+     * provisioning before a canonical `MJ_BizApps_Tasks: Meetings` row exists.
+     */
+    ProvisionStandaloneJoinLink?(
+        request: ProvisionTeamsMeetingHookRequest,
+    ): Promise<ProvisionMeetingLinkResult | null>;
+}
+
+function isCalendarTeamsMeetingProvisioner(
+    candidate: CalendarTeamsMeetingProvisioner | TasksMeetingCalendarSyncDelegate,
+): candidate is CalendarTeamsMeetingProvisioner {
+    return 'ProvisionTeamsMeeting' in candidate && typeof candidate.ProvisionTeamsMeeting === 'function';
+}
+
+function classifyProvisionedJoinLink(safeUrl: string): {
+    provider: 'Teams' | 'Manual';
+    label: string;
+} {
+    try {
+        const host = new URL(safeUrl).hostname.toLowerCase();
+        if (
+            host === 'teams.microsoft.com' ||
+            host.endsWith('.teams.microsoft.com') ||
+            host === 'teams.live.com' ||
+            host.endsWith('.teams.live.com')
+        ) {
+            return { provider: 'Teams', label: 'Microsoft Teams' };
+        }
+        if (host === 'meet.google.com' || host.endsWith('.meet.google.com')) {
+            return { provider: 'Manual', label: 'Google Meet' };
+        }
+        if (host === 'zoom.us' || host.endsWith('.zoom.us')) {
+            return { provider: 'Manual', label: 'Zoom' };
+        }
+    } catch {
+        // Fallback to neutral external classification below.
+    }
+    return { provider: 'Manual', label: 'external meeting' };
+}
+
+/**
+ * Canonical `CalendarTeamsMeetingProvisioner` adapter that delegates join-link provisioning
+ * to BizApps Tasks' `MeetingCalendarSyncService` bridge without duplicating OAuth/Teams
+ * provisioning logic inside Collaboration.
+ */
+/** Internal marker distinguishing queued authorization revalidation failures from legacy host provisioner exceptions. */
+class QueuedAuthorizationRevalidationError extends Error {
+    public constructor(public readonly causeError: RemoteOperationError) {
+        super(causeError.message);
+        this.name = 'QueuedAuthorizationRevalidationError';
+    }
+}
+
+export class TasksMeetingCalendarJoinLinkProvisioner implements CalendarTeamsMeetingProvisioner {
+    public readonly Name = 'TasksMeetingCalendarJoinLinkProvisioner';
+
+    public constructor(public readonly Delegate: TasksMeetingCalendarSyncDelegate) {}
+
+    public async ProvisionTeamsMeeting(request: ProvisionTeamsMeetingHookRequest): Promise<ProvisionMeetingLinkResult> {
+        const meetingId = request.MeetingID ? normalizeNoticeUuid(request.MeetingID) : null;
+        if (meetingId) {
+            let syncOutcome: TasksMeetingCalendarSyncOutcome | null;
+            try {
+                syncOutcome = await this.Delegate.SyncMeeting({
+                    MeetingID: NormalizeUUID(meetingId),
+                    User: request.User,
+                    Provider: request.Provider,
+                    OAuthCredentialID: request.OAuthCredentialID,
+                    ProviderName: request.CalendarProviderName ?? null,
+                    RevalidateAuthorization: request.RevalidateAuthorization,
+                });
+            } catch (error) {
+                if (error instanceof QueuedAuthorizationRevalidationError) {
+                    throw error;
+                }
+                LogError(
+                    `TasksMeetingCalendarJoinLinkProvisioner: delegate '${this.Delegate.Name}' threw for meeting ${meetingId}: ${error instanceof Error ? error.message : String(error)}`,
+                );
+                return {
+                    joinUrl: null,
+                    provider: 'Manual',
+                    calendarSynced: false,
+                    icsFallbackAvailable: true,
+                    reason: 'Microsoft Teams link provisioning failed; use manual link entry or .ics calendar download.',
+                };
+            }
+            if (syncOutcome === null) {
+                return {
+                    joinUrl: null,
+                    provider: 'Manual',
+                    calendarSynced: false,
+                    icsFallbackAvailable: true,
+                    reason: 'No calendar communication provider is configured in BizApps Tasks (or the meeting is still a Draft); use manual link entry or .ics calendar download.',
+                };
+            }
+            if (!syncOutcome.Success) {
+                LogError(
+                    `TasksMeetingCalendarJoinLinkProvisioner: delegate '${this.Delegate.Name}' failed for meeting ${meetingId}: ${syncOutcome.ErrorMessage ?? 'unknown error'}`,
+                );
+                if (syncOutcome.PartialCalendarSync || syncOutcome.CalendarSynced) {
+                    const rawPartialUrl =
+                        typeof syncOutcome.OnlineMeetingUrl === 'string' &&
+                        syncOutcome.OnlineMeetingUrl.trim().length > 0
+                            ? syncOutcome.OnlineMeetingUrl.trim()
+                            : null;
+                    const safePartialUrl = rawPartialUrl ? sanitizeProvisionedJoinUrl(rawPartialUrl) : null;
+                    if (rawPartialUrl && !safePartialUrl) {
+                        LogError(
+                            `TasksMeetingCalendarJoinLinkProvisioner: partial sync from '${this.Delegate.Name}' returned an invalid or unsafe joinUrl scheme; omitting link while preserving calendarSynced status.`,
+                        );
+                    }
+                    const partialClass = safePartialUrl ? classifyProvisionedJoinLink(safePartialUrl) : null;
+                    return {
+                        joinUrl: safePartialUrl,
+                        provider: partialClass ? partialClass.provider : 'Manual',
+                        calendarSynced: true,
+                        icsFallbackAvailable: false,
+                        reason: 'External calendar event was created, but local sync metadata failed to save; check your calendar before retrying or sending another invite.',
+                    };
+                }
+                return {
+                    joinUrl: null,
+                    provider: 'Manual',
+                    calendarSynced: false,
+                    icsFallbackAvailable: true,
+                    reason: 'Microsoft Teams link provisioning failed; use manual link entry or .ics calendar download.',
+                };
+            }
+            if (syncOutcome.WithheldUnsafeJoinUrl) {
+                return {
+                    joinUrl: null,
+                    provider: 'Manual',
+                    calendarSynced: syncOutcome.CalendarSynced,
+                    icsFallbackAvailable: !syncOutcome.CalendarSynced,
+                    reason: syncOutcome.CalendarSynced
+                        ? 'Calendar event synced, but the returned meeting join link used an unsupported URL scheme and was withheld; paste a verified join link manually.'
+                        : 'Microsoft Teams link returned an unsupported URL scheme; use manual link entry or .ics calendar download.',
+                };
+            }
+            if (syncOutcome.OnlineMeetingUrl != null && syncOutcome.OnlineMeetingUrl.trim().length > 0) {
+                const safeJoinUrl = sanitizeProvisionedJoinUrl(syncOutcome.OnlineMeetingUrl);
+                if (!safeJoinUrl) {
+                    LogError(
+                        `TasksMeetingCalendarJoinLinkProvisioner: delegate '${this.Delegate.Name}' returned an invalid or unsafe joinUrl scheme; withholding URL while preserving calendarSynced=${String(syncOutcome.CalendarSynced)}.`,
+                    );
+                    return {
+                        joinUrl: null,
+                        provider: 'Manual',
+                        calendarSynced: syncOutcome.CalendarSynced,
+                        icsFallbackAvailable: !syncOutcome.CalendarSynced,
+                        reason: syncOutcome.CalendarSynced
+                            ? 'Calendar event synced, but the returned meeting join link used an unsupported URL scheme and was withheld; paste a verified join link manually.'
+                            : 'Microsoft Teams link returned an unsupported URL scheme; use manual link entry or .ics calendar download.',
+                    };
+                }
+                const classified = classifyProvisionedJoinLink(safeJoinUrl);
+                return {
+                    joinUrl: safeJoinUrl,
+                    provider: classified.provider,
+                    calendarSynced: syncOutcome.CalendarSynced,
+                    icsFallbackAvailable: true,
+                    reason:
+                        classified.provider === 'Teams'
+                            ? `Provisioned via ${this.Delegate.Name}.`
+                            : `Synced non-Teams join link (${classified.label}) via ${this.Delegate.Name}.`,
+                };
+            }
+            return {
+                joinUrl: null,
+                provider: 'Manual',
+                calendarSynced: syncOutcome.CalendarSynced,
+                icsFallbackAvailable: true,
+                reason: syncOutcome.CalendarSynced
+                    ? `Calendar event synced via ${this.Delegate.Name}, but no online meeting join URL was returned; use manual link entry or .ics calendar download.`
+                    : `No online meeting join URL was returned by ${this.Delegate.Name}; use manual link entry or .ics calendar download.`,
+            };
+        }
+
+        if (typeof this.Delegate.ProvisionStandaloneJoinLink === 'function') {
+            let standalone: ProvisionMeetingLinkResult | null;
+            try {
+                standalone = await this.Delegate.ProvisionStandaloneJoinLink(request);
+            } catch (error) {
+                LogError(
+                    `TasksMeetingCalendarJoinLinkProvisioner: standalone delegate '${this.Delegate.Name}' threw: ${error instanceof Error ? error.message : String(error)}`,
+                );
+                return {
+                    joinUrl: null,
+                    provider: 'Manual',
+                    calendarSynced: false,
+                    icsFallbackAvailable: true,
+                    reason: 'Microsoft Teams link provisioning failed; use manual link entry or .ics calendar download.',
+                };
+            }
+            if (standalone) {
+                if (standalone.joinUrl != null) {
+                    const safeJoinUrl = sanitizeProvisionedJoinUrl(standalone.joinUrl);
+                    if (!safeJoinUrl) {
+                        const synced = standalone.calendarSynced === true;
+                        LogError(
+                            `TasksMeetingCalendarJoinLinkProvisioner: standalone delegate '${this.Delegate.Name}' returned an invalid or unsafe joinUrl scheme; withholding URL while preserving calendarSynced=${String(synced)}.`,
+                        );
+                        return {
+                            joinUrl: null,
+                            provider: 'Manual',
+                            calendarSynced: synced,
+                            icsFallbackAvailable: !synced,
+                            reason: synced
+                                ? 'Calendar event synced, but the returned meeting join link used an unsupported URL scheme and was withheld; paste a verified join link manually.'
+                                : 'Microsoft Teams link returned an unsupported URL scheme; use manual link entry or .ics calendar download.',
+                        };
+                    }
+                    return {
+                        ...standalone,
+                        joinUrl: safeJoinUrl,
+                    };
+                }
+                return standalone;
+            }
+        }
+
+        return {
+            joinUrl: null,
+            provider: 'Manual',
+            calendarSynced: false,
+            icsFallbackAvailable: true,
+            deferredToPostCreate: true,
+            reason: 'Provide a canonical MeetingID (MJ_BizApps_Tasks: Meetings) to provision a synced Microsoft Teams link via MeetingCalendarSyncService, or use manual link entry / .ics calendar download.',
+        };
+    }
+}
+
+/**
  * Process-scoped registry (`BaseSingleton`) for server-side Microsoft Teams meeting provisioning.
- * Hosts with Microsoft Graph OAuth wired register a live provisioner; without one,
- * `ProvisionMeetingJoinLink` degrades cleanly to manual link entry + `.ics` fallback.
+ *
+ * Maintains two tiers with strict override precedence:
+ * 1. Explicit host/test override registered via `RegisterCollaborationCalendarProvisioner(...)` (highest precedence).
+ * 2. Canonical BizApps Tasks `MeetingCalendarSyncService` bridge installed on server startup via
+ *    `RegisterCollaborationMeetingCalendarBridge(...)`.
+ *
+ * Without either registered, `ProvisionMeetingJoinLink` degrades cleanly to manual link entry + `.ics` fallback.
  */
 export class CollaborationCalendarProvisionerRegistry extends BaseSingleton<CollaborationCalendarProvisionerRegistry> {
     private provisioner: CalendarTeamsMeetingProvisioner | null = null;
+    private canonicalBridge: CalendarTeamsMeetingProvisioner | null = null;
 
     protected constructor() {
         super();
@@ -99,6 +415,23 @@ export class CollaborationCalendarProvisionerRegistry extends BaseSingleton<Coll
     public ResetProvisioner(): void {
         this.provisioner = null;
     }
+
+    public RegisterCanonicalBridge(provisioner: CalendarTeamsMeetingProvisioner | null): void {
+        this.canonicalBridge = provisioner;
+    }
+
+    public GetCanonicalBridge(): CalendarTeamsMeetingProvisioner | null {
+        return this.canonicalBridge;
+    }
+
+    public ResetCanonicalBridge(): void {
+        this.canonicalBridge = null;
+    }
+
+    /** Returns the explicit override provisioner when set, else the canonical Tasks bridge. */
+    public ResolveEffectiveProvisioner(): CalendarTeamsMeetingProvisioner | null {
+        return this.provisioner ?? this.canonicalBridge;
+    }
 }
 
 export function RegisterCollaborationCalendarProvisioner(
@@ -113,6 +446,31 @@ export function GetCollaborationCalendarProvisioner(): CalendarTeamsMeetingProvi
 
 export function ResetCollaborationCalendarProvisioner(): void {
     CollaborationCalendarProvisionerRegistry.Instance.ResetProvisioner();
+}
+
+export function RegisterCollaborationMeetingCalendarBridge(
+    bridge: CalendarTeamsMeetingProvisioner | TasksMeetingCalendarSyncDelegate | null,
+): void {
+    if (bridge === null) {
+        CollaborationCalendarProvisionerRegistry.Instance.RegisterCanonicalBridge(null);
+        return;
+    }
+    const resolved = isCalendarTeamsMeetingProvisioner(bridge)
+        ? bridge
+        : new TasksMeetingCalendarJoinLinkProvisioner(bridge);
+    CollaborationCalendarProvisionerRegistry.Instance.RegisterCanonicalBridge(resolved);
+}
+
+export function GetCollaborationMeetingCalendarBridge(): CalendarTeamsMeetingProvisioner | null {
+    return CollaborationCalendarProvisionerRegistry.Instance.GetCanonicalBridge();
+}
+
+export function ResetCollaborationMeetingCalendarBridge(): void {
+    CollaborationCalendarProvisionerRegistry.Instance.ResetCanonicalBridge();
+}
+
+export function ResolveCollaborationCalendarProvisioner(): CalendarTeamsMeetingProvisioner | null {
+    return CollaborationCalendarProvisionerRegistry.Instance.ResolveEffectiveProvisioner();
 }
 
 export interface GetCalendarConnectionInput {
@@ -159,9 +517,43 @@ export interface UpdateCalendarConnectionResult {
 export interface ProvisionMeetingJoinLinkInput {
     SpaceID?: string | null;
     spaceId?: string | null;
+    /** Optional canonical `MJ_BizApps_Tasks: Meetings` ID to sync via `MeetingCalendarSyncService`. */
+    MeetingID?: string | null;
+    meetingId?: string | null;
+    /** Optional expected calendar communication provider name for canonical sync (must match Tasks' configured default; custom provisioners may interpret independently). */
+    CalendarProviderName?: string | null;
+    /** Optional IANA or Windows time-zone identifier hint. */
+    TimeZone?: string | null;
     MeetingTitle: string;
     StartsAtIso: string;
     EndsAtIso: string;
+}
+
+interface SimpleMeetingAuthorizationRow {
+    ID: string;
+    OrganizerPersonID: string | null;
+    SeriesID: string | null;
+    Status: string | null;
+    Visibility?: string | null;
+    VideoJoinURL: string | null;
+}
+
+interface SimpleMeetingLinkRow {
+    ID: string;
+    MeetingID: string | null;
+    SeriesID: string | null;
+    RecordID: string | null;
+}
+
+interface SimpleMeetingSpaceItemRow {
+    ID: string;
+    Band: mjBizAppsCollaborationSpaceItemEntity['Band'] | null;
+    RecordID?: string | null;
+}
+
+interface SimplePersonRow {
+    ID: string;
+    LinkedUserID?: string | null;
 }
 
 interface SimpleUserSettingRow {
@@ -324,7 +716,7 @@ function parseIsoTimestamp(raw: string | null | undefined): Date | null {
     return Number.isFinite(date.getTime()) ? date : null;
 }
 
-function sanitizeProvisionedJoinUrl(rawUrl: string | null | undefined): string | null {
+export function sanitizeProvisionedJoinUrl(rawUrl: string | null | undefined): string | null {
     if (typeof rawUrl !== 'string') {
         return null;
     }
@@ -334,12 +726,355 @@ function sanitizeProvisionedJoinUrl(rawUrl: string | null | undefined): string |
     }
     try {
         const parsed = new URL(trimmed);
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
             return trimmed;
         }
         return null;
     } catch {
         return null;
+    }
+}
+
+/**
+ * Encapsulates canonical `MJ_BizApps_Tasks: Meetings` authorization for
+ * `Collaboration.ProvisionMeetingJoinLink` (Space link, affirmative Shared-band/Standard
+ * visibility including recurring `Meeting Series` filings, and organizer/admin authority).
+ */
+class MeetingProvisioningAuthorizer {
+    public static CallerAdministersCanonicalMeetings(actingUser: UserInfo): boolean {
+        return (
+            WellKnownUserSource.Instance.IsSystemUser(actingUser) ||
+            actingUser.Type?.trim().toLowerCase() === 'owner'
+        );
+    }
+
+    private static isPeopleOrSubtypeEntity(provider: IMetadataProvider, entityId: string): boolean {
+        if (typeof provider.EntityByID !== 'function') {
+            return false;
+        }
+        const entity = provider.EntityByID(entityId);
+        if (!entity) {
+            return false;
+        }
+        return entity.Name === PEOPLE_ENTITY || (entity.ParentChain ?? []).some((parent) => parent.Name === PEOPLE_ENTITY);
+    }
+
+    private static async isCallerMeetingOrganizer(
+        provider: IMetadataProvider,
+        actingUser: UserInfo,
+        actingUserId: string,
+        organizerPersonId: string | null | undefined,
+        dialect: 'mssql' | 'postgresql',
+    ): Promise<boolean> {
+        const cleanOrganizerId = normalizeNoticeUuid(organizerPersonId);
+        if (!cleanOrganizerId) {
+            return false;
+        }
+
+        const linkedEntityId =
+            typeof actingUser.LinkedEntityID === 'string' ? normalizeNoticeUuid(actingUser.LinkedEntityID) : null;
+        const linkedRecordId =
+            typeof actingUser.LinkedEntityRecordID === 'string'
+                ? normalizeNoticeUuid(actingUser.LinkedEntityRecordID)
+                : null;
+        if (linkedEntityId && linkedRecordId && MeetingProvisioningAuthorizer.isPeopleOrSubtypeEntity(provider, linkedEntityId)) {
+            return UUIDsEqual(linkedRecordId, cleanOrganizerId);
+        }
+
+        const rv = RunView.FromMetadataProvider(provider);
+        const personRes = await rv.RunView<SimplePersonRow>(
+            {
+                EntityName: PEOPLE_ENTITY,
+                ExtraFilter: buildUuidEqualsFilter('LinkedUserID', actingUserId, dialect),
+                Fields: ['ID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+                CacheLocal: false,
+            },
+            actingUser,
+        );
+        if (!personRes.Success) {
+            throw new RemoteOperationError(
+                'EXECUTION_ERROR',
+                `Failed to verify meeting organizer identity: ${personRes.ErrorMessage ?? 'unknown error'}`,
+            );
+        }
+        const callerPersonId = normalizeNoticeUuid(personRes.Results?.[0]?.ID);
+        return callerPersonId !== null && UUIDsEqual(callerPersonId, cleanOrganizerId);
+    }
+
+    private static buildNormalizedRecordKeyInFilter(
+        fieldName: string,
+        normalizedUuid: string,
+        dialect: 'mssql' | 'postgresql',
+    ): string {
+        const lower = normalizedUuid.toLowerCase();
+        return `LOWER(${quoteAuditIdentifier(fieldName, dialect)}) IN ('${lower}', 'id|${lower}')`;
+    }
+
+    private static async resolveVerifiedSystemUser(provider: IMetadataProvider): Promise<UserInfo | null> {
+        try {
+            return (await WellKnownUserSource.Instance.GetSystemUser(provider)) ?? null;
+        } catch {
+            return null;
+        }
+    }
+
+    public static async Verify(
+        provider: IMetadataProvider,
+        actingUser: UserInfo,
+        actingUserId: string,
+        meetingId: string,
+        spaceId: string,
+        canSeeTeamBand: boolean,
+        dialect: 'mssql' | 'postgresql',
+    ): Promise<void> {
+        const rv = RunView.FromMetadataProvider(provider);
+        const meetingRes = await rv.RunView<SimpleMeetingAuthorizationRow>(
+            {
+                EntityName: MEETINGS_ENTITY,
+                ExtraFilter: buildUuidEqualsFilter('ID', meetingId, dialect),
+                Fields: ['ID', 'OrganizerPersonID', 'SeriesID', 'Status', 'Visibility', 'VideoJoinURL'],
+                ResultType: 'simple',
+                MaxRows: 1,
+                CacheLocal: false,
+            },
+            actingUser,
+        );
+        if (!meetingRes.Success) {
+            throw new RemoteOperationError(
+                'EXECUTION_ERROR',
+                `Failed to load meeting ${meetingId} for join-link provisioning: ${meetingRes.ErrorMessage ?? 'unknown error'}`,
+            );
+        }
+        const meeting = meetingRes.Results?.[0];
+        if (!meeting) {
+            throw new RemoteOperationError(
+                'FORBIDDEN',
+                `Caller does not have access to meeting ${meetingId}.`,
+            );
+        }
+
+        if (meeting.Status === 'Cancelled' || meeting.Status === 'Completed') {
+            throw new RemoteOperationError(
+                'VALIDATION_ERROR',
+                'Cannot provision a join link for a cancelled or completed meeting.',
+            );
+        }
+
+        if (!canSeeTeamBand) {
+            const normalizedVisibility =
+                typeof meeting.Visibility === 'string' ? meeting.Visibility.trim().toLowerCase() : '';
+            if (normalizedVisibility !== 'standard') {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Caller does not have Team-band access required for this private or non-standard meeting.',
+                );
+            }
+        }
+
+        const providerSpacesEntityId =
+            typeof provider.EntityByName === 'function'
+                ? normalizeNoticeUuid(provider.EntityByName(SPACES_ENTITY)?.ID)
+                : null;
+        const spaceEntityIds =
+            providerSpacesEntityId && providerSpacesEntityId !== COLLABORATION_SPACES_ENTITY_ID
+                ? [providerSpacesEntityId, COLLABORATION_SPACES_ENTITY_ID]
+                : [providerSpacesEntityId ?? COLLABORATION_SPACES_ENTITY_ID];
+        const entityFilter =
+            spaceEntityIds.length === 1
+                ? buildUuidEqualsFilter('EntityID', spaceEntityIds[0], dialect)
+                : buildBatchedInFilter('EntityID', spaceEntityIds, dialect);
+        const recordFilter = MeetingProvisioningAuthorizer.buildNormalizedRecordKeyInFilter('RecordID', spaceId, dialect);
+
+        const linkQueries: Array<{
+            EntityName: string;
+            ExtraFilter: string;
+            Fields: string[];
+            ResultType: 'simple';
+            MaxRows: number;
+            CacheLocal: false;
+        }> = [
+            {
+                EntityName: MEETING_LINKS_ENTITY,
+                ExtraFilter: `${entityFilter} AND ${buildUuidEqualsFilter('MeetingID', meetingId, dialect)} AND ${recordFilter}`,
+                Fields: ['ID', 'MeetingID', 'SeriesID', 'RecordID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+                CacheLocal: false,
+            },
+        ];
+        const seriesId = normalizeNoticeUuid(meeting.SeriesID);
+        if (seriesId) {
+            linkQueries.push({
+                EntityName: MEETING_LINKS_ENTITY,
+                ExtraFilter: `${entityFilter} AND ${buildUuidEqualsFilter('SeriesID', seriesId, dialect)} AND ${recordFilter}`,
+                Fields: ['ID', 'MeetingID', 'SeriesID', 'RecordID'],
+                ResultType: 'simple',
+                MaxRows: 1,
+                CacheLocal: false,
+            });
+        }
+
+        const linkResults = await rv.RunViews(linkQueries, actingUser);
+        if (linkResults.length !== linkQueries.length) {
+            throw new RemoteOperationError(
+                'EXECUTION_ERROR',
+                `Incomplete meeting link verification batch for space ${spaceId}.`,
+            );
+        }
+        let linkedToSpace = false;
+        for (const res of linkResults) {
+            if (!res?.Success) {
+                throw new RemoteOperationError(
+                    'EXECUTION_ERROR',
+                    `Failed to verify meeting link for space ${spaceId}: ${res?.ErrorMessage ?? 'unknown error'}`,
+                );
+            }
+            const rows = (res.Results as SimpleMeetingLinkRow[] | undefined) ?? [];
+            if (rows.some((row) => extractRecordUuid(row.RecordID) === spaceId)) {
+                linkedToSpace = true;
+            }
+        }
+        if (!linkedToSpace) {
+            throw new RemoteOperationError(
+                'FORBIDDEN',
+                `Meeting ${meetingId} is not linked to space ${spaceId}.`,
+            );
+        }
+
+        // Enforce affirmative SpaceItem Shared-band isolation fail-closed even if the caller sees the meeting via Tasks organizer RLS.
+        // Always resolve the elevated system identity (never fall back to the acting user, including Owner accounts).
+        if (!canSeeTeamBand) {
+            const elevatedBandReader = WellKnownUserSource.Instance.IsSystemUser(actingUser)
+                ? actingUser
+                : await MeetingProvisioningAuthorizer.resolveVerifiedSystemUser(provider);
+            if (!elevatedBandReader) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Unable to verify space item band isolation without an elevated system context.',
+                );
+            }
+            const meetingsEntityId =
+                typeof provider.EntityByName === 'function'
+                    ? normalizeNoticeUuid(provider.EntityByName(MEETINGS_ENTITY)?.ID)
+                    : null;
+            if (!meetingsEntityId) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Unable to verify Meetings entity metadata for space item band isolation.',
+                );
+            }
+            const meetingRecordFilter = MeetingProvisioningAuthorizer.buildNormalizedRecordKeyInFilter(
+                'RecordID',
+                meetingId,
+                dialect,
+            );
+            const spaceItemBandCap = 10;
+            const spaceItemQueries: Array<{
+                EntityName: string;
+                ExtraFilter: string;
+                Fields: string[];
+                ResultType: 'simple';
+                MaxRows: number;
+                CacheLocal: false;
+            }> = [
+                {
+                    EntityName: SPACE_ITEMS_ENTITY,
+                    ExtraFilter: `${buildUuidEqualsFilter('SpaceID', spaceId, dialect)} AND ${buildUuidEqualsFilter('EntityID', meetingsEntityId, dialect)} AND ${meetingRecordFilter}`,
+                    Fields: ['ID', 'Band', 'RecordID'],
+                    ResultType: 'simple',
+                    // row-cap-ok: bounded space items for one meeting in one space; fails closed when full page returned
+                    MaxRows: spaceItemBandCap,
+                    CacheLocal: false,
+                },
+            ];
+            if (seriesId) {
+                const seriesEntityId =
+                    typeof provider.EntityByName === 'function'
+                        ? normalizeNoticeUuid(provider.EntityByName(MEETING_SERIES_ENTITY)?.ID)
+                        : null;
+                // H-03: Fail closed when a meeting belongs to a series and Meeting Series entity metadata is unavailable.
+                if (!seriesEntityId) {
+                    throw new RemoteOperationError(
+                        'FORBIDDEN',
+                        'Unable to verify Meeting Series entity metadata for space item band isolation.',
+                    );
+                }
+                const seriesRecordFilter = MeetingProvisioningAuthorizer.buildNormalizedRecordKeyInFilter(
+                    'RecordID',
+                    seriesId,
+                    dialect,
+                );
+                spaceItemQueries.push({
+                    EntityName: SPACE_ITEMS_ENTITY,
+                    ExtraFilter: `${buildUuidEqualsFilter('SpaceID', spaceId, dialect)} AND ${buildUuidEqualsFilter('EntityID', seriesEntityId, dialect)} AND ${seriesRecordFilter}`,
+                    Fields: ['ID', 'Band', 'RecordID'],
+                    ResultType: 'simple',
+                    // row-cap-ok: bounded space items for one meeting series in one space; fails closed when full page returned
+                    MaxRows: spaceItemBandCap,
+                    CacheLocal: false,
+                });
+            }
+            const spaceItemResults =
+                spaceItemQueries.length === 1
+                    ? [await rv.RunView<SimpleMeetingSpaceItemRow>(spaceItemQueries[0], elevatedBandReader)]
+                    : await rv.RunViews(spaceItemQueries, elevatedBandReader);
+            // H-03: Reject incomplete batch responses before evaluating combined filings.
+            if (spaceItemResults.length !== spaceItemQueries.length) {
+                throw new RemoteOperationError(
+                    'EXECUTION_ERROR',
+                    `Incomplete space item band verification batch for meeting ${meetingId}.`,
+                );
+            }
+            const filedItems: SimpleMeetingSpaceItemRow[] = [];
+            for (const spaceItemRes of spaceItemResults) {
+                if (!spaceItemRes?.Success) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        `Failed to verify space item band for meeting ${meetingId}: ${spaceItemRes?.ErrorMessage ?? 'unknown error'}`,
+                    );
+                }
+                const batch = (spaceItemRes.Results as SimpleMeetingSpaceItemRow[] | undefined) ?? [];
+                if (batch.length >= spaceItemBandCap) {
+                    throw new RemoteOperationError(
+                        'EXECUTION_ERROR',
+                        `Space item band verification exceeded bounded page size for meeting ${meetingId}.`,
+                    );
+                }
+                filedItems.push(...batch);
+            }
+            if (filedItems.some((item) => item.Band !== 'Shared')) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Caller does not have Team-band access required for this meeting.',
+                );
+            }
+            if (!filedItems.some((item) => item.Band === 'Shared')) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Shared-band access requires an explicit Shared Space Item filing for this meeting.',
+                );
+            }
+        }
+
+        // Meeting-level write authority is separate from Space reach (`Access Every Space`):
+        // only the meeting's organizer or an Owner/System administrator may trigger calendar sync.
+        if (!MeetingProvisioningAuthorizer.CallerAdministersCanonicalMeetings(actingUser)) {
+            const isOrganizer = await MeetingProvisioningAuthorizer.isCallerMeetingOrganizer(
+                provider,
+                actingUser,
+                actingUserId,
+                meeting.OrganizerPersonID,
+                dialect,
+            );
+            if (!isOrganizer) {
+                throw new RemoteOperationError(
+                    'FORBIDDEN',
+                    'Only the meeting organizer or an administrator may provision a calendar join link for this meeting.',
+                );
+            }
+        }
     }
 }
 
@@ -728,12 +1463,52 @@ export async function runProvisionMeetingJoinLink(
         throw new RemoteOperationError('VALIDATION_ERROR', 'SpaceID must be a valid UUID when provided.');
     }
 
+    const rawMeetingId = input.MeetingID ?? input.meetingId ?? null;
+    const meetingId = rawMeetingId ? normalizeNoticeUuid(rawMeetingId) : null;
+    if (rawMeetingId && !meetingId) {
+        throw new RemoteOperationError('VALIDATION_ERROR', 'MeetingID must be a valid UUID when provided.');
+    }
+    if (meetingId && !spaceId) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            'SpaceID is required when provisioning a join link for a canonical MeetingID.',
+        );
+    }
+
+    const rawProviderName = input.CalendarProviderName;
+    const calendarProviderName =
+        typeof rawProviderName === 'string' && rawProviderName.trim().length > 0 ? rawProviderName.trim() : null;
+    if (calendarProviderName && calendarProviderName.length > MAX_CALENDAR_PROVIDER_NAME_LENGTH) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            `CalendarProviderName must not exceed ${MAX_CALENDAR_PROVIDER_NAME_LENGTH} characters.`,
+        );
+    }
+
+    const rawTimeZone = input.TimeZone;
+    const timeZone = typeof rawTimeZone === 'string' && rawTimeZone.trim().length > 0 ? rawTimeZone.trim() : null;
+    if (timeZone && timeZone.length > MAX_TIME_ZONE_LENGTH) {
+        throw new RemoteOperationError(
+            'VALIDATION_ERROR',
+            `TimeZone must not exceed ${MAX_TIME_ZONE_LENGTH} characters.`,
+        );
+    }
+
     const dialect = detectAuditSqlDialect(provider);
+    let resolvedPrivilegedUser: UserInfo | null = null;
+    let canSeeTeamBandInSpace = false;
     if (spaceId) {
-        const privilegedUser = await resolvePrivilegedContextUser(provider, actingUser);
-        const access = await resolveCollaborationSpaceAccess(provider, privilegedUser, actingUser, spaceId, dialect, {
-            throwIfNotFound: true,
-        });
+        resolvedPrivilegedUser = await resolvePrivilegedContextUser(provider, actingUser);
+        const access = await resolveCollaborationSpaceAccess(
+            provider,
+            resolvedPrivilegedUser,
+            actingUser,
+            spaceId,
+            dialect,
+            {
+                throwIfNotFound: true,
+            },
+        );
         if (!access.hasReach) {
             throw new RemoteOperationError('FORBIDDEN', `Caller does not have active reach to space ${spaceId}.`);
         }
@@ -743,6 +1518,19 @@ export async function runProvisionMeetingJoinLink(
                 'Caller cannot provision meeting links in a read-only or non-contributable space.',
             );
         }
+        canSeeTeamBandInSpace = access.canSeeTeamBand || access.isOwner || access.isAdmin;
+    }
+
+    if (meetingId && spaceId) {
+        await MeetingProvisioningAuthorizer.Verify(
+            provider,
+            actingUser,
+            auth.userId,
+            meetingId,
+            spaceId,
+            canSeeTeamBandInSpace,
+            dialect,
+        );
     }
 
     const connection = await runGetCalendarConnection(provider, actingUser, { SpaceID: spaceId }, userInfoEngine);
@@ -757,11 +1545,12 @@ export async function runProvisionMeetingJoinLink(
     }
 
     const canReadCredentials = canReadStaffEntity(provider, CREDENTIALS_ENTITY, actingUser);
-    const isOwnerOrAdmin =
-        actingUser.Type?.trim() === 'Owner' ||
-        CollaborationEngineBase.Instance.UserMayAccessEverySpace(actingUser, provider);
+    const isCredentialPrivileged = meetingId
+        ? MeetingProvisioningAuthorizer.CallerAdministersCanonicalMeetings(actingUser)
+        : actingUser.Type?.trim() === 'Owner' ||
+          CollaborationEngineBase.Instance.UserMayAccessEverySpace(actingUser, provider);
 
-    if (!canReadCredentials && !isOwnerOrAdmin) {
+    if (!canReadCredentials && !isCredentialPrivileged) {
         return {
             joinUrl: null,
             provider: 'Manual',
@@ -775,13 +1564,15 @@ export async function runProvisionMeetingJoinLink(
     let oauthCredentialId: string | null = null;
     if (canReadCredentials) {
         const rv = RunView.FromMetadataProvider(provider);
+        const credPageCap = 100;
         const credRes = await rv.RunView<SimpleCredentialRow>(
             {
                 EntityName: CREDENTIALS_ENTITY,
                 Fields: ['ID', 'Name', 'Category', 'IsActive'],
                 ResultType: 'simple',
-                // row-cap-ok: bounded active credential metadata lookup
-                MaxRows: 100,
+                // row-cap-ok: bounded active credential metadata lookup; refuses automatic binding when full page is returned
+                MaxRows: credPageCap,
+                CacheLocal: false,
             },
             actingUser,
         );
@@ -791,39 +1582,117 @@ export async function runProvisionMeetingJoinLink(
                 `Failed to load OAuth credential metadata: ${credRes.ErrorMessage ?? 'unknown error'}`,
             );
         }
-        const match = (credRes.Results ?? []).find(
-            (c) =>
-                c.IsActive !== false &&
-                (matchesMicrosoft365Label(c.Name) || matchesMicrosoft365Label(c.Category)),
-        );
-        oauthCredentialId = match?.ID ? NormalizeUUID(match.ID) : null;
+        const rows = credRes.Results ?? [];
+        const isIncompleteCredentialSet =
+            rows.length >= credPageCap ||
+            (typeof credRes.TotalRowCount === 'number' && credRes.TotalRowCount > rows.length);
+        if (isIncompleteCredentialSet) {
+            LogError(
+                `ProvisionMeetingJoinLink: credential catalog returned ${rows.length} rows (total=${String(credRes.TotalRowCount)}); refusing automatic credential binding from an incomplete set.`,
+            );
+            oauthCredentialId = null;
+        } else {
+            const matches = rows.filter(
+                (c) =>
+                    c.IsActive !== false &&
+                    (matchesMicrosoft365Label(c.Name) || matchesMicrosoft365Label(c.Category)),
+            );
+            if (matches.length === 1 && matches[0]?.ID) {
+                oauthCredentialId = NormalizeUUID(matches[0].ID);
+            } else if (matches.length > 1) {
+                LogError(
+                    `ProvisionMeetingJoinLink: found ${matches.length} active Microsoft 365 credentials; refusing ambiguous automatic credential binding.`,
+                );
+                oauthCredentialId = null;
+            }
+        }
     }
 
-    const hook = GetCollaborationCalendarProvisioner();
-    if (hook) {
+    const revalidateAuthorization =
+        meetingId && spaceId
+            ? async (): Promise<void> => {
+                  try {
+                      const recheckPrivileged =
+                          resolvedPrivilegedUser ?? (await resolvePrivilegedContextUser(provider, actingUser));
+                      const recheckAccess = await resolveCollaborationSpaceAccess(
+                          provider,
+                          recheckPrivileged,
+                          actingUser,
+                          spaceId,
+                          dialect,
+                          {
+                              throwIfNotFound: true,
+                          },
+                      );
+                      if (!recheckAccess.hasReach) {
+                          throw new RemoteOperationError(
+                              'FORBIDDEN',
+                              `Caller does not have active reach to space ${spaceId}.`,
+                          );
+                      }
+                      if (
+                          recheckAccess.isReadOnlyStatus ||
+                          !(recheckAccess.canContribute || recheckAccess.isOwner || recheckAccess.isAdmin)
+                      ) {
+                          throw new RemoteOperationError(
+                              'FORBIDDEN',
+                              'Caller cannot provision meeting links in a read-only or non-contributable space.',
+                          );
+                      }
+                      const recheckTeamBand =
+                          recheckAccess.canSeeTeamBand || recheckAccess.isOwner || recheckAccess.isAdmin;
+                      await MeetingProvisioningAuthorizer.Verify(
+                          provider,
+                          actingUser,
+                          auth.userId,
+                          meetingId,
+                          spaceId,
+                          recheckTeamBand,
+                          dialect,
+                      );
+                  } catch (error) {
+                      if (error instanceof RemoteOperationError) {
+                          throw new QueuedAuthorizationRevalidationError(error);
+                      }
+                      throw error;
+                  }
+              }
+            : undefined;
+
+    // Precedence: explicit host/test provisioner override first, then canonical BizApps Tasks bridge.
+    const provisioner = ResolveCollaborationCalendarProvisioner();
+    if (provisioner) {
         try {
-            const hookResult = await hook.ProvisionTeamsMeeting({
+            const hookResult = await provisioner.ProvisionTeamsMeeting({
                 User: actingUser,
                 Provider: provider,
                 SpaceID: spaceId ? NormalizeUUID(spaceId) : null,
+                MeetingID: meetingId ? NormalizeUUID(meetingId) : null,
+                CalendarProviderName: calendarProviderName,
+                TimeZone: timeZone,
                 MeetingTitle: title,
                 StartsAtIso: startsAt.toISOString(),
                 EndsAtIso: endsAt.toISOString(),
                 AccountEmail: connection.Preferences.accountEmail,
                 OAuthCredentialID: oauthCredentialId,
+                RevalidateAuthorization: revalidateAuthorization,
             });
             if (hookResult.joinUrl != null) {
                 const safeJoinUrl = sanitizeProvisionedJoinUrl(hookResult.joinUrl);
                 if (!safeJoinUrl) {
+                    const preserveNoFallback = hookResult.icsFallbackAvailable === false;
+                    const preservedSynced = preserveNoFallback && hookResult.calendarSynced === true;
                     LogError(
-                        `ProvisionMeetingJoinLink hook '${hook.Name}' returned an invalid or unsafe joinUrl scheme; failing closed to Manual fallback.`,
+                        `ProvisionMeetingJoinLink provisioner '${provisioner.Name}' returned an invalid or unsafe joinUrl scheme; withholding URL.`,
                     );
                     return {
                         joinUrl: null,
                         provider: 'Manual',
-                        calendarSynced: false,
-                        icsFallbackAvailable: true,
-                        reason: 'Microsoft Teams link returned an unsupported URL scheme; use manual link entry or .ics calendar download.',
+                        calendarSynced: preservedSynced,
+                        icsFallbackAvailable: !preserveNoFallback,
+                        reason: preservedSynced
+                            ? 'Calendar event synced, but the returned meeting join link used an unsupported URL scheme and was withheld; paste a verified join link manually.'
+                            : 'Microsoft Teams link returned an unsupported URL scheme; use manual link entry or .ics calendar download.',
                     };
                 }
                 return {
@@ -833,8 +1702,11 @@ export async function runProvisionMeetingJoinLink(
             }
             return hookResult;
         } catch (err) {
+            if (err instanceof QueuedAuthorizationRevalidationError) {
+                throw err.causeError;
+            }
             LogError(
-                `ProvisionMeetingJoinLink hook '${hook.Name}' failed: ${err instanceof Error ? err.message : String(err)}`,
+                `ProvisionMeetingJoinLink provisioner '${provisioner.Name}' failed: ${err instanceof Error ? err.message : String(err)}`,
             );
             return {
                 joinUrl: null,

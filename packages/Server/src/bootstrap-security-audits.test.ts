@@ -3,6 +3,13 @@ import { describe, it } from 'node:test';
 import { BaseRemotableOperation } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import {
+    GetCollaborationMeetingCalendarBridge,
+    RegisterCollaborationCalendarProvisioner,
+    ResetCollaborationCalendarProvisioner,
+    ResolveCollaborationCalendarProvisioner,
+    TasksMeetingCalendarJoinLinkProvisioner,
+} from '@mj-biz-apps/collaboration-engine-base';
+import {
     APPLY_SHARE_CHECK_OPERATION_KEY,
     ApplyShareCheckAndPromoteOperation,
     BaseHealthProbe,
@@ -152,6 +159,26 @@ describe('Server bootstrap security audit registration', () => {
         assert.ok(opUpdateCheckpoint instanceof UpdateSpaceDigestCheckpointOperation);
         assert.ok(GetCollaborationCommsV2Transport() instanceof MJCommsV2NotificationTransport);
         assert.ok(typeof GetCollaborationCommsV2DirectMessageDispatcher() === 'function');
+        assert.ok(GetCollaborationMeetingCalendarBridge() instanceof TasksMeetingCalendarJoinLinkProvisioner);
+        assert.equal(ResolveCollaborationCalendarProvisioner(), GetCollaborationMeetingCalendarBridge());
+
+        // Explicit custom provisioner takes strict precedence over the canonical Tasks bridge
+        RegisterCollaborationCalendarProvisioner({
+            Name: 'BootstrapOverrideProbe',
+            ProvisionTeamsMeeting: async () => ({
+                joinUrl: null,
+                provider: 'Manual',
+                calendarSynced: false,
+                icsFallbackAvailable: true,
+                reason: 'override probe',
+            }),
+        });
+        try {
+            assert.equal(ResolveCollaborationCalendarProvisioner()?.Name, 'BootstrapOverrideProbe');
+        } finally {
+            ResetCollaborationCalendarProvisioner();
+        }
+        assert.equal(ResolveCollaborationCalendarProvisioner(), GetCollaborationMeetingCalendarBridge());
 
         const baseActionClass = Object.getPrototypeOf(RunScopedSpaceDigestsAction) as typeof RunScopedSpaceDigestsAction;
         const digestAction = MJGlobal.Instance.ClassFactory.CreateInstance<RunScopedSpaceDigestsAction>(

@@ -121,6 +121,10 @@ export const S9_STRICT_TYPE_FILES = [
     'packages/EngineBase/src/calendar-sync.ts',
     'packages/EngineBase/src/share-check.ts',
     'packages/EngineBase/src/priorities-okrs.ts',
+    // Canonical MeetingCalendarSyncService join-link bridge
+    'packages/CoreEntitiesServer/src/tasks-meeting-calendar-bridge.ts',
+    'packages/CoreEntitiesServer/src/__tests__/tasks-meeting-calendar-bridge.spec.ts',
+    'packages/Server/src/tasks-meeting-calendar-bridge.ts',
 ];
 
 const STRICT_RULES = [

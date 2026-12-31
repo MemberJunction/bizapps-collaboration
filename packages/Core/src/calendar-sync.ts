@@ -48,6 +48,12 @@ export interface ProvisionMeetingLinkResult {
     provider: 'Teams' | 'Manual';
     calendarSynced: boolean;
     icsFallbackAvailable: boolean;
+    /**
+     * Optional hint set when the active canonical calendar bridge requires a persisted
+     * `MeetingID` and should be invoked once after `CreateSpaceMeeting` commits.
+     * Legacy standalone provisioners omit this field so the UI never invokes them twice.
+     */
+    deferredToPostCreate?: boolean;
     reason: string;
 }
 
