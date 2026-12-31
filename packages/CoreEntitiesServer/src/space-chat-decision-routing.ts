@@ -25,16 +25,55 @@ const AGENTS_ENTITY = 'MJ: AI Agents';
 const SPACE_MEMBERS_ENTITY = 'MJ_BizApps_Collaboration: Space Members';
 
 /**
- * Server-side ceiling for `AgentDecisionService.Ask(...)` (`AIDecisionRunner` + `Default Decision`).
- * Fast token-classifier models (`Jev`, `Clef`, `SubQ`, `Kev`) return in 150–350 ms once warm, while a
- * 5 000 ms ceiling accommodates first-call `AIEngine` initialization, cold TLS handshakes, and
- * `LLM Decision` fallback models without hanging a turn indefinitely.
+ * Server-side ceiling for `AgentDecisionService.Ask(...)` (`AIDecisionRunner` + `Calibrated Decision`,
+ * or `Default Decision` on an older MJ without it). Fast token-classifier models (`Jev`, `Clef`, `SubQ`,
+ * `Kev`) return in 150–350 ms once warm, while a 5 000 ms ceiling accommodates first-call `AIEngine`
+ * initialization, cold TLS handshakes, and `LLM Decision` fallback models without hanging a turn
+ * indefinitely.
  */
 export const SERVER_DECISION_ROUTING_TIMEOUT_MS = 5_000;
 
 /**
+ * MJ's decision prompt for calibrated consumers: it binds only models with a routing calibration,
+ * unlike `Default Decision`, whose first model may have none. MJ releases before it was added do not
+ * have it, and there `Default Decision` is still correct.
+ */
+export const CALIBRATED_DECISION_PROMPT = 'Calibrated Decision';
+
+const NORMALIZED_CALIBRATED_DECISION_PROMPT = CALIBRATED_DECISION_PROMPT.trim().toLowerCase();
+
+/**
+ * Resolves the decision prompt name for space chat routing:
+ * - Returns `CALIBRATED_DECISION_PROMPT` when the host has an `Active` `Calibrated Decision` prompt
+ *   (matched using MJ's trimmed, case-insensitive lookup).
+ * - Returns `undefined` when the prompt catalog loaded cleanly and has no `Calibrated Decision`
+ *   prompt (older MJ release where `Default Decision` is still calibrated).
+ * - Throws when the prompt catalog did not finish loading or when `Calibrated Decision` exists
+ *   with a non-`Active` status, so callers fail closed instead of falling back to an uncalibrated model.
+ */
+export async function resolveRoutingPromptName(system: UserInfo): Promise<string | undefined> {
+    await AIEngineBase.Instance.Config(false, system);
+    if (!AIEngineBase.Instance.IsPropertyLoaded('_prompts')) {
+        throw new Error('AI prompt catalog is not loaded; refusing uncalibrated decision fallback.');
+    }
+    const calibratedPrompt = AIEngineBase.Instance.Prompts.find(
+        (p) => (p.Name ?? '').trim().toLowerCase() === NORMALIZED_CALIBRATED_DECISION_PROMPT,
+    );
+    if (!calibratedPrompt) {
+        return undefined;
+    }
+    if (calibratedPrompt.Status !== 'Active') {
+        throw new Error(
+            `Decision prompt "${CALIBRATED_DECISION_PROMPT}" has status "${calibratedPrompt.Status ?? 'Unknown'}"; refusing uncalibrated decision fallback.`,
+        );
+    }
+    return CALIBRATED_DECISION_PROMPT;
+}
+
+/**
  * Seam for unit tests to supply deterministic decision answers without a live model call.
- * Production callers omit this and run through `AgentDecisionService` (`AIDecisionRunner` + `Default Decision`).
+ * Production callers omit this and run through `AgentDecisionService` (`AIDecisionRunner` +
+ * `Calibrated Decision` when the host has it).
  */
 export type SpaceChatDecisionRunner = (params: {
     state: string;
@@ -105,6 +144,84 @@ async function ensureDecisionDriversLoaded(): Promise<void> {
     await driversLoadedPromise;
 }
 
+/**
+ * Runs driver loading, calibrated-prompt resolution, and `AgentDecisionService.Ask(...)` under a
+ * single wall-clock deadline. Aborts the cancellation token when the deadline fires, avoids invoking
+ * `Ask` if the deadline elapsed during setup, and ignores late answers. Never throws.
+ */
+async function executeDecisionWithDeadline(
+    state: string,
+    questions: ReturnType<typeof BuildRoutingQuestions>,
+    system: UserInfo,
+    timeoutMs: number,
+): Promise<RoutingDecisionAnswers> {
+    const controller = new AbortController();
+    const deadlineAt = performance.now() + timeoutMs;
+    const isExpired = (): boolean => {
+        if (controller.signal.aborted) {
+            return true;
+        }
+        if (performance.now() >= deadlineAt) {
+            controller.abort();
+            return true;
+        }
+        return false;
+    };
+    const timeoutAnswer = (): RoutingDecisionAnswers => ({
+        Success: false,
+        ErrorMessage: `Decision routing timed out after ${timeoutMs} ms`,
+        Answers: {},
+    });
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<RoutingDecisionAnswers>((resolve) => {
+        timer = setTimeout(() => {
+            controller.abort();
+            resolve(timeoutAnswer());
+        }, timeoutMs);
+    });
+
+    const execute = (async (): Promise<RoutingDecisionAnswers> => {
+        await ensureDecisionDriversLoaded();
+        if (isExpired()) {
+            return timeoutAnswer();
+        }
+        const promptName = await resolveRoutingPromptName(system);
+        if (isExpired()) {
+            return timeoutAnswer();
+        }
+        const service = new AgentDecisionService();
+        const runResult = await service.Ask({
+            State: state,
+            Questions: questions,
+            PromptName: promptName,
+            ContextUser: system,
+            CancellationToken: controller.signal,
+        });
+        if (isExpired()) {
+            return timeoutAnswer();
+        }
+        return {
+            Success: runResult.success,
+            ErrorMessage: runResult.errorMessage,
+            Answers: runResult.Answers ?? {},
+            ModelName: runResult.modelInfo?.modelName,
+            ResolvedModel: runResult.DecisionResult?.ResolvedModel,
+            PromptRunID: runResult.promptRun?.ID,
+        };
+    })().catch((err): RoutingDecisionAnswers => ({
+        Success: false,
+        ErrorMessage: err instanceof Error ? err.message : String(err),
+        Answers: {},
+    }));
+
+    try {
+        return await Promise.race([execute, deadline]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export interface ResolveTurnAgentViaDecisionParams {
     view: RunView;
     system: UserInfo;
@@ -131,8 +248,7 @@ export type ResolveTurnAgentViaDecisionResult =
 /**
  * Evaluates an unmentioned message in a `MentionOnly` space conversation on the server using
  * MemberJunction's typed routing decision (`AllowNoAgentOption: true`) over `AgentDecisionService`
- * (`AIDecisionRunner` + the `Default Decision` prompt, which selects whichever `Decision` model is
- * configured and credentialed on the host).
+ * (`AIDecisionRunner` + the `Calibrated Decision` prompt, or `Default Decision` on an MJ without it).
  *
  * - If no allowed agent has replied in the visible conversation history yet, refuses immediately.
  * - If no decision model is configured and no test `decisionRunner` is provided, refuses immediately.
@@ -253,7 +369,7 @@ export async function resolveTurnAgentViaDecision(
     const state = BuildRoutingState(routingInput);
     const questions = BuildRoutingQuestions(routingInput);
 
-    // 5. Run the decision through the injected test seam or AgentDecisionService (AIDecisionRunner + Default Decision)
+    // 5. Run the decision through the injected test seam or AgentDecisionService (AIDecisionRunner + the calibrated prompt)
     const timeoutMs = params.timeoutMs ?? SERVER_DECISION_ROUTING_TIMEOUT_MS;
     let decisionAnswers: RoutingDecisionAnswers;
     if (decisionRunner) {
@@ -272,34 +388,7 @@ export async function resolveTurnAgentViaDecision(
             };
         }
     } else {
-        await ensureDecisionDriversLoaded();
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            const service = new AgentDecisionService();
-            const runResult = await service.Ask({
-                State: state,
-                Questions: questions,
-                ContextUser: system,
-                CancellationToken: controller.signal,
-            });
-            decisionAnswers = {
-                Success: runResult.success,
-                ErrorMessage: runResult.errorMessage,
-                Answers: runResult.Answers ?? {},
-                ModelName: runResult.modelInfo?.modelName,
-                ResolvedModel: runResult.DecisionResult?.ResolvedModel,
-                PromptRunID: runResult.promptRun?.ID,
-            };
-        } catch (err) {
-            decisionAnswers = {
-                Success: false,
-                ErrorMessage: err instanceof Error ? err.message : String(err),
-                Answers: {},
-            };
-        } finally {
-            clearTimeout(timer);
-        }
+        decisionAnswers = await executeDecisionWithDeadline(state, questions, system, timeoutMs);
     }
 
     const calibration =
