@@ -56,7 +56,9 @@ On server startup, `LoadBizAppsCollaborationServer()` (`packages/Server/src/inde
 
 ## 2. Notification Types (All 9 Upgraded Types)
 
-All 9 notification types are shipped in `metadata/user-notification-types/.user-notification-types.json` with `AllowUserPreference: 1`, `WrapInBrandKit: true`, `DefaultSMS: 0`, and branded MJ Email Templates (`metadata/templates/.collaboration-*-email-template.json`).
+All 9 notification types are shipped in `metadata/user-notification-types/.user-notification-types.json` with `AllowUserPreference: 1`, `DefaultSMS: 0`, `Icon`, `Color`, `AutoExpireDays`, numeric sort `Priority`, and branded MJ Email Templates (`metadata/templates/.collaboration-*-email-template.json`).
+
+> **Note on MJ 6.3.0-edge.10+ metadata columns:** While this release line remains pinned to MJ `6.3.0-edge.4` (`release-lines.json`), the four Edge 10 schema columns (`DefaultPriority`, `DefaultNeedsAction`, `CardDriverClass`, `WrapInBrandKit`) are documented in each entry's `_comments` and stamped at runtime via `resolveEdge10NotificationAttributes()` rather than written into `.user-notification-types.json` `fields` (so `mj sync push` validates cleanly against `6.3.0-edge.4`). They will be promoted into `fields` when the release line bumps to MJ `6.3.0-edge.10+`.
 
 | Type Name | Trigger | Recipients | Priority | NeedsAction | Default Channels | Card Driver | Code Location |
 | --- | --- | --- | --- | --- | --- | --- | --- |

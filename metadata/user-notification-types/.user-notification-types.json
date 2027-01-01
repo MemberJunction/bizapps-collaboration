@@ -1,7 +1,8 @@
 [
   {
     "_comments": [
-      "In-app notice that an item was shared. Email uses the Instant Alert template when enabled by user or host preference."
+      "In-app notice that an item was shared. Email uses the Instant Alert template when enabled by user or host preference.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Normal, DefaultNeedsAction: false, CardDriverClass: ShareNotificationCard, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "A4B298C5-2D9E-471F-82B0-B962DA5150A8"
@@ -15,10 +16,6 @@
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Normal",
-      "DefaultNeedsAction": false,
-      "CardDriverClass": "ShareNotificationCard",
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 20,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
@@ -26,7 +23,8 @@
   },
   {
     "_comments": [
-      "Sent once per member when a space enters a status whose NotifyMembersOnEnter is on (Paused, Closed by default): 'X paused Northwind relationship'. In-app by default; email off by default using the Instant Alert template."
+      "Sent once per member when a space enters a status whose NotifyMembersOnEnter is on (Paused, Closed by default): 'X paused Northwind relationship'. In-app by default; email off by default using the Instant Alert template.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Normal, DefaultNeedsAction: false, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "E43EEBA0-BB53-413F-A159-D05A30A86D81"
@@ -40,9 +38,6 @@
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Normal",
-      "DefaultNeedsAction": false,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 25,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
@@ -50,7 +45,8 @@
   },
   {
     "_comments": [
-      "Sent when a person is invited to a space via an external identity provider or magic link. In-app and email on by default using the Space Invite template."
+      "Sent when a person is invited to a space via an external identity provider or magic link. In-app and email on by default using the Space Invite template.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Normal, DefaultNeedsAction: true, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "C94610C1-82E9-438E-869E-B0FF48E91207"
@@ -64,9 +60,6 @@
       "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Normal",
-      "DefaultNeedsAction": true,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 15,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Space Invite - Email"
@@ -74,7 +67,8 @@
   },
   {
     "_comments": [
-      "NT-1 notification when a member is @mentioned in a space conversation, note, or item."
+      "NT-1 notification when a member is @mentioned in a space conversation, note, or item.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: High, DefaultNeedsAction: true, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B01"
@@ -88,9 +82,6 @@
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "High",
-      "DefaultNeedsAction": true,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 10,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
@@ -98,7 +89,8 @@
   },
   {
     "_comments": [
-      "NT-1 notification when a reply is posted to a thread or comment in a space."
+      "NT-1 notification when a reply is posted to a thread or comment in a space.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Normal, DefaultNeedsAction: false, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B02"
@@ -112,9 +104,6 @@
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Normal",
-      "DefaultNeedsAction": false,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 14,
       "Priority": 25,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
@@ -122,7 +111,8 @@
   },
   {
     "_comments": [
-      "NT-1 notification when a space task is assigned, updated, or completed."
+      "NT-1 notification when a space task is assigned, updated, or completed.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Normal, DefaultNeedsAction: true, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B03"
@@ -136,9 +126,6 @@
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Normal",
-      "DefaultNeedsAction": true,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 15,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
@@ -146,7 +133,8 @@
   },
   {
     "_comments": [
-      "NT-1 notification when a space approval request or decision requires attention or completes."
+      "NT-1 notification when a space approval request or decision requires attention or completes.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: High, DefaultNeedsAction: true, CardDriverClass: TaskApprovalNotificationCard, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B04"
@@ -160,10 +148,6 @@
       "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "High",
-      "DefaultNeedsAction": true,
-      "CardDriverClass": "TaskApprovalNotificationCard",
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 10,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
@@ -171,7 +155,8 @@
   },
   {
     "_comments": [
-      "NT-2 scheduled daily scoped digest summarizing reach-verified space activity for a member."
+      "NT-2 scheduled daily scoped digest summarizing reach-verified space activity for a member.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Low, DefaultNeedsAction: false, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "4A6D8B1E-2C3F-4E5A-9B7C-1D2E3F4A5B05"
@@ -185,9 +170,6 @@
       "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Low",
-      "DefaultNeedsAction": false,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 14,
       "Priority": 40,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Daily Digest - Email"
@@ -195,7 +177,8 @@
   },
   {
     "_comments": [
-      "NT-2 scheduled weekly scoped digest summarizing reach-verified space activity for a member."
+      "NT-2 scheduled weekly scoped digest summarizing reach-verified space activity for a member.",
+      "MJ 6.3.0-edge.10+ schema fields (DefaultPriority: Low, DefaultNeedsAction: false, WrapInBrandKit: true) will be added once the 6.3 release line bumps past 6.3.0-edge.4."
     ],
     "primaryKey": {
       "ID": "9452C246-E7AA-4770-A9E2-8FF515135F57"
@@ -209,9 +192,6 @@
       "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
-      "DefaultPriority": "Low",
-      "DefaultNeedsAction": false,
-      "WrapInBrandKit": true,
       "AutoExpireDays": 30,
       "Priority": 45,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Weekly Digest - Email"
