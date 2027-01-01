@@ -1,5 +1,24 @@
 # @mj-biz-apps/collaboration-core-entities-server
 
+## 7.3.0
+
+### Minor Changes
+
+- 60c1fb1: Wave 4A Notifications in the Unified Inbox:
+  - Upgrade all 9 `MJ: User Notification Types` metadata entries with Unified Inbox icons, colors, priorities, needs-action flags, card drivers (`ShareNotificationCard`, `TaskApprovalNotificationCard`), brand kit wrapping, and auto-expire windows.
+  - Retire the embedded `mjc-notifications-bell-popover` dropdown in `CollabNotificationsBellPopoverComponent` (marked `@deprecated`) into a backwards-compatible Unified Inbox redirect shim emitting `OpenUnifiedInbox` (`?view=notifications&app=Collaboration`) and `OpenAllNeeds`, exporting `COLLABORATION_UNIFIED_INBOX_URL` and `COLLABORATION_UNIFIED_INBOX_QUERY_PARAMS`.
+  - Enrich `MJCommsV2NotificationTransport`, `library-events.ts`, `space-status-notices.ts`, and `mint-space-link.ts` with forward-compatible Edge 10 `ExtendedSendNotificationParams` fields (`priority`, `needsAction`, `sourceApplicationId`, `resourceEntityName`), populate `TaskApprovalNotificationCard` `ResourceConfiguration` in `approval-promotion.ts` while preserving Team-band privacy, register `CollaborationSpaceApprovalDetailPlugin` (`BaseTaskApprovalDetailPlugin`) in `MJGlobal.Instance.ClassFactory`, and export `SUPPRESS_TASKS_DUPLICATE_KEY` dedup helpers to prevent double-notifying with `bizapps-tasks`.
+
+### Patch Changes
+
+- ca0aa43: Prevent `TypeError: Cyclic __proto__ value` and ClassFactory priority ping-ponging in `syncPromptRunBasePrototype()` when multiple physical copies of `@mj-biz-apps/collaboration-core-entities-server` are loaded in the same Node process.
+- c82b0d6: Server-side space chat routing asks MJ's `Calibrated Decision` prompt when the host has it, so it keeps using a model with a routing calibration after MJ makes an uncalibrated model the first one on `Default Decision`. Release this before any host takes that MJ release, or space chat stops routing unmentioned messages on hosts with a Google credential.
+- Updated dependencies [82be2ea]
+- Updated dependencies [60c1fb1]
+  - @mj-biz-apps/collaboration-entities@7.3.0
+  - @mj-biz-apps/collaboration-core@7.3.0
+  - @mj-biz-apps/collaboration-engine-base@7.3.0
+
 ## 7.2.0
 
 ### Minor Changes

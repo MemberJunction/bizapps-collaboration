@@ -146,6 +146,8 @@ export {
     type ResolvedTurnBoundActions,
 } from './bound-agent-action-grants.js';
 export {
+    buildSpaceDraftApprovalNotificationEvent,
+    buildSpaceDraftApprovalResourceConfiguration,
     createSpaceDraftApprovalTask,
     decideAndPromoteSpaceDraft,
     DRAFT_PROMOTED_AUDIT_LOG_TYPE,
@@ -229,7 +231,7 @@ export {
 } from './space-work-activity.js';
 export { EXPLICIT_ASK_MARKER, executeSpaceChatTurn } from './execute-space-chat-turn.js';
 export type { ExecuteSpaceChatTurnInput, ExecuteSpaceChatTurnResult, SpaceAgentCitation, TurnObserver, TurnOutcome } from './execute-space-chat-turn.js';
-export { isDecisionRoutingAvailable, resolveTurnAgentViaDecision, SERVER_DECISION_ROUTING_TIMEOUT_MS } from './space-chat-decision-routing.js';
+export { isDecisionRoutingAvailable, resolveRoutingPromptName, resolveTurnAgentViaDecision, CALIBRATED_DECISION_PROMPT, SERVER_DECISION_ROUTING_TIMEOUT_MS } from './space-chat-decision-routing.js';
 export type { SpaceChatDecisionRunner, ResolveTurnAgentViaDecisionParams, ResolveTurnAgentViaDecisionResult } from './space-chat-decision-routing.js';
 export { resolveSpaceChatHostRules } from './resolve-space-chat-host-rules.js';
 export { createSpace, type CreateSpaceInput, type CreateSpaceResult } from './create-space.js';
@@ -649,14 +651,31 @@ export {
     type SpaceAgentContextMessageParams,
 } from './space-agent-artifact-content.js';
 export {
+    BIZAPPS_TASKS_SUPPRESSOR_STORE_KEY,
+    type CollaborationNotificationPriority,
     type CommsV2DirectMessageDispatcher,
     type CommsV2DirectMessagePayload,
     EnsureCollaborationCommsV2TransportRegistered,
+    EnsureCollaborationTasksDuplicateSuppressorRegistered,
+    type ExtendedSendNotificationParams,
     GetCollaborationCommsV2DirectMessageDispatcher,
     MJCommsV2NotificationTransport,
     ResetCollaborationCommsV2DirectMessageDispatcher,
+    resolveEdge10NotificationAttributes,
     SetCollaborationCommsV2DirectMessageDispatcher,
 } from './comms-v2-notifications.js';
+export {
+    BaseTaskApprovalDetailPluginAnchor,
+    COLLABORATION_OWNED_TASK_LINK_ENTITIES,
+    COLLABORATION_SPACE_ITEMS_ENTITY_NAME,
+    COLLABORATION_SPACES_ENTITY_NAME,
+    CollaborationSpaceApprovalDetailPlugin,
+    isCollaborationOwnedSpaceTask,
+    RegisterCollaborationSpaceApprovalDetailPlugin,
+    shouldSuppressTasksDuplicateNotification,
+    SUPPRESS_TASKS_DUPLICATE_KEY,
+    TASK_APPROVAL_DETAIL_PLUGIN_BASE_CLASS,
+} from '@mj-biz-apps/collaboration-core';
 export {
     COLLABORATION_CORE_ARTIFACTS_ENTITY,
     COLLABORATION_CORE_ARTIFACTS_ENTITY_ID,

@@ -22,3 +22,6 @@ Schema Files/
 
 # PR 10 screenshot script: a staff sign-in saved by hand
 docs/screenshots/pr10/staff-session.json
+
+# Generated Release Fortress WorldManifest outputs (root-anchored so test fixtures remain tracked)
+/world-manifest.*.json

@@ -1,6 +1,7 @@
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { AI_AGENT_ENTITY, SPACE_ENTITY, SPACE_GRANT_ENTITY, SPACE_ITEM_ENTITY, SPACE_MEMBER_ENTITY } from '../entity-names.js';
 import { FindRows } from '../wire.js';
+import { COLLABORATION_APP_SLUG, verifyAndEmitCollaborationWorldManifest } from '../world/export-world-manifest.js';
 import { registerChecks } from './cleanup-helpers.js';
 
 const checks: NamedCheck[] = [
@@ -96,6 +97,17 @@ const checks: NamedCheck[] = [
             Assert(agent?.Name === 'Sage' && !row.SpaceTypeID && !row.IsDefault, `The grant is Sage's, on a space rather than a type, and not the default: ${JSON.stringify(row)}`);
             const [northwind] = await FindRows<{ ID: string }>(ctx, SPACE_ENTITY, "Name = 'Northwind relationship'", ['ID']);
             Assert(row.SpaceID?.toLowerCase() === northwind.ID.toLowerCase(), 'and the space is Northwind relationship');
+        },
+    },
+    {
+        Id: 'collab-world.CW5',
+        Name: 'CW5 — verify canonical COLLAB-WORLD UUIDs in live database and emit world-manifest.collaboration.json',
+        RequiresMutation: false,
+        Fn: async (ctx: IntegrationCheckContext) => {
+            const { manifest, outputPath } = await verifyAndEmitCollaborationWorldManifest(ctx);
+            const ownRecords = Object.values(manifest.Records).filter((r) => r.AppSlug === COLLABORATION_APP_SLUG);
+            Assert(ownRecords.length >= 39, `Expected at least 39 ${COLLABORATION_APP_SLUG} records in manifest, found ${ownRecords.length}`);
+            Assert(outputPath.endsWith('.json'), `Expected JSON manifest output path, got ${outputPath}`);
         },
     },
 ];

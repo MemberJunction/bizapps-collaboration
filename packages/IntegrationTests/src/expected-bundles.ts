@@ -1,5 +1,5 @@
 export const EXPECTED_BUNDLES: Record<string, number> = {
-    'collab-world': 4,
+    'collab-world': 5,
     'people-fls': 3,
     'parent-assignees': 6,
     'room': 12,

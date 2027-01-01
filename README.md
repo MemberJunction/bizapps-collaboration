@@ -210,6 +210,8 @@ See [`docs/EXTENSIBILITY_PLAN.md`](docs/EXTENSIBILITY_PLAN.md) for worked exampl
 
 | Document | Description |
 |---|---|
+| **[Notifications & Unified Inbox (`docs/NOTIFICATIONS.md`)](docs/NOTIFICATIONS.md)** | All 9 Collaboration notification types, Space-task deduplication with `bizapps-tasks`, `CollaborationSpaceApprovalDetailPlugin`, NT-1/NT-2 routing, and bell retirement redirect shim |
+| **[Built-In Views (`docs/BUILT_IN_VIEWS.md`)](docs/BUILT_IN_VIEWS.md)** | Out-of-the-box Data Explorer views (Spaces Hierarchy, Master-Detail Operations & Cards, Activity Feed, Seat Coverage Pivot, Semantic Content Cluster Map) with stable View IDs and governance controls |
 | **[Showcase Guide (`docs/SHOWCASE_GUIDE.md`)](docs/SHOWCASE_GUIDE.md)** | Full International Cheese Federation (ICF) functional, RLS security, and AI walkthrough |
 | **[Screenshot Refresh Playbook (`docs/README_SCREENSHOTS_PLAYBOOK.md`)](docs/README_SCREENSHOTS_PLAYBOOK.md)** | Exact two-command Playwright HiDPI refresh workflow & quality checklist |
 | **[How Collaboration Works (`docs/HOW_THE_SYSTEM_WORKS.md`)](docs/HOW_THE_SYSTEM_WORKS.md)** | Canonical reach, band, audience, and write-gate specification |

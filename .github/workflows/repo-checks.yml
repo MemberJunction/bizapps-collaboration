@@ -46,3 +46,13 @@ jobs:
             exit 1
           fi
           echo "outOfOrder is not enabled"
+
+      - name: Append-only test ID guard (check:test-ids)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          node --test ./.github/scripts/__tests__/check-test-ids.spec.mjs
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF" || true
+          fi
+          node ./.github/scripts/check-test-ids.mjs

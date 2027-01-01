@@ -24,17 +24,25 @@ import { lockoutMessage } from '@mj-biz-apps/collaboration-core';
   styles: [`
     :host {
       display: flex;
+      flex: 1 1 auto;
       flex-direction: column;
+      align-self: stretch;
+      justify-self: stretch;
+      place-self: stretch;
       align-items: center;
       justify-content: center;
-      min-height: 400px;
       width: 100%;
       height: 100%;
+      min-width: 0;
+      min-height: 0;
+      box-sizing: border-box;
       background: var(--mj-bg-surface);
     }
     .no-access-container {
-      max-width: 480px;
-      padding: var(--mj-space-6, 24px);
+      width: min(100%, 480px);
+      margin: auto;
+      padding: var(--mj-space-6);
+      text-align: center;
     }
   `]
 })

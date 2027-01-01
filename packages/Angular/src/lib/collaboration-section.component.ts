@@ -91,6 +91,7 @@ import { planDetailsView, type DetailsViewModel } from './logic/details-view.js'
 import { NewSpacePicks } from './logic/new-space-picks.js';
 import { SpaceDetailsViewComponent } from './space-details-view.component';
 import { newSpaceKinds, subSpaceKinds, type NewSpaceKind } from './logic/new-space-types.js';
+import { decideEmptyWorkspace, type EmptyWorkspaceDecision, type OwnerRoleReadiness } from './logic/empty-workspace.js';
 import { closeConsequence, readFromPayload, type CloseConsequenceState } from './logic/close-consequence.js';
 import { buildSpaceTabs, buildSpaceTabsSafely, resolveTabId, tabIdFromUrl, type SpaceTabModel } from './logic/space-tabs.js';
 import { railFlags } from './logic/rail-flags.js';
@@ -652,10 +653,36 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         :host {
             display: flex;
             flex-direction: column;
+            flex: 1 1 auto;
+            align-self: stretch;
+            justify-self: stretch;
+            place-self: stretch;
             width: 100%;
             height: 100%;
             min-height: 0;
+            min-width: 0;
             overflow: hidden;
+        }
+        /* The page shell is the only child. It has to grow, or a short state sits at the end of the pane. */
+        mj-page-layout {
+            display: flex;
+            flex: 1 1 auto;
+            flex-direction: column;
+            align-self: stretch;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            min-width: 0;
+        }
+        /* The dialog measures the nearest .mjc-ui. This frame is that surface for setup and for the shell. */
+        .collab-frame {
+            flex: 1 1 auto;
+            align-self: stretch;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            min-width: 0;
+            position: relative;
         }
         /* Home draws its own bottom bar on a phone: stack it under the page. */
         @container app (max-width: 719px) {
@@ -679,24 +706,132 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
         .config-main { font-weight: 600; overflow-wrap: anywhere; }
         .config-meta { grid-column: 2; font-size: 11px; color: var(--mj-text-muted); overflow-wrap: anywhere; }
         .config-empty { font-size: 12px; color: var(--mj-text-muted); }
-        .collab-loading-state {
+        .collab-loading-state,
+        .collab-error-state,
+        .collab-gate {
             display: flex;
+            flex: 1 1 auto;
+            align-self: stretch;
+            justify-self: stretch;
             align-items: center;
             justify-content: center;
+            width: 100%;
             height: 100%;
+            min-height: 0;
+            min-width: 0;
+            box-sizing: border-box;
+        }
+        .collab-loading-state {
             min-height: 400px;
         }
         .collab-error-state {
-            display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100%;
             min-height: 400px;
             gap: 12px;
             color: var(--mj-text-secondary);
             padding: 40px;
             text-align: center;
+        }
+        .collab-gate {
+            flex-direction: column;
+            overflow: auto;
+            background: var(--mj-bg-surface);
+            padding: var(--mj-space-6);
+        }
+        .collab-setup {
+            width: min(100%, 560px);
+            margin: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: var(--mj-space-4);
+            padding: var(--mj-space-6);
+            border: 1px solid var(--mj-border-default);
+            border-radius: var(--mj-radius-lg);
+            background: var(--mj-bg-surface-card);
+            color: var(--mj-text-primary);
+            box-sizing: border-box;
+        }
+        .collab-setup-mark {
+            align-self: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: var(--mj-radius-lg);
+            background: var(--mj-bg-surface-sunken);
+            color: var(--mj-brand-primary);
+            font-size: var(--mj-text-lg);
+        }
+        .collab-setup h2 {
+            margin: 0;
+            text-align: center;
+            font-size: var(--mj-text-lg);
+            font-weight: 700;
+            color: var(--mj-text-primary);
+        }
+        .collab-setup-lead,
+        .collab-setup-blocked {
+            margin: 0;
+            text-align: center;
+            font-size: var(--mj-text-sm);
+            line-height: 1.45;
+            color: var(--mj-text-secondary);
+        }
+        .collab-setup-checks {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: var(--mj-space-3);
+        }
+        .collab-setup-checks li {
+            display: flex;
+            align-items: flex-start;
+            gap: var(--mj-space-3);
+            text-align: left;
+        }
+        .collab-setup-checks li > i {
+            flex: none;
+            margin-top: 2px;
+            color: var(--mj-status-warning);
+        }
+        .collab-setup-checks li[data-ready='true'] > i {
+            color: var(--mj-status-success);
+        }
+        .collab-setup-check-label,
+        .collab-setup-check-detail {
+            display: block;
+        }
+        .collab-setup-check-label {
+            font-size: var(--mj-text-sm);
+            font-weight: 600;
+            color: var(--mj-text-primary);
+        }
+        .collab-setup-check-detail {
+            margin-top: var(--mj-space-1);
+            font-size: var(--mj-text-xs);
+            line-height: 1.45;
+            color: var(--mj-text-muted);
+        }
+        .collab-setup > button {
+            align-self: center;
+        }
+        /* Out of the flex flow. The dialog stays a descendant of .collab-frame, which is the .mjc-ui it measures,
+           so a zero-size host here does not make the dialog treat the workspace as a phone. */
+        .collab-dialog-host {
+            position: absolute;
+            width: 0;
+            height: 0;
+            min-height: 0;
+            overflow: visible;
+            background: transparent;
+            pointer-events: none;
+        }
+        .collab-dialog-host mjc-new-space-dialog {
+            pointer-events: auto;
         }
         .collab-error-state i {
             font-size: 32px;
@@ -717,6 +852,8 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
     template: `
         <mj-page-layout>
             <mj-page-body [Padding]="false" [Flex]="true">
+                <mjc-ui-styles />
+                <div class="mjc-ui collab-frame">
                 @if (isLoading) {
                     <div class="collab-loading-state">
                         <mj-loading Text="Loading workspace..."></mj-loading>
@@ -728,10 +865,36 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                         <p>{{ loadErrorMessage }}</p>
                         <button mjButton Variant="primary" Size="md" (click)="onRetryLoad()">Try again</button>
                     </div>
+                } @else if (!hasAccess && emptyWorkspace.kind === 'setup') {
+                    <section class="collab-gate" data-testid="collab-first-run" aria-labelledby="collab-first-run-title">
+                        <div class="collab-setup">
+                            <div class="collab-setup-mark" aria-hidden="true"><i class="fa-solid fa-people-group"></i></div>
+                            <h2 id="collab-first-run-title">Set up Collaboration</h2>
+                            <p class="collab-setup-lead">There are no spaces yet. When every check below is ready, create the first space here. The server seats you as its owner.</p>
+                            <ul class="collab-setup-checks" data-testid="first-run-checks">
+                                @for (check of emptyWorkspace.checks; track check.id) {
+                                    <li [attr.data-ready]="check.ready ? 'true' : 'false'" [attr.data-testid]="'first-run-check-' + check.id">
+                                        <i [class]="check.ready ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-xmark'" aria-hidden="true"></i>
+                                        <span>
+                                            <span class="visually-hidden">{{ check.ready ? 'Ready. ' : 'Missing. ' }}</span>
+                                            <span class="collab-setup-check-label">{{ check.label }}</span>
+                                            <span class="collab-setup-check-detail">{{ check.detail }}</span>
+                                        </span>
+                                    </li>
+                                }
+                            </ul>
+                            @if (emptyWorkspace.canCreate) {
+                                <button type="button" mjButton Variant="primary" Size="md" data-testid="first-run-create-space" (click)="openNewSpaceDialog()">Create space</button>
+                            } @else {
+                                <p class="collab-setup-blocked" data-testid="first-run-blocked">Creating a space stays off until every check is ready. Nothing on this screen changes what the server will accept.</p>
+                            }
+                        </div>
+                    </section>
                 } @else if (!hasAccess) {
-                    <mjc-no-access [Seats]="seats" />
+                    <div class="collab-gate" data-testid="collab-lockout">
+                        <mjc-no-access [Seats]="seats" />
+                    </div>
                 } @else {
-                    <mjc-ui-styles />
                     <div class="mjc-ui" [class.lay-full]="pageWidth === 'full'" [class.is-standalone]="isStandaloneMode" data-testid="collab-surface">
                         @if (isSpaceView) {
                             @if (seatLookup === 'failed') {
@@ -1843,41 +2006,6 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                             />
                         }
 
-                        @if (isNewSpaceDialogOpen) {
-                            <mjc-new-space-dialog
-                                [Types]="newSpaceKinds"
-                                [SelectedTypeId]="newSpaceTypeId"
-                                [HasDetails]="!!newSpaceView"
-                                [DetailsTitle]="newSpaceDetailsTitle"
-                                [DetailsIncomplete]="newSpaceDetailsIncomplete"
-                                [IsSubmitting]="isCreatingSpace"
-                                [ErrorMessage]="newSpaceError"
-                                [ParentName]="newSpaceParentName"
-                                [ParentOptions]="newSpaceParentOptions"
-                                [ParentId]="newSpaceParentId"
-                                (ParentSelected)="onNewSpaceParentSelected($event)"
-                                (TypeSelected)="onNewSpaceTypeSelected($event)"
-                                (CancelRequested)="closeNewSpaceDialog()"
-                                (SubmitRequested)="onSubmitNewSpace($event)"
-                            >
-                                <div mjcDetails class="new-space-details">
-                                    @if (newSpaceDraft; as draft) {
-                                        @if (newSpaceView; as view) {
-                                            <mjc-space-details-view
-                                                [Record]="draft.Leaf"
-                                                [Presentation]="view.presentation"
-                                                [Fields]="view.fields"
-                                                [Component]="view.component"
-                                                [FormSections]="view.formSections"
-                                                [EditMode]="!isCreatingSpace"
-                                                (Changed)="onNewSpaceDetailChanged()"
-                                            />
-                                        }
-                                    }
-                                </div>
-                            </mjc-new-space-dialog>
-                        }
-
                         @if (isNewConversationDialogOpen) {
                             <mjc-new-conversation-dialog
                                 [SpaceName]="spaceTitle"
@@ -1925,6 +2053,43 @@ export type WorkViewMode = 'wbs' | 'list' | 'kanban' | 'gantt';
                         (DiscardDraftRequested)="onArtifactSlideoverDiscardDraftRequested()"
                     />
                 }
+                @if (isNewSpaceDialogOpen) {
+                    <div class="collab-dialog-host">
+                        <mjc-new-space-dialog
+                            [Types]="newSpaceKinds"
+                            [SelectedTypeId]="newSpaceTypeId"
+                            [HasDetails]="!!newSpaceView"
+                            [DetailsTitle]="newSpaceDetailsTitle"
+                            [DetailsIncomplete]="newSpaceDetailsIncomplete"
+                            [IsSubmitting]="isCreatingSpace"
+                            [ErrorMessage]="newSpaceError"
+                            [ParentName]="newSpaceParentName"
+                            [ParentOptions]="newSpaceParentOptions"
+                            [ParentId]="newSpaceParentId"
+                            (ParentSelected)="onNewSpaceParentSelected($event)"
+                            (TypeSelected)="onNewSpaceTypeSelected($event)"
+                            (CancelRequested)="closeNewSpaceDialog()"
+                            (SubmitRequested)="onSubmitNewSpace($event)"
+                        >
+                            <div mjcDetails class="new-space-details">
+                                @if (newSpaceDraft; as draft) {
+                                    @if (newSpaceView; as view) {
+                                        <mjc-space-details-view
+                                            [Record]="draft.Leaf"
+                                            [Presentation]="view.presentation"
+                                            [Fields]="view.fields"
+                                            [Component]="view.component"
+                                            [FormSections]="view.formSections"
+                                            [EditMode]="!isCreatingSpace"
+                                            (Changed)="onNewSpaceDetailChanged()"
+                                        />
+                                    }
+                                }
+                            </div>
+                        </mjc-new-space-dialog>
+                    </div>
+                }
+                </div>
             </mj-page-body>
         </mj-page-layout>
     `,
@@ -1934,6 +2099,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public isLoading = true;
     public hasAccess = false;
     public seats: { spaceName: string; status: string }[] = [];
+    /** Lockout until a load with no visible spaces finds that this person can set Collaboration up. */
+    public emptyWorkspace: EmptyWorkspaceDecision = { kind: 'lockout', canCreate: false, checks: [] };
 
     // Query parameters state
     public activeView = 'space';
@@ -3747,7 +3914,10 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
                     void this.loadDec11UserPreferencesAndNotices();
                 } else {
                     this.hasAccess = false;
+                    this.rawSpaces = [];
+                    this.spaces = [];
                     await this.loadOwnSeats(rv);
+                    this.refreshEmptyWorkspace();
                 }
             } else {
                 LogError(spacesRes?.ErrorMessage || 'Failed to query collaboration spaces');
@@ -8062,13 +8232,51 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
     public canCreateSpace = false;
 
     private refreshCanCreateSpace(): void {
+        this.canCreateSpace = this.mayAdministerSpaces && this.readCanCreate('MJ_BizApps_Collaboration: Spaces');
+    }
+
+    /** Create on one Collaboration entity. A missing permission is a refusal, and a lookup that throws is logged once. */
+    private readCanCreate(entityName: string): boolean {
         try {
-            this.canCreateSpace = !!this.currentUser && this.mayAdministerSpaces
-                && !!this.ProviderToUse.EntityByName('MJ_BizApps_Collaboration: Spaces')?.GetUserPermisions(this.currentUser).CanCreate;
+            const user = this.currentUser;
+            if (!user) return false;
+            const permissions = this.ProviderToUse.EntityByName(entityName)?.GetUserPermisions(user);
+            return !!permissions?.CanCreate;
         } catch (err) {
-            this.logOnce('create-space', `Could not check the right to create a space: ${err instanceof Error ? err.message : String(err)}`);
-            this.canCreateSpace = false;
+            this.logOnce(`can-create-${entityName}`, `Could not check Create on ${entityName}: ${err instanceof Error ? err.message : String(err)}`);
+            return false;
         }
+    }
+
+    /**
+     * Decides the empty workspace after the caller's own seats are known. The server still judges the save:
+     * this only chooses the setup screen or the lockout message.
+     */
+    private refreshEmptyWorkspace(): void {
+        let loadedSpaceTypeCount = 0;
+        let activeSpaceTypeCount = 0;
+        let ownerRole: OwnerRoleReadiness = 'missing';
+        try {
+            const types = CollaborationEngineBase.Instance.SpaceTypes;
+            loadedSpaceTypeCount = types.length;
+            activeSpaceTypeCount = types.filter((type) => type.IsActive).length;
+            const owner = CollaborationEngineBase.Instance.SpaceRoleTypeByCode('owner');
+            ownerRole = !owner ? 'missing' : owner.IsOwnerRole ? 'ready' : 'not-owner';
+        } catch (err) {
+            this.logOnce('empty-workspace', `Could not read Collaboration setup: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        this.emptyWorkspace = decideEmptyWorkspace({
+            signedIn: !!this.currentUser,
+            mayAdministerSpaces: this.mayAdministerSpaces,
+            canCreateSpaces: this.readCanCreate('MJ_BizApps_Collaboration: Spaces'),
+            canCreateSpaceMembers: this.readCanCreate('MJ_BizApps_Collaboration: Space Members'),
+            canCreateSpaceTypes: this.readCanCreate('MJ_BizApps_Collaboration: Space Types'),
+            canCreateSpaceRoleTypes: this.readCanCreate('MJ_BizApps_Collaboration: Space Role Types'),
+            loadedSpaceTypeCount,
+            activeSpaceTypeCount,
+            ownerRole,
+            seats: this.seats,
+        });
     }
 
     /** The parent of the space the dialog is making, and its name; null and empty for a top-level space. */
@@ -8258,6 +8466,8 @@ export class CollaborationSectionResource extends BaseResourceComponent implemen
         const [row] = res.Results ?? [];
         if (!row) throw new Error('The new space was created but cannot be read by you yet.');
         this.rawSpaces = [...this.rawSpaces.filter((sp) => !UUIDsEqual(sp.ID, row.ID)), row];
+        // The create already wrote the owner seat. Seeing the space is what opens the shell.
+        this.hasAccess = true;
         CollaborationEngineBase.Instance.InvalidateSpaceCache();
         this.primeEngineSpacesCache();
         this.spaces = this.buildSpaceRailNodes(this.rawSpaces);

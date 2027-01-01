@@ -11,10 +11,11 @@ import {
     ServerOperationScopeManager,
     UserInfo,
 } from '@memberjunction/core';
-import { MJGlobal } from '@memberjunction/global';
+import { type ClassRegistration, MJGlobal } from '@memberjunction/global';
 import {
     COLLABORATION_AGENT_TURN_OPERATION,
     COLLABORATION_AI_RUN_LOCKDOWN_ENTITIES,
+    COLLABORATION_PROMPT_RUN_SERVER_MARKER,
     CollaborationAIAgentRunEntityServer,
     CollaborationAIAgentRunStepEntityServer,
     CollaborationAIPromptRunEntityServer,
@@ -86,6 +87,17 @@ function toFieldAccess(raw: string | undefined): FieldPermissionAccess {
         default:
             return FieldPermissionAccess.NoAccess;
     }
+}
+
+function snapshotRegistrations(): ClassRegistration[] {
+    const factory = MJGlobal.Instance.ClassFactory;
+    const regs = Reflect.get(factory, '_registrations') as ClassRegistration[];
+    return [...regs];
+}
+
+function restoreRegistrations(snapshot: ClassRegistration[]): void {
+    const factory = MJGlobal.Instance.ClassFactory;
+    Reflect.set(factory, '_registrations', [...snapshot]);
 }
 
 describe('CT-7 AI Run Lockdown & CT-8 Agent Owner Name Projection', () => {
@@ -303,6 +315,7 @@ describe('CT-7 AI Run Lockdown & CT-8 Agent Owner Name Projection', () => {
                     return 'cost-calculated';
                 }
             }
+            const beforeLateRegs = snapshotRegistrations();
             const beforeSyncProto = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype);
             const beforeSyncCtor = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer);
             try {
@@ -325,9 +338,282 @@ describe('CT-7 AI Run Lockdown & CT-8 Agent Owner Name Projection', () => {
             } finally {
                 Object.setPrototypeOf(CollaborationAIPromptRunEntityServer.prototype, beforeSyncProto);
                 Object.setPrototypeOf(CollaborationAIPromptRunEntityServer, beforeSyncCtor);
+                restoreRegistrations(beforeLateRegs);
             }
 
             assert.equal(COLLABORATION_AGENT_TURN_OPERATION, 'Collaboration.ExecuteSpaceChatTurn');
+        });
+    });
+
+    describe('syncPromptRunBasePrototype duplicate-module & cycle safety', () => {
+        it('chains two distinct ESM module copies of CollaborationAIPromptRunEntityServer cleanly to MJAIPromptRunEntityServer without cycle or priority ping-pong', async () => {
+            const snapshot = snapshotRegistrations();
+            const beforeCopyAProto = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype);
+            const beforeCopyACtor = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer);
+
+            let saveCount = 0;
+            let deleteCount = 0;
+            class MockMJAIPromptRunEntityServer extends BaseEntity {
+                public override async Save(): Promise<boolean> {
+                    saveCount += 1;
+                    return true;
+                }
+
+                public override async Delete(): Promise<boolean> {
+                    deleteCount += 1;
+                    return true;
+                }
+            }
+
+            const duplicateModuleUrl = new URL('../dist/ai-run-lockdown.js?dup-copy=2', import.meta.url).href;
+            const copyB = (await import(duplicateModuleUrl)) as typeof import('../dist/ai-run-lockdown.js');
+            const beforeCopyBProto = Object.getPrototypeOf(copyB.CollaborationAIPromptRunEntityServer.prototype);
+            const beforeCopyBCtor = Object.getPrototypeOf(copyB.CollaborationAIPromptRunEntityServer);
+
+            try {
+                assert.notEqual(
+                    copyB.CollaborationAIPromptRunEntityServer,
+                    CollaborationAIPromptRunEntityServer,
+                    'Dynamic query-string import must produce a second distinct class copy'
+                );
+
+                // Reset prompt-run registrations to simulate a clean process with MJAIPromptRunEntityServer + two package copies
+                const nonPromptRunRegs = snapshot.filter((reg) => reg.Key !== 'MJ: AI Prompt Runs');
+                restoreRegistrations(nonPromptRunRegs);
+                MJGlobal.Instance.ClassFactory.Register(
+                    BaseEntity,
+                    MockMJAIPromptRunEntityServer,
+                    'MJ: AI Prompt Runs',
+                    10
+                );
+                MJGlobal.Instance.ClassFactory.Register(
+                    BaseEntity,
+                    CollaborationAIPromptRunEntityServer,
+                    'MJ: AI Prompt Runs',
+                    100
+                );
+                MJGlobal.Instance.ClassFactory.Register(
+                    BaseEntity,
+                    copyB.CollaborationAIPromptRunEntityServer,
+                    'MJ: AI Prompt Runs',
+                    100
+                );
+
+                const initialRegs = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs');
+                assert.equal(initialRegs.length, 3, 'ClassFactory must hold base server plus both duplicate copies');
+
+                // Repeatedly sync both copies in alternating order: must never throw Cyclic __proto__ value or ping-pong priority
+                for (let i = 0; i < 5; i++) {
+                    LoadCollaborationAIRunLockdown();
+                    copyB.LoadCollaborationAIRunLockdown();
+                    syncPromptRunBasePrototype();
+                    copyB.syncPromptRunBasePrototype();
+                }
+
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype),
+                    MockMJAIPromptRunEntityServer.prototype,
+                    'Copy A prototype must chain to MockMJAIPromptRunEntityServer, never Copy B'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer),
+                    MockMJAIPromptRunEntityServer,
+                    'Copy A constructor must chain to MockMJAIPromptRunEntityServer'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(copyB.CollaborationAIPromptRunEntityServer.prototype),
+                    MockMJAIPromptRunEntityServer.prototype,
+                    'Copy B prototype must chain to MockMJAIPromptRunEntityServer, never Copy A'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(copyB.CollaborationAIPromptRunEntityServer),
+                    MockMJAIPromptRunEntityServer,
+                    'Copy B constructor must chain to MockMJAIPromptRunEntityServer'
+                );
+
+                const afterRegs = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs');
+                assert.equal(
+                    afterRegs.length,
+                    initialRegs.length,
+                    'Repeated sync across duplicate copies must not accumulate ClassFactory registrations'
+                );
+
+                const promptEntityInfo = new EntityInfo({
+                    ID: 'a1000000-0000-4000-8000-000000000099',
+                    Name: 'MJ: AI Prompt Runs',
+                });
+                const instanceA = new CollaborationAIPromptRunEntityServer(promptEntityInfo);
+                instanceA.ContextCurrentUser = staffUser;
+                assert.equal(await instanceA.Save(), true, 'Copy A Save() must succeed cleanly without cycle');
+                assert.equal(await instanceA.Delete(), true, 'Copy A Delete() must succeed cleanly without cycle');
+
+                const instanceB = new copyB.CollaborationAIPromptRunEntityServer(promptEntityInfo);
+                instanceB.ContextCurrentUser = staffUser;
+                assert.equal(await instanceB.Save(), true, 'Copy B Save() must succeed cleanly without cycle');
+                assert.equal(await instanceB.Delete(), true, 'Copy B Delete() must succeed cleanly without cycle');
+
+                assert.equal(saveCount, 2, 'Both copies must delegate Save() to MockMJAIPromptRunEntityServer');
+                assert.equal(deleteCount, 2, 'Both copies must delegate Delete() to MockMJAIPromptRunEntityServer');
+            } finally {
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer.prototype, beforeCopyAProto);
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer, beforeCopyACtor);
+                Object.setPrototypeOf(copyB.CollaborationAIPromptRunEntityServer.prototype, beforeCopyBProto);
+                Object.setPrototypeOf(copyB.CollaborationAIPromptRunEntityServer, beforeCopyBCtor);
+                restoreRegistrations(snapshot);
+            }
+        });
+
+        it('skips both unpatched name-matched copies, their subclasses, and symbol-marked aliased copies without cycle or priority ping-pong', () => {
+            const snapshot = snapshotRegistrations();
+            const beforeProto = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype);
+            const beforeCtor = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer);
+
+            class MockMJAIPromptRunEntityServer extends BaseEntity {}
+            class AliasedPromptRunCopy extends BaseEntity {
+                public static readonly [COLLABORATION_PROMPT_RUN_SERVER_MARKER] = true;
+            }
+            const makeUnpatchedDuplicate = (): typeof BaseEntity => {
+                class CollaborationAIPromptRunEntityServer extends BaseEntity {
+                    public readonly unpatchedCopyTag = true;
+                }
+                return CollaborationAIPromptRunEntityServer;
+            };
+            const UnpatchedCopy = makeUnpatchedDuplicate();
+            class SubclassOfUnpatchedCopy extends UnpatchedCopy {}
+            const beforeUnpatchedProto = Object.getPrototypeOf(UnpatchedCopy.prototype);
+            const beforeUnpatchedCtor = Object.getPrototypeOf(UnpatchedCopy);
+
+            // Simulate the pre-fix sync algorithm of an older unpatched package copy
+            const runLegacyUnpatchedSync = (): void => {
+                const regs = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs');
+                const others = regs
+                    .filter((reg) => reg.SubClass !== UnpatchedCopy)
+                    .sort((a, b) => b.Priority - a.Priority);
+                const subClass = others[0]?.SubClass as (typeof BaseEntity) | undefined;
+                if (subClass?.prototype && Object.getPrototypeOf(UnpatchedCopy.prototype) !== subClass.prototype) {
+                    Object.setPrototypeOf(UnpatchedCopy.prototype, subClass.prototype);
+                    Object.setPrototypeOf(UnpatchedCopy, subClass);
+                }
+            };
+
+            try {
+                const nonPromptRunRegs = snapshot.filter((reg) => reg.Key !== 'MJ: AI Prompt Runs');
+                restoreRegistrations(nonPromptRunRegs);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, MockMJAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 10);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, CollaborationAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 100);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, UnpatchedCopy, 'MJ: AI Prompt Runs', 100);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, SubclassOfUnpatchedCopy, 'MJ: AI Prompt Runs', 150);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, AliasedPromptRunCopy, 'MJ: AI Prompt Runs', 300);
+
+                const beforeCount = MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs').length;
+                syncPromptRunBasePrototype();
+                // Alternating with legacy unpatched sync (when only UnpatchedCopy + patched Copy + Mock are present) must also never throw
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype),
+                    MockMJAIPromptRunEntityServer.prototype,
+                    'Must skip unpatched copy, subclass of unpatched copy, and symbol-marked aliased copy'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer),
+                    MockMJAIPromptRunEntityServer
+                );
+                assert.equal(
+                    MJGlobal.Instance.ClassFactory.GetAllRegistrations(BaseEntity, 'MJ: AI Prompt Runs').length,
+                    beforeCount,
+                    'Must not re-register on top of another CollaborationAIPromptRunEntityServer copy'
+                );
+
+                // Mixed patched + unpatched convergence check (Patched + Unpatched + MockMJAIPromptRunEntityServer)
+                restoreRegistrations(nonPromptRunRegs);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, MockMJAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 10);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, CollaborationAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 100);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, UnpatchedCopy, 'MJ: AI Prompt Runs', 100);
+                for (let i = 0; i < 3; i++) {
+                    assert.doesNotThrow(() => syncPromptRunBasePrototype());
+                    assert.doesNotThrow(() => runLegacyUnpatchedSync());
+                }
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype),
+                    MockMJAIPromptRunEntityServer.prototype,
+                    'Patched copy must remain chained to MockMJAIPromptRunEntityServer when alternating with an unpatched copy'
+                );
+            } finally {
+                Object.setPrototypeOf(UnpatchedCopy.prototype, beforeUnpatchedProto);
+                Object.setPrototypeOf(UnpatchedCopy, beforeUnpatchedCtor);
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer.prototype, beforeProto);
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer, beforeCtor);
+                restoreRegistrations(snapshot);
+            }
+        });
+
+        it('refuses to create a prototype or constructor cycle against a foreign class already chained to CollaborationAIPromptRunEntityServer', () => {
+            const snapshot = snapshotRegistrations();
+            const beforeProto = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype);
+            const beforeCtor = Object.getPrototypeOf(CollaborationAIPromptRunEntityServer);
+
+            class MockMJAIPromptRunEntityServer extends BaseEntity {}
+            class ForeignCyclicProtoServer extends BaseEntity {}
+            Object.setPrototypeOf(
+                ForeignCyclicProtoServer.prototype,
+                CollaborationAIPromptRunEntityServer.prototype
+            );
+            class ForeignCyclicCtorServer extends BaseEntity {}
+            Object.setPrototypeOf(ForeignCyclicCtorServer, CollaborationAIPromptRunEntityServer);
+
+            try {
+                const nonPromptRunRegs = snapshot.filter((reg) => reg.Key !== 'MJ: AI Prompt Runs');
+
+                // Case 1: Foreign class whose prototype chains to CollaborationAIPromptRunEntityServer.prototype
+                restoreRegistrations(nonPromptRunRegs);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, MockMJAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 10);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, CollaborationAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 100);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, ForeignCyclicProtoServer, 'MJ: AI Prompt Runs', 250);
+
+                assert.doesNotThrow(
+                    () => syncPromptRunBasePrototype(),
+                    'Cycle guard must prevent TypeError: Cyclic __proto__ value for prototype cycles'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype),
+                    MockMJAIPromptRunEntityServer.prototype,
+                    'Must skip cyclic foreign prototype candidate and fall through to MockMJAIPromptRunEntityServer'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer),
+                    MockMJAIPromptRunEntityServer
+                );
+                assert.equal(
+                    MJGlobal.Instance.ClassFactory.GetRegistration(BaseEntity, 'MJ: AI Prompt Runs')?.SubClass,
+                    CollaborationAIPromptRunEntityServer,
+                    'Must reclaim active registration above foreign prompt run server classes'
+                );
+
+                // Case 2: Foreign class whose constructor chains to CollaborationAIPromptRunEntityServer
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer.prototype, beforeProto);
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer, beforeCtor);
+                restoreRegistrations(nonPromptRunRegs);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, MockMJAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 10);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, CollaborationAIPromptRunEntityServer, 'MJ: AI Prompt Runs', 100);
+                MJGlobal.Instance.ClassFactory.Register(BaseEntity, ForeignCyclicCtorServer, 'MJ: AI Prompt Runs', 260);
+
+                assert.doesNotThrow(
+                    () => syncPromptRunBasePrototype(),
+                    'Cycle guard must prevent TypeError: Cyclic __proto__ value for constructor cycles'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer.prototype),
+                    MockMJAIPromptRunEntityServer.prototype,
+                    'Must skip cyclic constructor candidate and fall through to MockMJAIPromptRunEntityServer'
+                );
+                assert.equal(
+                    Object.getPrototypeOf(CollaborationAIPromptRunEntityServer),
+                    MockMJAIPromptRunEntityServer
+                );
+            } finally {
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer.prototype, beforeProto);
+                Object.setPrototypeOf(CollaborationAIPromptRunEntityServer, beforeCtor);
+                restoreRegistrations(snapshot);
+            }
         });
     });
 

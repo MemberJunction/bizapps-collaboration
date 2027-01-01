@@ -1,0 +1,1401 @@
+{
+  "SchemaVersion": 1,
+  "Layer": {
+    "AppSlug": "mj-bizapps-common",
+    "Version": "7.1.0",
+    "GitSha": "7ffe30e000000000000000000000000000000000",
+    "HasNewCommitsSincePriorEdge": true,
+    "DependsOn": [
+      "core-mj"
+    ]
+  },
+  "Identities": {},
+  "Records": {
+    "mj-bizapps-common.addressLinks.bcp-hq": {
+      "Entity": "MJ_BizApps_Common: Address Links",
+      "Id": "F597E0D6-C85C-4EA1-9381-84E999D63C03",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "AddressKey": "BCP-HQ",
+        "OrgCode": "BCP",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.addressLinks.hh-hq": {
+      "Entity": "MJ_BizApps_Common: Address Links",
+      "Id": "11A1378D-3969-46E8-8038-31ED549EC029",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "AddressKey": "HH-HQ",
+        "OrgCode": "HH",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.addressLinks.riv-hq": {
+      "Entity": "MJ_BizApps_Common: Address Links",
+      "Id": "EC2B9CE5-A94C-4DE5-89B0-7C2D26828895",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "AddressKey": "RIV-HQ",
+        "OrgCode": "RIV",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.addresses.bcp-hq": {
+      "Entity": "MJ_BizApps_Common: Addresses",
+      "Id": "F6FFD540-316C-40F3-B05D-616CFC151130",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Key": "BCP-HQ",
+        "Line1": "44 Cypress Lane",
+        "City": "Santa Clara",
+        "StateProvince": "CA",
+        "PostalCode": "95050"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.addresses.hh-hq": {
+      "Entity": "MJ_BizApps_Common: Addresses",
+      "Id": "38C6ECCB-57D2-4644-A7B8-6D09A9B29962",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Key": "HH-HQ",
+        "Line1": "12 Harbor Way",
+        "City": "Oakland",
+        "StateProvince": "CA",
+        "PostalCode": "94607"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.addresses.riv-hq": {
+      "Entity": "MJ_BizApps_Common: Addresses",
+      "Id": "8FFC299A-0C80-4AF7-B3A8-AF491BA8A1EC",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Key": "RIV-HQ",
+        "Line1": "100 River Walk",
+        "City": "Riverside",
+        "StateProvince": "CA",
+        "PostalCode": "92501"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.ada-lovelace-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "D6D1017C-F75C-4975-A64B-3E5F8CC983C6",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "ada.lovelace@com-world.test",
+        "Value": "ada.lovelace@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.alan-turing-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "F18F9E7F-8C8B-40D8-915C-F701F546C84B",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "alan.turing@com-world.test",
+        "Value": "alan.turing@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.alex-chen-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "06CF610B-8856-4CFE-AC52-A69253C22116",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "alex.chen@com-world.test",
+        "Value": "alex.chen@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.blake-nguyen-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "40C03BDD-A181-4804-A2B8-AED93D372636",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "blake.nguyen@com-world.test",
+        "Value": "blake.nguyen@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.casey-ng-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "DB87E846-A2BE-4777-BA5F-75CA3FC09FE8",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "casey.ng@com-world.test",
+        "Value": "casey.ng@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.charles-babbage-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "B72C7D3B-7B3C-4959-B4B6-8D446B735A22",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "charles.babbage@com-world.test",
+        "Value": "charles.babbage@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.cole-mendez-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "EE4B429B-D32E-4C91-883E-E57868D87BDF",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "cole.mendez@com-world.test",
+        "Value": "cole.mendez@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.dana-ortiz-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "D42B65C4-6DA3-4508-B2CB-4D536024F85E",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "dana.ortiz@com-world.test",
+        "Value": "dana.ortiz@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.devon-patel-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "ED59B750-0AAD-4A5F-B8D4-1879BAD081E9",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "devon.patel@com-world.test",
+        "Value": "devon.patel@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.elena-voss-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "D57F3ABC-7B55-43FD-9E52-2A29B552A627",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "elena.voss@com-world.test",
+        "Value": "elena.voss@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.frank-ibarra-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "03FD83F7-C100-48CF-8F1B-812333C9E7A4",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "frank.ibarra@com-world.test",
+        "Value": "frank.ibarra@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.gita-raman-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "4FD856C7-4135-4856-B818-6CFC7945379C",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "gita.raman@com-world.test",
+        "Value": "gita.raman@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.grace-hopper-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "B6A5ED15-7DB1-4C5C-BE34-07B33AE69BDA",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "grace.hopper@com-world.test",
+        "Value": "grace.hopper@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.henry-cho-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "27E0159A-02BA-4D54-ACE1-16F324E9D965",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "henry.cho@com-world.test",
+        "Value": "henry.cho@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.iris-bennett-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "0503B4BD-A006-42F6-8E1B-2339A7BF62F7",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "iris.bennett@com-world.test",
+        "Value": "iris.bennett@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.james-whitaker-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "0A8333B7-D7A5-4B4B-BE30-186695096C24",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "james.whitaker@com-world.test",
+        "Value": "james.whitaker@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.jamie-walsh-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "E7A248E9-AD15-4B54-B025-9E3DDB3933FD",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "jamie.walsh@com-world.test",
+        "Value": "jamie.walsh@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.jordan-blake-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "39FB07F1-3ED4-4789-BEB6-87C79FD8F742",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "jordan.blake@com-world.test",
+        "Value": "jordan.blake@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.jordan-hale-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "CD5D0C83-2E2E-42BE-967C-E0C713778A1D",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "jordan.hale@com-world.test",
+        "Value": "jordan.hale@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.lea-okonkwo-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "AE302C11-7E82-414E-87E8-CF95CC187442",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "lea.okonkwo@com-world.test",
+        "Value": "lea.okonkwo@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.lin-zhao-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "FDCFAD40-175A-4180-BD1D-1A25DB5888AD",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "lin.zhao@com-world.test",
+        "Value": "lin.zhao@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.marcus-lee-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "26C4812D-DB30-48E5-A431-E111F1209F80",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "marcus.lee@com-world.test",
+        "Value": "marcus.lee@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.marcus-webb-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "8B62A777-38C6-44E2-AA23-1530919EE1E1",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "marcus.webb@com-world.test",
+        "Value": "marcus.webb@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.mina-choi-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "E5F0DBD6-DE45-4840-9301-EF148094FF6C",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "mina.choi@com-world.test",
+        "Value": "mina.choi@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.morgan-ellis-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "34664831-6E96-4BB4-AC8C-9D60A1054974",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "morgan.ellis@com-world.test",
+        "Value": "morgan.ellis@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.nico-alvarez-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "DEFCF81A-DE87-48D4-ACF5-06FDA0BEA203",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "nico.alvarez@com-world.test",
+        "Value": "nico.alvarez@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.nora-calhoun-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "C05323B1-6BA2-4B14-8B5A-1D10D256C0D1",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "nora.calhoun@com-world.test",
+        "Value": "nora.calhoun@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.owen-park-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "E23C3F9A-D04A-4011-B6A1-E3DAEDEC0B32",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "owen.park@com-world.test",
+        "Value": "owen.park@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.pat-iyer-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "B748CC74-BBCC-4A62-BE7F-22B2DE463BD3",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "pat.iyer@com-world.test",
+        "Value": "pat.iyer@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.paul-okeke-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "5663F95D-BF35-4306-96FF-B453A21DFBDC",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "paul.okeke@com-world.test",
+        "Value": "paul.okeke@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.priya-shah-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "C7CEEF78-201E-4213-906D-CCC7C11A007A",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "priya.shah@com-world.test",
+        "Value": "priya.shah@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.quinn-delgado-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "52D59F82-31A8-40C4-BEE0-DCC5E4BF1D67",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "quinn.delgado@com-world.test",
+        "Value": "quinn.delgado@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.riley-brooks-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "888D56C5-2EB8-4F20-A962-ED8C26F9E345",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "riley.brooks@com-world.test",
+        "Value": "riley.brooks@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.robin-shaw-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "57BD6845-F881-4D2C-A443-E3C66E5D9017",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "robin.shaw@com-world.test",
+        "Value": "robin.shaw@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.ruth-adeleke-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "1EE81D42-8732-4AF6-B19A-1904C3107AC7",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "ruth.adeleke@com-world.test",
+        "Value": "ruth.adeleke@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.sam-rivera-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "B844F043-1385-4754-8866-B5BFEBD36347",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "sam.rivera@com-world.test",
+        "Value": "sam.rivera@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.sasha-petrov-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "2620F694-2F4A-4210-A121-8A3523202F24",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "sasha.petrov@com-world.test",
+        "Value": "sasha.petrov@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.taylor-kim-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "120E6EF0-196F-4C03-A5EC-371CC30A103B",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "taylor.kim@com-world.test",
+        "Value": "taylor.kim@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.theo-brandt-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "AB388C3B-A153-4070-ABC0-642B9A47B945",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "theo.brandt@com-world.test",
+        "Value": "theo.brandt@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.contactMethods.yara-said-email": {
+      "Entity": "MJ_BizApps_Common: Contact Methods",
+      "Id": "2E82EBF8-ACDE-47CA-830B-46B39F25960D",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "PersonEmail": "yara.said@com-world.test",
+        "Value": "yara.said@com-world.test",
+        "IsPrimary": true
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.atl": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "CC7C5321-59EA-450A-8107-21A1DB10C9AF",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "ATL",
+        "Name": "Atlas Athletics",
+        "Email": "desk@atlas.com-world.test",
+        "OrganizationType": "LLC",
+        "ParentCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.bcp": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "3D41DB88-EDE8-4251-AF34-83D26BCC0FE1",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "BCP",
+        "Name": "Blue Cypress Press",
+        "Email": "hello@bcp.com-world.test",
+        "OrganizationType": "Corporation",
+        "ParentCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.hh": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "D4FED8A5-72B4-4819-9DFA-F434BFB0148C",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "HH",
+        "Name": "Harbor House",
+        "Email": "desk@harbor.com-world.test",
+        "OrganizationType": "LLC",
+        "ParentCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.imp": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "FD073498-0D2E-4B9B-A75A-181F36CA8D69",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "IMP",
+        "Name": "Blue Cypress Imprint",
+        "Email": "imprint@bcp.com-world.test",
+        "OrganizationType": "Corporation",
+        "ParentCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.ngs": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "7B9CFD7A-CAA8-497C-9864-74FB12471F05",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "NGS",
+        "Name": "Northgate Schools",
+        "Email": "office@ngs.com-world.test",
+        "OrganizationType": "Educational Institution",
+        "ParentCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.riv": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "EBC342DF-150D-4E6F-863E-3B0A5655D085",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "RIV",
+        "Name": "Riverside Library",
+        "Email": "hello@riverside.com-world.test",
+        "OrganizationType": "Non-Profit",
+        "ParentCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.organizations.sum": {
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Id": "1DD4D7E6-A607-43D5-832E-CE91742896A6",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Code": "SUM",
+        "Name": "Summit University",
+        "Email": "hello@summit.com-world.test",
+        "OrganizationType": "Educational Institution",
+        "ParentCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.ada-lovelace": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "76EEAE74-EFDA-4242-A98E-437E54C46DCB",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "ada.lovelace@com-world.test",
+        "FirstName": "Ada",
+        "LastName": "Lovelace",
+        "Title": "Editor in Chief",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.alan-turing": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "D0DE21C5-93AD-42D3-9BD8-A29CFD2250F5",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "alan.turing@com-world.test",
+        "FirstName": "Alan",
+        "LastName": "Turing",
+        "Title": "Faculty",
+        "OrgCode": "SUM"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.alex-chen": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "F23CB909-4798-4B92-B3F3-01A3757350ED",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "alex.chen@com-world.test",
+        "FirstName": "Alex",
+        "LastName": "Chen",
+        "Title": "Controller",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.blake-nguyen": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "3ED58A45-A328-4823-A0F3-B448A5DAF805",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "blake.nguyen@com-world.test",
+        "FirstName": "Blake",
+        "LastName": "Nguyen",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.casey-ng": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "F0B32CFD-9EB5-4B14-AE9D-229E26009DAC",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "casey.ng@com-world.test",
+        "FirstName": "Casey",
+        "LastName": "Ng",
+        "Title": "Board Member",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.charles-babbage": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "F3A57E94-06F0-41F0-B362-712E52B267BD",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "charles.babbage@com-world.test",
+        "FirstName": "Charles",
+        "LastName": "Babbage",
+        "Title": "Publisher",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.cole-mendez": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "017925D2-6AEA-4212-A268-C11101044805",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "cole.mendez@com-world.test",
+        "FirstName": "Cole",
+        "LastName": "Mendez",
+        "Title": "Reviewer",
+        "OrgCode": "ATL"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.dana-ortiz": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "B8CF42FB-5B1A-4852-B7A0-7B61F6794B78",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "dana.ortiz@com-world.test",
+        "FirstName": "Dana",
+        "LastName": "Ortiz",
+        "Title": "Internal Audit Director",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.devon-patel": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "A6C03E8B-1D19-423E-9F05-5BEA7052B727",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "devon.patel@com-world.test",
+        "FirstName": "Devon",
+        "LastName": "Patel",
+        "Title": "Program Director",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.elena-voss": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "CDA71A74-A365-45B5-9CD1-FBC3E294AA7F",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "elena.voss@com-world.test",
+        "FirstName": "Elena",
+        "LastName": "Voss",
+        "Title": "Children's Librarian",
+        "OrgCode": "RIV"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.frank-ibarra": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "F763FE8F-751D-4915-B4BF-E62980413D14",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "frank.ibarra@com-world.test",
+        "FirstName": "Frank",
+        "LastName": "Ibarra",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.gita-raman": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "2FEC60A7-4B86-4D1A-9B13-681D5ACE4D38",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "gita.raman@com-world.test",
+        "FirstName": "Gita",
+        "LastName": "Raman",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.grace-hopper": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "75CD8D93-BC35-46F3-8E5C-4E52A055E87E",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "grace.hopper@com-world.test",
+        "FirstName": "Grace",
+        "LastName": "Hopper",
+        "Title": "Counsel",
+        "OrgCode": "HH"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.henry-cho": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "1D90571D-A674-44E0-8ED7-957F3AD21884",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "henry.cho@com-world.test",
+        "FirstName": "Henry",
+        "LastName": "Cho",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.iris-bennett": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "7357033F-03A2-4EBB-B80C-0323744127FA",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "iris.bennett@com-world.test",
+        "FirstName": "Iris",
+        "LastName": "Bennett",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.james-whitaker": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "88433FA0-1D2F-47AB-A444-448392AA3D80",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "james.whitaker@com-world.test",
+        "FirstName": "James",
+        "LastName": "Whitaker",
+        "Title": "Acquisitions Librarian",
+        "OrgCode": "RIV"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.jamie-walsh": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "8E16AF45-6F8B-405C-8C35-6E02DF7BA0E3",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "jamie.walsh@com-world.test",
+        "FirstName": "Jamie",
+        "LastName": "Walsh",
+        "Title": "Board Member",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.jordan-blake": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "DA7BD5DF-9601-4F05-A6B8-0968EF0ADC6E",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "jordan.blake@com-world.test",
+        "FirstName": "Jordan",
+        "LastName": "Blake",
+        "Title": "Independent",
+        "OrgCode": null
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.jordan-hale": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "83E276D3-86AA-4EFB-BCAC-38B44BE3B4C2",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "jordan.hale@com-world.test",
+        "FirstName": "Jordan",
+        "LastName": "Hale",
+        "Title": "VP Membership",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.lea-okonkwo": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "7F24CDA4-5B40-4415-8B26-F643C8A175E0",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "lea.okonkwo@com-world.test",
+        "FirstName": "Lea",
+        "LastName": "Okonkwo",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.lin-zhao": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "B6427C02-EB5C-485E-A020-1A867B01B13F",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "lin.zhao@com-world.test",
+        "FirstName": "Lin",
+        "LastName": "Zhao",
+        "Title": "Reviewer",
+        "OrgCode": "SUM"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.marcus-lee": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "9CC156AE-DA7F-45AD-82DA-0C6BED3C6BBE",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "marcus.lee@com-world.test",
+        "FirstName": "Marcus",
+        "LastName": "Lee",
+        "Title": "General Counsel",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.marcus-webb": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "E7719B23-86AE-4E52-BFE5-29B93708E18A",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "marcus.webb@com-world.test",
+        "FirstName": "Marcus",
+        "LastName": "Webb",
+        "Title": "Coach",
+        "OrgCode": "ATL"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.mina-choi": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "9C6EC032-4B53-4845-ACB1-BFDDCF41BA32",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "mina.choi@com-world.test",
+        "FirstName": "Mina",
+        "LastName": "Choi",
+        "Title": "Reviewer",
+        "OrgCode": "SUM"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.morgan-ellis": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "1746EBEB-2E96-4333-ACF5-D3353A54FB89",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "morgan.ellis@com-world.test",
+        "FirstName": "Morgan",
+        "LastName": "Ellis",
+        "Title": "Board Member",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.nico-alvarez": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "AC026DB4-76CD-4289-9D07-7F767E660A17",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "nico.alvarez@com-world.test",
+        "FirstName": "Nico",
+        "LastName": "Alvarez",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.nora-calhoun": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "2D4C8FEE-C545-4A4F-A184-D69FA8B631DD",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "nora.calhoun@com-world.test",
+        "FirstName": "Nora",
+        "LastName": "Calhoun",
+        "Title": "Director",
+        "OrgCode": "RIV"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.owen-park": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "ACD6E391-512E-4E90-8FA8-F42ED3154542",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "owen.park@com-world.test",
+        "FirstName": "Owen",
+        "LastName": "Park",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.pat-iyer": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "E1D8A006-4DE6-43DC-AA3A-784C59E19B3D",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "pat.iyer@com-world.test",
+        "FirstName": "Pat",
+        "LastName": "Iyer",
+        "Title": "Operations Lead",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.paul-okeke": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "7B39439B-DC43-4B8E-BC71-DDC7F86B6828",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "paul.okeke@com-world.test",
+        "FirstName": "Paul",
+        "LastName": "Okeke",
+        "Title": "Reviewer",
+        "OrgCode": "SUM"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.priya-shah": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "68AB171C-0199-41BD-8DCA-11A665827918",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "priya.shah@com-world.test",
+        "FirstName": "Priya",
+        "LastName": "Shah",
+        "Title": "CFO",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.quinn-delgado": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "07892FAD-A52D-4372-8711-14F4438916DC",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "quinn.delgado@com-world.test",
+        "FirstName": "Quinn",
+        "LastName": "Delgado",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.riley-brooks": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "E9EC01B4-FCDB-4E15-A830-06D0E1DF972A",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "riley.brooks@com-world.test",
+        "FirstName": "Riley",
+        "LastName": "Brooks",
+        "Title": "Board Member",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.robin-shaw": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "7D531C2B-DE52-4F5F-ABC0-AAC8E0FE468B",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "robin.shaw@com-world.test",
+        "FirstName": "Robin",
+        "LastName": "Shaw",
+        "Title": "Public Health Advisor",
+        "OrgCode": "RIV"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.ruth-adeleke": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "51A1679F-0793-4EA7-9019-01A36A35B620",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "ruth.adeleke@com-world.test",
+        "FirstName": "Ruth",
+        "LastName": "Adeleke",
+        "Title": "Abstract Chair",
+        "OrgCode": "SUM"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.sam-rivera": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "BCFD9431-A588-4C6D-8112-85803D52EE8E",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "sam.rivera@com-world.test",
+        "FirstName": "Sam",
+        "LastName": "Rivera",
+        "Title": "Board Member",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.sasha-petrov": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "5BAF18EF-477D-4341-B1F1-D869ABB5C1F7",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "sasha.petrov@com-world.test",
+        "FirstName": "Sasha",
+        "LastName": "Petrov",
+        "Title": "Trustee",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.taylor-kim": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "C00AA958-C187-4C65-9C94-42CF15A4486F",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "taylor.kim@com-world.test",
+        "FirstName": "Taylor",
+        "LastName": "Kim",
+        "Title": "Board Member",
+        "OrgCode": "BCP"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.theo-brandt": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "6D6C1696-5536-4CA4-B917-18F580161A6F",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "theo.brandt@com-world.test",
+        "FirstName": "Theo",
+        "LastName": "Brandt",
+        "Title": "Reviewer",
+        "OrgCode": "HH"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.people.yara-said": {
+      "Entity": "MJ_BizApps_Common: People",
+      "Id": "8CB1E240-EE80-426C-BC1F-4D3645123D3A",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "Email": "yara.said@com-world.test",
+        "FirstName": "Yara",
+        "LastName": "Said",
+        "Title": "Reviewer",
+        "OrgCode": "NGS"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.relationships.ada-lovelace-bcp": {
+      "Entity": "MJ_BizApps_Common: Relationships",
+      "Id": "08328234-1152-43C5-9205-A3B3BC722A0D",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "FromPersonEmail": "ada.lovelace@com-world.test",
+        "ToOrgCode": "BCP",
+        "Title": "Staff",
+        "Status": "Active"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.relationships.alan-turing-sum": {
+      "Entity": "MJ_BizApps_Common: Relationships",
+      "Id": "B87FC5DE-6803-48C2-BEE9-B6DE0C293D23",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "FromPersonEmail": "alan.turing@com-world.test",
+        "ToOrgCode": "SUM",
+        "Title": "Staff",
+        "Status": "Active"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.relationships.grace-hopper-hh": {
+      "Entity": "MJ_BizApps_Common: Relationships",
+      "Id": "5739C912-BDF4-4C04-B096-B40FAA7FDB78",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "FromPersonEmail": "grace.hopper@com-world.test",
+        "ToOrgCode": "HH",
+        "Title": "Staff",
+        "Status": "Active"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.relationships.marcus-webb-atl": {
+      "Entity": "MJ_BizApps_Common: Relationships",
+      "Id": "EA36168E-F68E-4268-B135-F81AD6F84C6E",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "FromPersonEmail": "marcus.webb@com-world.test",
+        "ToOrgCode": "ATL",
+        "Title": "Staff",
+        "Status": "Active"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.relationships.nora-calhoun-riv": {
+      "Entity": "MJ_BizApps_Common: Relationships",
+      "Id": "929E1582-A78E-4F9E-A050-40DD6BFB1468",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "FromPersonEmail": "nora.calhoun@com-world.test",
+        "ToOrgCode": "RIV",
+        "Title": "Director",
+        "Status": "Active"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    },
+    "mj-bizapps-common.relationships.priya-shah-ngs": {
+      "Entity": "MJ_BizApps_Common: Relationships",
+      "Id": "7F1B71E8-77A4-49A1-A2F9-3A9C7ED44780",
+      "AppSlug": "mj-bizapps-common",
+      "KeyFields": {
+        "FromPersonEmail": "priya.shah@com-world.test",
+        "ToOrgCode": "NGS",
+        "Title": "Staff",
+        "Status": "Active"
+      },
+      "CreatedByTestId": "IT-COMMON-0001",
+      "Scratch": false
+    }
+  },
+  "SecurityExpectations": [
+    {
+      "Identity": "noGrant",
+      "Entity": "MJ_BizApps_Common: People",
+      "Operation": "read",
+      "Expect": "deny"
+    },
+    {
+      "Identity": "noGrant",
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Operation": "read",
+      "Expect": "deny"
+    },
+    {
+      "Identity": "noGrant",
+      "Entity": "MJ_BizApps_Common: Activities",
+      "Operation": "read",
+      "Expect": "deny"
+    },
+    {
+      "Identity": "noGrant",
+      "Entity": "MJ_BizApps_Common: Activity Links",
+      "Operation": "read",
+      "Expect": "deny"
+    },
+    {
+      "Identity": "noGrant",
+      "Entity": "MJ_BizApps_Common: People",
+      "Operation": "create",
+      "Expect": "deny"
+    },
+    {
+      "Identity": "viewer",
+      "Entity": "MJ_BizApps_Common: People",
+      "Operation": "read",
+      "Expect": "allow"
+    },
+    {
+      "Identity": "viewer",
+      "Entity": "MJ_BizApps_Common: Organizations",
+      "Operation": "read",
+      "Expect": "allow"
+    },
+    {
+      "Identity": "viewer",
+      "Entity": "MJ_BizApps_Common: Activities",
+      "Operation": "create",
+      "Expect": "deny"
+    }
+  ],
+  "UiCoverageMap": [
+    {
+      "AppName": "Common",
+      "DashboardOrResource": "CommonPeopleResource",
+      "RequiredTestIds": [
+        "REG-COMMON-0001"
+      ]
+    },
+    {
+      "AppName": "Common",
+      "DashboardOrResource": "CommonOrganizationsResource",
+      "RequiredTestIds": [
+        "REG-COMMON-0001"
+      ]
+    },
+    {
+      "AppName": "Common",
+      "DashboardOrResource": "CommonRelationshipGraphResource",
+      "RequiredTestIds": [
+        "REG-COMMON-0002"
+      ]
+    },
+    {
+      "AppName": "Common",
+      "DashboardOrResource": "CommonActivitiesResource",
+      "RequiredTestIds": [
+        "REG-COMMON-0002"
+      ]
+    }
+  ],
+  "Layers": [
+    {
+      "AppSlug": "mj-bizapps-common",
+      "Version": "7.1.0",
+      "GitSha": "7ffe30e000000000000000000000000000000000",
+      "HasNewCommitsSincePriorEdge": true,
+      "DependsOn": [
+        "core-mj"
+      ]
+    }
+  ],
+  "GeneratedAt": "2026-12-22T00:00:00.000Z"
+}
