@@ -24,9 +24,9 @@
     "@memberjunction/core": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/server": ">=6.3.0-edge.4 <6.4.0",
-    "@mj-biz-apps/collaboration-core": ">=7.2.0",
-    "@mj-biz-apps/collaboration-core-entities-server": ">=7.2.0",
-    "@mj-biz-apps/collaboration-entities": ">=7.2.0"
+    "@mj-biz-apps/collaboration-core": ">=7.3.0",
+    "@mj-biz-apps/collaboration-core-entities-server": ">=7.3.0",
+    "@mj-biz-apps/collaboration-entities": ">=7.3.0"
   },
   "devDependencies": {
     "@memberjunction/core": "6.3.0-edge.4",
