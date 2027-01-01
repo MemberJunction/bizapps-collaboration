@@ -13,6 +13,7 @@ import {
     WellKnownUserSource,
 } from '@memberjunction/core';
 import {
+    buildSpaceDraftApprovalNotificationEvent,
     CollaborationEngine,
     createSpaceDraftApprovalTask,
     decideAndPromoteSpaceDraft,
@@ -399,7 +400,65 @@ describe('CA-2 & CA-3: approval-promotion-workflow.spec.ts', () => {
 
         assert.equal(created.data.band, 'Team');
         assert.equal(created.data.taskLinkIds.length, 3);
+        assert.equal(created.data.resourceConfiguration?.type, 'task-approval');
+        assert.equal(created.data.resourceConfiguration?.taskId, created.data.taskId);
+        assert.equal(created.data.resourceConfiguration?.linkedEntityName, 'MJ_BizApps_Collaboration: Spaces');
+        assert.equal(created.data.resourceConfiguration?.linkedRecordId, SPACE_ID);
         assert.equal(harness.links.some((l) => l.TaskID === created.data.taskId && l.Description === 'TeamDraftSpaceItem'), true);
+
+        // Verify Team-band privacy gate on approval notification event builder
+        const sharedNotifEvent = buildSpaceDraftApprovalNotificationEvent({
+            summary: created.data,
+            recipientReach: {
+                spaceId: SPACE_ID,
+                userId: SHARED_PARTICIPANT_ID,
+                status: 'Active',
+                band: 'Shared',
+                role: {
+                    level: 20,
+                    maxGrantableLevel: 0,
+                    canInvite: false,
+                    canPromoteBand: false,
+                    canSeeTeamBand: false,
+                    isOwnerRole: false,
+                    canContribute: true,
+                },
+            },
+            spaceName: 'Northwind Engagement',
+        });
+        assert.equal(sharedNotifEvent.ok, false);
+        if (!sharedNotifEvent.ok) assert.equal(sharedNotifEvent.code, 'PRIVACY_DENIED');
+
+        const teamNotifEvent = buildSpaceDraftApprovalNotificationEvent({
+            summary: created.data,
+            recipientReach: {
+                spaceId: SPACE_ID,
+                userId: TEAM_APPROVER_ID,
+                status: 'Active',
+                band: 'Team',
+                role: {
+                    level: 80,
+                    maxGrantableLevel: 80,
+                    canInvite: true,
+                    canPromoteBand: true,
+                    canSeeTeamBand: true,
+                    isOwnerRole: true,
+                    canContribute: true,
+                },
+            },
+            spaceName: 'Northwind Engagement',
+        });
+        assert.equal(teamNotifEvent.ok, true);
+        if (teamNotifEvent.ok) {
+            assert.equal(teamNotifEvent.data.EventType, 'Approval');
+            assert.equal(teamNotifEvent.data.ResourceConfiguration?.type, 'task-approval');
+            assert.equal(teamNotifEvent.data.ResourceConfiguration?.taskId, created.data.taskId);
+            assert.equal(
+                teamNotifEvent.data.ResourceConfiguration?.linkedEntityName,
+                'MJ_BizApps_Collaboration: Spaces',
+            );
+            assert.equal(teamNotifEvent.data.ResourceConfiguration?.linkedRecordId, SPACE_ID);
+        }
         // Both draft and task SpaceItems must be saved under callerUser (never SYSTEM_ID, which fails live reach checks)
         const taskSpaceItemSigner = harness.spaceItemSigners.find((s) => s.itemId === created.data.taskSpaceItemId);
         assert.equal(taskSpaceItemSigner?.userId, TEAM_AUTHOR_ID);

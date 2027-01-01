@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
     BaseRemotableOperation,
+    type BaseEntity,
+    type IEntityDataProvider,
     type IMetadataProvider,
     type IRunViewProvider,
     ProviderType,
@@ -16,21 +18,33 @@ import {
     type NotificationResult,
     type SendNotificationParams,
 } from '@memberjunction/notifications';
-import { NT1_NOTIFICATION_TYPE_NAMES } from '@mj-biz-apps/collaboration-core';
 import {
+    COLLABORATION_SPACES_ENTITY_NAME,
+    NT1_NOTIFICATION_TYPE_NAMES,
+    SUPPRESS_TASKS_DUPLICATE_KEY,
+    type SpaceTaskDuplicateCheckContext,
+} from '@mj-biz-apps/collaboration-core';
+import { COLLABORATION_APP_ID } from '@mj-biz-apps/collaboration-engine-base';
+import {
+    BIZAPPS_TASKS_SUPPRESSOR_STORE_KEY,
     CollaborationEngine,
     type CommsV2DirectMessagePayload,
     EnsureCollaborationCommsV2TransportRegistered,
+    EnsureCollaborationTasksDuplicateSuppressorRegistered,
+    type ExtendedSendNotificationParams,
     GET_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
     GetCollaborationCommsV2Transport,
     GetUserNotificationPreferencesOperation,
     MJCommsV2NotificationTransport,
+    notifySpaceStatusChange,
+    recordShare,
     RegisterCollaborationCommsV2Transport,
     ResetCollaborationCommsV2DirectMessageDispatcher,
     ResetCollaborationCommsV2Transport,
     ROUTE_COLLABORATION_NOTIFICATIONS_OPERATION_KEY,
     RouteCollaborationNotificationsOperation,
     SetCollaborationCommsV2DirectMessageDispatcher,
+    SPACE_STATUS_NOTIFICATION_TYPE,
     UPDATE_USER_NOTIFICATION_PREFERENCES_OPERATION_KEY,
     UpdateUserNotificationPreferencesOperation,
     USER_NOTIFICATION_PREFERENCES_ENTITY,
@@ -162,15 +176,15 @@ describe('S10 Slice 2 CoreEntitiesServer MJCommsV2NotificationTransport & Collab
         }
     });
 
-    it('routes preference-gated notifications through NotificationEngine and Chat direct dispatcher via CollaborationEngine', async () => {
-        const sentNotificationCalls: SendNotificationParams[] = [];
+    it('routes preference-gated notifications through NotificationEngine with Edge 10 fields and Chat direct dispatcher via CollaborationEngine', async () => {
+        const sentNotificationCalls: ExtendedSendNotificationParams[] = [];
         const sentDirectCalls: CommsV2DirectMessagePayload[] = [];
 
         NotificationEngine.Instance.Config = async () => {};
         NotificationEngine.Instance.SendNotification = async (
             params: SendNotificationParams,
         ): Promise<NotificationResult> => {
-            sentNotificationCalls.push(params);
+            sentNotificationCalls.push(params as ExtendedSendNotificationParams);
             return {
                 success: true,
                 inAppNotificationId: 'notif-server-001',
@@ -312,6 +326,10 @@ describe('S10 Slice 2 CoreEntitiesServer MJCommsV2NotificationTransport & Collab
         assert.equal(result.DispatchedCount, 1);
         assert.equal(sentNotificationCalls.length, 1);
         assert.equal(sentNotificationCalls[0].typeNameOrId, NT1_NOTIFICATION_TYPE_NAMES.Approval);
+        assert.equal(sentNotificationCalls[0].priority, 'High');
+        assert.equal(sentNotificationCalls[0].needsAction, true);
+        assert.equal(sentNotificationCalls[0].sourceApplicationId, COLLABORATION_APP_ID);
+        assert.equal(sentNotificationCalls[0].resourceEntityName, COLLABORATION_SPACES_ENTITY_NAME);
         assert.deepEqual(sentNotificationCalls[0].forceDeliveryChannels, {
             inApp: true,
             email: true,
@@ -321,5 +339,172 @@ describe('S10 Slice 2 CoreEntitiesServer MJCommsV2NotificationTransport & Collab
         assert.equal(sentDirectCalls[0].Channel, 'Chat');
         assert.equal(sentDirectCalls[0].To, 'reviewer@example.com');
         assert.deepEqual(result.Deliveries[0].DeliveredChannels, ['InApp', 'Email', 'Chat']);
+    });
+
+    it('passes Edge 10 fields in library-events recordShare and space-status-notices notifySpaceStatusChange', async () => {
+        const sentCalls: ExtendedSendNotificationParams[] = [];
+        NotificationEngine.Instance.Config = async () => {};
+        NotificationEngine.Instance.SendNotification = async (
+            params: SendNotificationParams,
+        ): Promise<NotificationResult> => {
+            sentCalls.push(params as ExtendedSendNotificationParams);
+            return {
+                success: true,
+                inAppNotificationId: 'notif-edge10-001',
+                deliveryChannels: { inApp: true, email: false, sms: false },
+            };
+        };
+
+        const itemId = '77777777-7777-4777-8777-777777777301';
+        const fileId = '88888888-8888-4888-8888-888888888301';
+        const savedNotices: Array<{ SpaceID: string; ItemID: string; RecipientUserID: string }> = [];
+
+        const mockProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [],
+            EntityByID: () => undefined,
+            GetEntityObject: (async () => {
+                const notice = {
+                    SpaceID: '',
+                    ItemID: '',
+                    RecipientUserID: '',
+                    NewRecord() {},
+                    async Save() {
+                        savedNotices.push({
+                            SpaceID: notice.SpaceID,
+                            ItemID: notice.ItemID,
+                            RecipientUserID: notice.RecipientUserID,
+                        });
+                        return true;
+                    },
+                };
+                return notice as object as BaseEntity;
+            }) as object as IMetadataProvider['GetEntityObject'],
+            RunView: async <T>(params: RunViewParams): Promise<RunViewResult<T>> => {
+                let rows: object[] = [];
+                switch (params.EntityName) {
+                    case 'MJ_BizApps_Collaboration: Spaces':
+                        rows = [
+                            {
+                                ID: SPACE_ID,
+                                Name: 'Northwind Space',
+                                ParentID: null,
+                                InheritsMembership: false,
+                                OwnerID: ACTOR_USER_ID,
+                                AgentRetrieval: 'Included',
+                                ClosedAt: null,
+                            },
+                        ];
+                        break;
+                    case 'MJ_BizApps_Collaboration: Space Members':
+                        rows = [
+                            {
+                                SpaceID: SPACE_ID,
+                                UserID: ACTOR_USER_ID,
+                                Status: 'Active',
+                                Band: 'Team',
+                                SpaceRoleTypeID: ROLE_TEAM_ID,
+                            },
+                            {
+                                SpaceID: SPACE_ID,
+                                UserID: TARGET_USER_ID,
+                                Status: 'Active',
+                                Band: 'Shared',
+                                SpaceRoleTypeID: ROLE_TEAM_ID,
+                            },
+                        ];
+                        break;
+                    case 'MJ_BizApps_Collaboration: Space Role Types':
+                        rows = [
+                            {
+                                ID: ROLE_TEAM_ID,
+                                Level: 80,
+                                MaxGrantableLevel: 80,
+                                CanInvite: true,
+                                CanPromoteBand: true,
+                                CanSeeTeamBand: true,
+                                IsOwnerRole: true,
+                                CanContribute: true,
+                            },
+                        ];
+                        break;
+                    case 'MJ_BizApps_Collaboration: Space Items':
+                        rows = [{ Entity: 'MJ: Files', RecordID: `ID|${fileId}` }];
+                        break;
+                    case 'MJ: Files':
+                        rows = [{ Name: 'Q4-Brief.pdf' }];
+                        break;
+                }
+                return {
+                    Success: true,
+                    Results: rows as object as T[],
+                    RowCount: rows.length,
+                    TotalRowCount: rows.length,
+                    ExecutionTime: 0,
+                    ErrorMessage: '',
+                };
+            },
+        };
+
+        const entityStub = {
+            ProviderToUse: mockProvider as object as IEntityDataProvider,
+            RunViewProviderToUse: mockProvider as object as IRunViewProvider,
+        } as BaseEntity;
+        const actor = makeUser(ACTOR_USER_ID);
+
+        await recordShare(entityStub, actor, itemId, SPACE_ID, 'Shared');
+        assert.equal(savedNotices.length, 1);
+        assert.equal(sentCalls.length, 1);
+        assert.equal(sentCalls[0].typeNameOrId, 'Collaboration Share');
+        assert.equal(sentCalls[0].priority, 'Normal');
+        assert.equal(sentCalls[0].needsAction, false);
+        assert.equal(sentCalls[0].sourceApplicationId, COLLABORATION_APP_ID);
+        assert.equal(sentCalls[0].resourceEntityName, COLLABORATION_SPACES_ENTITY_NAME);
+
+        const statusCount = await notifySpaceStatusChange(entityStub, {
+            spaceId: SPACE_ID,
+            spaceName: 'Northwind Space',
+            actor,
+            fromStatusName: 'Active',
+            toStatusName: 'Paused',
+        });
+        assert.equal(statusCount, 1);
+        assert.equal(sentCalls.length, 2);
+        assert.equal(sentCalls[1].typeNameOrId, SPACE_STATUS_NOTIFICATION_TYPE);
+        assert.equal(sentCalls[1].priority, 'Normal');
+        assert.equal(sentCalls[1].needsAction, false);
+        assert.equal(sentCalls[1].sourceApplicationId, COLLABORATION_APP_ID);
+        assert.equal(sentCalls[1].resourceEntityName, COLLABORATION_SPACES_ENTITY_NAME);
+    });
+
+    it('registers Space-task duplicate suppressor under SUPPRESS_TASKS_DUPLICATE_KEY in shared MJGlobal store', () => {
+        EnsureCollaborationTasksDuplicateSuppressorRegistered();
+        const store = MJGlobal.Instance.GetGlobalObjectStore() as {
+            [BIZAPPS_TASKS_SUPPRESSOR_STORE_KEY]?: Map<string, (ctx: SpaceTaskDuplicateCheckContext) => boolean>;
+        };
+        const map = store[BIZAPPS_TASKS_SUPPRESSOR_STORE_KEY];
+        assert.ok(map instanceof Map, 'Expected shared suppressor map in MJGlobal object store');
+        const predicate = map.get(SUPPRESS_TASKS_DUPLICATE_KEY);
+        assert.equal(typeof predicate, 'function');
+        assert.equal(
+            predicate?.({
+                TaskID: 'task-1',
+                Links: [{ EntityName: 'MJ_BizApps_Collaboration: Spaces', RecordID: `ID|${SPACE_ID}` }],
+            }),
+            true,
+        );
+        assert.equal(
+            predicate?.({
+                TaskID: 'task-2',
+                Links: [{ EntityName: 'MJ_BizApps_Collaboration: Space Items', RecordID: 'ID|item-1' }],
+            }),
+            true,
+        );
+        assert.equal(
+            predicate?.({
+                TaskID: 'task-3',
+                Links: [{ EntityName: 'MJ_BizApps_Orders: Orders', RecordID: 'ID|order-1' }],
+            }),
+            false,
+        );
     });
 });

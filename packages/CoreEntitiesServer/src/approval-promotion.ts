@@ -25,8 +25,12 @@ import {
 } from '@mj-biz-apps/tasks-entities';
 import {
     type Band,
+    COLLABORATION_SPACES_ENTITY_NAME,
+    type CollaborationNotificationEvent,
+    type CollaborationNotificationResourceConfig,
     evaluateApprovalPromotionGate,
     evaluateDraftApprovalTaskVisibility,
+    type MemberSnapshot,
     membershipReaches,
     spaceIsReadOnly,
 } from '@mj-biz-apps/collaboration-core';
@@ -81,6 +85,109 @@ export interface SpaceDraftApprovalSummary {
     promotedByPrincipalUserId?: string | null;
     approvedByUserId?: string | null;
     promotedAt?: Date | null;
+    /** `TaskApprovalNotificationCard`-ready ResourceConfiguration for `Collaboration: Approval` notifications. */
+    resourceConfiguration?: CollaborationNotificationResourceConfig;
+}
+
+/**
+ * Builds the `TaskApprovalNotificationCard`-compatible `ResourceConfiguration` for a
+ * Collaboration Space draft approval (`Collaboration: Approval`).
+ */
+export function buildSpaceDraftApprovalResourceConfiguration(params: {
+    taskId: string;
+    spaceId: string;
+    title: string;
+    band: Band;
+    draftSpaceItemId?: string | null;
+    draftArtifactId?: string | null;
+    spaceName?: string | null;
+    promotionSummary?: string | null;
+}): CollaborationNotificationResourceConfig {
+    const cleanSpaceName = params.spaceName?.trim() || null;
+    const summary =
+        params.promotionSummary?.trim() ||
+        `Approve & promote "${params.title}" from ${params.band} band to Shared band.`;
+    return {
+        type: 'task-approval',
+        taskId: params.taskId,
+        TaskID: params.taskId,
+        SpaceID: params.spaceId,
+        EventType: 'Approval',
+        linkedEntityName: COLLABORATION_SPACES_ENTITY_NAME,
+        linkedRecordId: params.spaceId,
+        linkedRecordLabel: cleanSpaceName,
+        sourceAppName: 'Collaboration',
+        band: params.band,
+        spaceName: cleanSpaceName,
+        draftSpaceItemId: params.draftSpaceItemId ?? null,
+        draftArtifactId: params.draftArtifactId ?? null,
+        draftTitle: params.title,
+        promotionSummary: summary,
+        resourceEntityName: COLLABORATION_SPACES_ENTITY_NAME,
+        domainPayload: {
+            band: params.band,
+            spaceId: params.spaceId,
+            spaceName: cleanSpaceName,
+            draftSpaceItemId: params.draftSpaceItemId ?? null,
+            draftArtifactId: params.draftArtifactId ?? null,
+            draftTitle: params.title,
+            promotionSummary: summary,
+        },
+    };
+}
+
+/**
+ * Builds a `Collaboration: Approval` notification event for a Space draft approval, strictly
+ * enforcing Team-band privacy via {@link evaluateDraftApprovalTaskVisibility} so Shared-band
+ * participants can never receive unapproved Team draft approval notifications or payloads.
+ */
+export function buildSpaceDraftApprovalNotificationEvent(params: {
+    summary: SpaceDraftApprovalSummary;
+    recipientReach: MemberSnapshot | null;
+    recipientIsAdmin?: boolean;
+    actorUserId?: string | null;
+    actorName?: string | null;
+    spaceName?: string | null;
+    promotionSummary?: string | null;
+}): ApprovalWorkflowOutcome<CollaborationNotificationEvent> {
+    const visibility = evaluateDraftApprovalTaskVisibility({
+        callerReach: params.recipientReach,
+        itemBand: params.summary.band,
+        isAdmin: Boolean(params.recipientIsAdmin),
+    });
+    if (!visibility.allowed) {
+        return { ok: false, code: 'PRIVACY_DENIED', message: visibility.reason };
+    }
+    const resourceConfiguration = buildSpaceDraftApprovalResourceConfiguration({
+        taskId: params.summary.taskId,
+        spaceId: params.summary.spaceId,
+        title: params.summary.title,
+        band: params.summary.band,
+        draftSpaceItemId: params.summary.draftSpaceItemId,
+        draftArtifactId: params.summary.draftArtifactId,
+        spaceName: params.spaceName,
+        promotionSummary: params.promotionSummary,
+    });
+    return {
+        ok: true,
+        data: {
+            EventType: 'Approval',
+            SpaceID: params.summary.spaceId,
+            SpaceName: params.spaceName ?? null,
+            Band: params.summary.band,
+            ActorUserID: params.actorUserId ?? null,
+            ActorName: params.actorName ?? null,
+            Title: `Approve & promote: ${params.summary.title}`,
+            Body: resourceConfiguration.promotionSummary ?? `Approval requested for "${params.summary.title}".`,
+            TargetRecordID: params.summary.taskId,
+            ResourceRecordID: params.summary.spaceId,
+            ResourceConfiguration: resourceConfiguration,
+            Metadata: {
+                ApprovalOutcome: 'Pending',
+                ItemName: params.summary.title,
+            },
+        },
+    };
 }
 
 export type ApprovalWorkflowOutcome<T> =
@@ -318,6 +425,15 @@ export async function createSpaceDraftApprovalTask(
         taskLinkIds.push(link.ID);
     }
 
+    const resourceConfiguration = buildSpaceDraftApprovalResourceConfiguration({
+        taskId: task.ID,
+        spaceId: cleanSpaceId,
+        title,
+        band: 'Team',
+        draftSpaceItemId: draftDoc.spaceItemId,
+        draftArtifactId: draftDoc.artifactId,
+    });
+
     return {
         ok: true,
         data: {
@@ -331,6 +447,7 @@ export async function createSpaceDraftApprovalTask(
             band: 'Team',
             taskStatus: task.Status,
             taskLinkIds,
+            resourceConfiguration,
         },
     };
 }

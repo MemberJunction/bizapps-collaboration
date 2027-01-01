@@ -5,6 +5,9 @@
  */
 import { LogError, RunView, type BaseEntity, type UserInfo } from '@memberjunction/core';
 import { NotificationEngine } from '@memberjunction/notifications';
+import { COLLABORATION_SPACES_ENTITY_NAME } from '@mj-biz-apps/collaboration-core';
+import { COLLABORATION_APP_ID } from '@mj-biz-apps/collaboration-engine-base';
+import { type ExtendedSendNotificationParams } from './comms-v2-notifications.js';
 import { requireSystemUser } from './load-graph.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
@@ -47,7 +50,7 @@ export async function notifySpaceStatusChange(entity: BaseEntity, input: SpaceSt
         const actorName = input.actor.Name || input.actor.Email || 'Someone';
         for (const recipient of recipients) {
             try {
-                await NotificationEngine.Instance.SendNotification({
+                const params: ExtendedSendNotificationParams = {
                     userId: recipient,
                     typeNameOrId: SPACE_STATUS_NOTIFICATION_TYPE,
                     title: `${input.spaceName} is now ${input.toStatusName}`,
@@ -56,8 +59,20 @@ export async function notifySpaceStatusChange(entity: BaseEntity, input: SpaceSt
                         : `${actorName} moved ${input.spaceName} to ${input.toStatusName}.`,
                     resourceTypeId: SPACE_RESOURCE,
                     resourceRecordId: spaceId,
+                    resourceEntityName: COLLABORATION_SPACES_ENTITY_NAME,
+                    resourceConfiguration: {
+                        SpaceID: spaceId,
+                        EventType: 'StatusChanged',
+                        spaceName: input.spaceName,
+                        FromStatus: input.fromStatusName,
+                        ToStatus: input.toStatusName,
+                    },
+                    priority: 'Normal',
+                    needsAction: false,
+                    sourceApplicationId: COLLABORATION_APP_ID,
                     forceDeliveryChannels: { inApp: true, email: false, sms: false },
-                }, system);
+                };
+                await NotificationEngine.Instance.SendNotification(params, system);
                 sent += 1;
             } catch (error) {
                 LogError(`Space status notice to ${recipient} was not delivered: ${error instanceof Error ? error.message : String(error)}`);

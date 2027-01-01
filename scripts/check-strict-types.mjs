@@ -117,6 +117,8 @@ export const S9_STRICT_TYPE_FILES = [
     'packages/Core/src/calendar-sync.ts',
     'packages/Core/src/share-check.ts',
     'packages/Core/src/priorities-okrs.ts',
+    'packages/Core/src/space-approval-detail-plugin.ts',
+    'packages/Core/src/space-approval-detail-plugin.test.ts',
     'packages/EngineBase/src/contact-privacy.ts',
     'packages/EngineBase/src/calendar-sync.ts',
     'packages/EngineBase/src/share-check.ts',

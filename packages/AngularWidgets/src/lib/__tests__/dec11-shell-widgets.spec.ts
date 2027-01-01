@@ -5,9 +5,11 @@ import { installBrowserStandIns } from './browser-stand-ins.ts';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import {
+  COLLABORATION_UNIFIED_INBOX_QUERY_PARAMS,
+  COLLABORATION_UNIFIED_INBOX_URL,
   CollabNotificationsBellPopoverComponent,
-  type CollabBellItemSelection,
   type CollabBellNotificationItem,
+  type CollabUnifiedInboxRedirectEvent,
 } from '../notifications-bell-popover.component.ts';
 import {
   CollabUserProfileComponent,
@@ -70,22 +72,20 @@ describe('CollabNotificationsBellPopoverComponent', () => {
     expect(host.querySelector('[data-testid="bell-unread-dot"]')).toBeNull();
   });
 
-  it('ranks and caps visible items at 7, emits ItemSelected, MarkAllReadRequested, and footer events', () => {
-    const fixture = TestBed.createComponent(CollabNotificationsBellPopoverComponent);
-    const selected: CollabBellItemSelection[] = [];
-    let markAllCount = 0;
-    let openNeedsCount = 0;
-    let openSettingsCount = 0;
-
-    fixture.componentInstance.ItemSelected.subscribe((ev) => selected.push(ev));
-    fixture.componentInstance.MarkAllReadRequested.subscribe(() => {
-      markAllCount += 1;
+  it('redirects to MJ Unified Inbox (?view=notifications&app=Collaboration), emits OpenUnifiedInbox + OpenAllNeeds, and renders no embedded popover dropdown', () => {
+    expect(COLLABORATION_UNIFIED_INBOX_URL).toBe('/app/inbox?view=notifications&app=Collaboration');
+    expect(COLLABORATION_UNIFIED_INBOX_QUERY_PARAMS).toEqual({
+      view: 'notifications',
+      app: 'Collaboration',
     });
+
+    const fixture = TestBed.createComponent(CollabNotificationsBellPopoverComponent);
+    const redirects: CollabUnifiedInboxRedirectEvent[] = [];
+    let openNeedsCount = 0;
+
+    fixture.componentInstance.OpenUnifiedInbox.subscribe((ev) => redirects.push(ev));
     fixture.componentInstance.OpenAllNeeds.subscribe(() => {
       openNeedsCount += 1;
-    });
-    fixture.componentInstance.OpenEmailSettings.subscribe(() => {
-      openSettingsCount += 1;
     });
 
     fixture.componentRef.setInput('GlobalNotify', true);
@@ -100,45 +100,30 @@ describe('CollabNotificationsBellPopoverComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    host.querySelector<HTMLButtonElement>('[data-testid="bell-trigger"]')!.click();
+    const trigger = host.querySelector<HTMLButtonElement>('[data-testid="bell-trigger"]')!;
+    expect(trigger.getAttribute('data-unified-inbox-url')).toBe('/app/inbox?view=notifications&app=Collaboration');
+
+    trigger.click();
     fixture.detectChanges();
 
-    expect(host.querySelector('[data-testid="bell-status-bar"]')?.textContent).toContain('Email alerts: Instant');
-    expect(host.querySelector('[data-testid="bell-status-counts"]')?.textContent).toContain('3 spaces');
-    expect(host.querySelector('[data-testid="bell-status-counts"]')?.textContent).toContain('5 tasks');
-
-    const rows = host.querySelectorAll<HTMLButtonElement>('[data-testid="bell-item"]');
-    expect(rows).toHaveLength(7);
-    // Lowest rank value (rank = 1, item-10) should be ranked first
-    expect(rows[0].textContent).toContain('Action item 10');
-
-    host.querySelector<HTMLButtonElement>('[data-testid="bell-mark-all-read"]')!.click();
-    expect(markAllCount).toBe(1);
-
-    rows[0].click();
-    fixture.detectChanges();
-    expect(selected).toEqual([{ spaceId: 'SPACE-10', view: 'chat', itemId: 'item-10' }]);
-    expect(host.querySelector('[data-testid="bell-popover"]')).toBeNull();
-
-    // Re-open to test footer links
-    host.querySelector<HTMLButtonElement>('[data-testid="bell-trigger"]')!.click();
-    fixture.detectChanges();
-    host.querySelector<HTMLButtonElement>('[data-testid="bell-open-all-needs"]')!.click();
-    fixture.detectChanges();
+    expect(redirects).toEqual([
+      {
+        url: '/app/inbox?view=notifications&app=Collaboration',
+        view: 'notifications',
+        app: 'Collaboration',
+      },
+    ]);
     expect(openNeedsCount).toBe(1);
-
-    host.querySelector<HTMLButtonElement>('[data-testid="bell-trigger"]')!.click();
-    fixture.detectChanges();
-    host.querySelector<HTMLButtonElement>('[data-testid="bell-open-email-settings"]')!.click();
-    fixture.detectChanges();
-    expect(openSettingsCount).toBe(1);
+    expect(fixture.componentInstance.IsOpen).toBe(false);
+    expect(host.querySelector('[data-testid="bell-popover"]')).toBeNull();
+    expect(host.querySelector('[data-testid="bell-item-list"]')).toBeNull();
   });
 
-  it('renders paused and in-app-only email states accurately', () => {
+  it('never renders an embedded popover dropdown even when IsOpen is set to true, while preserving legacy status getters', () => {
     const fixture = TestBed.createComponent(CollabNotificationsBellPopoverComponent);
     fixture.componentRef.setInput('IsOpen', true);
     fixture.componentRef.setInput('GlobalNotify', true);
-    fixture.componentRef.setInput('Items', []);
+    fixture.componentRef.setInput('Items', buildItems(10));
     fixture.componentRef.setInput('StatusSummary', {
       emailEnabled: false,
       emailCadence: 'daily',
@@ -148,13 +133,15 @@ describe('CollabNotificationsBellPopoverComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[data-testid="bell-status-bar"]')?.textContent).toContain('In-app only (email off)');
-    expect(host.querySelector('[data-testid="bell-empty-state"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="bell-popover"]')).toBeNull();
+    expect(fixture.componentInstance.StatusBarLabel).toBe('In-app only (email off)');
+    expect(fixture.componentInstance.VisibleItems).toHaveLength(7);
+    expect(fixture.componentInstance.VisibleItems[0].title).toBe('Action item 10');
 
     fixture.componentRef.setInput('GlobalNotify', false);
     fixture.detectChanges();
-    expect(host.querySelector('[data-testid="bell-status-bar"]')?.textContent).toContain('Notifications paused');
-    expect(host.querySelector('[data-testid="bell-paused-state"]')).not.toBeNull();
+    expect(fixture.componentInstance.StatusBarLabel).toBe('Notifications paused');
+    expect(host.querySelector('[data-testid="bell-popover"]')).toBeNull();
   });
 });
 

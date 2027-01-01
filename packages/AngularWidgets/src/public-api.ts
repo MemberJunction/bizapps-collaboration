@@ -218,7 +218,10 @@ export {
     type SpaceAgendaBatchContext,
 } from './lib/space-coming-up-card.component';
 export {
+    COLLABORATION_UNIFIED_INBOX_QUERY_PARAMS,
+    COLLABORATION_UNIFIED_INBOX_URL,
     CollabNotificationsBellPopoverComponent,
+    type CollabUnifiedInboxRedirectEvent,
     type CollabBellNotificationItem,
     type CollabBellStatusSummary,
     type CollabBellItemSelection,

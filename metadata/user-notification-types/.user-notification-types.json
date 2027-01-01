@@ -9,10 +9,18 @@
     "fields": {
       "Name": "Collaboration Share",
       "Description": "An item was shared with a member of a space.",
+      "Icon": "fa-share-nodes",
+      "Color": "#2196F3",
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": false,
+      "CardDriverClass": "ShareNotificationCard",
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 20,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
@@ -26,16 +34,23 @@
     "fields": {
       "Name": "Collaboration: Space Status Changed",
       "Description": "A space a member belongs to changed status.",
+      "Icon": "fa-arrows-left-right",
+      "Color": "#0076B6",
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 25,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
   {
     "_comments": [
-      "Sent when a person is invited to a space via an external identity provider or magic link. In-app by default; email rendered through the Space Invite template when configured."
+      "Sent when a person is invited to a space via an external identity provider or magic link. In-app and email on by default using the Space Invite template."
     ],
     "primaryKey": {
       "ID": "C94610C1-82E9-438E-869E-B0FF48E91207"
@@ -43,10 +58,17 @@
     "fields": {
       "Name": "Collaboration: Space Invite",
       "Description": "A person was invited to a space and can sign in using their organization account.",
+      "Icon": "fa-user-plus",
+      "Color": "#264FAF",
       "DefaultInApp": 1,
-      "DefaultEmail": 0,
+      "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": true,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 15,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Space Invite - Email"
     }
   },
@@ -60,10 +82,17 @@
     "fields": {
       "Name": "Collaboration: Mention",
       "Description": "A member was mentioned in a space conversation, note, or task.",
+      "Icon": "fa-at",
+      "Color": "#264FAF",
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "High",
+      "DefaultNeedsAction": true,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 10,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
@@ -77,10 +106,17 @@
     "fields": {
       "Name": "Collaboration: Reply",
       "Description": "A new reply was posted to a conversation thread or comment in a space.",
+      "Icon": "fa-reply",
+      "Color": "#264FAF",
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 14,
+      "Priority": 25,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
@@ -94,10 +130,17 @@
     "fields": {
       "Name": "Collaboration: Task",
       "Description": "A task in a space was assigned or updated.",
+      "Icon": "fa-list-check",
+      "Color": "#7B1FA2",
       "DefaultInApp": 1,
       "DefaultEmail": 0,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": true,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 15,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
@@ -111,10 +154,18 @@
     "fields": {
       "Name": "Collaboration: Approval",
       "Description": "An approval request or decision occurred in a space.",
+      "Icon": "fa-stamp",
+      "Color": "#7B1FA2",
       "DefaultInApp": 1,
-      "DefaultEmail": 0,
+      "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "High",
+      "DefaultNeedsAction": true,
+      "CardDriverClass": "TaskApprovalNotificationCard",
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 10,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Instant Alert - Email"
     }
   },
@@ -128,10 +179,17 @@
     "fields": {
       "Name": "Collaboration: Digest",
       "Description": "Scheduled scoped digest of reach-verified notices and updates across spaces.",
+      "Icon": "fa-newspaper",
+      "Color": "#546E7A",
       "DefaultInApp": 1,
       "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Low",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 14,
+      "Priority": 40,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Daily Digest - Email"
     }
   },
@@ -145,10 +203,17 @@
     "fields": {
       "Name": "Collaboration: Weekly Digest",
       "Description": "Scheduled weekly scoped digest of reach-verified notices and updates across spaces.",
+      "Icon": "fa-calendar-week",
+      "Color": "#546E7A",
       "DefaultInApp": 1,
       "DefaultEmail": 1,
       "DefaultSMS": 0,
       "AllowUserPreference": 1,
+      "DefaultPriority": "Low",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true,
+      "AutoExpireDays": 30,
+      "Priority": 45,
       "EmailTemplateID": "@lookup:MJ: Templates.Name=Collaboration Weekly Digest - Email"
     }
   }
