@@ -42,6 +42,8 @@ import {
     type InviteEmail,
 } from '@mj-biz-apps/collaboration-core';
 import { COLLABORATION_APP_ID } from '@mj-biz-apps/collaboration-engine-base';
+import { COLLABORATION_SPACES_ENTITY_NAME } from '@mj-biz-apps/collaboration-core';
+import { type ExtendedSendNotificationParams } from './comms-v2-notifications.js';
 import { mjBizAppsCollaborationSpaceMemberEntity } from '@mj-biz-apps/collaboration-entities';
 import { CollaborationEngine } from './CollaborationEngine.js';
 import { loadWriteContext, requireSystemUser } from './load-graph.js';
@@ -787,26 +789,28 @@ async function trySendInAppInviteNotification(
         const location = notification.spaceName ? `"${notification.spaceName}" in ${notification.applicationName}` : notification.applicationName;
         const title = `You've been invited to ${notification.applicationName}`;
         const body = `You were invited to ${location}. Sign in with your organization account at ${notification.signInUrl}.`;
-        const result = await NotificationEngine.Instance.SendNotification(
-            {
-                userId: notification.userId,
-                typeNameOrId: SPACE_INVITE_NOTIFICATION_TYPE,
-                title,
-                message: body,
-                resourceTypeId: SPACE_RESOURCE,
-                resourceRecordId: notification.spaceId,
-                templateData: {
-                    Title: title,
-                    Body: body,
-                    SpaceName: notification.spaceName ?? notification.applicationName,
-                    ApplicationName: notification.applicationName,
-                    SignInUrl: notification.signInUrl,
-                    RecipientEmail: notification.email,
-                },
-                forceDeliveryChannels: { inApp: true, email: false, sms: false },
+        const params: ExtendedSendNotificationParams = {
+            userId: notification.userId,
+            typeNameOrId: SPACE_INVITE_NOTIFICATION_TYPE,
+            title,
+            message: body,
+            resourceTypeId: SPACE_RESOURCE,
+            resourceRecordId: notification.spaceId,
+            resourceEntityName: COLLABORATION_SPACES_ENTITY_NAME,
+            priority: 'Normal',
+            needsAction: true,
+            sourceApplicationId: COLLABORATION_APP_ID,
+            templateData: {
+                Title: title,
+                Body: body,
+                SpaceName: notification.spaceName ?? notification.applicationName,
+                ApplicationName: notification.applicationName,
+                SignInUrl: notification.signInUrl,
+                RecipientEmail: notification.email,
             },
-            system,
-        );
+            forceDeliveryChannels: { inApp: true, email: false, sms: false },
+        };
+        const result = await NotificationEngine.Instance.SendNotification(params, system);
         return !!result?.success && !!result?.deliveryChannels?.inApp;
     } catch {
         return false;

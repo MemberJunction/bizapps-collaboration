@@ -1,7 +1,17 @@
 import { LogError, RunView, type BaseEntity, type UserInfo } from '@memberjunction/core';
 import { NotificationEngine } from '@memberjunction/notifications';
-import { authorizeNoticeWrite, shareRecipients, type Band, type MemberSnapshot, type RoleFlags, type SpaceNode } from '@mj-biz-apps/collaboration-core';
+import {
+    authorizeNoticeWrite,
+    COLLABORATION_SPACES_ENTITY_NAME,
+    shareRecipients,
+    type Band,
+    type MemberSnapshot,
+    type RoleFlags,
+    type SpaceNode,
+} from '@mj-biz-apps/collaboration-core';
+import { COLLABORATION_APP_ID } from '@mj-biz-apps/collaboration-engine-base';
 import { mjBizAppsCollaborationItemUseEntity, mjBizAppsCollaborationShareNoticeEntity } from '@mj-biz-apps/collaboration-entities';
+import { type ExtendedSendNotificationParams } from './comms-v2-notifications.js';
 import { loadAncestorChain, requireSystemUser } from './load-graph.js';
 import { asMetadata, parseUuid } from './uuid.js';
 
@@ -97,7 +107,7 @@ export async function recordShare(
             LogError(`Share notice was not recorded: ${notice.LatestResult?.CompleteMessage ?? 'save returned false'}`);
             continue;
         }
-        await deliverShare(system, recipient, space, label, metadata);
+        await deliverShare(system, recipient, space, item, label, metadata);
     }
 }
 
@@ -105,20 +115,33 @@ async function deliverShare(
     system: UserInfo,
     recipient: string,
     spaceId: string,
+    itemId: string,
     label: { spaceName: string; itemName: string },
     provider: NonNullable<ReturnType<typeof asMetadata>>,
 ): Promise<void> {
     try {
         await NotificationEngine.Instance.Config(false, system, provider);
-        await NotificationEngine.Instance.SendNotification({
+        const params: ExtendedSendNotificationParams = {
             userId: recipient,
             typeNameOrId: SHARE_TYPE,
             title: `${label.itemName} was shared`,
             message: `${label.itemName} was shared in ${label.spaceName}.`,
             resourceTypeId: SPACE_RESOURCE,
             resourceRecordId: spaceId,
+            resourceEntityName: COLLABORATION_SPACES_ENTITY_NAME,
+            resourceConfiguration: {
+                SpaceID: spaceId,
+                ItemID: itemId,
+                EventType: 'Share',
+                spaceName: label.spaceName,
+                itemName: label.itemName,
+            },
+            priority: 'Normal',
+            needsAction: false,
+            sourceApplicationId: COLLABORATION_APP_ID,
             forceDeliveryChannels: { inApp: true, email: false, sms: false },
-        }, system);
+        };
+        await NotificationEngine.Instance.SendNotification(params, system);
     } catch (error) {
         LogError(`Share notification was not delivered: ${error instanceof Error ? error.message : String(error)}`);
     }

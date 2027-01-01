@@ -38,6 +38,8 @@ import {
 } from '@mj-biz-apps/collaboration-core';
 import { CollaborationEngineBase } from '@mj-biz-apps/collaboration-engine-base';
 import {
+    COLLABORATION_UNIFIED_INBOX_QUERY_PARAMS,
+    COLLABORATION_UNIFIED_INBOX_URL,
     CollabArtifactSlideoverComponent,
     CollabChatBranchDialogComponent,
     CollabChatFilesScopePanelComponent,
@@ -47,6 +49,7 @@ import {
     CollabNewConversationDialogComponent,
     CollabNewSpaceDialogComponent,
     CollabNotificationsBellPopoverComponent,
+    type CollabUnifiedInboxRedirectEvent,
     CollabPinnedStripComponent,
     CollabQuickJumpDialogComponent,
     CollabShareCheckDialogComponent,
@@ -2579,5 +2582,42 @@ describe('CollaborationSectionResource real runtime integration tests', () => {
         await new Promise((r) => setTimeout(r, 10));
         expect((comp as unknown as Record<string, unknown>)['loadedPrioritiesForSpace']).toBe(SPACE_1_ID);
         expect(remoteOpCalls.filter((c) => c.operationKey === 'Collaboration.GetSpacePrioritiesAndKpis')).toHaveLength(2);
+    });
+
+    it('retires embedded bell popover into a Unified Inbox redirect shim (?view=notifications&app=Collaboration)', () => {
+        expect(COLLABORATION_UNIFIED_INBOX_URL).toBe('/app/inbox?view=notifications&app=Collaboration');
+        expect(COLLABORATION_UNIFIED_INBOX_QUERY_PARAMS).toEqual({
+            view: 'notifications',
+            app: 'Collaboration',
+        });
+
+        const fixture = TestBed.createComponent(CollabNotificationsBellPopoverComponent);
+        const redirects: CollabUnifiedInboxRedirectEvent[] = [];
+        let legacyNeedsCount = 0;
+        fixture.componentInstance.OpenUnifiedInbox.subscribe((ev) => redirects.push(ev));
+        fixture.componentInstance.OpenAllNeeds.subscribe(() => {
+            legacyNeedsCount += 1;
+        });
+
+        fixture.componentRef.setInput('GlobalNotify', true);
+        fixture.componentRef.setInput('UnreadCount', 3);
+        fixture.detectChanges();
+
+        const host = fixture.nativeElement as HTMLElement;
+        const trigger = host.querySelector<HTMLButtonElement>('[data-testid="bell-trigger"]')!;
+        expect(trigger.getAttribute('data-unified-inbox-url')).toBe(COLLABORATION_UNIFIED_INBOX_URL);
+
+        trigger.click();
+        fixture.detectChanges();
+
+        expect(redirects).toEqual([
+            {
+                url: '/app/inbox?view=notifications&app=Collaboration',
+                view: 'notifications',
+                app: 'Collaboration',
+            },
+        ]);
+        expect(legacyNeedsCount).toBe(1);
+        expect(host.querySelector('[data-testid="bell-popover"]')).toBeNull();
     });
 });

@@ -13,11 +13,15 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "node --experimental-strip-types --test src/rules.test.ts src/notes.test.ts src/chat-write-rules.test.ts src/scoped-prompt-parts.test.ts src/substrate-contract.test.ts src/space-notices.test.ts src/notifications.test.ts src/space-digests.test.ts src/approval-promotion.test.ts src/contact-privacy.test.ts src/calendar-sync.test.ts src/share-check.test.ts src/priorities-okrs.test.ts"
+    "test": "node --experimental-strip-types --test src/rules.test.ts src/notes.test.ts src/chat-write-rules.test.ts src/scoped-prompt-parts.test.ts src/substrate-contract.test.ts src/space-notices.test.ts src/notifications.test.ts src/space-digests.test.ts src/approval-promotion.test.ts src/contact-privacy.test.ts src/calendar-sync.test.ts src/share-check.test.ts src/priorities-okrs.test.ts src/space-approval-detail-plugin.test.ts"
   },
   "author": "MemberJunction.com",
   "license": "BUSL-1.1",
+  "peerDependencies": {
+    "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0"
+  },
   "devDependencies": {
+    "@memberjunction/global": "6.3.0-edge.4",
     "typescript": "^5.9.3"
   },
   "repository": {

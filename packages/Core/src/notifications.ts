@@ -161,6 +161,24 @@ export interface CollaborationNotificationResourceConfig {
     TargetEntityID?: string | null;
     TargetRecordID?: string | null;
     DeepLinkUrl?: string | null;
+    /** Card driver payload fields for `TaskApprovalNotificationCard` / `ShareNotificationCard`. */
+    type?: string | null;
+    taskId?: string | null;
+    taskName?: string | null;
+    taskTypeCode?: string | null;
+    taskTypeName?: string | null;
+    linkedEntityName?: string | null;
+    linkedRecordId?: string | null;
+    linkedRecordLabel?: string | null;
+    sourceAppName?: string | null;
+    band?: SpaceNoticeBand | null;
+    spaceName?: string | null;
+    draftSpaceItemId?: string | null;
+    draftArtifactId?: string | null;
+    draftTitle?: string | null;
+    promotionSummary?: string | null;
+    resourceEntityName?: string | null;
+    domainPayload?: Readonly<Record<string, string | number | boolean | null | undefined>>;
 }
 
 export interface CollaborationNotificationMetadata {
@@ -1045,6 +1063,28 @@ export function buildCommsV2NotificationPayload(params: {
             ? { TargetRecordID: event.TargetRecordID }
             : {}),
     };
+    if (event.EventType === 'Approval') {
+        const resolvedTaskId =
+            resourceConfiguration.taskId ??
+            resourceConfiguration.TaskID ??
+            (event.TargetRecordID ? event.TargetRecordID.trim() : null);
+        resourceConfiguration.type = resourceConfiguration.type ?? 'task-approval';
+        if (resolvedTaskId) {
+            resourceConfiguration.taskId = resolvedTaskId;
+            resourceConfiguration.TaskID = resourceConfiguration.TaskID ?? resolvedTaskId;
+        }
+        resourceConfiguration.linkedEntityName =
+            resourceConfiguration.linkedEntityName ?? 'MJ_BizApps_Collaboration: Spaces';
+        resourceConfiguration.linkedRecordId = resourceConfiguration.linkedRecordId ?? spaceId;
+        if (spaceName && !resourceConfiguration.linkedRecordLabel) {
+            resourceConfiguration.linkedRecordLabel = spaceName;
+        }
+        resourceConfiguration.sourceAppName = resourceConfiguration.sourceAppName ?? 'Collaboration';
+        resourceConfiguration.band = resourceConfiguration.band ?? event.Band;
+        if (spaceName && !resourceConfiguration.spaceName) {
+            resourceConfiguration.spaceName = spaceName;
+        }
+    }
     if (safeDeepLinkUrl) {
         resourceConfiguration.DeepLinkUrl = safeDeepLinkUrl;
     } else {
