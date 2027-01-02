@@ -15,9 +15,9 @@ The rule behind every section below comes from MJ's [UI Layering Guide](https://
 
 ## 1. What "done" means
 
-**For the next pull request (D16, Amith, 2026-09-27):** the screens come last, and the bar is function and overall form, not pixels. The builder walks every screen in Explorer with Playwright and posts the shots in the pull request. Items 2 to 4 below still hold. Item 1's match to each PNG, and the "pixel perfect" paragraph after the list, were slice A's bar.
+**For the next pull request (D16, maintainer, 2026-09-27):** the screens come last, and the bar is function and overall form, not pixels. The builder walks every screen in Explorer with Playwright and posts the shots in the pull request. Items 2 to 4 below still hold. Item 1's match to each PNG, and the "pixel perfect" paragraph after the list, were slice A's bar.
 
-**Since D24 (Amith, 2026-09-27):** the UI's style and design are Amith's, with the local builder, and the frames here are retired as the reference. They no longer set layout and content, and a difference from them isn't a regression. What still holds from this plan is the layering, MJ's components as they are (D15), and nothing typed in (D14).
+**Since D24 (maintainer, 2026-09-27):** the UI's style and design are set by the maintainer with the local builder, and the frames here are retired as the reference. They no longer set layout and content, and a difference from them isn't a regression. What still holds from this plan is the layering, MJ's components as they are (D15), and nothing typed in (D14).
 
 1. **All fourteen frames are covered, in light and dark.**
    - Frames 01–13 are built in Explorer and run on real data.
@@ -29,7 +29,7 @@ The rule behind every section below comes from MJ's [UI Layering Guide](https://
 
 "Pixel perfect" is literal. The frames already use MJ's real tokens, fonts, Font Awesome version and component metrics, so a faithful build matches them. The rules for anything that can't match:
 
-- **If a frame and an MJ component disagree, keep MJ's look** (Amith, 2026-09-26). Don't restyle the component: list the difference as a known difference in the PR. Where one matters, we adjust the frame or improve MJ.
+- **If a frame and an MJ component disagree, keep MJ's look** (maintainer, 2026-09-26). Don't restyle the component: list the difference as a known difference in the PR. Where one matters, we adjust the frame or improve MJ.
 - **Don't guess where a frame is ambiguous.** Open the matching page in [`mockup/html/`](mockup/html/); it has every size, color and spacing value.
 
 ## 2. What to delete, and what to keep
@@ -108,7 +108,7 @@ This section is done: the old UI is gone, and the new resource and the no-access
   - **`NotifyLoadComplete()`**, called once the first view's data is in. Also call `super.ngOnInit()` and `super.ngOnDestroy()`.
   - **`SetAgentContext(...)`** with the current space and chat, so Explorer's own agent knows where the user is. MJ's dashboard rules require it.
 - **Outside participants** use the same resource, not a separate app. The view model decides the portal from the viewer's membership (frames 07 and 12): no Team side, no settings, only their spaces. A magic-link session already locks app switching (`appSwitchingLocked`).
-- **The Work tab** (frame 10) is composed here, because it reuses bizapps-tasks' own components (Amith, 2026-09-23).
+- **The Work tab** (frame 10) is composed here, because it reuses bizapps-tasks' own components (maintainer, 2026-09-23).
   - `<bizapps-task-kanban>`, `<bizapps-task-list>` and `<bizapps-task-gantt>` from `tasks-ng` draw *Board*, *List* and *Timeline*. (As built, *List* is Collaboration's own `mjc-space-work`, *Board* and *Timeline* are bizapps-tasks' kanban and gantt, and there is no `mjc-work-toolbar` or `mjc-task-card`.)
   - Each gets the space's task set through `ExtraFilter`: the tasks linked to the space through `SpaceItem`. What a viewer may read is still decided by the server's permissions, never by this filter.
   - The toolbar above them is the L1 `mjc-work-toolbar`.
@@ -224,7 +224,7 @@ Use MJ's piece wherever one exists. The frames are drawn to these components' ex
 | Dialogs, panels, sheets | `mj-dialog`, `mj-slide-panel`, `mj-bottom-sheet` | Confirm on the left, cancel on the right (frames 04 and 13). The phone upload in frame 12 is `mj-bottom-sheet`. |
 | Progress | `mj-progress-bar` | |
 | Tooltips, loading, empty, alerts | `[mjTip]`, `<mj-loading>`, `mj-empty-state`, `mj-alert` | Every list needs a loading state and an empty state |
-| Work tab: board, list, timeline | bizapps-tasks' `bizapps-task-kanban`, `bizapps-task-list`, `bizapps-task-gantt` | Amith's decision of 2026-09-23. They are an L3 dependency, so the Work tab is composed at L3 ([§ 4](#4-how-explorer-hosts-it-l3)). |
+| Work tab: board, list, timeline | bizapps-tasks' `bizapps-task-kanban`, `bizapps-task-list`, `bizapps-task-gantt` | Maintainer decision of 2026-09-23. They are an L3 dependency, so the Work tab is composed at L3 ([§ 4](#4-how-explorer-hosts-it-l3)). |
 | Chat | `mj-conversation-chat-area` | See [§ 5.3](#53-l2--composites-load-through-providertouse-emit-intent) |
 
 **The five gaps.** In each, the component we should use can't draw the frame today. Four are built locally as reviewed exceptions, and the small upstream change noted in each removes the gap later. The fifth, the board, is fixed where it lives, in bizapps-tasks.

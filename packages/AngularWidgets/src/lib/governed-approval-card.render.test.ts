@@ -30,7 +30,7 @@ const SAMPLE_APPROVAL: GovernedApprovalCardModel = {
     beforeStateSummary: '4 users inactive > 60 days assigned M365 E3 ($36/mo each)',
     intendedDiffSummary: 'Remove E3 license SKU from 4 non-privileged accounts',
     rollbackRecipe: 'Reassign Microsoft 365 E3 SKU via Graph subscribedSkus API',
-    requestedByName: 'Cimatri License Optimizer',
+    requestedByName: 'Northstar License Optimizer',
 };
 
 describe('CollabGovernedApprovalCardComponent', () => {

@@ -1,6 +1,6 @@
 # Meetings: a first-class app in bizapps-tasks
 
-**What this is.** The design for meetings and agendas in bizapps-tasks: the plan's workstream T ([§ 8a](plan.md#8a-workstream-t-meetings-and-agendas-in-bizapps-tasks)), D33, and Amith's call that meetings are a first-class app there, not only the tables Committees gives up (D52). It's built in its own pull request in bizapps-tasks, as part of PR 10's work ([PR 10's plan § 6](pr10-plan.md#6-meetings-a-first-class-app-in-bizapps-tasks)). Collaboration uses it for B23, and Committees for C4.
+**What this is.** The design for meetings and agendas in bizapps-tasks: the plan's workstream T ([§ 8a](plan.md#8a-workstream-t-meetings-and-agendas-in-bizapps-tasks)), D33, and the maintainer's call that meetings are a first-class app there, not only the tables Committees gives up (D52). It's built in its own pull request in bizapps-tasks, as part of PR 10's work ([PR 10's plan § 6](pr10-plan.md#6-meetings-a-first-class-app-in-bizapps-tasks)). Collaboration uses it for B23, and Committees for C4.
 
 **What a person can do with it.**
 - Schedule a meeting, one-off or recurring, with a type, a time and time zone, a place or a video link, and the people invited, including guests by email.

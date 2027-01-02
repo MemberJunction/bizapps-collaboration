@@ -33,6 +33,8 @@ Also one thread reply from Ada under Bea's message in `discovery-general`, saved
 
 ## The screens
 
+> **Privacy note:** The captured `01-people-participant-*` and `11`–`14` staff photo PNGs were removed to scrub real employee PII and can be regenerated locally using `take-screenshots.mjs` with a fictional staff account.
+
 Each screen reads what every avatar drew (the photo's bytes and whether the browser decoded it, or the initials) and compares it with the table above.
 
 | Screen | Who | What it proves |

@@ -21,7 +21,7 @@ feature ──PR──▶ next ──backport label──▶ lts/6.2 ──(App 
 - A `backport lts/X.Y` label on the PR into `next` makes `backport.yml` open the cherry-pick PR
   into that line once it merges. The changeset travels with it.
 - Every push to a line runs `version.yml`, which refreshes that line's **Version Packages PR**,
-  opened by the `blue-cypress-ci-bot` App. It runs `pnpm run version:prepare`: `changeset
+  opened by the release CI GitHub App. It runs `pnpm run version:prepare`: `changeset
   version`, the `mj-app.json` version and MJ range sync (`ci/sync-mj-app-version.mjs`), and a
   lockfile refresh.
   - The newest line (`releasesThrough: main` in `release-lines.json`): `changeset-release/main`
@@ -81,7 +81,7 @@ still only ask whether every package exists; they are the backstop, not the proo
 
 ## Org setup
 
-- The `blue-cypress-ci-bot` App is installed on this repo, and the org `APP_CLIENT_ID` variable
+- The release CI GitHub App is installed on this repo, and the org `APP_CLIENT_ID` variable
   and `APP_PRIVATE_KEY` secret reach it.
 - Rulesets: `protect-next` (PR required, one approval, the four door checks, strict; App bypass for pull requests only), `protect-main` (the seven `rr:` checks
   plus `build`, one approval) and `protect-lts` on `lts/*` (PR required, one approval, code-owner review, the

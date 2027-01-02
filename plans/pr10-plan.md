@@ -1,11 +1,11 @@
 # PR 10: the rest of the plan, until it's done
 
-**What this is.** PR 9 merged into `next` on 2026-09-29 (merge commit `96a19b6`), as its builder left it at `67acf8f` (the plan's D50). PR 10 carries **everything left in [the plan](plan.md)**: the rest of stage 0, stages 1 to 5, the work after MemberJunction's view and dashboard properties, meetings, and the rest of the plan's items. The work doesn't stop until every item here is done (Amith, 2026-09-29; the plan's D51). **Its first task is to work on MJ `next` with no workarounds:** [§ 2](#2-first-task-mj-next-and-no-workarounds).
+**What this is.** PR 9 merged into `next` on 2026-09-29 (merge commit `96a19b6`), as its builder left it at `67acf8f` (the plan's D50). PR 10 carries **everything left in [the plan](plan.md)**: the rest of stage 0, stages 1 to 5, the work after MemberJunction's view and dashboard properties, meetings, and the rest of the plan's items. The work doesn't stop until every item here is done (maintainer, 2026-09-29; the plan's D51). **Its first task is to work on MJ `next` with no workarounds:** [§ 2](#2-first-task-mj-next-and-no-workarounds).
 
 **Who does what.**
-- **Ian runs it** (Amith, 2026-09-29), with an AI coding agent as the builder: the builder writes the code, and Ian supervises it and decides. The pull request is assigned to him.
+- **Ian runs it** (maintainer, 2026-09-29), with an AI coding agent as the builder: the builder writes the code, and Ian supervises it and decides. The pull request is assigned to him.
 - **The plan's author reviews each push** with one numbered punch list, and pushes only document updates. Both sides merge the remote branch before pushing; nobody rebases or force-pushes.
-- **Amith** settles the calls in [§ 11](#11-amiths-calls) and merges.
+- **The maintainer** settles the calls in [§ 11](#11-maintainer-calls) and merges.
 - **Work that belongs in another repo** goes in that repo's own pull request, reviewed the same way, and this plan tracks it ([§ 3](#3-the-pull-requests-beside-this-one)).
 - **It merges once, when every item here is done** (D51). The stages keep their order and their checks inside it, and each review covers what the push touched.
 
@@ -21,7 +21,7 @@
 8. [After MJ#4789: views and dashboards with properties](#8-after-mj4789-views-and-dashboards-with-properties)
 9. [The rest of the plan](#9-the-rest-of-the-plan)
 10. [Verification](#10-verification)
-11. [Amith's calls](#11-amiths-calls)
+11. [Maintainer calls](#11-maintainer-calls)
 12. [Rules for the work](#12-rules-for-the-work)
 13. [How reviews run](#13-how-reviews-run)
 14. [Day one](#14-day-one)
@@ -80,7 +80,7 @@ Each comes out with the MemberJunction fix it waits on. The tests that pinned th
 **Low, answered:** the widget starts MJ's status subscription through the Angular service's `initialize()` (`W/space-chat.component.ts:319-322`), as MJ's own workspace does (`conversation-workspace.component.ts:894`). That method isn't deprecated; the deprecated call is the runtime's `initialize()`, inside MJ's service. Nothing changes here.
 
 **The order:**
-1. **MJ#4891 lands in MJ `next`,** with all ten issues, [MJ#4884](https://github.com/MemberJunction/MJ/issues/4884) and [MJ#4885](https://github.com/MemberJunction/MJ/issues/4885) included (D48). **Done:** Amith merged it on 2026-09-30 (merge commit `d174331`).
+1. **MJ#4891 lands in MJ `next`,** with all ten issues, [MJ#4884](https://github.com/MemberJunction/MJ/issues/4884) and [MJ#4885](https://github.com/MemberJunction/MJ/issues/4885) included (D48). **Done:** merged into MJ `next` on 2026-09-30 (merge commit `d174331`).
 2. **While it's open,** take the workarounds out here against its branch in the workspace, and run both harnesses there. The builder did this in `fa7df55`, `31f9697` and `911951c`, against the branch at `a16e982`.
 3. **Once it's in MJ `next`,** run both harnesses again on `next`. This is the step now.
 
@@ -92,12 +92,12 @@ Each comes out with the MemberJunction fix it waits on. The tests that pinned th
 
 | Repo | Pull request | What | Built by | Reviewed and merged by |
 |---|---|---|---|---|
-| MemberJunction | [MJ#4891](https://github.com/MemberJunction/MJ/pull/4891) | The ten core fixes of D47 and D48 ([§ 2.3](#23-take-out-pr-9s-workarounds-122-and-123)) | The builder of D48 | The plan's author reviewed it; Amith merged it on 2026-09-30 (`d174331`) |
-| MemberJunction | [MJ#4789](https://github.com/MemberJunction/MJ/pull/4789) | A14 to A19: properties on views and dashboards, bound action parameters, locked query parameters, calendars, and who a message is from | Colin (D36) | MJ's reviewers; Amith |
-| MemberJunction | One per item or group of [the plan's workstream A](plan.md#6-workstream-a-memberjunction-core) not in the two above | A1 to A13 ([§ 9](#9-the-rest-of-the-plan)), the urgent A12.1, A12.2 and A12.13 first | This pull request's builder, unless Amith names someone | The plan's author reviews; Amith merges |
-| bizapps-common | [bizapps-common#186](https://github.com/MemberJunction/bizapps-common/pull/186) | People's field-level security (item 32, D46) | Already written | Amith |
-| bizapps-tasks | A new pull request | Meetings, a first-class app (workstream T, [§ 6](#6-meetings-a-first-class-app-in-bizapps-tasks)) | This pull request's builder | The plan's author reviews; bizapps-tasks' maintainers and Amith merge |
-| bizapps-committees | Two new pull requests: C0, then C4 | Committees' fixes, then Committees rebuilt on Collaboration and on Tasks' meetings ([§ 9](#9-the-rest-of-the-plan)) | This pull request's builder | The plan's author reviews; Committees' maintainers and Amith merge |
+| MemberJunction | [MJ#4891](https://github.com/MemberJunction/MJ/pull/4891) | The ten core fixes of D47 and D48 ([§ 2.3](#23-take-out-pr-9s-workarounds-122-and-123)) | The builder of D48 | The plan's author reviewed it; merged on 2026-09-30 (`d174331`) |
+| MemberJunction | [MJ#4789](https://github.com/MemberJunction/MJ/pull/4789) | A14 to A19: properties on views and dashboards, bound action parameters, locked query parameters, calendars, and who a message is from | Colin (D36) | MJ's reviewers; maintainer |
+| MemberJunction | One per item or group of [the plan's workstream A](plan.md#6-workstream-a-memberjunction-core) not in the two above | A1 to A13 ([§ 9](#9-the-rest-of-the-plan)), the urgent A12.1, A12.2 and A12.13 first | This pull request's builder, unless the maintainer names someone | The plan's author reviews; maintainer merges |
+| bizapps-common | [bizapps-common#186](https://github.com/MemberJunction/bizapps-common/pull/186) | People's field-level security (item 32, D46) | Already written | Maintainer |
+| bizapps-tasks | A new pull request | Meetings, a first-class app (workstream T, [§ 6](#6-meetings-a-first-class-app-in-bizapps-tasks)) | This pull request's builder | The plan's author reviews; bizapps-tasks' maintainers merge |
+| bizapps-committees | Two new pull requests: C0, then C4 | Committees' fixes, then Committees rebuilt on Collaboration and on Tasks' meetings ([§ 9](#9-the-rest-of-the-plan)) | This pull request's builder | The plan's author reviews; Committees' maintainers merge |
 
 Each one follows its own repo's `CLAUDE.md`, gets numbered punch lists, and reports its tests in its description. Link each here when it opens.
 
@@ -105,7 +105,7 @@ Each one follows its own repo's `CLAUDE.md`, gets numbered punch lists, and repo
 
 Each item keeps its number. Paths are at `96a19b6`.
 
-**🔴 32: People's field-level security.** [bizapps-common#186](https://github.com/MemberJunction/bizapps-common/pull/186) turns it on (D46), and Amith is reviewing it. Until it's in, FLS3 fails on a fresh database, and a client reads every People field of everyone in their spaces. **Done when:** it's merged, the workspace uses common's `next`, FLS3 passes on a fresh database, and the database guide's *What you need* points at it (the plan's author edits the guide).
+**🔴 32: People's field-level security.** [bizapps-common#186](https://github.com/MemberJunction/bizapps-common/pull/186) turns it on (D46), and the maintainer is reviewing it. Until it's in, FLS3 fails on a fresh database, and a client reads every People field of everyone in their spaces. **Done when:** it's merged, the workspace uses common's `next`, FLS3 passes on a fresh database, and the database guide's *What you need* points at it (the plan's author edits the guide).
 
 **🔴 122 and 123:** [§ 2.3](#23-take-out-pr-9s-workarounds-122-and-123).
 
@@ -120,7 +120,7 @@ Each item keeps its number. Paths are at `96a19b6`.
 
 **🟡 124: three deletions pass every test** ([the final review](https://github.com/MemberJunction/bizapps-collaboration/pull/9#issuecomment-5900284445)): the guard that keeps an observer's fault out of the turn (`packages/CoreEntitiesServer/src/execute-space-chat-turn.ts:346-352`), whose test runs where the call has already answered; the header lock's reason and label (`W/space-chat.component.ts:83`), since the tests render only the corner lock (`:115`); and the page's `Background: true` (`packages/Angular/src/lib/collaboration-section.component.ts:3820`). **Done when:** a test fails without each, or without what replaces it after 123. **Done** at `911951c`, in `execute-space-chat-turn.test.ts`, `render.test.ts` and `logic/agent-turn.test.ts`.
 
-**🟡 125: only a mouse can read the lock's reason.** It's the lock's `title` and `aria-label`: a screen reader reads it, but keyboard focus shows nothing and a touch screen can't hover, and a focusable `role="img"` gives a keyboard user nothing to act on. **Fix:** keep Amith's small lock, and show its reason on focus and on tap too, for example from a button that toggles it. **Done when:** a test shows the reason after focus and after a click. **Code done** at `911951c`, and at `4c3eb45` the first Enter toggles it, Escape and a tap outside close it, and each lock has its own id (135). The browser pass is left.
+**🟡 125: only a mouse can read the lock's reason.** It's the lock's `title` and `aria-label`: a screen reader reads it, but keyboard focus shows nothing and a touch screen can't hover, and a focusable `role="img"` gives a keyboard user nothing to act on. **Fix:** keep the small lock icon, and show its reason on focus and on tap too, for example from a button that toggles it. **Done when:** a test shows the reason after focus and after a click. **Code done** at `911951c`, and at `4c3eb45` the first Enter toggles it, Escape and a tap outside close it, and each lock has its own id (135). The browser pass is left.
 
 **🟡 73: the widgets rebuild MJ components instead of using them, and the same things have different names** ([the UI pass list](https://github.com/MemberJunction/bizapps-collaboration/pull/9#issuecomment-5883938837)). The wording is done. Left:
 - spinners drawn with `fa-spinner` instead of `<mj-loading>`; empty states instead of `mj-empty-state`; banners instead of `mj-alert`; native `<select>`s instead of `mj-dropdown`; pill filters instead of `mj-filter-chip`; hand-styled buttons instead of `mjButton`;
@@ -132,7 +132,7 @@ Each item keeps its number. Paths are at `96a19b6`.
 
 **Low:** `packages/IntegrationTests/src/world/load-world.ts:344` said a closed space shows a banner. **Done** at `4c3eb45`.
 
-**The browser pass and the screenshots.** Amith gives the builder a tester account. Take the screenshots:
+**The browser pass and the screenshots.** The maintainer gives the builder a tester account. Take the screenshots:
 - with the workspace's MJ on `next`, so they show what merges;
 - as named users with seats: staff, and a seated client, with the real agent answering. A Developer who reads every space without a seat sees neither the composer nor Upload and New;
 - in light and dark where an item asks;
@@ -149,7 +149,7 @@ Each item keeps its number. Paths are at `96a19b6`.
 | 121, 125 | An owner switching spaces on the Chat tab with no note; a reader with no seat seeing it; the lock's reason on focus and on tap |
 | MJ#4884, MJ#4885 | A turn's live status, and a fast turn that completes without a reload |
 
-**The findings** ([PR 9's plan § 3.5](pr9-plan.md#35-findings-before-stage-1)). Write down, as a comment on this pull request, what the UI pass, the extension-model test and a read of the code and architecture found, each with its evidence and the stage it belongs to. Go over it with Amith, and with Colin for anything about retrieval ([§ 12](#12-rules-for-the-work)), before stage 1 starts. Already recorded:
+**The findings** ([PR 9's plan § 3.5](pr9-plan.md#35-findings-before-stage-1)). Write down, as a comment on this pull request, what the UI pass, the extension-model test and a read of the code and architecture found, each with its evidence and the stage it belongs to. Go over it with the maintainer, and with Colin for anything about retrieval ([§ 12](#12-rules-for-the-work)), before stage 1 starts. Already recorded:
 - search can't find a library file by name: the Space Items lane matches rows that point at a record, so a search as Bea finds tasks but no file;
 - *Agents In Reach* returns whole agent rows, and MJ's agent view includes the owner's name, so an agent a staff member attaches shows their name to every client in reach. The fix is field-level security on a core entity: an MJ issue ([§ 2.2](#22-the-rule));
 - a turn's claim on a message holds within one server;
@@ -172,11 +172,11 @@ Each item keeps its number. Paths are at `96a19b6`.
 
 Each stage is done when its checks in #8's plan pass, its items here are closed, and the push's comment shows it. A stage's data change is proposed in a comment before its migration, as the extensibility plan's § 3 asks.
 
-**Stage 1's design comment is in** ([the proposal](https://github.com/MemberJunction/bizapps-collaboration/pull/10#issuecomment-5906462452), [its review](https://github.com/MemberJunction/bizapps-collaboration/pull/10#issuecomment-5906758213), [the revision](https://github.com/MemberJunction/bizapps-collaboration/pull/10#issuecomment-5915807838), which answers items 142 to 149), and #8's plan § 13 records the five points it settled. Its migration follows once punch list 5's items on the revision are answered, Amith makes call 16, and stage 0 is done. For call 16, the builder recommends that the deal room become a plain space anchored to its deal, with no subtype.
+**Stage 1's design comment is in** ([the proposal](https://github.com/MemberJunction/bizapps-collaboration/pull/10#issuecomment-5906462452), [its review](https://github.com/MemberJunction/bizapps-collaboration/pull/10#issuecomment-5906758213), [the revision](https://github.com/MemberJunction/bizapps-collaboration/pull/10#issuecomment-5915807838), which answers items 142 to 149), and #8's plan § 13 records the five points it settled. Its migration follows once punch list 5's items on the revision are answered, the maintainer makes call 16, and stage 0 is done. For call 16, the builder recommends that the deal room become a plain space anchored to its deal, with no subtype.
 
 ## 6. Meetings: a first-class app in bizapps-tasks
 
-Meetings and agendas are work, so they live in bizapps-tasks, where every app gets them (D33), and they're a first-class app there, not a corner of Committees (Amith, 2026-09-29; the plan's D52). **[The meetings plan](meetings-plan.md) is the design:** the entities down to their columns, the *Meetings* application in Explorer, calendar sync, the AI, the screens, the tests and what's done when. It's built in its own pull request in bizapps-tasks ([§ 3](#3-the-pull-requests-beside-this-one)).
+Meetings and agendas are work, so they live in bizapps-tasks, where every app gets them (D33), and they're a first-class app there, not a corner of Committees (maintainer, 2026-09-29; the plan's D52). **[The meetings plan](meetings-plan.md) is the design:** the entities down to their columns, the *Meetings* application in Explorer, calendar sync, the AI, the screens, the tests and what's done when. It's built in its own pull request in bizapps-tasks ([§ 3](#3-the-pull-requests-beside-this-one)).
 
 The order, from [the meetings plan § 12](meetings-plan.md#12-order-and-done-when):
 1. **T1:** the tables with their CodeGen output, their rules on the server, the services and the metadata.
@@ -196,7 +196,7 @@ Nothing in steps 1 to 4 waits on MemberJunction, so they can start as soon as th
 - **The release's metadata migration and the PostgreSQL migrations,** made by the build engineer at release from a clean database. Neither is hand-written in this pull request.
 - **The pin:** a published MemberJunction release that carries everything the app uses, pinned with the lockfile, so CI goes green and a host can install the app.
 - **The wrap-up** (#7's item 52): the README, [how the system works](../docs/HOW_THE_SYSTEM_WORKS.md), [the extensibility plan](../docs/EXTENSIBILITY_PLAN.md) and each package's README, current. The plan's author keeps them current as the work lands.
-- **Amith's calls** on the owner, the license and the publish path ([§ 11](#11-amiths-calls), decisions 1 and 2).
+- **Maintainer calls** on the owner, the license and the publish path ([§ 11](#11-maintainer-calls), decisions 1 and 2).
 
 ## 8. After MJ#4789: views and dashboards with properties
 
@@ -231,7 +231,7 @@ The plan's [§ 10](plan.md#10-verification) is the bar for the whole of it:
 - **The KPIs** are measurable once A2 and A4 land: no cross-band retrieval in the audit, no quote from a sealed source, and every AI message with a run and its sources.
 - **What already runs** keeps passing: the unit tests, both harnesses with their count assertion, `scripts/persona-check.sql`, the gallery's visual test, `mj standards check` and the token check.
 
-## 11. Amith's calls
+## 11. Maintainer calls
 
 Open in [the plan's § 11](plan.md#11-open-decisions), each needed before the work that depends on it:
 
@@ -253,7 +253,7 @@ Open in [the plan's § 11](plan.md#11-open-decisions), each needed before the wo
 | 15 | Whether a Team note can be promoted to Shared | Stage 4 (B21) |
 | 16 | Whether the deal room keeps its subtype | Stage 1 |
 
-The plan's § 11 also lists what Amith is to confirm in review.
+The plan's § 11 also lists what the maintainer is to confirm in review.
 
 ## 12. Rules for the work
 

@@ -589,7 +589,7 @@
       "AppSlug": "mj-bizapps-common",
       "KeyFields": {
         "Code": "BCP",
-        "Name": "Blue Cypress Press",
+        "Name": "Bay Crest Press",
         "Email": "hello@bcp.com-world.test",
         "OrganizationType": "Corporation",
         "ParentCode": null
@@ -617,7 +617,7 @@
       "AppSlug": "mj-bizapps-common",
       "KeyFields": {
         "Code": "IMP",
-        "Name": "Blue Cypress Imprint",
+        "Name": "Bay Crest Imprint",
         "Email": "imprint@bcp.com-world.test",
         "OrganizationType": "Corporation",
         "ParentCode": "BCP"
