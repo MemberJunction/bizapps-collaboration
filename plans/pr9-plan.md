@@ -2,7 +2,7 @@
 
 **Status: merged.** PR 9 merged into `next` on 2026-09-29 at `a8304e8` (merge commit `96a19b6`), as its builder left it at `67acf8f` with the docs brought to it ([the plan's D50](plan.md#37-decided-on-2026-09-29-rights-subtypes-and-home)). **[PR 10's plan](pr10-plan.md) carries everything after it** (D51), and replaces this plan's § 4 to § 10. [§ 3.6](#36-where-stage-0-stands) records where stage 0 stopped.
 
-**What this is.** The plan for PR 9 and the pull requests after it. #8 merged on 2026-09-29 with the chat built but not finished, and with its planned stages not started (Amith: merge it, and put what's left here). PR 9 finishes the chat, tests the extension model end to end, and ends with a review of what that found. The pull requests after it build what #8 planned, make the app ready for a first host, and then take up the rest of [the plan](plan.md). The reasons and rules are the plan's, v0.6, with its D38 to D48. [#8's plan](pr8-plan.md) keeps the detail of the stages this one reuses.
+**What this is.** The plan for PR 9 and the pull requests after it. #8 merged on 2026-09-29 with the chat built but not finished, and with its planned stages not started (maintainer: merge it, and put what's left here). PR 9 finishes the chat, tests the extension model end to end, and ends with a review of what that found. The pull requests after it build what #8 planned, make the app ready for a first host, and then take up the rest of [the plan](plan.md). The reasons and rules are the plan's, v0.6, with its D38 to D48. [#8's plan](pr8-plan.md) keeps the detail of the stages this one reuses.
 
 **Who does what.**
 - **Ian runs it,** with an AI coding agent as the builder: the builder writes the code, and Ian supervises it and decides.
@@ -35,7 +35,7 @@ It didn't start [#8's stages 1 to 4](pr8-plan.md#6-stage-1-the-schema), and of t
 - **CI is red only for D37.** The widgets and the turn use types that exist only on MJ `next`, from [MemberJunction/MJ#4788](https://github.com/MemberJunction/MJ/pull/4788). For now there's no version pin (D39): the work runs on MJ `next` in a local workspace ([§ 3.1](#31-working-on-mj-next)), so CI stays red on those types until a release carrying them is pinned.
 - **Tests,** in a clean copy of `b80bab6` on 6.1.3: Core's 116, EngineBase's 4, CoreEntitiesServer's 127 and IntegrationTests' 41 pass. The widgets' and ExampleSpaceTypes' tests need MJ `next`.
 - **The chat's defects** are in [#8's final review](https://github.com/MemberJunction/bizapps-collaboration/pull/8#issuecomment-5881431958), of `b80bab6`, and they're stage 0.
-- **#8's last commit, `ad5ffef`,** opens documents in Explorer. Amith asked for it after the final review, and it wasn't reviewed; PR 9's first punch list reviews it.
+- **#8's last commit, `ad5ffef`,** opens documents in Explorer. The maintainer asked for it after the final review, and it wasn't reviewed; PR 9's first punch list reviews it.
 
 ## 2. The order
 
@@ -53,7 +53,7 @@ It didn't start [#8's stages 1 to 4](pr8-plan.md#6-stage-1-the-schema), and of t
 
 ### 3.1 Working on MJ `next`
 
-For now there's no version pin (Amith, 2026-09-29; the plan's D39). The work runs in a local pnpm workspace where MemberJunction's `next` branch and the app repos sit side by side, so every change builds against MJ's latest source:
+For now there's no version pin (maintainer, 2026-09-29; the plan's D39). The work runs in a local pnpm workspace where MemberJunction's `next` branch and the app repos sit side by side, so every change builds against MJ's latest source:
 1. **A plain parent folder of sibling clones:** MJ on `next`; bizapps-collaboration on this pull request's branch, `claude/hopeful-bell-6ldk4v`; the repos it depends on, bizapps-common and bizapps-tasks; and any other repo you change.
 2. **One workspace over them,** made by `mj dev workspace`, as [MJ's quickstart](https://github.com/MemberJunction/MJ/blob/next/guides/DEV_WORKSPACE_QUICKSTART.md) says: build MJ once, run the generator from the parent, and let it remove the members' own installs. Install and build only from the parent. Never install inside a member, and never hand-link packages.
 3. **No MJ pin, and no lockfile churn for it.** Leave the `@memberjunction/*` versions in every `package.json` as they are: the workspace links MJ's source whatever they say. When you add or change any other dependency, update the repo's own `pnpm-lock.yaml` from a standalone clone of this repo (`pnpm install --lockfile-only`), so CI's frozen install still passes. A lockfile install inside the workspace writes the parent's lockfile, not this one.
@@ -94,7 +94,7 @@ For each, say whether it works as intended. Fix what's small. What isn't, or wha
 
 ### 3.5 Findings, before stage 1
 
-When the app runs and the code is familiar, write down what the UI pass, the extension-model test and a read of the code and architecture found, as a comment on PR 9. Go over it with Amith, and with Colin for anything about retrieval ([§ 8](#8-what-holds-throughout)), before stage 1 starts. It can change the stages that follow.
+When the app runs and the code is familiar, write down what the UI pass, the extension-model test and a read of the code and architecture found, as a comment on PR 9. Go over it with the maintainer, and with Colin for anything about retrieval ([§ 8](#8-what-holds-throughout)), before stage 1 starts. It can change the stages that follow.
 
 **Stage 0 is done when:**
 - in the workspace, on MJ `next`, every package builds, and the token check (`node scripts/check-mj-tokens.mjs`) and the standards (`pnpm run mj:standards`) pass;
@@ -103,7 +103,7 @@ When the app runs and the code is familiar, write down what the UI pass, the ext
 - `metadata/` has no `sync` block, every file in it ends in a newline, and `git diff next -- metadata` shows only intended changes;
 - the UI pass's gaps are filled or assigned to a stage, and the findings are reviewed;
 - D41's authorization has replaced every check on a role's name, an `example-board` space is created, edited, reloaded and deleted through the screens (D42), and D45's query answers Home's counts, each with its tests;
-- the MemberJunction pull request of D48 has been built and tested locally, Amith has reviewed it, and it's in MJ `next`, with Collaboration's own handling of each of its issues taken out (D49).
+- the MemberJunction pull request of D48 has been built and tested locally, the maintainer has reviewed it, and it's in MJ `next`, with Collaboration's own handling of each of its issues taken out (D49).
 
 PR 9 merges before all of these are met, and PR 10 finishes stage 0 against this same list (D50).
 
@@ -119,7 +119,7 @@ PR 9 merges at `67acf8f`, with the docs brought to it, and PR 10 finishes stage 
   - **subtypes are built** (D42): the Spaces resolver, a type paired with its subtype, the check on the entity a type names, a change to only a subtype's own columns held to the space's rules (119), the example tables in a schema of their own with their CodeGen output and forms, `CreateSpace` writing a space, its subtype and the owner's seat in one transaction, and the three screens (New space, Settings' Details card and the Overview's About card), each drawing a driver's component, else MJ's form for the subtype showing only the subtype's own sections, else a field for each column. Left: the details form has been rendered only through a stand-in for MJ's form host, which can't mount a real form in jsdom, so the browser pass checks it; a client's save of only a subtype's columns is judged without the space seeing them until [MJ#4870](https://github.com/MemberJunction/MJ/issues/4870), which the drivers' doc comments say; and the delete of a space through its subtype works around [MJ#4850](https://github.com/MemberJunction/MJ/issues/4850).
 - **Added in review:** closing and reopening have their own authorization (D40); once a closed space's access has ended, its `OwnerID` keeps it; a close's confirmation reads from the server what the close will do, and only someone who may close the space can ask; ancestor seats honor post-close access at every hop; the dialogs draw through MJ's `mj-dialog`; and a space's chat is read-only for someone who can read the space without a seat that can post, with a lock in its header whose label says why.
 - **Decided on 2026-09-29, and built:** the checks that went by a role's name ask the *Administer Spaces* authorization, and Settings offers agent retrieval only to someone who holds it (D41). Home's counts come from one approved query that only Integration may run, which the server runs as the system user, and Open Tasks and Invitations Waiting open the rows behind them, from two more (D45). `WhoCanStart` is `Anyone` or `Owners` (D43). A space's conversations offer no voice call.
-- **Amith's smoke test in the browser** changed the chat at `67acf8f`: a reply is named for the agent that made it; the chat shows a turn's live status and its reply as it streams, through a turn that answers once its reply row is written and publishes the run's progress on the caller's session; a lock in the chat's header replaces the read-only banner; and the sample world allows Sage on Northwind (check CW4).
+- **Maintainer smoke test in the browser** changed the chat at `67acf8f`: a reply is named for the agent that made it; the chat shows a turn's live status and its reply as it streams, through a turn that answers once its reply row is written and publishes the run's progress on the caller's session; a lock in the chat's header replaces the read-only banner; and the sample world allows Sage on Northwind (check CW4).
 - **Tests:** Core's 146, EngineBase's 18, CoreEntitiesServer's 269, Server's 10, IntegrationTests' 56, the page's 140 and its five rendered tests, the widgets' 155 and the example types' 45 pass in a clean install. The harnesses hold 76 checks on the server and 65 on the client, in eleven bundles each; at `67acf8f` the builder ran both twice from a purge and a fresh load, and both passed.
 - **What PR 10 takes** (D50):
   - the review's open items: PR 9's own handling of the eight MemberJunction issues (122), which comes out against the MemberJunction pull request (D49); the server's copy of MJ's status publishing (123), which gives way to MJ's own once [MJ#4884](https://github.com/MemberJunction/MJ/issues/4884) is fixed; three deletions no test catches (124); a lock whose reason only a mouse can read (125); the board's next meeting (120); the chat's state before the seat is known (121); the hand-built controls (73); and the screenshots (23, 25, 29, 38, 70's row and D42's screens);
@@ -145,7 +145,7 @@ Each stage's pull request merges when that stage's checks pass.
 - **The release's metadata migration and the PostgreSQL migrations,** made by the build engineer at release from a clean database. Neither is hand-written in a feature pull request.
 - **The pin:** a published MemberJunction release that carries everything the app uses, pinned with the lockfile, so CI goes green and a host can install the app.
 - **The wrap-up** (#7's item 52): the README, `docs/HOW_THE_SYSTEM_WORKS.md`, the extensibility plan and each package's README, current. They were brought up to date on 2026-09-29, in PR 9, and each stage keeps them so.
-- **Amith's calls:** who owns the app, and its license and publish path (the plan's open decisions 1 and 2).
+- **Maintainer calls:** who owns the app, and its license and publish path (the plan's open decisions 1 and 2).
 
 ## 6. After MJ#4789 ships: views and dashboards with properties
 

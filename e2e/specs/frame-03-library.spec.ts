@@ -99,7 +99,7 @@ test.describe('Frame 03 — Space Library', () => {
         saveTestResultScreenshot('03-dark.png', screenshot);
     });
 
-    // Retired per D24 & Item 2: Mockups are retired as reference; local builder owns UI with Amith
+    // Retired per D24 & Item 2: Mockups are retired as reference; local builder owns UI with the maintainer
     test.skip('visual regression: matches 03-library.png within budget (§ 10 topbar mask) [Retired per D24]', async ({ page }) => {
         await page.goto('/frame/03');
         await ensureFontsLoaded(page);

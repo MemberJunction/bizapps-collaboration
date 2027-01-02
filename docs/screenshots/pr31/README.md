@@ -14,7 +14,7 @@ Screens captured and asserted in MJ Explorer (light and dark) against the unifie
 Run against the running Explorer (`http://localhost:4218`) and MJAPI (`http://localhost:4119` on `COLLAB_DEMO_FRESH`):
 
 ```bash
-node --env-file=/Users/bcianzygmunt/Projects/collab-workspace/MJ/.env docs/screenshots/pr31/take-screenshots.mjs
+node --env-file=.env docs/screenshots/pr31/take-screenshots.mjs
 ```
 
 In addition to capturing light and dark screenshots, `take-screenshots.mjs` verifies:
